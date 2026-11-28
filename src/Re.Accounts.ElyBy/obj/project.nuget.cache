@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "dgSpecHash": "lRMPgyRf8h4=",
+  "success": true,
+  "projectFilePath": "/home/hoshi/Projects/ReLauncherEx/rook-elyby/src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj",
+  "expectedPackageFiles": [
+    "/home/hoshi/.nuget/packages/microsoft.extensions.dependencyinjection.abstractions/10.0.10/microsoft.extensions.dependencyinjection.abstractions.10.0.10.nupkg.sha512",
+    "/home/hoshi/.nuget/packages/microsoft.extensions.logging.abstractions/10.0.10/microsoft.extensions.logging.abstractions.10.0.10.nupkg.sha512",
+    "/home/hoshi/.nuget/packages/relib.auth.abstractions/0.1.0-preview.1/relib.auth.abstractions.0.1.0-preview.1.nupkg.sha512",
+    "/home/hoshi/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.13/microsoft.aspnetcore.app.ref.10.0.13.nupkg.sha512"
+  ],
+  "logs": []
+}

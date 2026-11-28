@@ -1,0 +1,1478 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Re.Application</name>
+    </assembly>
+    <members>
+        <member name="T:Re.Application.Doctor.DoctorCodes">
+            <summary>Stable machine-readable codes emitted by built-in doctor probes.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ProbeFailed">
+            <summary>A probe could not inspect its subsystem.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.EffectJournalOk">
+            <summary>The effect journal contains no unclosed intent.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.EffectJournalUnclosedIntent">
+            <summary>The effect journal contains at least one unclosed intent.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.StorageCapacityOk">
+            <summary>The realm reported usable capacity.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.StorageCapacityUnknown">
+            <summary>The realm cannot report available capacity.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.StorageCapacityExhausted">
+            <summary>The realm reported no available capacity.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.StorageCapacityCrossVolume">
+            <summary>The content store and the world it serves are on different volumes, so every
+            materialization degrades from a link to a whole-file copy.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ProductStateOk">
+            <summary>The product database is present with a supported, readable schema.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ProductStateAbsent">
+            <summary>The product database does not exist yet, as before first use.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ProductStateSchemaUnsupported">
+            <summary>The product database schema is newer than this build supports.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ProductStateUnreadable">
+            <summary>The product database exists but could not be opened or read.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.MetadataCacheOk">
+            <summary>The metadata cache is present and its root is readable.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.MetadataCacheAbsent">
+            <summary>The metadata cache does not exist yet and is rebuilt on demand.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.MetadataCacheUnreadable">
+            <summary>The metadata cache root exists but could not be read.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.SecretVaultAvailable">
+            <summary>The operating-system credential vault is reachable.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.SecretVaultUnavailable">
+            <summary>The operating-system credential vault client is not installed.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.SecretVaultAvailabilityUnknown">
+            <summary>Vault availability could not be determined without touching secrets.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.InstanceStorageOk">
+            <summary>Every instance descriptor is on the current layout with a complete install.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.InstanceStorageLayoutOutdated">
+            <summary>At least one instance descriptor is on an older storage layout.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.InstanceStorageInstallIncomplete">
+            <summary>At least one instance has a pending install seal from an interrupted install.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.JavaRuntimeOk">
+            <summary>Every instance resolves a Java runtime with no missing explicit target.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.JavaRuntimeExplicitTargetMissing">
+            <summary>An instance pins an explicit Java target whose executable is absent.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.JavaRuntimeManagedRuntimePending">
+            <summary>An instance selects managed Java and resolved a runtime, but no apply has installed
+            it, so its desired managed runtime is pending.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.JavaRuntimeManagedRuntimeUnresolved">
+            <summary>An instance selects managed Java but no runtime is resolved, so a selection never
+            ran and an install would refuse.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ContentGenerationOk">
+            <summary>Every instance's applied content matches its desired content generation.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ContentGenerationPending">
+            <summary>An instance's desired content generation has not been applied yet.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ModuleLoadOk">
+            <summary>Every installed ecosystem module loaded cleanly.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ModuleLoadNone">
+            <summary>No startup module is installed; the base launcher is healthy but game-less.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorCodes.ModuleLoadFailed">
+            <summary>At least one ecosystem module failed to load or was refused.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorRemediations">
+            <summary>Stable machine-readable remediation codes emitted by built-in doctor probes.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.RetryOrInspectSubsystem">
+            <summary>Retry the probe or inspect its owning subsystem.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.ResolveUnclosedIntent">
+            <summary>Resolve an unclosed durable intent through explicit recovery.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.FreeOrRelocateStorage">
+            <summary>Free storage capacity or choose another supported location.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.RelocateStoreToWorldVolume">
+            <summary>Place the content store on the same volume as the world it serves.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.UpgradeToSupportedSchema">
+            <summary>Install a build that supports the newer product schema.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.RebuildMetadataCache">
+            <summary>Rebuild the reconstructible metadata cache on next use.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.InstallOrUnlockVault">
+            <summary>Install or unlock the operating-system credential vault.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.MigrateInstanceLayout">
+            <summary>Migrate the instance to the current storage layout.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.RepairInstall">
+            <summary>Repair the instance to close an interrupted install.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.ReselectJavaRuntime">
+            <summary>Reselect or reinstall the instance's Java runtime.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.InstallManagedJavaRuntime">
+            <summary>Install the instance to materialize its resolved managed Java runtime.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRemediations.ApplyDesiredContent">
+            <summary>Install the instance to apply its desired content generation.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorArea">
+            <summary>Product subsystem inspected by a doctor probe.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.ProductState">
+            <summary>Product database schema and component quarantine.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.EffectJournal">
+            <summary>Kernel intents, outcomes, and recovery state.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.MetadataCache">
+            <summary>Governed metadata cache integrity and freshness.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.InstanceStorage">
+            <summary>Instance descriptors and declared storage boundaries.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.JavaRuntime">
+            <summary>Managed or discovered Java compatibility and executable mode.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.ContentGeneration">
+            <summary>Active mod and pack generations.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.SecretVault">
+            <summary>Operating-system credential vault availability.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.StorageCapacity">
+            <summary>Capacity and same-volume materialization assumptions.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorArea.Ecosystem">
+            <summary>Installed ecosystem modules: load failures and composition diagnostics.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorSeverity">
+            <summary>Severity of a typed doctor finding.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorSeverity.Information">
+            <summary>No action is required.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorSeverity.Warning">
+            <summary>The product is degraded or may require action.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorSeverity.Error">
+            <summary>The condition blocks a supported operation.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorRepairDisposition">
+            <summary>Policy governing whether a finding may become an automatic repair action.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRepairDisposition.None">
+            <summary>The finding is informational or has no product-managed repair.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRepairDisposition.ManagedState">
+            <summary>The repair changes only reconstructible product-managed state.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRepairDisposition.ExplicitRecovery">
+            <summary>A person must decide how to close or recover durable intent.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRepairDisposition.UserOwnedData">
+            <summary>The affected content belongs to the user and must not be overwritten.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.DoctorRepairDisposition.IndeterminateProcess">
+            <summary>An indeterminate process effect must never be replayed.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorFinding">
+            <summary>A bounded probe result expressed only through stable machine codes.</summary>
+            <param name="Code">Stable finding code.</param>
+            <param name="Severity">Finding severity.</param>
+            <param name="Remediation">Stable remediation code, or null when no action exists.</param>
+            <param name="RepairDisposition">Repair safety classification.</param>
+        </member>
+        <member name="M:Re.Application.Doctor.DoctorFinding.#ctor(System.String,Re.Application.Doctor.DoctorSeverity,System.String,Re.Application.Doctor.DoctorRepairDisposition)">
+            <summary>A bounded probe result expressed only through stable machine codes.</summary>
+            <param name="Code">Stable finding code.</param>
+            <param name="Severity">Finding severity.</param>
+            <param name="Remediation">Stable remediation code, or null when no action exists.</param>
+            <param name="RepairDisposition">Repair safety classification.</param>
+        </member>
+        <member name="P:Re.Application.Doctor.DoctorFinding.Code">
+            <summary>Stable finding code.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.DoctorFinding.Severity">
+            <summary>Finding severity.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.DoctorFinding.Remediation">
+            <summary>Stable remediation code, or null when no action exists.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.DoctorFinding.RepairDisposition">
+            <summary>Repair safety classification.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorDiagnostic">
+            <summary>A safe diagnostic exposed to CLI and future GUI surfaces.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.DoctorDiagnostic.#ctor(Re.Application.Doctor.DoctorArea,System.String,System.String,Re.Application.Doctor.DoctorSeverity,System.String,Re.Application.Doctor.DoctorRepairDisposition)">
+            <summary>A safe diagnostic exposed to CLI and future GUI surfaces.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorReport">
+            <summary>Immutable result of a complete product health inspection.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.DoctorReport.#ctor(System.Collections.Generic.IReadOnlyList{Re.Application.Doctor.DoctorDiagnostic},System.Boolean)">
+            <summary>Immutable result of a complete product health inspection.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.DoctorReport.IsHealthy">
+            <summary>Whether no error-severity findings were reported.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IDoctorProbe">
+            <summary>One independently cancellable health probe.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.IDoctorProbe.Id">
+            <summary>Stable probe identity used in diagnostics.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.IDoctorProbe.Area">
+            <summary>Product subsystem inspected by this probe.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.IDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <summary>Inspects current state without changing it.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IProductStateDoctorProbe">
+            <summary>Typed probe seam for product DB schema and durable quarantine.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IEffectJournalDoctorProbe">
+            <summary>Typed probe seam for open intents and recovery state.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IMetadataCacheDoctorProbe">
+            <summary>Typed probe seam for governed metadata cache state.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IInstanceStorageDoctorProbe">
+            <summary>Typed probe seam for instance descriptors and storage boundaries.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IJavaRuntimeDoctorProbe">
+            <summary>Typed probe seam for Java major compatibility and executable mode.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IContentGenerationDoctorProbe">
+            <summary>Typed probe seam for mod and pack active generations.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.ISecretVaultDoctorProbe">
+            <summary>Typed probe seam for operating-system vault availability.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IStorageCapacityDoctorProbe">
+            <summary>Typed probe seam for capacity and same-volume assumptions.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.EffectJournalDoctorProbe">
+            <summary>Inspects unclosed kernel intents through a read-only query.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.EffectJournalDoctorProbe.#ctor(Re.Kernel.IEffectJournalInspection)">
+            <summary>Inspects unclosed kernel intents through a read-only query.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.EffectJournalDoctorProbe.#ctor(Re.Kernel.IJournal)">
+            <summary>Adapts a caller-owned journal for tests and already-open application composition.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.EffectJournalDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.EffectJournalDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.EffectJournalDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.StorageCapacityDoctorProbe">
+            <summary>Inspects capacity and the same-volume materialization assumption without accessing
+            product storage contents. The volume inspection is optional: a source that cannot tell the store
+            and world apart (a bare realm) supplies none, and the probe then reports capacity alone.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.StorageCapacityDoctorProbe.#ctor(Re.Kernel.IStorageCapacityInspection,Re.Kernel.IStorageVolumeInspection)">
+            <summary>Inspects capacity and the same-volume materialization assumption without accessing
+            product storage contents. The volume inspection is optional: a source that cannot tell the store
+            and world apart (a bare realm) supplies none, and the probe then reports capacity alone.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.StorageCapacityDoctorProbe.#ctor(Re.Kernel.IRealm)">
+            <summary>Adapts a caller-owned realm for tests and already-open application composition.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.StorageCapacityDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.StorageCapacityDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.StorageCapacityDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.EcosystemInstanceHealth">
+            <summary>A neutral, read-only health projection of one ecosystem instance. It carries only derived
+            facts a product doctor interprets, so the application stays ignorant of any ecosystem's component
+            shape.</summary>
+            <param name="InstanceId">The instance's stable id within its ecosystem.</param>
+            <param name="LayoutOutdated">The stored layout is older than the ecosystem's current one.</param>
+            <param name="InstallIncomplete">A prior install was interrupted and left a pending seal.</param>
+            <param name="ContentPending">Desired content has not been applied to the instance yet.</param>
+            <param name="ExplicitJavaTargetMissing">A pinned explicit Java target is absent on disk.</param>
+            <param name="ManagedJavaRuntimePending">The instance selects managed Java and resolved a runtime
+            that no apply has installed yet.</param>
+            <param name="ManagedJavaRuntimeUnresolved">The instance selects managed Java but no runtime is
+            resolved, so a selection never ran.</param>
+        </member>
+        <member name="M:Re.Application.Doctor.EcosystemInstanceHealth.#ctor(System.String,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
+            <summary>A neutral, read-only health projection of one ecosystem instance. It carries only derived
+            facts a product doctor interprets, so the application stays ignorant of any ecosystem's component
+            shape.</summary>
+            <param name="InstanceId">The instance's stable id within its ecosystem.</param>
+            <param name="LayoutOutdated">The stored layout is older than the ecosystem's current one.</param>
+            <param name="InstallIncomplete">A prior install was interrupted and left a pending seal.</param>
+            <param name="ContentPending">Desired content has not been applied to the instance yet.</param>
+            <param name="ExplicitJavaTargetMissing">A pinned explicit Java target is absent on disk.</param>
+            <param name="ManagedJavaRuntimePending">The instance selects managed Java and resolved a runtime
+            that no apply has installed yet.</param>
+            <param name="ManagedJavaRuntimeUnresolved">The instance selects managed Java but no runtime is
+            resolved, so a selection never ran.</param>
+        </member>
+        <member name="P:Re.Application.Doctor.EcosystemInstanceHealth.InstanceId">
+            <summary>The instance's stable id within its ecosystem.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.EcosystemInstanceHealth.LayoutOutdated">
+            <summary>The stored layout is older than the ecosystem's current one.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.EcosystemInstanceHealth.InstallIncomplete">
+            <summary>A prior install was interrupted and left a pending seal.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.EcosystemInstanceHealth.ContentPending">
+            <summary>Desired content has not been applied to the instance yet.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.EcosystemInstanceHealth.ExplicitJavaTargetMissing">
+            <summary>A pinned explicit Java target is absent on disk.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.EcosystemInstanceHealth.ManagedJavaRuntimePending">
+            <summary>The instance selects managed Java and resolved a runtime
+            that no apply has installed yet.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.EcosystemInstanceHealth.ManagedJavaRuntimeUnresolved">
+            <summary>The instance selects managed Java but no runtime is
+            resolved, so a selection never ran.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IInstanceInventoryInspection">
+            <summary>Read-only inspection over an ecosystem's durable instance descriptors. It reads derived
+            health only and never plans, stages, opens the network, or writes durable state.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.IInstanceInventoryInspection.ReadAsync(System.Threading.CancellationToken)">
+            <summary>Projects every durable instance to its neutral health snapshot.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.InstanceStorageDoctorProbe">
+            <summary>Inspects instance descriptors and declared storage for outdated layouts and interrupted
+            installs, aggregating one finding per condition across all instances.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.InstanceStorageDoctorProbe.#ctor(Re.Application.Doctor.IInstanceInventoryInspection)">
+            <summary>Inspects instance descriptors and declared storage for outdated layouts and interrupted
+            installs, aggregating one finding per condition across all instances.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.InstanceStorageDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.InstanceStorageDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.InstanceStorageDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.JavaRuntimeDoctorProbe">
+            <summary>Inspects Java compatibility and executable mode without discovering or launching a
+            runtime: it reports a pinned explicit target that is absent on disk and the managed-runtime
+            install state, aggregating one finding per condition across all instances, and nothing that needs
+            the network.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.JavaRuntimeDoctorProbe.#ctor(Re.Application.Doctor.IInstanceInventoryInspection)">
+            <summary>Inspects Java compatibility and executable mode without discovering or launching a
+            runtime: it reports a pinned explicit target that is absent on disk and the managed-runtime
+            install state, aggregating one finding per condition across all instances, and nothing that needs
+            the network.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.JavaRuntimeDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.JavaRuntimeDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.JavaRuntimeDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.ContentGenerationDoctorProbe">
+            <summary>Inspects active mod and pack generations for desired content that has not been applied,
+            deciding it from durable revisions without planning or fetching.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.ContentGenerationDoctorProbe.#ctor(Re.Application.Doctor.IInstanceInventoryInspection)">
+            <summary>Inspects active mod and pack generations for desired content that has not been applied,
+            deciding it from durable revisions without planning or fetching.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.ContentGenerationDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.ContentGenerationDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.ContentGenerationDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.RepairActionKind">
+            <summary>Kind of safe repair action derived from a doctor finding.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.RepairActionKind.ReconcileManagedState">
+            <summary>Rebuild or reconcile reconstructible managed state through its normal operation.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.RepairActionKind.RequestRecoveryDecision">
+            <summary>Ask for an explicit durable recovery decision without replaying an effect.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.RepairAction">
+            <summary>A safe repair proposal referencing only stable diagnostic codes.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.RepairAction.#ctor(Re.Application.Doctor.DoctorArea,System.String,System.String,System.String,Re.Application.Doctor.RepairActionKind)">
+            <summary>A safe repair proposal referencing only stable diagnostic codes.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.RepairProposal">
+            <summary>Repair actions plus findings deliberately excluded from automatic repair.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.RepairProposal.#ctor(System.Collections.Generic.IReadOnlyList{Re.Application.Doctor.RepairAction},System.Collections.Generic.IReadOnlyList{Re.Application.Doctor.DoctorDiagnostic})">
+            <summary>Repair actions plus findings deliberately excluded from automatic repair.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorRepairPlanner">
+            <summary>Builds repair proposals without replaying process effects or touching user-owned data.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.DoctorRepairPlanner.Plan(Re.Application.Doctor.DoctorReport)">
+            <summary>Separates safe managed-state reconciliation from protected findings.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.ProductStateHealth">
+            <summary>Health of the durable product-state database, expressed without reading its contents.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.ProductStateHealth.Ok">
+            <summary>Present with a supported, readable schema.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.ProductStateHealth.Absent">
+            <summary>Not created yet, as before first use.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.ProductStateHealth.SchemaUnsupported">
+            <summary>Present but its schema is newer than this build supports.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.ProductStateHealth.Unreadable">
+            <summary>Present but could not be opened or read.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.MetadataCacheHealth">
+            <summary>Read-only availability of the governed metadata cache root.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.MetadataCacheHealth.Ok">
+            <summary>Present and its root is readable.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.MetadataCacheHealth.Absent">
+            <summary>Not created yet and rebuilt on demand.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.MetadataCacheHealth.Unreadable">
+            <summary>Present but its root could not be read.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.SecretVaultAvailability">
+            <summary>Availability of the operating-system credential vault, decided without a secret operation.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.SecretVaultAvailability.Available">
+            <summary>The vault client is reachable.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.SecretVaultAvailability.Unavailable">
+            <summary>The vault client is not installed.</summary>
+        </member>
+        <member name="F:Re.Application.Doctor.SecretVaultAvailability.Unknown">
+            <summary>Availability could not be determined without touching secrets.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IProductStateInspection">
+            <summary>Read-only inspection of the product-state database that never reads a component.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.IProductStateInspection.ReadHealthAsync(System.Threading.CancellationToken)">
+            <summary>Reads database presence and schema support without reading stored components.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IMetadataCacheInspection">
+            <summary>Read-only inspection of the metadata cache root that never reads a cache body.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.IMetadataCacheInspection.ReadHealthAsync(System.Threading.CancellationToken)">
+            <summary>Reads cache-root presence and readability without reading any entry.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.ISecretVaultInspection">
+            <summary>Read-only inspection of vault availability that never stores, uses, or deletes a secret.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.ISecretVaultInspection.ReadAvailabilityAsync(System.Threading.CancellationToken)">
+            <summary>Reads vault-client availability without performing a secret operation.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.ProductStateDoctorProbe">
+            <summary>Inspects the product-state database without reading any component it holds.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.ProductStateDoctorProbe.#ctor(Re.Application.Doctor.IProductStateInspection)">
+            <summary>Inspects the product-state database without reading any component it holds.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.ProductStateDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.ProductStateDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.ProductStateDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.MetadataCacheDoctorProbe">
+            <summary>Inspects the metadata cache root without reading any entry it holds.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.MetadataCacheDoctorProbe.#ctor(Re.Application.Doctor.IMetadataCacheInspection)">
+            <summary>Inspects the metadata cache root without reading any entry it holds.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.MetadataCacheDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.MetadataCacheDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.MetadataCacheDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.SecretVaultDoctorProbe">
+            <summary>Inspects operating-system vault availability without ever touching a stored secret.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.SecretVaultDoctorProbe.#ctor(Re.Application.Doctor.ISecretVaultInspection)">
+            <summary>Inspects operating-system vault availability without ever touching a stored secret.</summary>
+        </member>
+        <member name="P:Re.Application.Doctor.SecretVaultDoctorProbe.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Application.Doctor.SecretVaultDoctorProbe.Area">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.SecretVaultDoctorProbe.InspectAsync(System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Application.Doctor.DoctorRequest">
+            <summary>Typed, GUI-neutral request for a complete read-only product inspection.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.DoctorRequest.#ctor">
+            <summary>Typed, GUI-neutral request for a complete read-only product inspection.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.IProductDoctor">
+            <summary>Application port implemented by product health inspection services.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.IProductDoctor.InspectAsync(Re.Application.Doctor.DoctorRequest,System.Threading.CancellationToken)">
+            <summary>Inspects product state without performing repair.</summary>
+        </member>
+        <member name="T:Re.Application.Doctor.ProductDoctor">
+            <summary>Aggregates independent product health probes into a bounded typed report.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.ProductDoctor.#ctor(System.Collections.Generic.IEnumerable{Re.Application.Doctor.IDoctorProbe},System.Int32)">
+            <summary>Creates a doctor over all required product subsystem probes.</summary>
+        </member>
+        <member name="M:Re.Application.Doctor.ProductDoctor.InspectAsync(Re.Application.Doctor.DoctorRequest,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Application.Doctor.ProductDoctor.InspectAsync(System.Threading.CancellationToken)">
+            <summary>Inspects every subsystem without performing repair or retaining exception text.</summary>
+        </member>
+        <member name="T:Re.Application.Execution.LaunchOperationWorkflow">
+            <summary>Runs production launch workflows through the shared job contract.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.LaunchOperationWorkflow.#ctor(Re.Application.Execution.OperationOrchestrator,Re.Application.Launching.LaunchWorkflow)">
+            <summary>Creates a GUI-neutral operation decorator over production launch.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.LaunchOperationWorkflow.LaunchAsync(System.String,Re.Application.Launching.ApplicationLaunchRequest,System.Threading.CancellationToken)">
+            <summary>Launches one subject through the existing launch workflow and process adapter.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.LaunchOperationWorkflow.LaunchAsync(System.String,Re.Application.Launching.ApplicationLaunchRequest,Re.Host.LaunchSecretMaterial,System.Threading.CancellationToken)">
+            <summary>Launches with provider-owned material projected by the existing launch workflow.</summary>
+        </member>
+        <member name="T:Re.Application.Execution.ReconciliationOperationWorkflow">
+            <summary>Runs production reconciliation workflows through the shared job contract.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.ReconciliationOperationWorkflow.#ctor(Re.Application.Execution.OperationOrchestrator,Re.Application.Reconciliation.ReconciliationWorkflow)">
+            <summary>Creates a GUI-neutral operation decorator over production reconciliation.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.ReconciliationOperationWorkflow.InstallAsync(System.String,Re.Application.Reconciliation.ReconciliationApplyRequest,System.Threading.CancellationToken)">
+            <summary>Installs one subject using a caller-stable operation id.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.ReconciliationOperationWorkflow.RepairAsync(System.String,Re.Application.Reconciliation.ReconciliationApplyRequest,System.Threading.CancellationToken)">
+            <summary>Repairs one subject using a caller-stable operation id.</summary>
+        </member>
+        <member name="T:Re.Application.Execution.OperationExecutionContext">
+            <summary>Operation-local progress and bounded diagnostics shared by application surfaces.</summary>
+        </member>
+        <member name="P:Re.Application.Execution.OperationExecutionContext.OperationId">
+            <summary>The stable application operation id.</summary>
+        </member>
+        <member name="P:Re.Application.Execution.OperationExecutionContext.JobId">
+            <summary>The job id assigned by the host job service.</summary>
+        </member>
+        <member name="P:Re.Application.Execution.OperationExecutionContext.Log">
+            <summary>Logger bound to the underlying job.</summary>
+        </member>
+        <member name="P:Re.Application.Execution.OperationExecutionContext.CurrentProgress">
+            <summary>The most recent immutable progress snapshot.</summary>
+        </member>
+        <member name="P:Re.Application.Execution.OperationExecutionContext.Diagnostics">
+            <summary>Current bounded diagnostic snapshot.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationExecutionContext.Report(System.String,System.Int64,System.Int64,System.String)">
+            <summary>Reports monotonic file and byte progress for one planned stage.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationExecutionContext.AddDiagnostic(Re.Application.OperationDiagnostic)">
+            <summary>Adds a typed diagnostic while retaining the configured bound.</summary>
+        </member>
+        <member name="T:Re.Application.Execution.OperationOrchestrator">
+            <summary>Adapts value-returning application work to the shared operation and job contract.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationOrchestrator.#ctor(Re.Abi.IJobs,System.Int32,System.IProgress{Re.Application.OperationProgress})">
+            <summary>Creates an orchestrator backed by the supplied job service.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationOrchestrator.RunAsync``1(Re.Application.OperationPlan,System.String,System.Func{Re.Application.Execution.OperationExecutionContext,System.Threading.CancellationToken,System.Threading.Tasks.Task{``0}},System.Func{Re.Application.Execution.OperationExecutionContext,System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Threading.CancellationToken)">
+            <summary>Runs existing value-returning work as a typed application operation.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationOrchestrator.RunResultAsync``1(Re.Application.OperationPlan,System.String,System.Func{Re.Application.Execution.OperationExecutionContext,System.Threading.CancellationToken,System.Threading.Tasks.Task{Re.Application.Execution.OperationWorkResult{``0}}},System.Func{Re.Application.Execution.OperationExecutionContext,System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Threading.CancellationToken)">
+            <summary>Runs work that selects its typed terminal operation state.</summary>
+        </member>
+        <member name="T:Re.Application.Execution.OperationRunner">
+            <summary>Runs one planned application operation through the shared job service.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationRunner.#ctor(Re.Abi.IJobs,System.Int32,System.IProgress{Re.Application.OperationProgress})">
+            <summary>Creates an operation runner with bounded diagnostics.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationRunner.RunAsync``1(Re.Application.OperationPlan,System.String,System.Func{Re.Application.Execution.OperationExecutionContext,System.Threading.CancellationToken,System.Threading.Tasks.Task{Re.Application.Execution.OperationWorkResult{``0}}},System.Func{Re.Application.Execution.OperationExecutionContext,System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Threading.CancellationToken)">
+            <summary>Runs planned work and optional cancellation or failure cleanup.</summary>
+        </member>
+        <member name="T:Re.Application.Execution.OperationWorkResult`1">
+            <summary>The typed completion selected by operation work.</summary>
+        </member>
+        <member name="P:Re.Application.Execution.OperationWorkResult`1.Status">
+            <summary>The requested terminal state.</summary>
+        </member>
+        <member name="P:Re.Application.Execution.OperationWorkResult`1.Value">
+            <summary>The domain result, when work reached a reportable outcome.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationWorkResult`1.Success(`0)">
+            <summary>Completes successfully.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationWorkResult`1.Failure">
+            <summary>Completes with a typed failure already recorded in the execution context.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationWorkResult`1.Failure(`0)">
+            <summary>Completes unsuccessfully while preserving the typed domain outcome.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationWorkResult`1.RecoveryRequired">
+            <summary>Completes with durable state requiring an explicit recovery decision.</summary>
+        </member>
+        <member name="M:Re.Application.Execution.OperationWorkResult`1.RecoveryRequired(`0)">
+            <summary>Preserves the domain outcome that requires an explicit recovery decision.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.ContainmentTarget">
+            <summary>One subject whose storage boundary is requested; the kind is required only when several
+            installed ecosystems describe one.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.ContainmentTarget.#ctor(System.String,System.String)">
+            <summary>One subject whose storage boundary is requested; the kind is required only when several
+            installed ecosystems describe one.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.ContainmentDescription">
+            <summary>The ecosystem that was selected and the storage it declared.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.ContainmentDescription.#ctor(Re.Abi.EntityRef,Re.Abi.PluginId,Re.Vocab.Core.StorageBoundaryDeclaration)">
+            <summary>The ecosystem that was selected and the storage it declared.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.ContainmentWorkflow">
+            <summary>Routes a containment request by the storage-boundary port. Unlike the adjective verbs,
+            containment has no aspect claim to filter on; the provider's presence is the capability, so a
+            kind whose ecosystem exports none is never auto-selected.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.ContainmentWorkflow.#ctor(Re.Host.PluginHost)">
+            <summary>Routes a containment request by the storage-boundary port. Unlike the adjective verbs,
+            containment has no aspect claim to filter on; the provider's presence is the capability, so a
+            kind whose ecosystem exports none is never auto-selected.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.ContainmentWorkflow.DescribeAsync(Re.Application.Inspection.ContainmentTarget,System.Threading.CancellationToken)">
+            <summary>Asks the selected ecosystem for the subject's writable roots and sealed subtrees.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.EnumerationResult">
+            <summary>The selected ecosystem and one page of its subjects.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.EnumerationResult.#ctor(System.String,Re.Abi.PluginId,Re.Vocab.Core.EnumerationPage)">
+            <summary>The selected ecosystem and one page of its subjects.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.EnumerationWorkflow">
+            <summary>Routes a generic list request through the enumerable aspect, so a new ecosystem needs
+            only its own provider and no new core command.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.EnumerationWorkflow.#ctor(Re.Host.PluginHost)">
+            <summary>Routes a generic list request through the enumerable aspect, so a new ecosystem needs
+            only its own provider and no new core command.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.EnumerationWorkflow.EnumerateAsync(System.String,Re.Vocab.Core.EnumerationRequest,System.Threading.CancellationToken)">
+            <summary>Enumerates one unambiguous kind, or the only kind claiming the verb.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.PresentationTarget">
+            <summary>One subject whose settings schema is requested; the kind is required only when several
+            installed ecosystems claim the presentable verb.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.PresentationTarget.#ctor(System.String,System.String)">
+            <summary>One subject whose settings schema is requested; the kind is required only when several
+            installed ecosystems claim the presentable verb.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.PresentationDescription">
+            <summary>The ecosystem that was selected and the settings it described.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.PresentationDescription.#ctor(Re.Abi.EntityRef,Re.Abi.PluginId,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.SettingField})">
+            <summary>The ecosystem that was selected and the settings it described.</summary>
+        </member>
+        <member name="T:Re.Application.Inspection.PresentationWorkflow">
+            <summary>Routes a presentation request by the presentable verb, so a surface never chooses an
+            ecosystem by registration order and a kind that does not claim the verb is never offered.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.PresentationWorkflow.#ctor(Re.Host.PluginHost)">
+            <summary>Routes a presentation request by the presentable verb, so a surface never chooses an
+            ecosystem by registration order and a kind that does not claim the verb is never offered.</summary>
+        </member>
+        <member name="M:Re.Application.Inspection.PresentationWorkflow.DescribeAsync(Re.Application.Inspection.PresentationTarget,System.Threading.CancellationToken)">
+            <summary>Asks the selected ecosystem to describe the subject's settings as data.</summary>
+        </member>
+        <member name="T:Re.Application.Launching.LaunchTarget">
+            <summary>An opaque subject selected for one supervised launch.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.LaunchTarget.#ctor(System.String,System.String)">
+            <summary>An opaque subject selected for one supervised launch.</summary>
+        </member>
+        <member name="T:Re.Application.Launching.ApplicationLaunchRequest">
+            <summary>Input for describing and optionally starting one process.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.ApplicationLaunchRequest.#ctor(Re.Application.Launching.LaunchTarget,System.String,System.String,System.Boolean,System.Boolean)">
+            <summary>Input for describing and optionally starting one process.</summary>
+        </member>
+        <member name="T:Re.Application.Launching.ApplicationLaunchResult">
+            <summary>A GUI-neutral result for one supervised launch.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.ApplicationLaunchResult.#ctor(Re.Abi.PluginId,Re.Abi.EntityRef,System.Boolean,System.Boolean,System.Boolean,System.Nullable{System.Int32},System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Boolean,System.String)">
+            <summary>A GUI-neutral result for one supervised launch.</summary>
+        </member>
+        <member name="P:Re.Application.Launching.ApplicationLaunchResult.Succeeded">
+            <summary>Whether the consent gate or approved process completed as intended.</summary>
+        </member>
+        <member name="T:Re.Application.Launching.LaunchWorkflow">
+            <summary>Routes launchable subjects through explicit consent and kernel supervision.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.LaunchWorkflow.#ctor(Re.Host.PluginHost,Re.Kernel.KernelWorkspace,Re.Application.Reconciliation.ReconciliationWorkflow,Re.Host.LaunchSecretBroker,System.Func{System.String})">
+            <summary>Creates a launch workflow over the host and kernel surroundings.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.LaunchWorkflow.LaunchAsync(Re.Application.Launching.ApplicationLaunchRequest,System.Threading.CancellationToken)">
+            <summary>Describes and, after explicit approval, starts one subject.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.LaunchWorkflow.LaunchAsync(Re.Application.Launching.ApplicationLaunchRequest,Re.Host.LaunchSecretMaterial,System.Threading.CancellationToken)">
+            <summary>Starts one subject with provider-owned material projected to a launch-only secret.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.LaunchWorkflow.HookFailure(Re.Application.Launching.LaunchWorkflow.RoutedLaunch,System.String,Re.Vocab.Core.LaunchDescription,System.Collections.Generic.IReadOnlyList{System.String},Re.Vocab.Core.LaunchHook,Re.Kernel.Contracts.ProcessOutcome)">
+            <summary>An aborted launch whose pre-launch hook exited non-zero: nothing owned by the game
+            started, so it reads as an approved launch that did not start, with the hook's own tail as
+            the diagnostic a human reads to see why.</summary>
+        </member>
+        <member name="M:Re.Application.Launching.LaunchWorkflow.ProcessDiagnostics(Re.Kernel.Contracts.ProcessOutcome)">
+            <summary>A bounded tail of what a failed process wrote, so an operator sees why it exited
+            rather than a bare code. Standard error first, since that is where a crashed runtime reports;
+            standard output only when there was no error. Never surfaced for a successful process.</summary>
+        </member>
+        <member name="T:Re.Application.OperationStatus">
+            <summary>Lifecycle state exposed consistently to CLI and future GUI surfaces.</summary>
+        </member>
+        <member name="F:Re.Application.OperationStatus.Pending">
+            <summary>No effects have started.</summary>
+        </member>
+        <member name="F:Re.Application.OperationStatus.Running">
+            <summary>The operation is performing or reconciling effects.</summary>
+        </member>
+        <member name="F:Re.Application.OperationStatus.Succeeded">
+            <summary>All required work completed.</summary>
+        </member>
+        <member name="F:Re.Application.OperationStatus.Failed">
+            <summary>The operation ended with a typed failure.</summary>
+        </member>
+        <member name="F:Re.Application.OperationStatus.Canceled">
+            <summary>Cancellation was observed and cleanup completed.</summary>
+        </member>
+        <member name="F:Re.Application.OperationStatus.RecoveryRequired">
+            <summary>Durable state requires an explicit recovery decision.</summary>
+        </member>
+        <member name="T:Re.Application.OperationDiagnosticSeverity">
+            <summary>Severity of an operation diagnostic.</summary>
+        </member>
+        <member name="F:Re.Application.OperationDiagnosticSeverity.Information">
+            <summary>Additional context that does not require action.</summary>
+        </member>
+        <member name="F:Re.Application.OperationDiagnosticSeverity.Warning">
+            <summary>A degraded or recoverable condition.</summary>
+        </member>
+        <member name="F:Re.Application.OperationDiagnosticSeverity.Error">
+            <summary>A condition that prevents successful completion.</summary>
+        </member>
+        <member name="T:Re.Application.OperationDiagnostic">
+            <summary>A bounded, structured diagnostic safe for every product surface.</summary>
+        </member>
+        <member name="M:Re.Application.OperationDiagnostic.#ctor(Re.Application.OperationDiagnosticSeverity,System.String,System.String,System.String,System.Boolean)">
+            <summary>A bounded, structured diagnostic safe for every product surface.</summary>
+        </member>
+        <member name="T:Re.Application.OperationProgress">
+            <summary>An immutable operation progress snapshot.</summary>
+        </member>
+        <member name="M:Re.Application.OperationProgress.#ctor(System.String,Re.Application.OperationStatus,System.String,System.String,System.Double,System.Int64,System.Int64,System.Int64,System.Int64,System.String,System.String)">
+            <summary>An immutable operation progress snapshot.</summary>
+        </member>
+        <member name="T:Re.Application.OperationResult`1">
+            <summary>Typed terminal result of an application operation.</summary>
+        </member>
+        <member name="P:Re.Application.OperationResult`1.OperationId">
+            <summary>Stable operation id.</summary>
+        </member>
+        <member name="P:Re.Application.OperationResult`1.Status">
+            <summary>Terminal status.</summary>
+        </member>
+        <member name="P:Re.Application.OperationResult`1.Value">
+            <summary>Produced domain result when work reached a reportable outcome, including failure.</summary>
+        </member>
+        <member name="P:Re.Application.OperationResult`1.Diagnostics">
+            <summary>Bounded diagnostics accumulated by the operation.</summary>
+        </member>
+        <member name="P:Re.Application.OperationResult`1.IsSuccess">
+            <summary>Whether the operation completed successfully.</summary>
+        </member>
+        <member name="M:Re.Application.OperationResult`1.Success(System.String,`0,System.Collections.Generic.IEnumerable{Re.Application.OperationDiagnostic})">
+            <summary>Creates a successful result.</summary>
+        </member>
+        <member name="M:Re.Application.OperationResult`1.Failure(System.String,System.Collections.Generic.IEnumerable{Re.Application.OperationDiagnostic},System.Boolean)">
+            <summary>Creates a failed or recovery-required result.</summary>
+        </member>
+        <member name="M:Re.Application.OperationResult`1.Failure(System.String,`0,System.Collections.Generic.IEnumerable{Re.Application.OperationDiagnostic},System.Boolean)">
+            <summary>Creates a failure retaining its typed domain result without claiming success.</summary>
+        </member>
+        <member name="M:Re.Application.OperationResult`1.Canceled(System.String,System.Collections.Generic.IEnumerable{Re.Application.OperationDiagnostic})">
+            <summary>Creates a result after cancellation and cleanup.</summary>
+        </member>
+        <member name="T:Re.Application.OperationPlan">
+            <summary>An immutable description of work before any effect is performed.</summary>
+        </member>
+        <member name="M:Re.Application.OperationPlan.#ctor(System.String,System.Collections.Generic.IEnumerable{Re.Application.OperationStage})">
+            <summary>Creates a plan with a stable operation id and ordered stages.</summary>
+        </member>
+        <member name="P:Re.Application.OperationPlan.OperationId">
+            <summary>Stable id shared by planning, execution, recovery, and result surfaces.</summary>
+        </member>
+        <member name="P:Re.Application.OperationPlan.Stages">
+            <summary>Stages in deterministic execution order.</summary>
+        </member>
+        <member name="P:Re.Application.OperationPlan.TotalFiles">
+            <summary>Total planned files across all stages.</summary>
+        </member>
+        <member name="P:Re.Application.OperationPlan.TotalBytes">
+            <summary>Total planned bytes across all stages.</summary>
+        </member>
+        <member name="T:Re.Application.OperationStage">
+            <summary>One weighted, observable stage in an operation plan.</summary>
+        </member>
+        <member name="M:Re.Application.OperationStage.#ctor(System.String,System.String,System.Double,System.Int64,System.Int64)">
+            <summary>Creates a planned stage.</summary>
+        </member>
+        <member name="P:Re.Application.OperationStage.Key">
+            <summary>Stable key used by progress reports.</summary>
+        </member>
+        <member name="P:Re.Application.OperationStage.Title">
+            <summary>Human-readable, surface-neutral stage title.</summary>
+        </member>
+        <member name="P:Re.Application.OperationStage.Weight">
+            <summary>Relative contribution to overall progress.</summary>
+        </member>
+        <member name="P:Re.Application.OperationStage.TotalFiles">
+            <summary>Known file count, or zero when not applicable.</summary>
+        </member>
+        <member name="P:Re.Application.OperationStage.TotalBytes">
+            <summary>Known byte count, or zero when not applicable.</summary>
+        </member>
+        <member name="T:Re.Application.OperationProgressReporter">
+            <summary>Converts operation progress into monotonic product and ABI job snapshots.</summary>
+        </member>
+        <member name="M:Re.Application.OperationProgressReporter.#ctor(Re.Application.OperationPlan,Re.Abi.IJobContext)">
+            <summary>Creates a reporter and opens one weighted job child for each stage.</summary>
+        </member>
+        <member name="P:Re.Application.OperationProgressReporter.Current">
+            <summary>The most recently emitted progress snapshot.</summary>
+        </member>
+        <member name="M:Re.Application.OperationProgressReporter.Report(System.String,System.Int64,System.Int64,System.String,Re.Application.OperationStatus)">
+            <summary>Reports monotonic progress for one stage and returns the normalized snapshot.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonClient">
+            <summary>Connects to a daemon over its Unix domain socket, sends one request, and streams the
+            reply frames until the connection closes. Disconnecting mid-stream is a detach, not a cancel: the
+            daemon keeps the operation running so a later call can re-attach.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonClient.IsListeningAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Whether a daemon is currently accepting connections on the socket.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonClient.SendAsync(System.String,Re.Application.Operations.DaemonRequest,System.Threading.CancellationToken)">
+            <summary>Sends one request and yields each reply frame in order until the stream ends.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonSender">
+            <summary>Sends one request to a daemon and yields its reply frames. Defaults to a real Unix
+            domain socket via <see cref="T:Re.Application.Operations.DaemonClient"/>; a fake lets lifecycle logic be tested without a
+            socket.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonLifecycle">
+            <summary>The outcome of a lifecycle command, so a surface can report exactly what changed.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonLifecycle.AlreadyRunning">
+            <summary>A start found the daemon already listening; nothing was spawned.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonLifecycle.Started">
+            <summary>A start spawned the daemon and saw it begin listening.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonLifecycle.StartTimedOut">
+            <summary>A start spawned the daemon but it never began listening in time.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonLifecycle.NotRunning">
+            <summary>A stop found no running daemon.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonLifecycle.Stopped">
+            <summary>A stop asked the daemon to shut down and saw it stop listening.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonLifecycle.Signalled">
+            <summary>A stop fell back to signalling the recorded pid because the socket did not answer.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonLifecycle.StalePid">
+            <summary>A stop refused to signal because the pid file does not identify the process this
+            launcher started; the pid may have been reused, so nothing was killed.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonStatus">
+            <summary>A point-in-time view of the daemon for a status surface. <paramref name="PidAlive"/> is
+            true only when the recorded pid still matches its start time, so a reused pid reads as stale.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonStatus.#ctor(System.Boolean,System.Nullable{System.Int32},System.Boolean,System.String)">
+            <summary>A point-in-time view of the daemon for a status surface. <paramref name="PidAlive"/> is
+            true only when the recorded pid still matches its start time, so a reused pid reads as stale.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonGateway">
+            <summary>Client-side lifecycle over a daemon: start, stop, status, and the request round trips
+            the CLI drives. The transport and process spawn are seams, so this is unit-testable against an
+            in-process server and a fake launcher rather than a spawned binary.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.#ctor(System.String,System.String,Re.Application.Operations.IDaemonLauncher,Re.Application.Operations.DaemonSender,System.Nullable{System.TimeSpan})">
+            <summary>Creates a gateway over one socket and pid file, spawning through
+            <paramref name="launcher"/> and talking over <paramref name="sender"/> (a real socket by
+            default).</summary>
+        </member>
+        <member name="P:Re.Application.Operations.DaemonGateway.SocketPath">
+            <summary>The socket the daemon listens on.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.IsRunningAsync(System.Threading.CancellationToken)">
+            <summary>Whether a daemon is currently accepting connections.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.SendAsync(Re.Application.Operations.DaemonRequest,System.Threading.CancellationToken)">
+            <summary>Sends one request and yields its reply frames in order.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.CancelAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Asks the daemon to cancel one hosted operation. Cancellation is owned by the
+            operation's token, not by this connection; detaching the caller never cancels the work.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.AttachFirstAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Attaches and returns the very first frame — the earliest replayed snapshot, an error,
+            or a terminal status — then detaches. This is the machine-readable attach: one bounded,
+            point-in-time answer instead of a live stream that would block until the operation ends.
+            Null means the daemon ended the reply without a frame, i.e. it hosts no such operation.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.StartAsync(System.Threading.CancellationToken)">
+            <summary>Starts the daemon unless one is already listening, then waits for it to accept.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.StopAsync(System.Threading.CancellationToken)">
+            <summary>Asks a running daemon to shut down gracefully. Only when the socket stops answering
+            does it fall back to signalling the recorded pid — and only after proving the record still
+            names this launcher's process, so a reused pid is refused rather than killed.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonGateway.StatusAsync(System.Threading.CancellationToken)">
+            <summary>Reads the daemon's liveness and recorded pid without changing anything. A recorded
+            pid that no longer matches its start time reads as not alive, so a reused pid is never shown
+            as this daemon.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonPidRecord">
+            <summary>The identity recorded next to a daemon pid: the pid itself plus the process start time
+            (and, when the platform exposes it, the real uid). A pid alone is not an identity — the kernel
+            reuses pids — so anything that signals a recorded pid must first prove it still names the process
+            the launcher started. A record without a start time is the plain-integer shape older launchers
+            wrote: it may be reported, but it can never be verified and so is never signalled.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidRecord.#ctor(System.Int32,System.Nullable{System.Int64},System.Nullable{System.Int32})">
+            <summary>The identity recorded next to a daemon pid: the pid itself plus the process start time
+            (and, when the platform exposes it, the real uid). A pid alone is not an identity — the kernel
+            reuses pids — so anything that signals a recorded pid must first prove it still names the process
+            the launcher started. A record without a start time is the plain-integer shape older launchers
+            wrote: it may be reported, but it can never be verified and so is never signalled.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonPidFile">
+            <summary>The daemon's pid file: writes the current process's identity, reads it back, and gates
+            every signal on that identity still matching the live process. Two signals are offered so a
+            verified stop asks politely (SIGTERM) before escalating defensively (SIGKILL).</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidFile.WriteCurrent(System.String)">
+            <summary>Records the current process's identity at <paramref name="path"/>.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidFile.Read(System.String)">
+            <summary>Reads the recorded identity, or null when the file is absent or unreadable.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidFile.IsLive(Re.Application.Operations.DaemonPidRecord)">
+            <summary>Whether the recorded process is alive. A verified record must still match; a legacy
+            record with no start time falls back to bare liveness for reporting only.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidFile.Matches(Re.Application.Operations.DaemonPidRecord)">
+            <summary>Whether the recorded pid still names the process the launcher started. Comparing the
+            kernel's process start time is what makes a reused pid fail: a different process cannot share
+            the recorded start instant. A legacy record never matches.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidFile.DeleteIfOwned(System.String,System.Int32)">
+            <summary>Deletes the pid file only while it still names <paramref name="pid"/>, so a daemon
+            shutting down late cannot erase a newer daemon's record.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidFile.RequestStop(Re.Application.Operations.DaemonPidRecord)">
+            <summary>Sends SIGTERM to a verified record. False when the record no longer names the
+            launcher's process — the caller must report a stale pid file, not signal anything.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonPidFile.KillVerified(Re.Application.Operations.DaemonPidRecord)">
+            <summary>Sends SIGKILL to a verified record, the defensive step after a bounded graceful
+            wait. False when identity changed since the check, so a reused pid is never killed.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonProtocol">
+            <summary>The wire contract between the CLI and a running daemon. One request per connection,
+            answered by a stream of newline-delimited JSON frames; the connection closes when the stream
+            ends. The transport is surface-neutral: a submit names a neutral kind and target, and the
+            composition root supplies the delegate that turns it into real work.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonProtocol.List">
+            <summary>List every operation the daemon has hosted.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonProtocol.Attach">
+            <summary>Replay one operation's history and tail its live remainder.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonProtocol.Submit">
+            <summary>Start one operation and stream it from the first snapshot.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonProtocol.Cancel">
+            <summary>Request cancellation of one operation.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonProtocol.Status">
+            <summary>Confirm the daemon is answering.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonProtocol.Stop">
+            <summary>Ask the daemon to shut down gracefully.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonProtocol.WriteAsync``1(System.IO.Stream,``0,System.Threading.CancellationToken)">
+            <summary>Writes one JSON value as a single newline-terminated frame and flushes it.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonProtocol.ReadAsync``1(System.IO.TextReader,System.Threading.CancellationToken)">
+            <summary>Reads one newline-delimited JSON value, or null at end of stream.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonRequest">
+            <summary>A request the CLI sends to the daemon. Fields beyond <see cref="P:Re.Application.Operations.DaemonRequest.Op"/> apply only to the
+            operations that use them, so one flat shape covers every verb. A mod, pack or Java submit carries
+            the pending revision and generation the CLI recorded during its local prepare phase: the daemon
+            reconciles the instance and, on a full success, promotes that exact pending revision to active —
+            the same confirm the foreground path issues in-process, moved across the socket unchanged.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonRequest.#ctor(System.String,System.String,System.String,System.String,System.String,System.Nullable{System.Int64},System.String)">
+            <summary>A request the CLI sends to the daemon. Fields beyond <see cref="P:Re.Application.Operations.DaemonRequest.Op"/> apply only to the
+            operations that use them, so one flat shape covers every verb. A mod, pack or Java submit carries
+            the pending revision and generation the CLI recorded during its local prepare phase: the daemon
+            reconciles the instance and, on a full success, promotes that exact pending revision to active —
+            the same confirm the foreground path issues in-process, moved across the socket unchanged.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonOpSummary">
+            <summary>A compact, hostable view of one operation for the <c>ops list</c> surface.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonOpSummary.#ctor(System.String,System.String,System.String,System.Double,System.String,System.DateTimeOffset,System.Nullable{System.DateTimeOffset})">
+            <summary>A compact, hostable view of one operation for the <c>ops list</c> surface.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonFrame">
+            <summary>One frame in a daemon reply. Progress frames carry a live snapshot; an ack carries the
+            submitted operation id; an ops frame carries the list; an error carries a message.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonFrame.#ctor(System.String,Re.Application.OperationProgress,System.Collections.Generic.IReadOnlyList{Re.Application.Operations.DaemonOpSummary},System.String,System.String)">
+            <summary>One frame in a daemon reply. Progress frames carry a live snapshot; an ack carries the
+            submitted operation id; an ops frame carries the list; an error carries a message.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonFrame.Ack">
+            <summary>Acknowledges a submit or a command, optionally naming the operation.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonFrame.ProgressKind">
+            <summary>Carries one live progress snapshot.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonFrame.OpsKind">
+            <summary>Carries the list of hosted operations.</summary>
+        </member>
+        <member name="F:Re.Application.Operations.DaemonFrame.Error">
+            <summary>Carries a human-readable failure.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonRecovery">
+            <summary>The startup pass a restarted daemon runs before it serves: whatever the ledger still
+            holds in flight is exactly what the previous daemon never finished, so each such operation is
+            closed honestly as <see cref="F:Re.Application.OperationStatus.RecoveryRequired"/> and seeded back into the host,
+            where it lists and attaches with one final snapshot naming the interruption. It runs the kernel's
+            effect-level recovery once — that is what actually reconciles the interrupted effects — and folds
+            its summary into the snapshot each interrupted operation carries. It never re-runs the work:
+            resuming a reconcile from its middle is a separate concern the kernel does not model.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonRecovery.RunAsync(Re.Application.Operations.IOperationLedger,Re.Application.Operations.OperationSessionHost,System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task{System.String}},System.Threading.CancellationToken)">
+            <summary>Closes out every operation a crash interrupted. Loads the in-flight set; if it is
+            empty nothing ran, so recovery is skipped entirely. Otherwise <paramref name="recover"/> runs
+            once to reconcile the interrupted effects, and each entry is removed from the ledger and seeded
+            into <paramref name="host"/> as a terminal <see cref="F:Re.Application.OperationStatus.RecoveryRequired"/>
+            snapshot. A ledger or recover failure never sinks the daemon start — the worst case is one
+            redundant pass next time.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.SubmitSpec">
+            <summary>What a submit request resolves to: the work to host, or a reason it could not be
+            accepted. Kept surface-neutral so the server never learns what an operation actually does.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.SubmitSpec.#ctor(System.String,System.String,System.Func{System.IProgress{Re.Application.OperationProgress},System.Threading.CancellationToken,System.Threading.Tasks.Task{Re.Application.Operations.OperationTerminal}})">
+            <summary>What a submit request resolves to: the work to host, or a reason it could not be
+            accepted. Kept surface-neutral so the server never learns what an operation actually does.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.SubmitResolution">
+            <summary>The outcome of resolving a submit: the work to host, or a human reason it was refused.
+            Exactly one side is set.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.SubmitResolution.#ctor(Re.Application.Operations.SubmitSpec,System.String)">
+            <summary>The outcome of resolving a submit: the work to host, or a human reason it was refused.
+            Exactly one side is set.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.SubmitResolution.Accept(Re.Application.Operations.SubmitSpec)">
+            <summary>Accepts the request, naming the work to host.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.SubmitResolution.Refuse(System.String)">
+            <summary>Refuses the request with a human-readable reason.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonSubmitResolver">
+            <summary>Resolves a submit request into hostable work, asynchronously so a target name can be
+            resolved to an id before the operation is acked. The composition root supplies it, so the
+            transport stays free of any product knowledge.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonAlreadyRunningException">
+            <summary>Thrown when a daemon would have to displace one already alive on the same socket. The
+            live daemon's socket and pid file are left untouched; the caller reports the refusal instead of
+            taking over the endpoint.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonAlreadyRunningException.#ctor(System.String,System.Nullable{System.Int32})">
+            <summary>Creates the refusal for <paramref name="socketPath"/>, optionally naming the pid of
+            the daemon the record identifies.</summary>
+        </member>
+        <member name="P:Re.Application.Operations.DaemonAlreadyRunningException.SocketPath">
+            <summary>The socket a live daemon already owns.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.DaemonServer">
+            <summary>Listens on a Unix domain socket and answers one request per connection from an
+            <see cref="T:Re.Application.Operations.OperationSessionHost"/>. A submit or attach streams progress frames until the
+            operation ends; the connection closing does not stop the operation, which is the whole point —
+            a client can detach and re-attach a live view later.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonServer.#ctor(Re.Application.Operations.OperationSessionHost,Re.Application.Operations.DaemonSubmitResolver)">
+            <summary>Creates a server that hosts submitted work in <paramref name="host"/> and turns
+            submit requests into work through <paramref name="resolve"/>.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonServer.EnsureStartableAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>Verifies that no other launcher owns the endpoint, throwing
+            <see cref="T:Re.Application.Operations.DaemonAlreadyRunningException"/> without changing the socket or the pid file. A
+            caller that does preparatory work before binding (journal recovery, for instance) calls this
+            first so a second daemon refuses before it touches shared state.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.DaemonServer.RunAsync(System.String,System.Threading.CancellationToken,System.String)">
+            <summary>Binds the socket and serves until the token trips or a stop request arrives. A live
+            listener or a pid file that still identifies a live launcher process is refused with
+            <see cref="T:Re.Application.Operations.DaemonAlreadyRunningException"/> before the socket is touched; only a stale socket
+            is replaced. When <paramref name="pidPath"/> is given, the daemon records its own identity
+            there once bound and removes it on shutdown.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.IDaemonLauncher">
+            <summary>Starts the daemon process. Managing the launcher's own helper process is not a kernel
+            world effect, so it deliberately sits outside the effect journal: this is an ordinary detached
+            spawn of the same executable. A thin seam so lifecycle logic is testable with a fake that brings
+            a socket up in-process rather than spawning a real process.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.IDaemonLauncher.StartAsync(System.Threading.CancellationToken)">
+            <summary>Spawns a detached daemon and returns its process id, or null when the platform hides
+            it. The call returns once the process is launched, not once it is listening; the caller waits
+            for the socket to accept.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.OperationLedgerEntry">
+            <summary>One operation the ledger still holds in flight: enough to name it to a person after a
+            restart, never the work itself.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationLedgerEntry.#ctor(System.String,System.String,System.DateTimeOffset)">
+            <summary>One operation the ledger still holds in flight: enough to name it to a person after a
+            restart, never the work itself.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.IOperationLedger">
+            <summary>A durable set of the operations a daemon is currently running. The session host is
+            otherwise purely in-memory, so a crash erases every live operation object; this ledger is the
+            one thing that survives, and its whole contract is a set difference: an id recorded on start and
+            removed on end, so whatever remains after a restart is exactly what the previous daemon never
+            finished. It never records terminal outcomes — a clean end deletes the row — so it cannot grow
+            without bound and "present" always means "interrupted".</summary>
+        </member>
+        <member name="M:Re.Application.Operations.IOperationLedger.RecordStartedAsync(System.String,System.String,System.DateTimeOffset,System.Threading.CancellationToken)">
+            <summary>Records that an operation is now in flight, before its work touches the world.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.IOperationLedger.RecordEndedAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Removes an operation from the in-flight set when it reaches any terminal.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.IOperationLedger.LoadInflightAsync(System.Threading.CancellationToken)">
+            <summary>Every operation still recorded in flight — after a restart, exactly those a crash
+            interrupted.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.OperationSession">
+            <summary>One hosted operation: the work runs once, every reported snapshot is retained in a
+            bounded history and fanned out to live subscribers, and both the history and the live channels
+            close on the first terminal snapshot. All shared state is guarded by one lock, so a snapshot can
+            never slip between an attacher capturing history and subscribing to the live tail.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSession.Seeded(Re.Application.Operations.OperationSessionSnapshot,System.Int32)">
+            <summary>Builds a session that is already terminal — the shape a restarted daemon seeds from
+            its ledger so an operation a crash interrupted still lists and attaches, replaying one final
+            snapshot before ending. No work runs and cancellation is a no-op.</summary>
+        </member>
+        <member name="P:Re.Application.Operations.OperationSession.IsFinished">
+            <summary>Whether the operation has already published its terminal snapshot.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.OperationTerminal">
+            <summary>The terminal a submitted operation reaches, carried back to whoever awaits it and, when
+            the operation never published a terminal progress snapshot of its own, used to synthesize one so
+            every attached view still ends.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationTerminal.#ctor(Re.Application.OperationStatus,System.String)">
+            <summary>The terminal a submitted operation reaches, carried back to whoever awaits it and, when
+            the operation never published a terminal progress snapshot of its own, used to synthesize one so
+            every attached view still ends.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.OperationSessionSnapshot">
+            <summary>A durable, surface-neutral view of one operation the daemon is hosting.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSessionSnapshot.#ctor(System.String,System.String,Re.Application.OperationStatus,System.Double,System.String,System.DateTimeOffset,System.Nullable{System.DateTimeOffset})">
+            <summary>A durable, surface-neutral view of one operation the daemon is hosting.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.OperationTicket">
+            <summary>The handle returned by a submit: the operation id, whether the submit found work already
+            in flight rather than starting it, and a task that completes when the operation reaches its
+            terminal.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationTicket.#ctor(System.String,System.Boolean,System.Threading.Tasks.Task{Re.Application.Operations.OperationTerminal})">
+            <summary>The handle returned by a submit: the operation id, whether the submit found work already
+            in flight rather than starting it, and a task that completes when the operation reaches its
+            terminal.</summary>
+        </member>
+        <member name="T:Re.Application.Operations.OperationSessionHost">
+            <summary>Hosts long operations so their progress outlives any one attached client. Work runs once
+            per operation id; every snapshot it reports is retained in a bounded history and fanned out to
+            live subscribers, so a late attacher replays the history and then tails the live remainder until
+            the operation ends. This is the surface-neutral core behind "re-attach a live view".</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSessionHost.#ctor(System.Int32,Re.Application.Operations.IOperationLedger)">
+            <summary>Creates a host retaining at most <paramref name="historyLimit"/> snapshots per
+            operation, so an operation that reports for hours cannot grow without bound. A ledger, when
+            given, is threaded into every started session so its in-flight row survives a daemon crash.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSessionHost.Submit(System.String,System.String,System.Func{System.IProgress{Re.Application.OperationProgress},System.Threading.CancellationToken,System.Threading.Tasks.Task{Re.Application.Operations.OperationTerminal}})">
+            <summary>Starts one operation under a stable id, or returns the running one unchanged. The
+            delegate receives the progress sink every attached view observes; its returned terminal is
+            authoritative when the work published no terminal snapshot itself.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSessionHost.Seed(Re.Application.Operations.OperationSessionSnapshot)">
+            <summary>Inserts an already-terminal session a restart recovered from its ledger, so an
+            operation a crash interrupted still lists and attaches, replaying one final snapshot before
+            ending. A snapshot for an id already hosted is ignored — a live submit always wins.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSessionHost.List">
+            <summary>Snapshots every operation the host has hosted since it started, running or ended.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSessionHost.Cancel(System.String)">
+            <summary>Requests cancellation of one operation; false when no such operation is known.</summary>
+        </member>
+        <member name="M:Re.Application.Operations.OperationSessionHost.Attach(System.String,System.Threading.CancellationToken)">
+            <summary>Replays one operation's retained history and then tails its live snapshots until it
+            ends. An unknown id yields nothing; an already-ended operation yields its full history.</summary>
+        </member>
+        <member name="T:Re.Application.OperationThroughput">
+            <summary>A derived speed and time-remaining estimate for a running operation, surface-neutral so a
+            CLI or a future GUI renders the same numbers. A null <see cref="P:Re.Application.OperationThroughput.Remaining"/> means the estimate is
+            not yet meaningful — too few samples, no measured elapsed time, or an unknown total.</summary>
+            <param name="BytesPerSecond">Smoothed byte rate over the observed window, or zero when unknown.</param>
+            <param name="Remaining">Estimated time to completion, or null when it cannot be projected.</param>
+        </member>
+        <member name="M:Re.Application.OperationThroughput.#ctor(System.Double,System.Nullable{System.TimeSpan})">
+            <summary>A derived speed and time-remaining estimate for a running operation, surface-neutral so a
+            CLI or a future GUI renders the same numbers. A null <see cref="P:Re.Application.OperationThroughput.Remaining"/> means the estimate is
+            not yet meaningful — too few samples, no measured elapsed time, or an unknown total.</summary>
+            <param name="BytesPerSecond">Smoothed byte rate over the observed window, or zero when unknown.</param>
+            <param name="Remaining">Estimated time to completion, or null when it cannot be projected.</param>
+        </member>
+        <member name="P:Re.Application.OperationThroughput.BytesPerSecond">
+            <summary>Smoothed byte rate over the observed window, or zero when unknown.</summary>
+        </member>
+        <member name="P:Re.Application.OperationThroughput.Remaining">
+            <summary>Estimated time to completion, or null when it cannot be projected.</summary>
+        </member>
+        <member name="T:Re.Application.ThroughputEstimator">
+            <summary>Turns a series of timestamped progress samples into a smoothed byte rate and a
+            time-remaining projection. It is deliberately platform- and surface-neutral: it consumes plain
+            (timestamp, completed bytes, total bytes) samples so both a CLI progress line and a future GUI can
+            share one estimate, and it never reads a clock itself — the caller supplies each sample's time so
+            the estimator stays deterministic under test.</summary>
+        </member>
+        <member name="M:Re.Application.ThroughputEstimator.#ctor(System.Nullable{System.TimeSpan})">
+            <summary>Creates an estimator that smooths the rate over the most recent <paramref name="window"/>.</summary>
+            <param name="window">How far back samples contribute to the rate; older ones are dropped. A
+            few seconds keeps the rate responsive without letting one slow moment dominate.</param>
+        </member>
+        <member name="M:Re.Application.ThroughputEstimator.Observe(System.DateTimeOffset,System.Int64,System.Int64)">
+            <summary>Records one progress sample and returns the current estimate. Bytes are treated as
+            monotonic: a report that regresses is clamped to the last high-water mark, matching the
+            monotonic progress the reporter emits.</summary>
+            <param name="at">When this sample was observed.</param>
+            <param name="completedBytes">Bytes completed so far.</param>
+            <param name="totalBytes">Total bytes planned, or zero when unknown.</param>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationTarget">
+            <summary>An opaque subject selected for reconciliation.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationTarget.#ctor(System.String,System.String)">
+            <summary>An opaque subject selected for reconciliation.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationSourceConsent">
+            <summary>Source prefixes explicitly approved for one operation.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationSourceConsent.#ctor(System.Boolean,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>Source prefixes explicitly approved for one operation.</summary>
+        </member>
+        <member name="P:Re.Application.Reconciliation.ReconciliationSourceConsent.None">
+            <summary>Grants no outside reach.</summary>
+        </member>
+        <member name="P:Re.Application.Reconciliation.ReconciliationSourceConsent.All">
+            <summary>Grants every prefix declared by the selected ecosystem.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationApplyRequest">
+            <summary>Input for an effectful reconciliation.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationApplyRequest.#ctor(Re.Application.Reconciliation.ReconciliationTarget,Re.Application.Reconciliation.ReconciliationSourceConsent,System.Collections.Generic.IReadOnlyList{System.Int32})">
+            <summary>Input for an effectful reconciliation.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationSource">
+            <summary>One outside source declared by the selected ecosystem.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationSource.#ctor(System.String,System.String,System.String)">
+            <summary>One outside source declared by the selected ecosystem.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationStage">
+            <summary>One proposed stage in a reconciliation plan.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationStage.#ctor(System.Int32,System.Int32,System.Int32,System.Boolean,System.String,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>One proposed stage in a reconciliation plan.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationPlan">
+            <summary>A GUI-neutral dry-run result.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationPlan.#ctor(Re.Abi.PluginId,Re.Abi.EntityRef,System.Collections.Generic.IReadOnlyList{Re.Application.Reconciliation.ReconciliationStage},System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Application.Reconciliation.ReconciliationSource},System.Int64,System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Application.Reconciliation.ReconciliationSource})">
+            <summary>A GUI-neutral dry-run result.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationFailure">
+            <summary>One failed step and its stable diagnostic code.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationFailure.#ctor(Re.Kernel.Contracts.StepId,System.String)">
+            <summary>One failed step and its stable diagnostic code.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationRecovery">
+            <summary>One interrupted step classified before new effects began.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationRecovery.#ctor(Re.Kernel.Contracts.StepId,Re.Kernel.RecoveryCase,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>One interrupted step classified before new effects began.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationApplyResult">
+            <summary>The typed result of install or repair.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationApplyResult.#ctor(Re.Abi.PluginId,Re.Abi.EntityRef,Re.Application.OperationStatus,System.String,Re.Kernel.OutcomeKind,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{Re.Application.Reconciliation.ReconciliationFailure},System.Collections.Generic.IReadOnlyList{System.Int32},System.Collections.Generic.IReadOnlyList{Re.Application.Reconciliation.ReconciliationRecovery},System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>The typed result of install or repair.</summary>
+        </member>
+        <member name="P:Re.Application.Reconciliation.ReconciliationApplyResult.Succeeded">
+            <summary>Whether the requested desired state was fully reached.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationInspection">
+            <summary>Whether the current world satisfies the selected ecosystem's promises.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationInspection.#ctor(Re.Abi.PluginId,Re.Abi.EntityRef,System.Int32,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>Whether the current world satisfies the selected ecosystem's promises.</summary>
+        </member>
+        <member name="P:Re.Application.Reconciliation.ReconciliationInspection.IsSatisfied">
+            <summary>Whether every planned promise is present.</summary>
+        </member>
+        <member name="T:Re.Application.Reconciliation.ReconciliationWorkflow">
+            <summary>Routes and executes ecosystem reconciliation without depending on a user surface.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationWorkflow.#ctor(Re.Host.PluginHost,Re.Kernel.KernelWorkspace,Re.Kernel.IFetcher)">
+            <summary>Creates a workflow over the host and kernel surroundings.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationWorkflow.PlanAsync(Re.Application.Reconciliation.ReconciliationTarget,System.Threading.CancellationToken)">
+            <summary>Builds and validates a plan without applying an effect.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationWorkflow.InstallAsync(Re.Application.Reconciliation.ReconciliationApplyRequest,System.Threading.CancellationToken,System.IProgress{Re.Kernel.ReconcileProgress})">
+            <summary>Installs the selected subject from its desired state.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationWorkflow.RepairAsync(Re.Application.Reconciliation.ReconciliationApplyRequest,System.Threading.CancellationToken,System.IProgress{Re.Kernel.ReconcileProgress})">
+            <summary>Reconciles managed state while preserving declared seals.</summary>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationWorkflow.StageOverridesAsync(Re.Application.Reconciliation.ReconciliationTarget,System.String,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PlannedStep},System.Threading.CancellationToken)">
+            <summary>Admits a set of prepared override steps into an instance from a local archive the
+            person named. Each step reads one archive entry and writes it to a confined instance target
+            under the digest the caller promised; the session is granted exactly those write targets and
+            archive entries and nothing else, and no seals, because whether a target enters user-owned
+            storage was already consented when the steps were built. An empty set is a trivial success, so
+            a caller can always call this after an install without first checking for overrides.</summary>
+            <param name="target">The instance the overrides belong to, for the reported subject.</param>
+            <param name="archivePath">The local archive the entries are read from.</param>
+            <param name="steps">Prepared admission steps: a local-archive read paired with a confined
+            write, each promised by the override's digest.</param>
+            <param name="ct">Cancellation.</param>
+        </member>
+        <member name="M:Re.Application.Reconciliation.ReconciliationWorkflow.InspectAsync(Re.Application.Reconciliation.ReconciliationTarget,System.Threading.CancellationToken)">
+            <summary>Checks the same promises install and repair apply.</summary>
+        </member>
+        <member name="T:Re.Application.Snapshotting.SnapshotTarget">
+            <summary>One subject whose snapshot coverage is requested; the kind is required only when
+            several installed ecosystems claim the verb.</summary>
+        </member>
+        <member name="M:Re.Application.Snapshotting.SnapshotTarget.#ctor(System.String,System.String)">
+            <summary>One subject whose snapshot coverage is requested; the kind is required only when
+            several installed ecosystems claim the verb.</summary>
+        </member>
+        <member name="T:Re.Application.Snapshotting.SnapshotDescription">
+            <summary>The ecosystem that was selected and the plan it described.</summary>
+        </member>
+        <member name="M:Re.Application.Snapshotting.SnapshotDescription.#ctor(Re.Abi.EntityRef,Re.Abi.PluginId,Re.Vocab.Core.SnapshotPlan)">
+            <summary>The ecosystem that was selected and the plan it described.</summary>
+        </member>
+        <member name="T:Re.Application.Snapshotting.SnapshotWorkflow">
+            <summary>Routes a snapshot description request by the snapshotable verb, so a surface never
+            chooses an ecosystem by registration order and a kind that does not claim the verb is never
+            offered.</summary>
+        </member>
+        <member name="M:Re.Application.Snapshotting.SnapshotWorkflow.#ctor(Re.Host.PluginHost)">
+            <summary>Routes a snapshot description request by the snapshotable verb, so a surface never
+            chooses an ecosystem by registration order and a kind that does not claim the verb is never
+            offered.</summary>
+        </member>
+        <member name="M:Re.Application.Snapshotting.SnapshotWorkflow.DescribeAsync(Re.Application.Snapshotting.SnapshotTarget,System.Threading.CancellationToken)">
+            <summary>Asks the selected ecosystem what a snapshot of the subject would cover.</summary>
+        </member>
+    </members>
+</doc>

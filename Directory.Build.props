@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>13</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- The launcher, its SDK and the Ely.by auth library are separate repositories. Override
+         these on a machine or in CI; defaults match the local Rook workspace. -->
+    <RookRoot Condition="'$(RookRoot)' == ''">$(MSBuildThisFileDirectory)..\launcher</RookRoot>
+    <CoreRoot Condition="'$(CoreRoot)' == ''">$(MSBuildThisFileDirectory)..\launcher-core</CoreRoot>
+    <ReLibAuthElyByRoot Condition="'$(ReLibAuthElyByRoot)' == ''">$(MSBuildThisFileDirectory)..\..\ReProject.Repos\ReLib.Auth.ElyBy</ReLibAuthElyByRoot>
+  </PropertyGroup>
+</Project>

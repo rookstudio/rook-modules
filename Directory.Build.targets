@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <Authors>Hoxiee</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/rookstudio/rook-elyby</RepositoryUrl>
+  </PropertyGroup>
+</Project>

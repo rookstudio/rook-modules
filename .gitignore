@@ -1,0 +1,3 @@
+artifacts/
+registries/*/registry.json
+registries/*/packages/

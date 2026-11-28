@@ -1,0 +1,808 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Re.Vocab.Core</name>
+    </assembly>
+    <members>
+        <member name="T:Re.Vocab.Core.AspectId">
+            <summary>Names a verb a subject kind may opt into; a string rather than an enum, so the vocabulary grows by publishing a package, not by changing a frozen type.</summary>
+            <param name="Value">Stable aspect id, e.g. <c>re.vocab/launchable@1</c>.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.AspectId.#ctor(System.String)">
+            <summary>Names a verb a subject kind may opt into; a string rather than an enum, so the vocabulary grows by publishing a package, not by changing a frozen type.</summary>
+            <param name="Value">Stable aspect id, e.g. <c>re.vocab/launchable@1</c>.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.AspectId.Value">
+            <summary>Stable aspect id, e.g. <c>re.vocab/launchable@1</c>.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.AspectId.ToString">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Vocab.Core.Aspects">
+            <summary>The aspects the platform itself understands; claiming an aspect buys its platform behaviour, and claiming none is degradation, never failure.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Aspects.Launchable">
+            <summary>Can be started and supervised: library entry, launch, session accounting, exit codes, hooks and one "why did this not start" screen.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Aspects.Reconcilable">
+            <summary>Has a desired state that can be converged: dry-run, drift detection, resumable apply, rollback to a stage boundary, single-target repair.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Aspects.Snapshotable">
+            <summary>Can be captured and restored: snapshots before something risky, and cross-game backup by third-party plugins.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Aspects.Presentable">
+            <summary>Can describe its own settings as data: one schema drives a GUI settings screen and CLI flags alike.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Aspects.Enumerable">
+            <summary>Can list what is inside it, a page at a time, at any scale.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.SubjectKindDeclaration">
+            <summary>What an ecosystem says about one of its own kinds of subject; the platform routes on the claim and never learns what the kind means.</summary>
+            <param name="Kind">The ecosystem's own name for this kind, e.g. <c>eco:acme/profile</c>; opaque to the platform.</param>
+            <param name="Aspects">The verbs this kind answers; a claimed verb must have a contribution behind it, checked at resolve rather than at use.</param>
+            <param name="DisplayName">What a human should see; a localization key or a literal.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.SubjectKindDeclaration.#ctor(System.String,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.AspectId},System.String)">
+            <summary>What an ecosystem says about one of its own kinds of subject; the platform routes on the claim and never learns what the kind means.</summary>
+            <param name="Kind">The ecosystem's own name for this kind, e.g. <c>eco:acme/profile</c>; opaque to the platform.</param>
+            <param name="Aspects">The verbs this kind answers; a claimed verb must have a contribution behind it, checked at resolve rather than at use.</param>
+            <param name="DisplayName">What a human should see; a localization key or a literal.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.SubjectKindDeclaration.Kind">
+            <summary>The ecosystem's own name for this kind, e.g. <c>eco:acme/profile</c>; opaque to the platform.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SubjectKindDeclaration.Aspects">
+            <summary>The verbs this kind answers; a claimed verb must have a contribution behind it, checked at resolve rather than at use.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SubjectKindDeclaration.DisplayName">
+            <summary>What a human should see; a localization key or a literal.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.VocabularyPoints">
+            <summary>Where ecosystems declare their kinds and where third parties bind to verbs; static declarations only, no implementation (§12.3).</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.VocabularyPoints.SubjectKinds">
+            <summary>Every subject kind the platform knows, one contribution per kind; only the aspect list is read.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.VocabularyPoints.AspectProviders">
+            <summary>Implementations of a verb, contributed per subject kind; a plugin bound here serves every ecosystem that claims the verb, including later ones.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.VocabularyPoints.Sources">
+            <summary>Where each ecosystem needs to reach outside the machine, one contribution per prefix; read to ask for consent, and again to grant it. Declaring a source buys nothing on its own - a surface still has to be told yes.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.VocabularyPoints.StorageBoundaries">
+            <summary>Providers of subject-specific writable roots and protected subtrees; surfaces resolve these declarations instead of inventing storage layouts.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.IRichlyPresentable">
+            <summary>A command result that describes a richer presentation than a flat field list: an
+            ordered set of sections — detail blocks, tables and card galleries — each value carrying the
+            meaning a surface should colour by, and each card an optional image a surface may draw or ignore.
+            <para>Like <see cref="T:Re.Vocab.Core.IPresentableResult"/> it describes and never draws (ADR 0004), so the same
+            result feeds a terminal, a GUI or a machine-readable envelope. A result may implement both: a
+            rich-capable surface prefers <see cref="M:Re.Vocab.Core.IRichlyPresentable.Present"/>, a plain one falls back to
+            <see cref="M:Re.Vocab.Core.IPresentableResult.Describe"/>. The vocabulary names structure and meaning only — never
+            a colour, a widget or an ecosystem's concepts — so it stays surface- and ecosystem-neutral.</para></summary>
+        </member>
+        <member name="M:Re.Vocab.Core.IRichlyPresentable.Present">
+            <summary>The view to present, in display order.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.PresentationView">
+            <summary>A whole presentation: sections shown top to bottom.</summary>
+            <param name="Sections">The sections in display order.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.PresentationView.#ctor(System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PresentationSection})">
+            <summary>A whole presentation: sections shown top to bottom.</summary>
+            <param name="Sections">The sections in display order.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentationView.Sections">
+            <summary>The sections in display order.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.PresentationView.Detail(System.String,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PresentedField})">
+            <summary>A view of a single detail block.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.PresentationSection">
+            <summary>One section of a view. A concrete section is a <see cref="T:Re.Vocab.Core.FieldsSection"/>,
+            <see cref="T:Re.Vocab.Core.TableSection"/> or <see cref="T:Re.Vocab.Core.CardsSection"/>; the abstract base carries only the
+            optional heading every section shares.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentationSection.Title">
+            <summary>An optional heading for the section, or null for an untitled block.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.FieldsSection">
+            <summary>A key/value detail block: labelled values in display order.</summary>
+            <param name="Fields">The fields to show.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.FieldsSection.#ctor(System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PresentedField})">
+            <summary>A key/value detail block: labelled values in display order.</summary>
+            <param name="Fields">The fields to show.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.FieldsSection.Fields">
+            <summary>The fields to show.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.TableSection">
+            <summary>A table with a header row and body rows. Each row has one value per column, in
+            column order; a short row is padded with "not set" values by the surface. A value may carry an
+            image instead of text, so a column can be a picture column a drawing surface fills.</summary>
+            <param name="Columns">Column headings, left to right.</param>
+            <param name="Rows">Body rows, each a list of values aligned to <paramref name="Columns"/>.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.TableSection.#ctor(System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PresentedValue}})">
+            <summary>A table with a header row and body rows. Each row has one value per column, in
+            column order; a short row is padded with "not set" values by the surface. A value may carry an
+            image instead of text, so a column can be a picture column a drawing surface fills.</summary>
+            <param name="Columns">Column headings, left to right.</param>
+            <param name="Rows">Body rows, each a list of values aligned to <paramref name="Columns"/>.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.TableSection.Columns">
+            <summary>Column headings, left to right.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.TableSection.Rows">
+            <summary>Body rows, each a list of values aligned to <paramref name="Columns"/>.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.CardsSection">
+            <summary>A gallery of cards, each a small titled detail with an optional image.</summary>
+            <param name="Cards">The cards, in display order.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.CardsSection.#ctor(System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PresentedCard})">
+            <summary>A gallery of cards, each a small titled detail with an optional image.</summary>
+            <param name="Cards">The cards, in display order.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.CardsSection.Cards">
+            <summary>The cards, in display order.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.PresentedCard">
+            <summary>One card: a heading, an optional image drawn beside or above the detail, and its own
+            fields.</summary>
+            <param name="Title">The card's heading.</param>
+            <param name="Image">An image to draw with the card, or null for a text-only card.</param>
+            <param name="Fields">The card's labelled values, in display order.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.PresentedCard.#ctor(System.String,Re.Vocab.Core.ImageRef,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PresentedField})">
+            <summary>One card: a heading, an optional image drawn beside or above the detail, and its own
+            fields.</summary>
+            <param name="Title">The card's heading.</param>
+            <param name="Image">An image to draw with the card, or null for a text-only card.</param>
+            <param name="Fields">The card's labelled values, in display order.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedCard.Title">
+            <summary>The card's heading.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedCard.Image">
+            <summary>An image to draw with the card, or null for a text-only card.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedCard.Fields">
+            <summary>The card's labelled values, in display order.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedCard.TitleEmphasis">
+            <summary>The meaning the card's title carries, so a surface can colour a selected or a
+            failed card by that meaning rather than by re-reading its text.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.PresentedField">
+            <summary>One labelled value carrying a semantic emphasis.</summary>
+            <param name="Label">A localization key or literal for a human.</param>
+            <param name="Value">The value and the meaning it carries.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.PresentedField.#ctor(System.String,Re.Vocab.Core.PresentedValue)">
+            <summary>One labelled value carrying a semantic emphasis.</summary>
+            <param name="Label">A localization key or literal for a human.</param>
+            <param name="Value">The value and the meaning it carries.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedField.Label">
+            <summary>A localization key or literal for a human.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedField.Value">
+            <summary>The value and the meaning it carries.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.PresentedField.Of(System.String,System.String)">
+            <summary>A neutral field whose value carries no particular meaning.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.PresentedField.Of(System.String,System.String,Re.Vocab.Core.Emphasis)">
+            <summary>A field whose value carries a meaning a surface should colour by.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.PresentedValue">
+            <summary>A value plus the meaning a surface colours by; the text is null for "not set".</summary>
+            <param name="Text">The value as text, or null when there is none.</param>
+            <param name="Emphasis">The meaning the value carries.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.PresentedValue.#ctor(System.String,Re.Vocab.Core.Emphasis)">
+            <summary>A value plus the meaning a surface colours by; the text is null for "not set".</summary>
+            <param name="Text">The value as text, or null when there is none.</param>
+            <param name="Emphasis">The meaning the value carries.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedValue.Text">
+            <summary>The value as text, or null when there is none.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedValue.Emphasis">
+            <summary>The meaning the value carries.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PresentedValue.Image">
+            <summary>An image this value depicts instead of its text — a drawing surface renders it (a
+            skin head in a table's picture column); a surface that cannot draw falls back to
+            <see cref="P:Re.Vocab.Core.PresentedValue.Text"/>. Null for an ordinary textual value.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.Emphasis">
+            <summary>The meaning a value or a card title carries, so a surface chooses colour once by
+            meaning rather than re-sniffing it from text at each surface. Neutral of any palette: a surface
+            maps these to its own colours.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Emphasis.Neutral">
+            <summary>Ordinary text; the surface's default foreground.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Emphasis.Positive">
+            <summary>Something present, enabled, healthy or selected.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Emphasis.Accent">
+            <summary>A recommendation or a headline worth the eye.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Emphasis.Info">
+            <summary>A neutral informational note.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Emphasis.Warning">
+            <summary>A caveat, a snapshot, a pre-release — proceed knowingly.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Emphasis.Negative">
+            <summary>A failure or a negative state.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Emphasis.Muted">
+            <summary>Low-priority text: ids, timestamps, secondary detail.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.ImageCrop">
+            <summary>A pixel rectangle inside a raster image, in image coordinates. It is how a producer
+            says "this part is the face" without the surface knowing the image format: a surface samples the
+            region, a surface that ignores crops draws the whole image.</summary>
+            <param name="X">Left edge in pixels.</param>
+            <param name="Y">Top edge in pixels.</param>
+            <param name="Width">Region width in pixels; must be positive.</param>
+            <param name="Height">Region height in pixels; must be positive.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.ImageCrop.#ctor(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>A pixel rectangle inside a raster image, in image coordinates. It is how a producer
+            says "this part is the face" without the surface knowing the image format: a surface samples the
+            region, a surface that ignores crops draws the whole image.</summary>
+            <param name="X">Left edge in pixels.</param>
+            <param name="Y">Top edge in pixels.</param>
+            <param name="Width">Region width in pixels; must be positive.</param>
+            <param name="Height">Region height in pixels; must be positive.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageCrop.X">
+            <summary>Left edge in pixels.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageCrop.Y">
+            <summary>Top edge in pixels.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageCrop.Width">
+            <summary>Region width in pixels; must be positive.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageCrop.Height">
+            <summary>Region height in pixels; must be positive.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.ImageRef">
+            <summary>A reference to an image a surface may render inline (a terminal as coloured cells, a GUI
+            as a bitmap) or ignore entirely. The bytes are addressed by <paramref name="Source"/>, never
+            embedded, so the vocabulary carries no image codec and a surface that cannot draw simply skips
+            it.</summary>
+            <param name="Role">What the image depicts, so a surface picks a fitting renderer without parsing
+            the source.</param>
+            <param name="Source">Where the image bytes are — a local file path in this launcher; empty when
+            only a <see cref="P:Re.Vocab.Core.ImageRef.FallbackSeed"/> is available.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.ImageRef.#ctor(Re.Vocab.Core.ImageRole,System.String)">
+            <summary>A reference to an image a surface may render inline (a terminal as coloured cells, a GUI
+            as a bitmap) or ignore entirely. The bytes are addressed by <paramref name="Source"/>, never
+            embedded, so the vocabulary carries no image codec and a surface that cannot draw simply skips
+            it.</summary>
+            <param name="Role">What the image depicts, so a surface picks a fitting renderer without parsing
+            the source.</param>
+            <param name="Source">Where the image bytes are — a local file path in this launcher; empty when
+            only a <see cref="P:Re.Vocab.Core.ImageRef.FallbackSeed"/> is available.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageRef.Role">
+            <summary>What the image depicts, so a surface picks a fitting renderer without parsing
+            the source.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageRef.Source">
+            <summary>Where the image bytes are — a local file path in this launcher; empty when
+            only a <see cref="P:Re.Vocab.Core.ImageRef.FallbackSeed"/> is available.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageRef.FallbackSeed">
+            <summary>A short deterministic seed a surface may use to synthesize a placeholder when the
+            source is absent or unreadable — a procedural avatar or icon derived from an id, so a card
+            is never blank.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageRef.Caption">
+            <summary>An optional short label a surface may show as the image's own caption — a drawing
+            surface that frames may give the image its own titled sub-panel beside the detail, while a
+            surface that ignores images ignores this too. Null for an uncaptioned image.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ImageRef.Crop">
+            <summary>The region a producer wants the surface to show, or null for the whole image. A
+            game that knows its avatar atlas (a face at a fixed offset in a skin) supplies it here; the
+            surface stays format-neutral and only samples pixels.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.ImageRole">
+            <summary>What an image depicts. Neutral of any ecosystem: a surface maps a role to a concrete
+            renderer (an avatar may use the producer's <see cref="P:Re.Vocab.Core.ImageRef.Crop"/>, an icon drawn whole) as
+            its own policy.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.ImageRole.Avatar">
+            <summary>A portrait of a person or account — a surface may crop to the producer's face
+            region or centre-crop when none is given.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.ImageRole.Icon">
+            <summary>A square icon standing for a thing (an instance, a pack).</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.ImageRole.Emblem">
+            <summary>A small emblem or logo (a loader, a provider).</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.ImageRole.Generic">
+            <summary>An image with no particular treatment.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.SourceDeclaration">
+            <summary>Where an ecosystem needs to reach outside the machine, declared before it plans
+            anything. An ecosystem that fetches content cannot be granted its targets alone: the bytes come
+            from somewhere, and "somewhere" is the part a person actually cares about. So the reach is
+            declared as data, shown, consented to once, and enforced by prefix — a step naming a source
+            outside the consented set is refused before the first byte, whatever the plan says it is
+            for.</summary>
+            <param name="Kind">The effect family this source belongs to, e.g. <c>net</c>; the same string a
+            step's <c>Effect</c> carries, so a grant and a step meet on one word.</param>
+            <param name="Prefix">Opaque address prefix the ecosystem needs, e.g.
+            <c>https://libraries.minecraft.net/</c>. Compared by prefix on a separator boundary, never
+            parsed: the platform learns no scheme, host or path grammar from it. A trailing separator is what
+            makes a prefix cover a subtree rather than one exact address.</param>
+            <param name="Purpose">Why, in the ecosystem's own words, surfaced verbatim next to the prefix
+            when consent is asked for. A prefix without a reason is a prompt a person cannot answer.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.SourceDeclaration.#ctor(System.String,System.String,System.String)">
+            <summary>Where an ecosystem needs to reach outside the machine, declared before it plans
+            anything. An ecosystem that fetches content cannot be granted its targets alone: the bytes come
+            from somewhere, and "somewhere" is the part a person actually cares about. So the reach is
+            declared as data, shown, consented to once, and enforced by prefix — a step naming a source
+            outside the consented set is refused before the first byte, whatever the plan says it is
+            for.</summary>
+            <param name="Kind">The effect family this source belongs to, e.g. <c>net</c>; the same string a
+            step's <c>Effect</c> carries, so a grant and a step meet on one word.</param>
+            <param name="Prefix">Opaque address prefix the ecosystem needs, e.g.
+            <c>https://libraries.minecraft.net/</c>. Compared by prefix on a separator boundary, never
+            parsed: the platform learns no scheme, host or path grammar from it. A trailing separator is what
+            makes a prefix cover a subtree rather than one exact address.</param>
+            <param name="Purpose">Why, in the ecosystem's own words, surfaced verbatim next to the prefix
+            when consent is asked for. A prefix without a reason is a prompt a person cannot answer.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.SourceDeclaration.Kind">
+            <summary>The effect family this source belongs to, e.g. <c>net</c>; the same string a
+            step's <c>Effect</c> carries, so a grant and a step meet on one word.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SourceDeclaration.Prefix">
+            <summary>Opaque address prefix the ecosystem needs, e.g.
+            <c>https://libraries.minecraft.net/</c>. Compared by prefix on a separator boundary, never
+            parsed: the platform learns no scheme, host or path grammar from it. A trailing separator is what
+            makes a prefix cover a subtree rather than one exact address.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SourceDeclaration.Purpose">
+            <summary>Why, in the ecosystem's own words, surfaced verbatim next to the prefix
+            when consent is asked for. A prefix without a reason is a prompt a person cannot answer.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.WritableRootDeclaration">
+            <summary>A writable opaque storage target declared by the ecosystem that owns the subject kind.</summary>
+            <param name="Kind">The effect family that writes this target, e.g. <c>fs</c>.</param>
+            <param name="Target">Opaque target prefix; no physical path grammar is exposed to the platform.</param>
+            <param name="Custody">Who owns the target. A foreign target cannot be declared writable.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.WritableRootDeclaration.#ctor(System.String,System.String,Re.Vocab.Core.Custody)">
+            <summary>A writable opaque storage target declared by the ecosystem that owns the subject kind.</summary>
+            <param name="Kind">The effect family that writes this target, e.g. <c>fs</c>.</param>
+            <param name="Target">Opaque target prefix; no physical path grammar is exposed to the platform.</param>
+            <param name="Custody">Who owns the target. A foreign target cannot be declared writable.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.WritableRootDeclaration.Kind">
+            <summary>The effect family that writes this target, e.g. <c>fs</c>.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.WritableRootDeclaration.Target">
+            <summary>Opaque target prefix; no physical path grammar is exposed to the platform.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.WritableRootDeclaration.Custody">
+            <summary>Who owns the target. A foreign target cannot be declared writable.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.SealedSubtreeDeclaration">
+            <summary>A subtree that remains protected inside an otherwise writable root.</summary>
+            <param name="Kind">The effect family whose writes the protection covers.</param>
+            <param name="Prefix">Opaque target prefix covered by the protection.</param>
+            <param name="Reason">Stable machine-readable reason for the protection, suitable for consent and diagnostics.</param>
+            <param name="Custody">Who owns the protected content.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.SealedSubtreeDeclaration.#ctor(System.String,System.String,System.String,Re.Vocab.Core.Custody)">
+            <summary>A subtree that remains protected inside an otherwise writable root.</summary>
+            <param name="Kind">The effect family whose writes the protection covers.</param>
+            <param name="Prefix">Opaque target prefix covered by the protection.</param>
+            <param name="Reason">Stable machine-readable reason for the protection, suitable for consent and diagnostics.</param>
+            <param name="Custody">Who owns the protected content.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.SealedSubtreeDeclaration.Kind">
+            <summary>The effect family whose writes the protection covers.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SealedSubtreeDeclaration.Prefix">
+            <summary>Opaque target prefix covered by the protection.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SealedSubtreeDeclaration.Reason">
+            <summary>Stable machine-readable reason for the protection, suitable for consent and diagnostics.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SealedSubtreeDeclaration.Custody">
+            <summary>Who owns the protected content.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.StorageBoundaryDeclaration">
+            <summary>The storage authority an ecosystem requests for one subject, expressed only as opaque targets.</summary>
+            <param name="WritableRoots">Target prefixes the subject's operations may request permission to write.</param>
+            <param name="SealedSubtrees">Protected subtrees that require the platform's separate seal policy.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.StorageBoundaryDeclaration.#ctor(System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.WritableRootDeclaration},System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.SealedSubtreeDeclaration})">
+            <summary>The storage authority an ecosystem requests for one subject, expressed only as opaque targets.</summary>
+            <param name="WritableRoots">Target prefixes the subject's operations may request permission to write.</param>
+            <param name="SealedSubtrees">Protected subtrees that require the platform's separate seal policy.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.StorageBoundaryDeclaration.WritableRoots">
+            <summary>Target prefixes the subject's operations may request permission to write.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.StorageBoundaryDeclaration.SealedSubtrees">
+            <summary>Protected subtrees that require the platform's separate seal policy.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.IStorageBoundaryProvider">
+            <summary>Describes ecosystem-owned storage boundaries without teaching the platform what a subject means.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.IStorageBoundaryProvider.DescribeAsync(Re.Abi.EntityRef,System.Threading.CancellationToken)">
+            <summary>Returns the writable roots and protected subtrees for <paramref name="subject"/> without performing effects.</summary>
+            <param name="subject">The opaque subject whose storage boundaries are requested.</param>
+            <param name="ct">Cancellation.</param>
+        </member>
+        <member name="T:Re.Vocab.Core.Custody">
+            <summary>How honestly the platform can promise anything about a resource, computed from what a realm and an owner allow, never declared by hope.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Custody.Owned">
+            <summary>The platform put it there and may change or remove it.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Custody.Borrowed">
+            <summary>Someone else owns it; the platform may mutate a declared subtree through a custodian, only with a restore recipe recorded first.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Custody.Foreign">
+            <summary>Someone else owns it and the platform may only read; never deleted or rewritten.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.Verification">
+            <summary>How much can be verified about a resource, which bounds every promise built on it.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Verification.ByteExact">
+            <summary>Bytes can be fingerprinted and compared exactly. Rollback and deduplication are real.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Verification.RevisionToken">
+            <summary>Only a revision token is available (an ETag, a generation); drift is detectable, byte-level rollback is not.</summary>
+        </member>
+        <member name="F:Re.Vocab.Core.Verification.None">
+            <summary>Nothing can be verified. Every promise degrades to supervision and reporting.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.Promises">
+            <summary>What the platform will and will not promise about one resource, derived from its custody
+            and verifiability; a surface must show the false cells rather than hide them.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.Promises.#ctor(Re.Vocab.Core.Custody,Re.Vocab.Core.Verification)">
+            <summary>What the platform will and will not promise about one resource, derived from its custody
+            and verifiability; a surface must show the false cells rather than hide them.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.Promises.ByteRollback">
+            <summary>Whether the platform can put the bytes back exactly as they were.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.Promises.Deletable">
+            <summary>Whether the platform may delete it at all.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.Promises.DriftDetectable">
+            <summary>Whether the platform can tell that someone else changed it.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.Promises.Deduplicable">
+            <summary>Whether bytes can be shared with another subject instead of copied.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.Promises.Caveat">
+            <summary>Why a promise is missing, in words a surface can show verbatim; null when everything this resource could promise, it does.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.SnapshotPlan">
+            <summary>What an ecosystem answers when asked to snapshot a subject; a partial answer with declared exclusions is legal and expected.</summary>
+            <param name="Targets">Opaque targets the snapshot covers.</param>
+            <param name="Promises">What can be promised about restoring it.</param>
+            <param name="Excluded">Targets deliberately left out, each with the reason a human should see.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.SnapshotPlan.#ctor(System.Collections.Generic.IReadOnlyList{System.String},Re.Vocab.Core.Promises,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.String,System.String}})">
+            <summary>What an ecosystem answers when asked to snapshot a subject; a partial answer with declared exclusions is legal and expected.</summary>
+            <param name="Targets">Opaque targets the snapshot covers.</param>
+            <param name="Promises">What can be promised about restoring it.</param>
+            <param name="Excluded">Targets deliberately left out, each with the reason a human should see.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.SnapshotPlan.Targets">
+            <summary>Opaque targets the snapshot covers.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SnapshotPlan.Promises">
+            <summary>What can be promised about restoring it.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SnapshotPlan.Excluded">
+            <summary>Targets deliberately left out, each with the reason a human should see.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.EnumerationRequest">
+            <summary>One generic enumeration request; the cursor is opaque to the platform.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.EnumerationRequest.#ctor(System.String,System.Int32)">
+            <summary>One generic enumeration request; the cursor is opaque to the platform.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.EnumerationEntry">
+            <summary>One enumerated subject, independent of what the ecosystem calls it.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.EnumerationEntry.#ctor(System.String,System.String,System.String)">
+            <summary>One enumerated subject, independent of what the ecosystem calls it.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.EnumerationPage">
+            <summary>One page of subjects and an optional continuation cursor.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.EnumerationPage.#ctor(System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.EnumerationEntry},System.String)">
+            <summary>One page of subjects and an optional continuation cursor.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.IEnumerableSubject">
+            <summary>The <see cref="F:Re.Vocab.Core.Aspects.Enumerable"/> verb: a kind can list its own subjects through one
+            platform command without contributing a game-specific parser.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.IEnumerableSubject.EnumerateAsync(Re.Vocab.Core.EnumerationRequest,System.Threading.CancellationToken)">
+            <summary>Returns one bounded page for the selected kind.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.ISnapshotable">
+            <summary>The <see cref="F:Re.Vocab.Core.Aspects.Snapshotable"/> verb; a plugin bound here serves every conforming ecosystem, including later ones.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.ISnapshotable.DescribeAsync(Re.Abi.EntityRef,System.Threading.CancellationToken)">
+            <summary>Describes what a snapshot of <paramref name="subject"/> would cover, without taking one; a surface shows the exclusions before anything is captured.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.LaunchRequest">
+            <summary>Surface-supplied inputs for one launch. Values remain opaque to the platform; the
+            selected ecosystem validates and interprets them.</summary>
+            <param name="Identity">An optional identity selected for this launch.</param>
+            <param name="ExecutableTarget">An optional exact executable selected for this launch.</param>
+            <param name="Offline">Whether this launch must run without an online session; ecosystems that
+            have no offline mode ignore it.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.LaunchRequest.#ctor(System.String,System.String,System.Boolean)">
+            <summary>Surface-supplied inputs for one launch. Values remain opaque to the platform; the
+            selected ecosystem validates and interprets them.</summary>
+            <param name="Identity">An optional identity selected for this launch.</param>
+            <param name="ExecutableTarget">An optional exact executable selected for this launch.</param>
+            <param name="Offline">Whether this launch must run without an online session; ecosystems that
+            have no offline mode ignore it.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchRequest.Identity">
+            <summary>An optional identity selected for this launch.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchRequest.ExecutableTarget">
+            <summary>An optional exact executable selected for this launch.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchRequest.Offline">
+            <summary>Whether this launch must run without an online session; ecosystems that
+            have no offline mode ignore it.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.ILaunchable">
+            <summary>The <see cref="F:Re.Vocab.Core.Aspects.Launchable"/> verb.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.ILaunchable.DescribeAsync(Re.Abi.EntityRef,Re.Vocab.Core.LaunchRequest,System.Threading.CancellationToken)">
+            <summary>Describes how to start <paramref name="subject"/> for the supplied selections,
+            including who will own the process.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.ILaunchable.StartAsync(Re.Abi.EntityRef,Re.Vocab.Core.LaunchRequest,Re.Vocab.Core.LaunchDescription,Re.Kernel.Contracts.IProcessStarter,System.Threading.CancellationToken)">
+            <summary>Runs the ecosystem's launch pipeline through the platform's process boundary. The
+            ecosystem decides how to assemble the invocation; only the supplied starter can create it.
+            <paramref name="approved"/> is the description whose exact effects were approved.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.LaunchDescription">
+            <summary>How to start a subject; arguments carry secret references, never values — a reference is resolved at launch and never appears in a dry-run, plan, log or exported manifest.</summary>
+            <param name="Executable">Opaque target of the thing to run.</param>
+            <param name="Arguments">Argument templates; a <c>SecretRef</c> appears as a placeholder the kernel substitutes at launch, keeping tokens out of every diagnostic surface.</param>
+            <param name="WorkingArea">Opaque filesystem target used as the working directory.</param>
+            <param name="Areas">Filesystem targets keyed by the placeholders the process request will use.</param>
+            <param name="Secrets">The secret references this launch needs, by placeholder name.</param>
+            <param name="Ownership">Who will own the process.</param>
+            <param name="Caveat">What the platform cannot promise about this launch, shown verbatim.</param>
+            <param name="PreLaunch">Auxiliary processes to run, in order, before the main one; a non-zero exit aborts the launch before the main process starts.</param>
+            <param name="PostExit">Auxiliary processes to run, in order, after the main one has exited; run only when the main process actually started.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.LaunchDescription.#ctor(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,Re.Abi.SecretRef},Re.Kernel.Contracts.ProcessOwnership,System.String,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.LaunchHook},System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.LaunchHook})">
+            <summary>How to start a subject; arguments carry secret references, never values — a reference is resolved at launch and never appears in a dry-run, plan, log or exported manifest.</summary>
+            <param name="Executable">Opaque target of the thing to run.</param>
+            <param name="Arguments">Argument templates; a <c>SecretRef</c> appears as a placeholder the kernel substitutes at launch, keeping tokens out of every diagnostic surface.</param>
+            <param name="WorkingArea">Opaque filesystem target used as the working directory.</param>
+            <param name="Areas">Filesystem targets keyed by the placeholders the process request will use.</param>
+            <param name="Secrets">The secret references this launch needs, by placeholder name.</param>
+            <param name="Ownership">Who will own the process.</param>
+            <param name="Caveat">What the platform cannot promise about this launch, shown verbatim.</param>
+            <param name="PreLaunch">Auxiliary processes to run, in order, before the main one; a non-zero exit aborts the launch before the main process starts.</param>
+            <param name="PostExit">Auxiliary processes to run, in order, after the main one has exited; run only when the main process actually started.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.Executable">
+            <summary>Opaque target of the thing to run.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.Arguments">
+            <summary>Argument templates; a <c>SecretRef</c> appears as a placeholder the kernel substitutes at launch, keeping tokens out of every diagnostic surface.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.WorkingArea">
+            <summary>Opaque filesystem target used as the working directory.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.Areas">
+            <summary>Filesystem targets keyed by the placeholders the process request will use.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.Secrets">
+            <summary>The secret references this launch needs, by placeholder name.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.Ownership">
+            <summary>Who will own the process.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.Caveat">
+            <summary>What the platform cannot promise about this launch, shown verbatim.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.PreLaunch">
+            <summary>Auxiliary processes to run, in order, before the main one; a non-zero exit aborts the launch before the main process starts.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchDescription.PostExit">
+            <summary>Auxiliary processes to run, in order, after the main one has exited; run only when the main process actually started.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.LaunchHook">
+            <summary>An auxiliary process a launch runs around the main one — a pre-launch or post-exit
+            hook — declared up front as a fully tokenized invocation the platform supervises and journals
+            exactly like the main process, never as a shell string the kernel runs blind. It deliberately
+            carries no secrets: a hook is the person's own command, and the launch's credentials must not
+            reach it.</summary>
+            <param name="Label">A human name for this hook, shown in consent text and diagnostics.</param>
+            <param name="Executable">Opaque target of the executable to start (an interpreter such as a shell, or any program).</param>
+            <param name="Arguments">Argument tokens, in order; the whole command, already split, never a string the kernel splits.</param>
+            <param name="WorkingArea">Opaque filesystem target used as the working directory.</param>
+            <param name="Areas">Filesystem targets keyed by the placeholders the arguments or environment use; empty when the command names none.</param>
+            <param name="Environment">Environment additions for the hook process, by variable name.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.LaunchHook.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>An auxiliary process a launch runs around the main one — a pre-launch or post-exit
+            hook — declared up front as a fully tokenized invocation the platform supervises and journals
+            exactly like the main process, never as a shell string the kernel runs blind. It deliberately
+            carries no secrets: a hook is the person's own command, and the launch's credentials must not
+            reach it.</summary>
+            <param name="Label">A human name for this hook, shown in consent text and diagnostics.</param>
+            <param name="Executable">Opaque target of the executable to start (an interpreter such as a shell, or any program).</param>
+            <param name="Arguments">Argument tokens, in order; the whole command, already split, never a string the kernel splits.</param>
+            <param name="WorkingArea">Opaque filesystem target used as the working directory.</param>
+            <param name="Areas">Filesystem targets keyed by the placeholders the arguments or environment use; empty when the command names none.</param>
+            <param name="Environment">Environment additions for the hook process, by variable name.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchHook.Label">
+            <summary>A human name for this hook, shown in consent text and diagnostics.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchHook.Executable">
+            <summary>Opaque target of the executable to start (an interpreter such as a shell, or any program).</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchHook.Arguments">
+            <summary>Argument tokens, in order; the whole command, already split, never a string the kernel splits.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchHook.WorkingArea">
+            <summary>Opaque filesystem target used as the working directory.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchHook.Areas">
+            <summary>Filesystem targets keyed by the placeholders the arguments or environment use; empty when the command names none.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.LaunchHook.Environment">
+            <summary>Environment additions for the hook process, by variable name.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.IPresentable">
+            <summary>The <see cref="F:Re.Vocab.Core.Aspects.Presentable"/> verb: settings as data, so one schema drives a GUI form and a CLI flag set alike (ADR 0004).</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.IPresentable.DescribeAsync(Re.Abi.EntityRef,System.Threading.CancellationToken)">
+            <summary>Describes the settings of <paramref name="subject"/> as fields, in display order.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.SettingField">
+            <summary>One editable setting, described rather than drawn.</summary>
+            <param name="Name">Stable field name.</param>
+            <param name="Type">Wire shape: <c>string</c>, <c>int</c>, <c>bool</c>, <c>enum</c>.</param>
+            <param name="Label">Localization key or literal for a human.</param>
+            <param name="Default">Default as text, or null when there is none.</param>
+            <param name="Choices">Allowed values for an enum field.</param>
+            <param name="ReadOnly">Whether a surface must show it without offering to change it.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.SettingField.#ctor(System.String,System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Boolean)">
+            <summary>One editable setting, described rather than drawn.</summary>
+            <param name="Name">Stable field name.</param>
+            <param name="Type">Wire shape: <c>string</c>, <c>int</c>, <c>bool</c>, <c>enum</c>.</param>
+            <param name="Label">Localization key or literal for a human.</param>
+            <param name="Default">Default as text, or null when there is none.</param>
+            <param name="Choices">Allowed values for an enum field.</param>
+            <param name="ReadOnly">Whether a surface must show it without offering to change it.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.SettingField.Name">
+            <summary>Stable field name.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SettingField.Type">
+            <summary>Wire shape: <c>string</c>, <c>int</c>, <c>bool</c>, <c>enum</c>.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SettingField.Label">
+            <summary>Localization key or literal for a human.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SettingField.Default">
+            <summary>Default as text, or null when there is none.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SettingField.Choices">
+            <summary>Allowed values for an enum field.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.SettingField.ReadOnly">
+            <summary>Whether a surface must show it without offering to change it.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.ResultField">
+            <summary>One labelled value in a presented result.</summary>
+            <param name="Label">Localization key or literal for a human.</param>
+            <param name="Value">The value as text, or null for "not set".</param>
+        </member>
+        <member name="M:Re.Vocab.Core.ResultField.#ctor(System.String,System.String)">
+            <summary>One labelled value in a presented result.</summary>
+            <param name="Label">Localization key or literal for a human.</param>
+            <param name="Value">The value as text, or null for "not set".</param>
+        </member>
+        <member name="P:Re.Vocab.Core.ResultField.Label">
+            <summary>Localization key or literal for a human.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.ResultField.Value">
+            <summary>The value as text, or null for "not set".</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.IPresentableResult">
+            <summary>A command result that describes how to present itself as data; a surface renders the fields and the result never draws (ADR 0004, invariant 8).</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.IPresentableResult.Describe">
+            <summary>The fields to show, in display order.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.ICommandOutcome">
+            <summary>A command result that says whether what was asked for actually happened; a surface turns that one bit into the process exit code, so a script can branch on it.</summary>
+            <remarks>
+            <para>Deliberately separate from <see cref="T:Re.Vocab.Core.IPresentableResult"/>: a result can be worth drawing
+            without being able to fail (a listing), and a result can report failure without drawing itself
+            (a machine-readable run). A result implementing neither is a success, which is what every
+            read-only command is, so nothing has to opt in to being fine.</para>
+            <para>It carries no message. What went wrong is already in the result's own fields, and a second
+            place to say it is a second place for the two to disagree.</para>
+            </remarks>
+        </member>
+        <member name="P:Re.Vocab.Core.ICommandOutcome.Succeeded">
+            <summary>Whether the command achieved what it was asked to achieve. A refusal the caller can
+            act on - a consent gate that was not opened - is not a failure; something that ran and did
+            not work is.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.PlannedStep">
+            <summary>One step an ecosystem wants applied, paired with the fingerprints it promises afterwards; without a promise a step gets no post-check, no skip-when-satisfied and no adoption after a crash.</summary>
+            <param name="Step">The step envelope, its payload opaque to the platform.</param>
+            <param name="Expected">Promised fingerprints, keyed by effect target.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.PlannedStep.#ctor(Re.Kernel.Contracts.StepEnvelope,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>One step an ecosystem wants applied, paired with the fingerprints it promises afterwards; without a promise a step gets no post-check, no skip-when-satisfied and no adoption after a crash.</summary>
+            <param name="Step">The step envelope, its payload opaque to the platform.</param>
+            <param name="Expected">Promised fingerprints, keyed by effect target.</param>
+        </member>
+        <member name="P:Re.Vocab.Core.PlannedStep.Step">
+            <summary>The step envelope, its payload opaque to the platform.</summary>
+        </member>
+        <member name="P:Re.Vocab.Core.PlannedStep.Expected">
+            <summary>Promised fingerprints, keyed by effect target.</summary>
+        </member>
+        <member name="T:Re.Vocab.Core.Promise">
+            <summary>How a promise is spelled: <c>algorithm:hex</c>, lower case. A promise computed from
+            bytes in hand and one copied out of a publisher's manifest are then the same kind of token, and
+            the post-check comparing them is a string comparison over a self-describing address. Every
+            ecosystem spelling this itself is how a platform ends up comparing two things that were never
+            comparable and calling the difference corruption.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.Promise.Of(System.ReadOnlySpan{System.Byte})">
+            <summary>The promise for content the planner already holds.</summary>
+            <param name="content">The exact bytes the step will place.</param>
+        </member>
+        <member name="M:Re.Vocab.Core.Promise.Published(System.String,System.String)">
+            <summary>The promise for content a publisher already named, so a plan can be verified
+            against the digest its source published rather than one the platform invented.</summary>
+            <param name="algorithm">The publisher's hash name, e.g. <c>sha1</c>.</param>
+            <param name="hex">The published digest, in any case.</param>
+        </member>
+        <member name="T:Re.Vocab.Core.IReconcilable">
+            <summary>The <see cref="F:Re.Vocab.Core.Aspects.Reconcilable"/> verb: an ecosystem states what it wants as steps; the platform decides when, in what order and whether at all.</summary>
+        </member>
+        <member name="M:Re.Vocab.Core.IReconcilable.PlanAsync(Re.Abi.EntityRef,System.Threading.CancellationToken)">
+            <summary>Describes the steps that would bring <paramref name="subject"/> to its desired state, in dependency order; called before apply and again on retry, so it must be a pure function of the desired state, not of prior progress.</summary>
+        </member>
+    </members>
+</doc>

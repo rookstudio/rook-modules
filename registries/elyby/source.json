@@ -1,0 +1,9 @@
+{
+  "id": "elyby",
+  "displayName": "Ely.by provider",
+  "publisher": "Rook Studio",
+  "tier": "community",
+  "enabled": true,
+  "tags": ["accounts", "elyby"],
+  "homepage": "https://github.com/rookstudio/rook-elyby"
+}

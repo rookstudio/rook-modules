@@ -1,0 +1,316 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Re.Kernel.Contracts</name>
+    </assembly>
+    <members>
+        <member name="T:Re.Kernel.Contracts.Effect">
+            <summary>One declared external effect: what a step touches, addressed opaquely.</summary>
+            <param name="Kind">Open-ended effect family, e.g. <c>fs</c> or <c>net</c>; a string, not an enum.</param>
+            <param name="Target">Opaque address within <paramref name="Kind"/>; compared but never parsed.</param>
+            <param name="Write">Whether the effect mutates <paramref name="Target"/>; the one distinction the kernel reads.</param>
+            <param name="ExactBytes">Exact representation size a bounded read must yield; null when the
+            effect carries no byte-count promise.</param>
+        </member>
+        <member name="M:Re.Kernel.Contracts.Effect.#ctor(System.String,System.String,System.Boolean,System.Nullable{System.Int64})">
+            <summary>One declared external effect: what a step touches, addressed opaquely.</summary>
+            <param name="Kind">Open-ended effect family, e.g. <c>fs</c> or <c>net</c>; a string, not an enum.</param>
+            <param name="Target">Opaque address within <paramref name="Kind"/>; compared but never parsed.</param>
+            <param name="Write">Whether the effect mutates <paramref name="Target"/>; the one distinction the kernel reads.</param>
+            <param name="ExactBytes">Exact representation size a bounded read must yield; null when the
+            effect carries no byte-count promise.</param>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Effect.Kind">
+            <summary>Open-ended effect family, e.g. <c>fs</c> or <c>net</c>; a string, not an enum.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Effect.Target">
+            <summary>Opaque address within <paramref name="Kind"/>; compared but never parsed.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Effect.Write">
+            <summary>Whether the effect mutates <paramref name="Target"/>; the one distinction the kernel reads.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Effect.ExactBytes">
+            <summary>Exact representation size a bounded read must yield; null when the
+            effect carries no byte-count promise.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.ICapability">
+            <summary>An unforgeable, attenuable handle to a bounded set of external effects; the kernel only
+            hands handles out, never accepts one, so a fabricated handle performs nothing.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ICapability.Effects">
+            <summary>The effects this handle covers, authored by the kernel from the step's declaration.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ICapability.IsRevoked">
+            <summary>True once the handle stopped granting anything; a revoked handle fails every
+            subsequent use, which is how a step is cancelled against uncooperative code.</summary>
+        </member>
+        <member name="M:Re.Kernel.Contracts.ICapability.Attenuate(System.Collections.Generic.IReadOnlyList{Re.Kernel.Contracts.Effect})">
+            <summary>Derives a narrower handle covering <paramref name="subset"/>; throws when it is not
+            covered by <see cref="P:Re.Kernel.Contracts.ICapability.Effects"/>. Attenuation only ever narrows, and the derived handle is
+            revoked independently of this one.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.Diagnostic">
+            <summary>A machine-readable reason something is inactive, blocked, refused or diverged: a code,
+            and where known a subject, contributing package and journal position. The run-time reason for
+            one failure, distinct from the resolve-time <see cref="T:Re.Abi.ContributionStatus"/> verdict.</summary>
+            <param name="Code">Stable diagnostic code, e.g. <c>capacity.exhausted</c>.</param>
+            <param name="Subject">The stored entity this concerns, when there is one.</param>
+            <param name="Source">The package to blame, when it is known.</param>
+            <param name="JournalRef">Opaque journal position of the full record, when set during an operation.</param>
+        </member>
+        <member name="M:Re.Kernel.Contracts.Diagnostic.#ctor(System.String,System.Nullable{Re.Abi.EntityRef},System.Nullable{Re.Abi.PluginId},System.String)">
+            <summary>A machine-readable reason something is inactive, blocked, refused or diverged: a code,
+            and where known a subject, contributing package and journal position. The run-time reason for
+            one failure, distinct from the resolve-time <see cref="T:Re.Abi.ContributionStatus"/> verdict.</summary>
+            <param name="Code">Stable diagnostic code, e.g. <c>capacity.exhausted</c>.</param>
+            <param name="Subject">The stored entity this concerns, when there is one.</param>
+            <param name="Source">The package to blame, when it is known.</param>
+            <param name="JournalRef">Opaque journal position of the full record, when set during an operation.</param>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Diagnostic.Code">
+            <summary>Stable diagnostic code, e.g. <c>capacity.exhausted</c>.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Diagnostic.Subject">
+            <summary>The stored entity this concerns, when there is one.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Diagnostic.Source">
+            <summary>The package to blame, when it is known.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Diagnostic.JournalRef">
+            <summary>Opaque journal position of the full record, when set during an operation.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.OperationId">
+            <summary>Identifies a long-running operation: an addressable object that outlives the surface
+            and the process that started it.</summary>
+        </member>
+        <member name="M:Re.Kernel.Contracts.OperationId.#ctor(System.String)">
+            <summary>Identifies a long-running operation: an addressable object that outlives the surface
+            and the process that started it.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.Payload">
+            <summary>Schema-tagged opaque bytes: the kernel can route, journal and compare a payload but
+            never interpret it; reading requires the <paramref name="SchemaId"/>'s schema, known only to
+            the contributing package.</summary>
+            <param name="SchemaId">Stable id of the schema describing <paramref name="Bytes"/>, owned by the payload's author.</param>
+            <param name="Bytes">The payload bytes; opaque to the kernel.</param>
+        </member>
+        <member name="M:Re.Kernel.Contracts.Payload.#ctor(System.String,System.ReadOnlyMemory{System.Byte})">
+            <summary>Schema-tagged opaque bytes: the kernel can route, journal and compare a payload but
+            never interpret it; reading requires the <paramref name="SchemaId"/>'s schema, known only to
+            the contributing package.</summary>
+            <param name="SchemaId">Stable id of the schema describing <paramref name="Bytes"/>, owned by the payload's author.</param>
+            <param name="Bytes">The payload bytes; opaque to the kernel.</param>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Payload.SchemaId">
+            <summary>Stable id of the schema describing <paramref name="Bytes"/>, owned by the payload's author.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Payload.Bytes">
+            <summary>The payload bytes; opaque to the kernel.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.ProcessSpec">
+            <summary>A process invocation as tokens, never as a shell command. Paths and argument meanings
+            stay opaque to the kernel; it checks only the declared process and filesystem effects.</summary>
+            <param name="Executable">Opaque target of the executable to start.</param>
+            <param name="Arguments">Argument tokens, in order.</param>
+            <param name="WorkingArea">Opaque filesystem target used as the child's working directory.</param>
+            <param name="Areas">Filesystem targets keyed by placeholders in arguments or environment values;
+            the platform resolves them only after the corresponding read rights have been checked.</param>
+            <param name="Environment">Environment additions, by variable name.</param>
+            <param name="Secrets">Secret references keyed by placeholders in arguments or environment values;
+            values exist only inside the vault callback that starts and supervises the child.</param>
+            <param name="WaitForExit">Whether the child is supervised through exit.</param>
+            <param name="Censor">Literal values to replace in captured output, by replacement text.</param>
+            <param name="Ownership">Whether the platform supervises the child or intentionally hands it off.</param>
+        </member>
+        <member name="M:Re.Kernel.Contracts.ProcessSpec.#ctor(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,Re.Abi.SecretRef},System.Boolean,System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},Re.Kernel.Contracts.ProcessOwnership)">
+            <summary>A process invocation as tokens, never as a shell command. Paths and argument meanings
+            stay opaque to the kernel; it checks only the declared process and filesystem effects.</summary>
+            <param name="Executable">Opaque target of the executable to start.</param>
+            <param name="Arguments">Argument tokens, in order.</param>
+            <param name="WorkingArea">Opaque filesystem target used as the child's working directory.</param>
+            <param name="Areas">Filesystem targets keyed by placeholders in arguments or environment values;
+            the platform resolves them only after the corresponding read rights have been checked.</param>
+            <param name="Environment">Environment additions, by variable name.</param>
+            <param name="Secrets">Secret references keyed by placeholders in arguments or environment values;
+            values exist only inside the vault callback that starts and supervises the child.</param>
+            <param name="WaitForExit">Whether the child is supervised through exit.</param>
+            <param name="Censor">Literal values to replace in captured output, by replacement text.</param>
+            <param name="Ownership">Whether the platform supervises the child or intentionally hands it off.</param>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.Executable">
+            <summary>Opaque target of the executable to start.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.Arguments">
+            <summary>Argument tokens, in order.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.WorkingArea">
+            <summary>Opaque filesystem target used as the child's working directory.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.Areas">
+            <summary>Filesystem targets keyed by placeholders in arguments or environment values;
+            the platform resolves them only after the corresponding read rights have been checked.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.Environment">
+            <summary>Environment additions, by variable name.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.Secrets">
+            <summary>Secret references keyed by placeholders in arguments or environment values;
+            values exist only inside the vault callback that starts and supervises the child.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.WaitForExit">
+            <summary>Whether the child is supervised through exit.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.Censor">
+            <summary>Literal values to replace in captured output, by replacement text.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessSpec.Ownership">
+            <summary>Whether the platform supervises the child or intentionally hands it off.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.ProcessOwnership">
+            <summary>Who owns a process after it starts.</summary>
+        </member>
+        <member name="F:Re.Kernel.Contracts.ProcessOwnership.Platform">
+            <summary>The platform supervises it through exit.</summary>
+        </member>
+        <member name="F:Re.Kernel.Contracts.ProcessOwnership.Handoff">
+            <summary>Control is deliberately handed to another owner.</summary>
+        </member>
+        <member name="F:Re.Kernel.Contracts.ProcessOwnership.Detached">
+            <summary>The child deliberately outlives the platform.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.ProcessOutcome">
+            <summary>One typed conclusion for a process start request.</summary>
+            <param name="Started">Whether a child process was created.</param>
+            <param name="Successful">Exit zero for a supervised child, or a successful detached start.</param>
+            <param name="ExitCode">Observed exit code; null when detached or never started.</param>
+            <param name="StandardOutput">Bounded, censored tail of stdout; null when detached.</param>
+            <param name="StandardError">Bounded, censored tail of stderr; null when detached.</param>
+            <param name="Error">Why the child did not start or complete normally.</param>
+            <param name="Duration">Observed wall-clock duration.</param>
+        </member>
+        <member name="M:Re.Kernel.Contracts.ProcessOutcome.#ctor(System.Boolean,System.Boolean,System.Nullable{System.Int32},System.String,System.String,System.String,System.TimeSpan)">
+            <summary>One typed conclusion for a process start request.</summary>
+            <param name="Started">Whether a child process was created.</param>
+            <param name="Successful">Exit zero for a supervised child, or a successful detached start.</param>
+            <param name="ExitCode">Observed exit code; null when detached or never started.</param>
+            <param name="StandardOutput">Bounded, censored tail of stdout; null when detached.</param>
+            <param name="StandardError">Bounded, censored tail of stderr; null when detached.</param>
+            <param name="Error">Why the child did not start or complete normally.</param>
+            <param name="Duration">Observed wall-clock duration.</param>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessOutcome.Started">
+            <summary>Whether a child process was created.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessOutcome.Successful">
+            <summary>Exit zero for a supervised child, or a successful detached start.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessOutcome.ExitCode">
+            <summary>Observed exit code; null when detached or never started.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessOutcome.StandardOutput">
+            <summary>Bounded, censored tail of stdout; null when detached.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessOutcome.StandardError">
+            <summary>Bounded, censored tail of stderr; null when detached.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessOutcome.Error">
+            <summary>Why the child did not start or complete normally.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.ProcessOutcome.Duration">
+            <summary>Observed wall-clock duration.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.IProcessStarter">
+            <summary>A process boundary supplied by the platform to contributed code. The implementation owns
+            authorization, journalling and the actual start; callers can only submit one tokenized request.</summary>
+        </member>
+        <member name="M:Re.Kernel.Contracts.IProcessStarter.StartAsync(Re.Kernel.Contracts.ProcessSpec,System.Threading.CancellationToken)">
+            <summary>Requests one process invocation and returns its typed outcome.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.QuestionId">
+            <summary>Identifies one pending question; unanswered questions are journalled so an operation
+            can wait for a human without holding a thread or terminal.</summary>
+        </member>
+        <member name="M:Re.Kernel.Contracts.QuestionId.#ctor(System.String)">
+            <summary>Identifies one pending question; unanswered questions are journalled so an operation
+            can wait for a human without holding a thread or terminal.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.Question">
+            <summary>A typed request for a human decision and the only channel to a human that contributed
+            code has. Carries no text, default or deadline — those live in the payload's schema, so a new
+            kind of question is a schema release, not a change to this type.</summary>
+            <param name="Id">This question's identity.</param>
+            <param name="Body">What is being asked, opaque to the kernel; its schema defines a valid answer, the default and any deadline.</param>
+            <param name="Blocking">Whether the operation may proceed while unanswered; non-blocking questions are reported in the outcome.</param>
+        </member>
+        <member name="M:Re.Kernel.Contracts.Question.#ctor(Re.Kernel.Contracts.QuestionId,Re.Kernel.Contracts.Payload,System.Boolean)">
+            <summary>A typed request for a human decision and the only channel to a human that contributed
+            code has. Carries no text, default or deadline — those live in the payload's schema, so a new
+            kind of question is a schema release, not a change to this type.</summary>
+            <param name="Id">This question's identity.</param>
+            <param name="Body">What is being asked, opaque to the kernel; its schema defines a valid answer, the default and any deadline.</param>
+            <param name="Blocking">Whether the operation may proceed while unanswered; non-blocking questions are reported in the outcome.</param>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Question.Id">
+            <summary>This question's identity.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Question.Body">
+            <summary>What is being asked, opaque to the kernel; its schema defines a valid answer, the default and any deadline.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.Question.Blocking">
+            <summary>Whether the operation may proceed while unanswered; non-blocking questions are reported in the outcome.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.StepId">
+            <summary>Identifies one step within a plan; stable across a re-plan so a journalled intent
+            matches its step after a crash.</summary>
+        </member>
+        <member name="M:Re.Kernel.Contracts.StepId.#ctor(System.String)">
+            <summary>Identifies one step within a plan; stable across a re-plan so a journalled intent
+            matches its step after a crash.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.Reversibility">
+            <summary>Whether a step can be taken back; the kernel reads only this — never the recipe — to
+            cut a plan into stages where a stage is the unit of compensation and consent.</summary>
+        </member>
+        <member name="F:Re.Kernel.Contracts.Reversibility.Compensable">
+            <summary>A compensating step exists; the kernel may undo this step within its stage.</summary>
+        </member>
+        <member name="F:Re.Kernel.Contracts.Reversibility.Irreversible">
+            <summary>Cannot be undone; forces a stage boundary and requires explicit consent.</summary>
+        </member>
+        <member name="T:Re.Kernel.Contracts.StepEnvelope">
+            <summary>A unit of external effect as data; the kernel schedules, validates, journals and
+            executes a step without understanding it. Carries no cost, preconditions or compensation
+            recipe — those belong in <see cref="P:Re.Kernel.Contracts.StepEnvelope.Body"/>, read by the step's own executor.</summary>
+            <param name="Id">This step's identity within the plan.</param>
+            <param name="Effects">Everything this step touches, declared up front; the handle it receives covers exactly this set.</param>
+            <param name="Reversibility">What lets the kernel place stage boundaries before any byte is written.</param>
+            <param name="Interruptible">Whether the step may be abandoned mid-flight; if false, only cancelled at its own boundary.</param>
+            <param name="Body">The step's own instructions, opaque to the kernel.</param>
+        </member>
+        <member name="M:Re.Kernel.Contracts.StepEnvelope.#ctor(Re.Kernel.Contracts.StepId,System.Collections.Generic.IReadOnlyList{Re.Kernel.Contracts.Effect},Re.Kernel.Contracts.Reversibility,System.Boolean,Re.Kernel.Contracts.Payload)">
+            <summary>A unit of external effect as data; the kernel schedules, validates, journals and
+            executes a step without understanding it. Carries no cost, preconditions or compensation
+            recipe — those belong in <see cref="P:Re.Kernel.Contracts.StepEnvelope.Body"/>, read by the step's own executor.</summary>
+            <param name="Id">This step's identity within the plan.</param>
+            <param name="Effects">Everything this step touches, declared up front; the handle it receives covers exactly this set.</param>
+            <param name="Reversibility">What lets the kernel place stage boundaries before any byte is written.</param>
+            <param name="Interruptible">Whether the step may be abandoned mid-flight; if false, only cancelled at its own boundary.</param>
+            <param name="Body">The step's own instructions, opaque to the kernel.</param>
+        </member>
+        <member name="P:Re.Kernel.Contracts.StepEnvelope.Id">
+            <summary>This step's identity within the plan.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.StepEnvelope.Effects">
+            <summary>Everything this step touches, declared up front; the handle it receives covers exactly this set.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.StepEnvelope.Reversibility">
+            <summary>What lets the kernel place stage boundaries before any byte is written.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.StepEnvelope.Interruptible">
+            <summary>Whether the step may be abandoned mid-flight; if false, only cancelled at its own boundary.</summary>
+        </member>
+        <member name="P:Re.Kernel.Contracts.StepEnvelope.Body">
+            <summary>The step's own instructions, opaque to the kernel.</summary>
+        </member>
+    </members>
+</doc>
