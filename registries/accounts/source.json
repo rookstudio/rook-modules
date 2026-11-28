@@ -4,6 +4,6 @@
   "publisher": "Rook Studio",
   "tier": "official",
   "enabled": true,
-  "tags": ["accounts", "microsoft"],
+  "tags": ["accounts", "microsoft", "elyby"],
   "homepage": "https://github.com/rookstudio/rook-modules"
 }

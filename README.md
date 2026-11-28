@@ -1,13 +1,14 @@
 # Rook Modules
 
 Official non-game modules for Rook, published independently from the base launcher. This repository
-currently owns the Microsoft/Xbox account provider:
+currently owns the account providers:
 
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
+- `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 
-It is an `optional` registry entry; the base launcher does not bundle it. Community modules,
-including the Ely.by provider, live in the separate `rook-community` repository and are not part of
-the official index.
+Both are `optional` registry entries; the base launcher does not bundle either. Ely.by is an
+independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
+the official account-provider set. Third-party providers can ship from their own repositories.
 
 ## Build
 
@@ -17,9 +18,11 @@ The workspace expects sibling checkouts:
 ../launcher
 ../launcher-core
 ../ReProject.Repos/ReLib.Auth.Microsoft
+../ReProject.Repos/ReLib.Auth.ElyBy
 ```
 
-Override `RookRoot`, `CoreRoot` and `ReLibAuthMicrosoftRoot` for another layout.
+Override `RookRoot`, `CoreRoot`, `ReLibAuthMicrosoftRoot` and `ReLibAuthElyByRoot` for another
+layout.
 
 ```bash
 ./scripts/package-module.sh
