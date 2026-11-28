@@ -1572,15 +1572,15 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "/home/hoshi/Projects/ReLauncherEx/rook-elyby/modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj",
+      "projectUniqueName": "/home/hoshi/Projects/ReLauncherEx/rook-modules/modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj",
       "projectName": "Re.Module.Accounts.ElyBy",
-      "projectPath": "/home/hoshi/Projects/ReLauncherEx/rook-elyby/modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj",
+      "projectPath": "/home/hoshi/Projects/ReLauncherEx/rook-modules/modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj",
       "packagesPath": "/home/hoshi/.nuget/packages/",
-      "outputPath": "/home/hoshi/Projects/ReLauncherEx/rook-elyby/modules/Re.Module.Accounts.ElyBy/obj/",
+      "outputPath": "/home/hoshi/Projects/ReLauncherEx/rook-modules/modules/Re.Module.Accounts.ElyBy/obj/",
       "projectStyle": "PackageReference",
       "centralPackageVersionsManagementEnabled": true,
       "configFilePaths": [
-        "/home/hoshi/Projects/ReLauncherEx/rook-elyby/nuget.config",
+        "/home/hoshi/Projects/ReLauncherEx/rook-modules/nuget.config",
         "/home/hoshi/.nuget/NuGet/NuGet.Config"
       ],
       "originalTargetFrameworks": [
@@ -1602,8 +1602,8 @@
             "/home/hoshi/Projects/ReLauncherEx/launcher/src/Re.Module.Sdk/Re.Module.Sdk.csproj": {
               "projectPath": "/home/hoshi/Projects/ReLauncherEx/launcher/src/Re.Module.Sdk/Re.Module.Sdk.csproj"
             },
-            "/home/hoshi/Projects/ReLauncherEx/rook-elyby/src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj": {
-              "projectPath": "/home/hoshi/Projects/ReLauncherEx/rook-elyby/src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj"
+            "/home/hoshi/Projects/ReLauncherEx/rook-modules/src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj": {
+              "projectPath": "/home/hoshi/Projects/ReLauncherEx/rook-modules/src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj"
             }
           }
         }

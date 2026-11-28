@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Re.Module.Accounts.Microsoft</AssemblyName>
+    <RootNamespace>Re.Module.Accounts.Microsoft</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.Accounts\Re.Accounts.csproj" />
+    <ProjectReference Include="..\..\src\Re.Accounts.Microsoft\Re.Accounts.Microsoft.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

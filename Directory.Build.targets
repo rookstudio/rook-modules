@@ -3,6 +3,6 @@
     <Authors>Hoxiee</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
-    <RepositoryUrl>https://github.com/rookstudio/rook-elyby</RepositoryUrl>
+    <RepositoryUrl>https://github.com/rookstudio/rook-modules</RepositoryUrl>
   </PropertyGroup>
 </Project>

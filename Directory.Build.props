@@ -14,5 +14,6 @@
     <RookRoot Condition="'$(RookRoot)' == ''">$(MSBuildThisFileDirectory)..\launcher</RookRoot>
     <CoreRoot Condition="'$(CoreRoot)' == ''">$(MSBuildThisFileDirectory)..\launcher-core</CoreRoot>
     <ReLibAuthElyByRoot Condition="'$(ReLibAuthElyByRoot)' == ''">$(MSBuildThisFileDirectory)..\..\ReProject.Repos\ReLib.Auth.ElyBy</ReLibAuthElyByRoot>
+    <ReLibAuthMicrosoftRoot Condition="'$(ReLibAuthMicrosoftRoot)' == ''">$(MSBuildThisFileDirectory)..\..\ReProject.Repos\ReLib.Auth.Microsoft</ReLibAuthMicrosoftRoot>
   </PropertyGroup>
 </Project>

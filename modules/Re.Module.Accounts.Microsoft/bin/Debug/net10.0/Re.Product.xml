@@ -1,0 +1,1343 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Re.Product</name>
+    </assembly>
+    <members>
+        <member name="T:Re.Product.IAccountListing">
+            <summary>A read-only listing of accounts a completer offers, each described the way a person
+            recognises it: the display name and provider, not the opaque id.</summary>
+        </member>
+        <member name="M:Re.Product.IAccountListing.ListAsync(System.Threading.CancellationToken)">
+            <summary>Every account as a completion candidate: its stable id as the value, and a
+            description a person reads.</summary>
+        </member>
+        <member name="T:Re.Product.AccountCompleter">
+            <summary>Completes an account argument or <c>--account</c> option from the live account listing,
+            narrowed by the typed prefix.</summary>
+        </member>
+        <member name="M:Re.Product.AccountCompleter.#ctor(Re.Product.IAccountListing)">
+            <summary>Completes an account argument or <c>--account</c> option from the live account listing,
+            narrowed by the typed prefix.</summary>
+        </member>
+        <member name="M:Re.Product.AccountCompleter.CompleteAsync(Re.Contracts.Commands.CompletionRequest,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Product.ConsoleOperationProgress">
+            <summary>Draws a live one-line operation progress view — stage, percentage, bytes, speed and ETA —
+            onto a text writer, redrawing in place as reports arrive. It is the CLI's progress adapter: it
+            consumes the same surface-neutral <see cref="T:Re.Application.OperationProgress"/> a future GUI would, derives
+            speed and ETA with a <see cref="T:Re.Application.ThroughputEstimator"/>, and writes only to the error stream so it
+            never contaminates a machine-readable result on standard output. In <c>--json</c> mode it is
+            simply not attached, so nothing is drawn.</summary>
+        </member>
+        <member name="M:Re.Product.ConsoleOperationProgress.#ctor(System.IO.TextWriter,System.Func{System.DateTimeOffset},System.Nullable{System.Boolean})">
+            <summary>Creates a progress view writing to <paramref name="writer"/>.</summary>
+            <param name="writer">Where the live line is drawn; the error stream in production.</param>
+            <param name="clock">Supplies the observation time for each report; defaults to the wall
+            clock, injected so throughput is deterministic under test.</param>
+            <param name="live">Whether to redraw in place. Defaults to true for a terminal stderr and
+            false when stderr is a pipe or file, where carriage-return redraws would concatenate into
+            one enormous line; a non-live view prints only the terminal status.</param>
+        </member>
+        <member name="M:Re.Product.ConsoleOperationProgress.Report(Re.Application.OperationProgress)">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Product.ConsoleOperationProgress.Format(Re.Application.OperationProgress,Re.Application.OperationThroughput)">
+            <summary>Renders one progress line from a snapshot and its derived throughput. Pure and
+            surface-agnostic so it can be asserted without a terminal: the live draw only positions
+            whatever this returns.</summary>
+            <param name="progress">The immutable progress snapshot to render.</param>
+            <param name="throughput">The speed and ETA derived for this snapshot.</param>
+        </member>
+        <member name="M:Re.Product.ConsoleOperationProgress.Bytes(System.Int64)">
+            <summary>A compact binary byte size (KiB/MiB/GiB), so a live line stays short.</summary>
+        </member>
+        <member name="M:Re.Product.ConsoleOperationProgress.Duration(System.TimeSpan)">
+            <summary>A short H:MM:SS or M:SS duration for an ETA.</summary>
+        </member>
+        <member name="T:Re.Product.DaemonBackground">
+            <summary>The client half of a <c>--background</c> submit, shared by every command that can defer
+            its long apply to the daemon. Each command records its pending desired state locally, then hands
+            the reconcile and confirm to the daemon through these helpers: the work outlives the CLI, and any
+            later <c>rl attach</c> re-joins the same live view.</summary>
+        </member>
+        <member name="M:Re.Product.DaemonBackground.UnavailableAsync(Re.Application.Operations.DaemonGateway,System.Threading.CancellationToken)">
+            <summary>Reports why a background submit cannot proceed — no daemon wired into this build, or
+            none running — or null when a daemon is running and ready to serve.</summary>
+        </member>
+        <member name="M:Re.Product.DaemonBackground.SubmitAsync(Re.Application.Operations.DaemonGateway,System.Boolean,Re.Application.Operations.DaemonRequest,System.Threading.CancellationToken)">
+            <summary>Submits one request and, unless output is machine-readable, tails its live view to the
+            terminal until the operation is terminal. Under --json it prints the operation id after the ack
+            and detaches; either way the operation keeps running in the daemon if the CLI exits or is
+            interrupted, exactly as <c>rl attach</c> would leave it.</summary>
+        </member>
+        <member name="T:Re.Product.IEcosystemReadiness">
+            <summary>One ecosystem's first-run readiness, contributed by a game module. The core aggregates
+            these through <c>rl status</c>; it never knows which game produced a report.</summary>
+        </member>
+        <member name="P:Re.Product.IEcosystemReadiness.Id">
+            <summary>Stable ecosystem identity, for example <c>eco:minecraft</c>.</summary>
+        </member>
+        <member name="P:Re.Product.IEcosystemReadiness.DisplayName">
+            <summary>Human name shown in the platform status.</summary>
+        </member>
+        <member name="M:Re.Product.IEcosystemReadiness.InspectAsync(System.Threading.CancellationToken)">
+            <summary>Reads local durable state and returns what is done and what to run next.</summary>
+        </member>
+        <member name="T:Re.Product.EcosystemReadinessReport">
+            <summary>A platform-neutral readiness report: one line per setup step, with the command that
+            completes an undone step.</summary>
+        </member>
+        <member name="M:Re.Product.EcosystemReadinessReport.#ctor(System.String,System.String,System.Boolean,System.String,System.Collections.Generic.IReadOnlyList{Re.Product.ReadinessStep},System.String)">
+            <summary>A platform-neutral readiness report: one line per setup step, with the command that
+            completes an undone step.</summary>
+        </member>
+        <member name="P:Re.Product.EcosystemReadinessReport.Capabilities">
+            <summary>What this ecosystem contributes to a game surface; the overview carries it to the
+            GUI so an empty list never means "no instances" and a missing account is not implied.</summary>
+        </member>
+        <member name="P:Re.Product.EcosystemReadinessReport.InstallState">
+            <summary>A stable install state, or <see cref="F:Re.Product.LauncherGameInstallState.Unknown"/>.</summary>
+        </member>
+        <member name="P:Re.Product.EcosystemReadinessReport.InstallDetail">
+            <summary>Short evidence for the install state, safe to show.</summary>
+        </member>
+        <member name="P:Re.Product.EcosystemReadinessReport.InstallEvidence">
+            <summary>Structured local evidence for the state, or null when the module has none.</summary>
+        </member>
+        <member name="T:Re.Product.ReadinessStep">
+            <summary>One first-run step. <see cref="P:Re.Product.ReadinessStep.Command"/> is null for an informational step.</summary>
+        </member>
+        <member name="M:Re.Product.ReadinessStep.#ctor(System.String,System.Boolean,System.String)">
+            <summary>One first-run step. <see cref="P:Re.Product.ReadinessStep.Command"/> is null for an informational step.</summary>
+        </member>
+        <member name="T:Re.Product.FetchView">
+            <summary>A status page in the fetch-tool idiom: a heading, an emblem, and a stack of boxed
+            sections of icon-labelled facts, signed off with the one command that moves the setup forward.
+            <para>The vocabulary names content and meaning only — never a glyph, a colour or a box drawing —
+            so the terminal renders every ecosystem's status page through one layout and a new game adds
+            facts, never drawing code. A result carries a <see cref="T:Re.Product.FetchView"/> beside its flat fields:
+            <c>--json</c> keeps reading the fields, a rich surface draws the page, a plain one prints the
+            fields.</para></summary>
+            <param name="Heading">The line above the boxes: what this page is about, such as an account
+            and the selected instance.</param>
+            <param name="Sections">The boxed groups of facts, top to bottom.</param>
+        </member>
+        <member name="M:Re.Product.FetchView.#ctor(System.String,System.Collections.Generic.IReadOnlyList{Re.Product.FetchSection})">
+            <summary>A status page in the fetch-tool idiom: a heading, an emblem, and a stack of boxed
+            sections of icon-labelled facts, signed off with the one command that moves the setup forward.
+            <para>The vocabulary names content and meaning only — never a glyph, a colour or a box drawing —
+            so the terminal renders every ecosystem's status page through one layout and a new game adds
+            facts, never drawing code. A result carries a <see cref="T:Re.Product.FetchView"/> beside its flat fields:
+            <c>--json</c> keeps reading the fields, a rich surface draws the page, a plain one prints the
+            fields.</para></summary>
+            <param name="Heading">The line above the boxes: what this page is about, such as an account
+            and the selected instance.</param>
+            <param name="Sections">The boxed groups of facts, top to bottom.</param>
+        </member>
+        <member name="P:Re.Product.FetchView.Heading">
+            <summary>The line above the boxes: what this page is about, such as an account
+            and the selected instance.</summary>
+        </member>
+        <member name="P:Re.Product.FetchView.Sections">
+            <summary>The boxed groups of facts, top to bottom.</summary>
+        </member>
+        <member name="P:Re.Product.FetchView.Next">
+            <summary>The command that moves the setup forward, shown under the boxes; null when the
+            page has nothing to recommend.</summary>
+        </member>
+        <member name="P:Re.Product.FetchView.Emblem">
+            <summary>The emblem drawn beside the page; null falls back to an emblem derived from the
+            heading.</summary>
+        </member>
+        <member name="P:Re.Product.FetchView.Art">
+            <summary>ASCII art drawn in place of the generated emblem — a game's own logo, the way a
+            fetch tool draws the platform's mark. Null falls back to the abbreviated block letters.</summary>
+        </member>
+        <member name="T:Re.Product.FetchArt">
+            <summary>A logo drawn beside a fetch page as lines of coloured text runs. The art is plain
+            characters and colours — no layout, no glyph vocabulary — so a game owns its picture while the
+            surface still owns where and how it sits.</summary>
+            <param name="Lines">The art from top to bottom; every line is drawn as-is.</param>
+        </member>
+        <member name="M:Re.Product.FetchArt.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.FetchArtLine})">
+            <summary>A logo drawn beside a fetch page as lines of coloured text runs. The art is plain
+            characters and colours — no layout, no glyph vocabulary — so a game owns its picture while the
+            surface still owns where and how it sits.</summary>
+            <param name="Lines">The art from top to bottom; every line is drawn as-is.</param>
+        </member>
+        <member name="P:Re.Product.FetchArt.Lines">
+            <summary>The art from top to bottom; every line is drawn as-is.</summary>
+        </member>
+        <member name="M:Re.Product.FetchArt.FromPixels(System.Collections.Generic.IReadOnlyList{System.String},System.String[])">
+            <summary>Builds a 32 by 16 cell emblem from a 32 by 32 indexed sprite.
+            A dot is transparent and letters A through Z select palette entries.</summary>
+        </member>
+        <member name="T:Re.Product.FetchArtLine">
+            <summary>One art line: runs of text, each with an optional colour, concatenated left to
+            right.</summary>
+            <param name="Runs">The coloured pieces of the line, in order.</param>
+        </member>
+        <member name="M:Re.Product.FetchArtLine.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.FetchArtRun})">
+            <summary>One art line: runs of text, each with an optional colour, concatenated left to
+            right.</summary>
+            <param name="Runs">The coloured pieces of the line, in order.</param>
+        </member>
+        <member name="P:Re.Product.FetchArtLine.Runs">
+            <summary>The coloured pieces of the line, in order.</summary>
+        </member>
+        <member name="M:Re.Product.FetchArtLine.#ctor(System.String,System.String)">
+            <summary>A single-colour line, the common case.</summary>
+        </member>
+        <member name="T:Re.Product.FetchArtRun">
+            <summary>One coloured run of art text. The colour is a <c>#rgb</c> or <c>#rrggbb</c> literal; an
+            unset or malformed colour draws the run in the terminal's default foreground.</summary>
+            <param name="Text">The characters to draw, spaces included.</param>
+            <param name="Color">The run's colour, or null for the default.</param>
+        </member>
+        <member name="M:Re.Product.FetchArtRun.#ctor(System.String,System.String)">
+            <summary>One coloured run of art text. The colour is a <c>#rgb</c> or <c>#rrggbb</c> literal; an
+            unset or malformed colour draws the run in the terminal's default foreground.</summary>
+            <param name="Text">The characters to draw, spaces included.</param>
+            <param name="Color">The run's colour, or null for the default.</param>
+        </member>
+        <member name="P:Re.Product.FetchArtRun.Text">
+            <summary>The characters to draw, spaces included.</summary>
+        </member>
+        <member name="P:Re.Product.FetchArtRun.Color">
+            <summary>The run's colour, or null for the default.</summary>
+        </member>
+        <member name="P:Re.Product.FetchArtRun.Background">
+            <summary>Optional lower pixel colour for a two-colour half block.</summary>
+        </member>
+        <member name="T:Re.Product.FetchEmblem">
+            <summary>The mark drawn beside a fetch page: the name the surface abbreviates and the seed its
+            accent colour derives from, so the same game always keeps the same colour.</summary>
+            <param name="Name">The name to abbreviate, usually the ecosystem's display name.</param>
+            <param name="ColorSeed">A stable seed — the ecosystem id — for the emblem's accent colour.</param>
+        </member>
+        <member name="M:Re.Product.FetchEmblem.#ctor(System.String,System.String)">
+            <summary>The mark drawn beside a fetch page: the name the surface abbreviates and the seed its
+            accent colour derives from, so the same game always keeps the same colour.</summary>
+            <param name="Name">The name to abbreviate, usually the ecosystem's display name.</param>
+            <param name="ColorSeed">A stable seed — the ecosystem id — for the emblem's accent colour.</param>
+        </member>
+        <member name="P:Re.Product.FetchEmblem.Name">
+            <summary>The name to abbreviate, usually the ecosystem's display name.</summary>
+        </member>
+        <member name="P:Re.Product.FetchEmblem.ColorSeed">
+            <summary>A stable seed — the ecosystem id — for the emblem's accent colour.</summary>
+        </member>
+        <member name="T:Re.Product.FetchSection">
+            <summary>One boxed group of facts under a shared heading, such as every Steam fact of a
+            Steam-owned game.</summary>
+            <param name="Title">The heading above the box.</param>
+            <param name="Facts">The labelled facts in display order.</param>
+        </member>
+        <member name="M:Re.Product.FetchSection.#ctor(System.String,System.Collections.Generic.IReadOnlyList{Re.Product.FetchFact})">
+            <summary>One boxed group of facts under a shared heading, such as every Steam fact of a
+            Steam-owned game.</summary>
+            <param name="Title">The heading above the box.</param>
+            <param name="Facts">The labelled facts in display order.</param>
+        </member>
+        <member name="P:Re.Product.FetchSection.Title">
+            <summary>The heading above the box.</summary>
+        </member>
+        <member name="P:Re.Product.FetchSection.Facts">
+            <summary>The labelled facts in display order.</summary>
+        </member>
+        <member name="T:Re.Product.FetchFact">
+            <summary>One labelled fact: what it is about, the label a person reads, and the value with the
+            meaning a surface colours it by. A null value means "not set" and renders as a dash.</summary>
+            <param name="Icon">What the fact is about; the surface picks the glyph and colour once for every
+            page, so the same fact reads the same in every game.</param>
+            <param name="Label">The fact's label.</param>
+            <param name="Value">The value text, or null when there is none.</param>
+            <param name="Emphasis">The meaning the value carries; a surface colours the value by it.</param>
+        </member>
+        <member name="M:Re.Product.FetchFact.#ctor(Re.Product.FetchIcon,System.String,System.String,Re.Vocab.Core.Emphasis)">
+            <summary>One labelled fact: what it is about, the label a person reads, and the value with the
+            meaning a surface colours it by. A null value means "not set" and renders as a dash.</summary>
+            <param name="Icon">What the fact is about; the surface picks the glyph and colour once for every
+            page, so the same fact reads the same in every game.</param>
+            <param name="Label">The fact's label.</param>
+            <param name="Value">The value text, or null when there is none.</param>
+            <param name="Emphasis">The meaning the value carries; a surface colours the value by it.</param>
+        </member>
+        <member name="P:Re.Product.FetchFact.Icon">
+            <summary>What the fact is about; the surface picks the glyph and colour once for every
+            page, so the same fact reads the same in every game.</summary>
+        </member>
+        <member name="P:Re.Product.FetchFact.Label">
+            <summary>The fact's label.</summary>
+        </member>
+        <member name="P:Re.Product.FetchFact.Value">
+            <summary>The value text, or null when there is none.</summary>
+        </member>
+        <member name="P:Re.Product.FetchFact.Emphasis">
+            <summary>The meaning the value carries; a surface colours the value by it.</summary>
+        </member>
+        <member name="T:Re.Product.FetchIcon">
+            <summary>What a <see cref="T:Re.Product.FetchFact"/> is about. Neutral of any ecosystem: a game picks the
+            closest meaning and never supplies art, so every status page shares one icon and colour
+            language.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Launcher">
+            <summary>The launcher itself and its version.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Account">
+            <summary>The selected account.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Accounts">
+            <summary>How many accounts exist.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Instances">
+            <summary>How many instances exist.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Instance">
+            <summary>One named instance or subject.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Data">
+            <summary>The launcher's data or installation root.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Path">
+            <summary>A path a person may want to open.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Version">
+            <summary>A game or component version.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Build">
+            <summary>A build id or release tag.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Loader">
+            <summary>A mod loader and its version.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Java">
+            <summary>The Java runtime a launch would use.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Mods">
+            <summary>Mods: a count or an on/off state.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Installed">
+            <summary>Whether the target is installed and ready.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Session">
+            <summary>The session a launch would play under.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Key">
+            <summary>A credential or ownership fact.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Steam">
+            <summary>A Steam client or library fact.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Target">
+            <summary>The host target a game is installed for.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.State">
+            <summary>A local state token the surface prints as-is.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Warning">
+            <summary>A caveat worth seeing before acting.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Package">
+            <summary>A game application and its install directory.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Play">
+            <summary>The next action a person can take.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Info">
+            <summary>A supporting detail with no stronger meaning.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Shield">
+            <summary>Ownership, trust or verification evidence.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Clock">
+            <summary>Time, age or staleness.</summary>
+        </member>
+        <member name="F:Re.Product.FetchIcon.Download">
+            <summary>Something fetched or fetched-from.</summary>
+        </member>
+        <member name="T:Re.Product.IFetchPresentable">
+            <summary>A result that offers a fetch page for a surface that can draw one, while its flat
+            fields stay the plain-text truth and its optional payload stays the machine truth.</summary>
+        </member>
+        <member name="M:Re.Product.IFetchPresentable.Fetch">
+            <summary>The page to draw, in display order.</summary>
+        </member>
+        <member name="T:Re.Product.FetchProductResult">
+            <summary>A product result that carries a <see cref="T:Re.Product.FetchView"/>: status pages prefer it over a
+            titled panel, and <c>--json</c> never sees it — the flat fields and the typed payload are all a
+            machine surface reads.</summary>
+        </member>
+        <member name="M:Re.Product.FetchProductResult.#ctor(System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.ResultField},Re.Product.FetchView,System.Object)">
+            <summary>A product result that carries a <see cref="T:Re.Product.FetchView"/>: status pages prefer it over a
+            titled panel, and <c>--json</c> never sees it — the flat fields and the typed payload are all a
+            machine surface reads.</summary>
+        </member>
+        <member name="M:Re.Product.FetchProductResult.Fetch">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Product.JsonOperationProgress">
+            <summary>Writes operation progress as one newline-delimited JSON frame on the error stream. It is
+            the machine-readable counterpart to <see cref="T:Re.Product.ConsoleOperationProgress"/>: a GUI adapter reads
+            the frames while the command runs instead of parsing terminal redraws. It is attached only when
+            the caller opts in with <c>RL_PROGRESS_STREAM=1</c>, so ordinary <c>--json</c> output is
+            unchanged. Running reports are throttled to a whole percent or a stage change; terminal and
+            first reports always pass through.</summary>
+        </member>
+        <member name="M:Re.Product.JsonOperationProgress.#ctor(System.IO.TextWriter)">
+            <summary>Writes operation progress as one newline-delimited JSON frame on the error stream. It is
+            the machine-readable counterpart to <see cref="T:Re.Product.ConsoleOperationProgress"/>: a GUI adapter reads
+            the frames while the command runs instead of parsing terminal redraws. It is attached only when
+            the caller opts in with <c>RL_PROGRESS_STREAM=1</c>, so ordinary <c>--json</c> output is
+            unchanged. Running reports are throttled to a whole percent or a stage change; terminal and
+            first reports always pass through.</summary>
+        </member>
+        <member name="M:Re.Product.JsonOperationProgress.Report(Re.Application.OperationProgress)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Product.LauncherCommandCatalog">
+            <summary>Every command the installed plugins declared, as a surface discovers it. The flat
+            fields summarize the same facts for plain text; this payload is the machine truth a GUI reads
+            so it never hardcodes a game's command tree.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherCommandCatalog.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherCommandView})">
+            <summary>Every command the installed plugins declared, as a surface discovers it. The flat
+            fields summarize the same facts for plain text; this payload is the machine truth a GUI reads
+            so it never hardcodes a game's command tree.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherCommandView">
+            <summary>One declared command: the argv path it answers to and its parameter shape. A surface
+            builds menus and forms from this without knowing which plugin, module or game supplied it.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherCommandView.#ctor(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{Re.Product.LauncherCommandParamView},System.String,System.String,System.String)">
+            <summary>One declared command: the argv path it answers to and its parameter shape. A surface
+            builds menus and forms from this without knowing which plugin, module or game supplied it.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherCommandParamView">
+            <summary>One declared parameter, with the enum member names kept as strings so the payload
+            does not depend on the declaration assembly.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherCommandParamView.#ctor(System.String,System.String,System.String,System.Boolean,System.Nullable{System.Int32},System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String},System.Boolean,System.String)">
+            <summary>One declared parameter, with the enum member names kept as strings so the payload
+            does not depend on the declaration assembly.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherContract">
+            <summary>The versioned machine contract a GUI (or any other non-terminal surface) reads from
+            <see cref="P:Re.Product.ProductCommandResult.Payload"/>. Flat <c>fields</c> remain for plain text and existing
+            scripts; these records carry the same facts without asking a surface to parse labels. In
+            <c>--json</c> output the nested path is <c>data.payload</c>.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherContract.Version">
+            <summary>Version of the typed payload shapes. Bump only for an incompatible change.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherAccountView">
+            <summary>One account a surface can list or select, with no credential material.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherAccountView.#ctor(System.String,System.String,System.String,System.String,System.Boolean,System.Boolean,System.Nullable{System.DateTimeOffset})">
+            <summary>One account a surface can list or select, with no credential material.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherAccountList">
+            <summary>All accounts and the consumer-wide selection a picker shows.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherAccountList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherAccountView},System.String)">
+            <summary>All accounts and the consumer-wide selection a picker shows.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherAccountBindingView">
+            <summary>One game/consumer's selected account, or an explicit unbound state.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherAccountBindingView.#ctor(System.String,System.String)">
+            <summary>One game/consumer's selected account, or an explicit unbound state.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherAccountBindingsView">
+            <summary>The per-consumer bindings payload the accounts and workspace pages read.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherAccountBindingsView.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherAccountBindingView})">
+            <summary>The per-consumer bindings payload the accounts and workspace pages read.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherDaemonStatusView">
+            <summary>The daemon status payload; flat fields remain for CLI compatibility.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherDaemonStatusView.#ctor(System.Boolean,System.String,System.Nullable{System.Int32},System.Boolean)">
+            <summary>The daemon status payload; flat fields remain for CLI compatibility.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherAccountSelection">
+            <summary>The result of selecting an account for one consumer.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherAccountSelection.#ctor(System.String,System.String)">
+            <summary>The result of selecting an account for one consumer.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherStepView">
+            <summary>One first-run step in a game's readiness report.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherStepView.#ctor(System.String,System.Boolean,System.String)">
+            <summary>One first-run step in a game's readiness report.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherGameView">
+            <summary>One installed game's readiness, with a runnable next command when it is not ready.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherGameView.#ctor(System.String,System.String,System.Boolean,System.String,System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherStepView})">
+            <summary>One installed game's readiness, with a runnable next command when it is not ready.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherGameList">
+            <summary>Every installed game's readiness, the home screen's first read.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherGameList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherGameView})">
+            <summary>Every installed game's readiness, the home screen's first read.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherDoctorDiagnosticView">
+            <summary>One doctor finding with stable tokens instead of display prose.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherDoctorDiagnosticView.#ctor(System.String,System.String,System.String,System.String,System.String,System.String)">
+            <summary>One doctor finding with stable tokens instead of display prose.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherDoctorView">
+            <summary>The complete product doctor result as a GUI reads it. The flat fields remain the
+            terminal and compatibility surface; <c>healthy</c>, <c>truncated</c> and <c>diagnostics</c> stay
+            at the data root as well so older clients keep working during the payload transition.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherDoctorView.#ctor(System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherDoctorDiagnosticView})">
+            <summary>The complete product doctor result as a GUI reads it. The flat fields remain the
+            terminal and compatibility surface; <c>healthy</c>, <c>truncated</c> and <c>diagnostics</c> stay
+            at the data root as well so older clients keep working during the payload transition.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherLoaderView">
+            <summary>An exact loader pin on an instance, with both the stable uid and a display name.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherLoaderView.#ctor(System.String,System.String,System.String)">
+            <summary>An exact loader pin on an instance, with both the stable uid and a display name.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherJavaView">
+            <summary>The Java policy an instance carries, as data a settings form can edit.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherJavaView.#ctor(System.String,System.String,System.Nullable{System.Int32})">
+            <summary>The Java policy an instance carries, as data a settings form can edit.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherWindowView">
+            <summary>The window shape an instance launches with.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherWindowView.#ctor(System.Int32,System.Int32,System.Boolean)">
+            <summary>The window shape an instance launches with.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherServerView">
+            <summary>The optional server an instance joins after launch.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherServerView.#ctor(System.String,System.Nullable{System.UInt16})">
+            <summary>The optional server an instance joins after launch.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherLaunchView">
+            <summary>The full launch preference set, without credentials or machine-specific paths.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherLaunchView.#ctor(System.Int32,System.Int32,Re.Product.LauncherWindowView,Re.Product.LauncherServerView,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String},System.String,System.String)">
+            <summary>The full launch preference set, without credentials or machine-specific paths.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherInstanceView">
+            <summary>One instance as a GUI list row or detail panel reads it.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherInstanceView.#ctor(System.String,System.String,System.String,System.String,Re.Product.LauncherLoaderView,System.Boolean,System.Boolean,System.Boolean,System.String,Re.Product.LauncherJavaView,Re.Product.LauncherLaunchView)">
+            <summary>One instance as a GUI list row or detail panel reads it.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherInstanceList">
+            <summary>All instances plus the selected id, or an empty list when none exist.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherInstanceList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherInstanceView},System.String)">
+            <summary>All instances plus the selected id, or an empty list when none exist.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherVersionView">
+            <summary>One Minecraft release from the catalog, with support and recommendation flags.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherVersionView.#ctor(System.String,System.String,System.String,System.String,System.Boolean,System.Boolean)">
+            <summary>One Minecraft release from the catalog, with support and recommendation flags.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherVersionList">
+            <summary>The vanilla releases a version picker offers.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherVersionList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherVersionView})">
+            <summary>The vanilla releases a version picker offers.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherLoaderVersionView">
+            <summary>One loader build compatible with a Minecraft version.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherLoaderVersionView.#ctor(System.String,System.String,System.String,System.String,System.String,System.String,System.String,System.Boolean,System.Boolean)">
+            <summary>One loader build compatible with a Minecraft version.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherLoaderVersionList">
+            <summary>The loader builds a loader-version picker offers.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherLoaderVersionList.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherLoaderVersionView})">
+            <summary>The loader builds a loader-version picker offers.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherLaunchResult">
+            <summary>The typed outcome of one supervised launch, with no credential material.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherLaunchResult.#ctor(System.String,System.String,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.String,System.String,System.Nullable{System.Int32},System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>The typed outcome of one supervised launch, with no credential material.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherPlayView">
+            <summary>The guided play result, including which stage was reached even when a later consent or
+            launch step did not complete.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherPlayView.#ctor(System.String,System.String,System.String,System.String,System.String,Re.Product.LauncherLoaderView)">
+            <summary>The guided play result, including which stage was reached even when a later consent or
+            launch step did not complete.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherPlayView.Install">
+            <summary><c>not-needed</c>, <c>already-installed</c>, <c>installed</c> or <c>failed</c>.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherPlayView.Launch">
+            <summary><c>not-started</c>, <c>started</c> or <c>failed</c>.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherPlayView.LaunchResult">
+            <summary>The launch operation detail once a launch was attempted.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherPlayView.Next">
+            <summary>The exact command that continues a stopped guided run, when one is known.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherModHit">
+            <summary>One compatible mod a search returned. Discovery metadata only: the add operation
+            resolves and proves the exact artifact again.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherModHit.#ctor(System.String,System.String,System.String,System.String)">
+            <summary>One compatible mod a search returned. Discovery metadata only: the add operation
+            resolves and proves the exact artifact again.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherModSearchResult">
+            <summary>Mods matching one query for one instance.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherModSearchResult.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherModHit})">
+            <summary>Mods matching one query for one instance.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherModView">
+            <summary>One requested mod root and the version materialized for it, if any.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherModView.#ctor(System.String,System.String,System.Boolean,System.String)">
+            <summary>One requested mod root and the version materialized for it, if any.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherModList">
+            <summary>The requested mod roots of one instance.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherModList.#ctor(System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherModView})">
+            <summary>The requested mod roots of one instance.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherOperationView">
+            <summary>A background operation a surface can watch by id.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherOperationView.#ctor(System.String,System.String)">
+            <summary>A background operation a surface can watch by id.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSourceView">
+            <summary>One outside source an install or launch would reach.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSourceView.#ctor(System.String,System.String,System.String)">
+            <summary>One outside source an install or launch would reach.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherPlanStageView">
+            <summary>One proposed install stage, including its consent and refusal codes.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherPlanStageView.#ctor(System.Int32,System.Int32,System.Int64,System.Boolean,System.String,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>One proposed install stage, including its consent and refusal codes.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherInstallPlanView">
+            <summary>A dry-run plan a GUI shows before asking for download consent.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherInstallPlanView.#ctor(System.String,System.Int32,System.Int64,System.Int64,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherSourceView},System.Collections.Generic.IReadOnlyList{Re.Product.LauncherPlanStageView})">
+            <summary>A dry-run plan a GUI shows before asking for download consent.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherFailureView">
+            <summary>One failed install step with its stable code.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherFailureView.#ctor(System.String,System.String)">
+            <summary>One failed install step with its stable code.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherRecoveryView">
+            <summary>One interrupted step classified before new effects began.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherRecoveryView.#ctor(System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>One interrupted step classified before new effects began.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherInstallResult">
+            <summary>The typed install or repair outcome.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherInstallResult.#ctor(System.String,System.String,System.String,System.String,System.Int32,System.Int32,System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherFailureView},System.Collections.Generic.IReadOnlyList{System.Int32},System.Collections.Generic.IReadOnlyList{Re.Product.LauncherRecoveryView},System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>The typed install or repair outcome.</summary>
+        </member>
+        <member name="T:Re.Product.ILauncherGame">
+            <summary>A game's contribution to the single home-screen snapshot: readiness plus its durable
+            instances. The platform neither names the game nor knows how to list its instances.</summary>
+        </member>
+        <member name="P:Re.Product.ILauncherGame.Id">
+            <summary>Stable ecosystem identity, shared with <see cref="P:Re.Product.LauncherGameView.Id"/>.</summary>
+        </member>
+        <member name="P:Re.Product.ILauncherGame.DisplayName">
+            <summary>Human name shown in the picker.</summary>
+        </member>
+        <member name="M:Re.Product.ILauncherGame.InspectGameAsync(System.Threading.CancellationToken)">
+            <summary>Reads local durable state only; never fetches metadata or bytes.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherGameInstallState">
+            <summary>The stable install-state vocabulary a surface can branch on without parsing a status
+            sentence. A launcher-managed game uses <see cref="F:Re.Product.LauncherGameInstallState.Installed"/> only after its own seal; an
+            external store may report an asynchronous request or a pending update.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.Unknown">
+            <summary>The module did not inspect install state.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.Unavailable">
+            <summary>The external store is absent or cannot answer.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.NotInstalled">
+            <summary>No installed content exists.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.Queued">
+            <summary>The external store accepted an install request and queued it.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.Installing">
+            <summary>Content is being downloaded, staged or committed.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.UpdatePending">
+            <summary>Content is installed but an update is required or pending.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.Installed">
+            <summary>Content is complete and playable.</summary>
+        </member>
+        <member name="F:Re.Product.LauncherGameInstallState.FilesCorrupt">
+            <summary>The store reports missing or corrupt files; repair is required.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherGameInstallEvidence">
+            <summary>Read-only evidence behind an install state. A surface can show the build and source
+            without inventing progress or treating a local manifest as proof of ownership.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherGameInstallEvidence.#ctor(System.String,System.String,System.Nullable{System.DateTimeOffset})">
+            <summary>Read-only evidence behind an install state. A surface can show the build and source
+            without inventing progress or treating a local manifest as proof of ownership.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherGameCapabilities">
+            <summary>What a game module actually contributes to the launcher surface. Capabilities replace
+            guessing from empty lists: a readiness-only or external-store game says so explicitly, and the
+            GUI renders only sections the module can fill.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameCapabilities.ContributesInstances">
+            <summary>Whether the module contributes the platform instance model. False means its
+            instance-like objects are game-owned and are reached through its commands.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameCapabilities.UsesAccounts">
+            <summary>Whether the module consumes the shared account broker and its consumer binding.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameCapabilities.HasMods">
+            <summary>Whether the game has a mod surface, local or external.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameCapabilities.ManagesInstall">
+            <summary>Whether the launcher owns install, repair and update; false means an external
+            client does.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameCapabilities.ManagesLaunch">
+            <summary>Whether the launcher supervises the game process; false means it hands the launch
+            to an external client and cannot report the game's exit.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameCapabilities.ExternalStore">
+            <summary>The external client that owns install and launch, such as <c>steam</c>, or null.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherGameState">
+            <summary>One game as the GUI home screen reads it: readiness, selection and every instance.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherGameState.#ctor(System.String,System.String,System.Boolean,System.String,System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherStepView},System.String,System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherInstanceView})">
+            <summary>One game as the GUI home screen reads it: readiness, selection and every instance.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameState.Capabilities">
+            <summary>The sections this module actually fills. Defaults to none so a game that forgets to
+            declare capabilities is rendered conservatively rather than with fake instance or account
+            affordances.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameState.InstallState">
+            <summary>A stable install state, or <see cref="F:Re.Product.LauncherGameInstallState.Unknown"/> when the
+            module does not model it.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameState.InstallDetail">
+            <summary>Human-readable evidence for <see cref="P:Re.Product.LauncherGameState.InstallState"/>, without paths or secrets
+            that a surface should not show.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherGameState.InstallEvidence">
+            <summary>Structured local evidence for the state, or null when the module has none.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherOverview">
+            <summary>The whole first-screen snapshot, read from one command so a GUI never combines
+            half-updated state from several calls.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherOverview.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherAccountView},System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherGameState})">
+            <summary>The whole first-screen snapshot, read from one command so a GUI never combines
+            half-updated state from several calls.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherJavaRuntimeView">
+            <summary>The Java runtime one Minecraft instance resolves to, as the Java list shows one row per
+            instance. A row whose inspection failed carries its error instead of a runtime.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherJavaRuntimeView.#ctor(System.String,System.String,System.String,System.Nullable{System.Int32},System.String)">
+            <summary>The Java runtime one Minecraft instance resolves to, as the Java list shows one row per
+            instance. A row whose inspection failed carries its error instead of a runtime.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherJavaRuntimeList">
+            <summary>Every instance's resolved Java runtime, the Java list's typed read.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherJavaRuntimeList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherJavaRuntimeView})">
+            <summary>Every instance's resolved Java runtime, the Java list's typed read.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherJavaInstallView">
+            <summary>The outcome of installing a managed Java runtime: the policy it selected, the runtime
+            it confirmed, and how many reconciliation steps applied.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherJavaInstallView.#ctor(System.String,System.String,System.String,System.Nullable{System.Int32},System.Int32)">
+            <summary>The outcome of installing a managed Java runtime: the policy it selected, the runtime
+            it confirmed, and how many reconciliation steps applied.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherPackView">
+            <summary>What a modpack archive declares, without any instance or effects.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherPackView.#ctor(System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>What a modpack archive declares, without any instance or effects.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherPackImportView">
+            <summary>The outcome of importing a pack into one instance. <paramref name="OperationId"/> is
+            the reconciliation operation that applied the pack; an import performed without the operation
+            workflow has no hosted id, so it omits the payload rather than naming one nobody hosts.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherPackImportView.#ctor(System.String,System.String,System.String,System.String,System.Int32,System.Int32,System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherFailureView})">
+            <summary>The outcome of importing a pack into one instance. <paramref name="OperationId"/> is
+            the reconciliation operation that applied the pack; an import performed without the operation
+            workflow has no hosted id, so it omits the payload rather than naming one nobody hosts.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherPackExportView">
+            <summary>The file one instance exported as a modpack, plus the generation it came from.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherPackExportView.#ctor(System.String,System.String,System.String,System.String,System.Int32,System.Int32)">
+            <summary>The file one instance exported as a modpack, plus the generation it came from.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSnapshotView">
+            <summary>One restore point: its capture instant, file count, bytes and whether the launcher
+            recorded it automatically before a restore.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSnapshotView.#ctor(System.String,System.String,System.String,System.Int32,System.Int64,System.String,System.Boolean)">
+            <summary>One restore point: its capture instant, file count, bytes and whether the launcher
+            recorded it automatically before a restore.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSnapshotList">
+            <summary>Every restore point of one instance, the snapshot list's typed read.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSnapshotList.#ctor(System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherSnapshotView})">
+            <summary>Every restore point of one instance, the snapshot list's typed read.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSnapshotRestoreView">
+            <summary>A completed restore, including the automatic snapshot taken before it overwrote
+            anything.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSnapshotRestoreView.#ctor(System.String,System.String,System.Int32,System.String)">
+            <summary>A completed restore, including the automatic snapshot taken before it overwrote
+            anything.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSnapshotDeleteView">
+            <summary>A deleted restore point. Its captured bytes stay in the store until a collection
+            reclaims them.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSnapshotDeleteView.#ctor(System.String,System.String,System.Boolean)">
+            <summary>A deleted restore point. Its captured bytes stay in the store until a collection
+            reclaims them.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherStoreCollectionView">
+            <summary>One store collection result. It is the same shape for a dry run, a confirmed sweep and
+            a clean store, so a surface reads the numbers instead of the phrasing;
+            <paramref name="NothingToCollect"/> marks the no-op case and <paramref name="Confirmed"/>
+            distinguishes a plan from a deletion.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherStoreCollectionView.#ctor(System.Boolean,System.Int32,System.Int32,System.Int64,System.Int32,System.Int64,System.Boolean)">
+            <summary>One store collection result. It is the same shape for a dry run, a confirmed sweep and
+            a clean store, so a surface reads the numbers instead of the phrasing;
+            <paramref name="NothingToCollect"/> marks the no-op case and <paramref name="Confirmed"/>
+            distinguishes a plan from a deletion.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseInstanceView">
+            <summary>One Sunrise instance as its list, detail and status panels read it.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseInstanceView.#ctor(System.String,System.String,System.String,System.String,System.String,System.String,System.Boolean,System.String,System.String,System.String,System.String,System.String,System.Nullable{System.Int32},System.String,System.String,System.Int64,System.Nullable{System.Int64})">
+            <summary>One Sunrise instance as its list, detail and status panels read it.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseInstanceList">
+            <summary>Every Sunrise instance, the instance list's typed read.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseInstanceList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherSunriseInstanceView})">
+            <summary>Every Sunrise instance, the instance list's typed read.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseStatusView">
+            <summary>The whole Sunrise readiness snapshot: installation, build, prepared state, selected
+            instance, Play session availability and the next command.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseStatusView.#ctor(System.String,System.String,System.String,System.Boolean,System.String,System.String,System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherSunriseInstanceView})">
+            <summary>The whole Sunrise readiness snapshot: installation, build, prepared state, selected
+            instance, Play session availability and the next command.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseVersionView">
+            <summary>One Sunrise release and how it relates to this installation.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseVersionView.#ctor(System.String,System.String,System.String,System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
+            <summary>One Sunrise release and how it relates to this installation.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseVersionList">
+            <summary>The releases a Sunrise version picker offers, plus the selected one.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseVersionList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherSunriseVersionView},System.String)">
+            <summary>The releases a Sunrise version picker offers, plus the selected one.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseAccountView">
+            <summary>Whether Sunrise Play can use an online session, and which account it would use. The
+            id is null when the adapter can prove session availability without resolving the account.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseAccountView.#ctor(System.Boolean,System.String,System.String)">
+            <summary>Whether Sunrise Play can use an online session, and which account it would use. The
+            id is null when the adapter can prove session availability without resolving the account.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseModView">
+            <summary>One mod file installed in a Sunrise instance.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseModView.#ctor(System.String,System.String,System.String,System.String,System.String)">
+            <summary>One mod file installed in a Sunrise instance.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseModList">
+            <summary>The mod files of one Sunrise instance.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseModList.#ctor(System.String,System.Collections.Generic.IReadOnlyList{Re.Product.LauncherSunriseModView})">
+            <summary>The mod files of one Sunrise instance.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSunriseResultView">
+            <summary>The outcome of a Sunrise install, prepare or setup, with whichever paths and follow-up
+            command that operation produced.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSunriseResultView.#ctor(System.String,System.String,System.String,System.String,System.String,System.String)">
+            <summary>The outcome of a Sunrise install, prepare or setup, with whichever paths and follow-up
+            command that operation produced.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherOperationSummaryView">
+            <summary>One background operation the daemon hosts, as <c>rl ops list</c> reads it.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherOperationSummaryView.#ctor(System.String,System.String,System.String,System.Double,System.String,System.String,System.String)">
+            <summary>One background operation the daemon hosts, as <c>rl ops list</c> reads it.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherOperationListView">
+            <summary>Every operation the daemon hosts; an empty list is still a successful read.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherOperationListView.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherOperationSummaryView})">
+            <summary>Every operation the daemon hosts; an empty list is still a successful read.</summary>
+        </member>
+        <member name="T:Re.Product.IProductOperations">
+            <summary>A GUI-neutral product use-case group consumed by thin CLI commands.</summary>
+        </member>
+        <member name="M:Re.Product.IProductOperations.ExecuteAsync(System.String,System.Object,Re.Abi.IExecutionContext,System.Threading.CancellationToken)">
+            <summary>Runs one named use case with its serializable input.</summary>
+        </member>
+        <member name="T:Re.Product.IAccountOperations">
+            <summary>Account use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.IInstanceOperations">
+            <summary>Instance use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.IVersionOperations">
+            <summary>Version catalog use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.IJavaOperations">
+            <summary>Java runtime use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.IModOperations">
+            <summary>Mod desired-state use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.IPackOperations">
+            <summary>Modpack use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.ISnapshotOperations">
+            <summary>Instance snapshot and restore use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.IStoreOperations">
+            <summary>Content-store maintenance use cases exposed to product surfaces.</summary>
+        </member>
+        <member name="T:Re.Product.ProductCommandResult">
+            <summary>A serializable command result shared by terminal and future GUI surfaces. The flat
+            <see cref="P:Re.Product.ProductCommandResult.Fields"/> stay the plain-text and current machine truth; <see cref="P:Re.Product.ProductCommandResult.Payload"/> is the
+            optional typed payload a GUI reads instead of parsing labels. It is omitted from JSON when a
+            command has no typed shape yet, so adding a payload never invents one for callers that do not
+            need it.</summary>
+        </member>
+        <member name="M:Re.Product.ProductCommandResult.#ctor(System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.ResultField},System.Object)">
+            <summary>A serializable command result shared by terminal and future GUI surfaces. The flat
+            <see cref="P:Re.Product.ProductCommandResult.Fields"/> stay the plain-text and current machine truth; <see cref="P:Re.Product.ProductCommandResult.Payload"/> is the
+            optional typed payload a GUI reads instead of parsing labels. It is omitted from JSON when a
+            command has no typed shape yet, so adding a payload never invents one for callers that do not
+            need it.</summary>
+        </member>
+        <member name="P:Re.Product.ProductCommandResult.SchemaVersion">
+            <summary>Version of the machine-readable <see cref="P:Re.Product.ProductCommandResult.Payload"/> contract. It is independent of
+            the launcher assembly version and only changes when a payload shape changes incompatibly.</summary>
+        </member>
+        <member name="M:Re.Product.ProductCommandResult.Describe">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Product.ProductCommandResult.Success(System.String,System.String)">
+            <summary>Creates a successful result containing one field.</summary>
+        </member>
+        <member name="M:Re.Product.ProductCommandResult.Failure(System.String)">
+            <summary>Creates a failed result containing one actionable diagnostic.</summary>
+        </member>
+        <member name="T:Re.Product.RichProductResult">
+            <summary>A product result that also offers a rich presentation (cards, tables, images) for a
+            surface that can draw one, while its inherited flat fields stay the plain-text truth and its
+            optional <see cref="P:Re.Product.ProductCommandResult.Payload"/> is the typed machine payload. The view is never
+            serialized; <c>--json</c> sees the fields and data.</summary>
+        </member>
+        <member name="M:Re.Product.RichProductResult.#ctor(System.Boolean,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.ResultField},Re.Vocab.Core.PresentationView,System.Object)">
+            <summary>A product result that also offers a rich presentation (cards, tables, images) for a
+            surface that can draw one, while its inherited flat fields stay the plain-text truth and its
+            optional <see cref="P:Re.Product.ProductCommandResult.Payload"/> is the typed machine payload. The view is never
+            serialized; <c>--json</c> sees the fields and data.</summary>
+        </member>
+        <member name="M:Re.Product.RichProductResult.Present">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Product.ProductCommand`2">
+            <summary>Base for commands that only adapt CLI input to an application use case.</summary>
+        </member>
+        <member name="M:Re.Product.ProductCommand`2.#ctor(`0,System.String)">
+            <summary>Base for commands that only adapt CLI input to an application use case.</summary>
+        </member>
+        <member name="M:Re.Product.ProductCommand`2.HandleAsync(`1,Re.Abi.IExecutionContext,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="T:Re.Product.ProductPresentation">
+            <summary>Shared builders that lift a product command's structured data into the neutral
+            presentation vocabulary — a titled table or a framed detail block — so each adapter names its
+            columns and rows without re-deriving how a surface should draw them. The flat
+            <see cref="T:Re.Vocab.Core.ResultField"/> list an adapter already builds stays the machine-readable and
+            plain-text truth (<c>--json</c> sees only it); these only add the richer view a drawing surface
+            prefers.</summary>
+        </member>
+        <member name="M:Re.Product.ProductPresentation.Cell(System.String,Re.Vocab.Core.Emphasis)">
+            <summary>A value carrying the meaning a surface colours by; the shorthand every table row
+            reads with.</summary>
+        </member>
+        <member name="M:Re.Product.ProductPresentation.ImageCell(Re.Vocab.Core.ImageRef,System.String)">
+            <summary>A picture cell: the image a drawing surface fills a column with (a skin head), with
+            optional text a plain surface falls back to.</summary>
+        </member>
+        <member name="M:Re.Product.ProductPresentation.Table(System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.PresentedValue}})">
+            <summary>A single titled table section.</summary>
+        </member>
+        <member name="M:Re.Product.ProductPresentation.Panel(System.String,System.Collections.Generic.IReadOnlyList{Re.Vocab.Core.ResultField})">
+            <summary>A framed detail panel built straight from the flat fields, so a single-entity result
+            reads as a titled key/value block without an adapter restating its fields. Each value keeps
+            its default emphasis; adapters that want coloured values build the panel explicitly.</summary>
+        </member>
+        <member name="M:Re.Product.ProductPresentation.Fact(Re.Product.FetchIcon,System.String,System.String,Re.Vocab.Core.Emphasis)">
+            <summary>One labelled fact for a <see cref="T:Re.Product.FetchView"/>; the icon names what the fact is
+            about so every page draws it the same way.</summary>
+        </member>
+        <member name="M:Re.Product.ProductPresentation.Fetch(System.String,Re.Product.FetchEmblem,System.Collections.Generic.IReadOnlyList{Re.Product.FetchSection},System.String,Re.Product.FetchArt)">
+            <summary>A fetch page with its emblem, the command that moves the setup forward, and the
+            game's own logo art when it has one.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareAttachment">
+            <summary>One file that travels inside a shared profile. <see cref="P:Re.Product.Sharing.ShareAttachment.Data"/> is base64 when the
+            document is in transit; a persisted record keeps the bytes in the launcher's blob store and
+            leaves <see cref="P:Re.Product.Sharing.ShareAttachment.Data"/> null. <see cref="P:Re.Product.Sharing.ShareAttachment.Sha256"/> and <see cref="P:Re.Product.Sharing.ShareAttachment.Size"/> are the promise the
+            importer verifies before the game adapter ever sees the file.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareAttachment.#ctor(System.String,System.String,System.Int64,System.String)">
+            <summary>One file that travels inside a shared profile. <see cref="P:Re.Product.Sharing.ShareAttachment.Data"/> is base64 when the
+            document is in transit; a persisted record keeps the bytes in the launcher's blob store and
+            leaves <see cref="P:Re.Product.Sharing.ShareAttachment.Data"/> null. <see cref="P:Re.Product.Sharing.ShareAttachment.Sha256"/> and <see cref="P:Re.Product.Sharing.ShareAttachment.Size"/> are the promise the
+            importer verifies before the game adapter ever sees the file.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareSource">
+            <summary>One outside source a shared profile may reach when its content is materialized. The
+            core shows these before consent; the game adapter performs the actual fetch through its own
+            existing, bounded paths.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareSource.#ctor(System.String,System.String,System.String)">
+            <summary>One outside source a shared profile may reach when its content is materialized. The
+            core shows these before consent; the game adapter performs the actual fetch through its own
+            existing, bounded paths.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareGamePayload">
+            <summary>Game-owned payload inside a shared profile. The core never interprets
+            <see cref="P:Re.Product.Sharing.ShareGamePayload.Json"/>; <see cref="P:Re.Product.Sharing.ShareGamePayload.Kind"/> is the adapter's schema name, so a future game format is
+            a new string rather than a core change.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareGamePayload.#ctor(System.String,System.String)">
+            <summary>Game-owned payload inside a shared profile. The core never interprets
+            <see cref="P:Re.Product.Sharing.ShareGamePayload.Json"/>; <see cref="P:Re.Product.Sharing.ShareGamePayload.Kind"/> is the adapter's schema name, so a future game format is
+            a new string rather than a core change.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareProfileDocument">
+            <summary>The portable profile document every surface and transport carries. It contains no
+            credentials, no machine paths and no provider tokens: game adapters strip those at capture
+            time. <see cref="P:Re.Product.Sharing.ShareProfileDocument.RevisionId"/> is a SHA-256 over the canonical content and is re-derived on
+            every decode, so a truncated or edited code is refused rather than half-applied.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareProfileDocument.#ctor(System.Int32,System.String,System.String,System.String,System.String,System.String,System.String,System.Int32,System.String,System.DateTimeOffset,System.DateTimeOffset,Re.Product.Sharing.ShareGamePayload,System.Collections.Generic.IReadOnlyList{Re.Product.Sharing.ShareAttachment},System.Collections.Generic.IReadOnlyList{Re.Product.Sharing.ShareSource},System.Int64)">
+            <summary>The portable profile document every surface and transport carries. It contains no
+            credentials, no machine paths and no provider tokens: game adapters strip those at capture
+            time. <see cref="P:Re.Product.Sharing.ShareProfileDocument.RevisionId"/> is a SHA-256 over the canonical content and is re-derived on
+            every decode, so a truncated or edited code is refused rather than half-applied.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareLocalTarget">
+            <summary>One local instance, profile or load order a game module can export.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareLocalTarget.#ctor(System.String,System.String,System.String,System.String,System.String,System.String,System.Int32)">
+            <summary>One local instance, profile or load order a game module can export.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareCaptureRequest">
+            <summary>What to capture from one local target. <see cref="P:Re.Product.Sharing.ShareCaptureRequest.IncludeUserFiles"/> is explicit:
+            configs and other user-owned files are never exported silently.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareCaptureRequest.#ctor(Re.Product.Sharing.ShareLocalTarget,System.String,System.String,System.String,System.Boolean)">
+            <summary>What to capture from one local target. <see cref="P:Re.Product.Sharing.ShareCaptureRequest.IncludeUserFiles"/> is explicit:
+            configs and other user-owned files are never exported silently.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareCapture">
+            <summary>A game module's capture result. The core supplies identity, revision and durable
+            state; the adapter supplies only what belongs to the game.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareCapture.#ctor(Re.Product.Sharing.ShareGamePayload,System.Collections.Generic.IReadOnlyList{Re.Product.Sharing.ShareAttachment},System.Collections.Generic.IReadOnlyList{Re.Product.Sharing.ShareSource},System.Int64,System.String)">
+            <summary>A game module's capture result. The core supplies identity, revision and durable
+            state; the adapter supplies only what belongs to the game.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.SharePreviewRequest">
+            <summary>Read-only preview of importing one profile onto this machine.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.SharePreviewRequest.#ctor(Re.Product.Sharing.ShareProfileDocument,System.String,System.Boolean)">
+            <summary>Read-only preview of importing one profile onto this machine.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.SharePreview">
+            <summary>What an import would do, before any byte or durable record is written.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.SharePreview.#ctor(System.Boolean,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{Re.Product.Sharing.ShareSource},System.Int64,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>What an import would do, before any byte or durable record is written.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareApplyRequest">
+            <summary>The consent a caller grants to one import or update. A game adapter must not fetch
+            or write outside what these flags permit.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareApplyRequest.#ctor(Re.Product.Sharing.ShareProfileDocument,System.String,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.String)">
+            <summary>The consent a caller grants to one import or update. A game adapter must not fetch
+            or write outside what these flags permit.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareApplyResult">
+            <summary>One materialized profile generation. <see cref="P:Re.Product.Sharing.ShareApplyResult.LocalTargetId"/> is the game-owned id
+            (instance id, profile name) the next play command uses.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareApplyResult.#ctor(System.Boolean,System.String,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>One materialized profile generation. <see cref="P:Re.Product.Sharing.ShareApplyResult.LocalTargetId"/> is the game-owned id
+            (instance id, profile name) the next play command uses.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.IShareGame">
+            <summary>A game's contribution to shared profiles. A module implements this over its existing
+            instance/profile machinery; the core owns transport, revisions, subscriptions and the durable
+            record. Implementations are trusted startup code, exactly like every other module extension.</summary>
+        </member>
+        <member name="P:Re.Product.Sharing.IShareGame.GameId">
+            <summary>Stable ecosystem id, shared with the overview's game id.</summary>
+        </member>
+        <member name="P:Re.Product.Sharing.IShareGame.DisplayName">
+            <summary>Human name shown in target and profile lists.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.IShareGame.ListTargetsAsync(System.Threading.CancellationToken)">
+            <summary>Reads local, exportable targets without mutating anything.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.IShareGame.CaptureAsync(Re.Product.Sharing.ShareCaptureRequest,System.Threading.CancellationToken)">
+            <summary>Captures one target into a portable payload. No network and no durable write.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.IShareGame.PreviewAsync(Re.Product.Sharing.SharePreviewRequest,System.Threading.CancellationToken)">
+            <summary>Inspects an import without downloading or writing anything.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.IShareGame.ApplyAsync(Re.Product.Sharing.ShareApplyRequest,System.Threading.CancellationToken)">
+            <summary>Materializes and activates one profile generation. Called only after the core has
+            checked the declared consent; the adapter must still honour each flag.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.IShareGame.FingerprintAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Hashes the adapter's managed desired state for one local target, or null when the
+            target no longer exists. The core uses it to detect local edits before an automatic update.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareGameRegistry">
+            <summary>The per-composition registry game modules add their <see cref="T:Re.Product.Sharing.IShareGame"/> to. The
+            sharing module resolves it after every module has registered, so registration order does not
+            matter. A game id may have exactly one adapter.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareGameRegistry.Add(Re.Product.Sharing.IShareGame)">
+            <summary>Registers one adapter; a duplicate game id is a composition error.</summary>
+        </member>
+        <member name="P:Re.Product.Sharing.ShareGameRegistry.Games">
+            <summary>Every registered adapter, in load order.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareGameRegistry.Find(System.String)">
+            <summary>Finds one adapter by its stable game id.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareGameRegistry.FindByTargetAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Finds the adapter that owns a local target id, or null when none or several do.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareCodes">
+            <summary>Stable codes for the sharing surface. A refusal names one of these so a GUI or script
+            can branch without parsing prose.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.ProfileNotFound">
+            <summary>The reference named no known profile.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.GameUnsupported">
+            <summary>The profile's game has no installed adapter.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.InvalidProfile">
+            <summary>A code, file or feed is malformed, truncated or tampered with.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.SourcesNotAllowed">
+            <summary>The caller did not grant the declared network reach.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.WriteNotAllowed">
+            <summary>The caller did not grant local writes.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.LocalChanges">
+            <summary>The import would overwrite local edits and was not forced.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.FeedOlder">
+            <summary>The feed is older than the applied revision.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.RevisionConflict">
+            <summary>The feed reused an applied revision number with different content.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.FeedUnreachable">
+            <summary>The feed could not be read.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.NoFeed">
+            <summary>The profile has no feed to poll.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareCodes.ApplyFailed">
+            <summary>The game adapter refused or failed to materialize the profile.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareException">
+            <summary>The exception every sharing refusal uses so a command can return a stable code and an
+            actionable sentence without inventing text at each call site.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareException.#ctor(System.String,System.String)">
+            <summary>The exception every sharing refusal uses so a command can return a stable code and an
+            actionable sentence without inventing text at each call site.</summary>
+        </member>
+        <member name="P:Re.Product.Sharing.ShareException.Code">
+            <summary>The stable <see cref="T:Re.Product.Sharing.ShareCodes"/> token.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareProgress">
+            <summary>Progress reported by an adapter while it materializes a profile. Fraction is null when
+            the work cannot be measured; the core never invents one.</summary>
+        </member>
+        <member name="M:Re.Product.Sharing.ShareProgress.#ctor(System.String,System.String,System.Nullable{System.Double})">
+            <summary>Progress reported by an adapter while it materializes a profile. Fraction is null when
+            the work cannot be measured; the core never invents one.</summary>
+        </member>
+        <member name="T:Re.Product.Sharing.ShareStatuses">
+            <summary>The state tokens a share read returns; stable so a GUI branches without prose.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.Current">
+            <summary>The applied revision is the feed's revision.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.UpdateAvailable">
+            <summary>The feed has a newer revision.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.Updated">
+            <summary>A newer revision was applied.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.Pinned">
+            <summary>The record is pinned and never polls.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.CheckOnly">
+            <summary>A check-only run found nothing to write.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.LocalChanges">
+            <summary>The local target was edited since the last apply.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.FeedOlder">
+            <summary>The feed declares an older revision than the one applied.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.RevisionConflict">
+            <summary>The feed reused a revision number with different content.</summary>
+        </member>
+        <member name="F:Re.Product.Sharing.ShareStatuses.Failed">
+            <summary>The update failed; the previous generation remains active.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareProfileView">
+            <summary>One durable shared profile as a list, detail or confirmation panel reads it.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareProfileView.#ctor(System.String,System.String,System.String,System.String,System.String,System.Int32,System.String,System.String,System.String,System.String,System.String,System.String,System.Int32,System.Int64,System.String,System.String,System.DateTimeOffset,System.DateTimeOffset,System.Nullable{System.DateTimeOffset},System.String,System.String,System.String)">
+            <summary>One durable shared profile as a list, detail or confirmation panel reads it.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareProfileList">
+            <summary>Every durable shared profile.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareProfileList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherShareProfileView})">
+            <summary>Every durable shared profile.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareTargetView">
+            <summary>One local instance/profile/load order a game module can export.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareTargetView.#ctor(System.String,System.String,System.String,System.String,System.String,System.String,System.Int32)">
+            <summary>One local instance/profile/load order a game module can export.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareTargetList">
+            <summary>Every exportable local target plus adapters that could not be read.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareTargetList.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherShareTargetView},System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>Every exportable local target plus adapters that could not be read.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareSourceView">
+            <summary>One declared outside source in a preview.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareSourceView.#ctor(System.String,System.String,System.String)">
+            <summary>One declared outside source in a preview.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSharePreviewView">
+            <summary>What an import would do, before consent is granted.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSharePreviewView.#ctor(System.String,System.String,System.String,System.String,System.Int32,System.String,System.Int32,System.String,System.String,System.Boolean,System.String,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{Re.Product.LauncherShareSourceView},System.Int64,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>What an import would do, before consent is granted.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareImportView">
+            <summary>An imported or updated profile and what the adapter materialized.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareImportView.#ctor(Re.Product.LauncherShareProfileView,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String},System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>An imported or updated profile and what the adapter materialized.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareCodeView">
+            <summary>The encoded form of one profile, for a surface with a copy button.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareCodeView.#ctor(Re.Product.LauncherShareProfileView,System.String)">
+            <summary>The encoded form of one profile, for a surface with a copy button.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareCheckView">
+            <summary>One profile's relative state after a check.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareCheckView.#ctor(Re.Product.LauncherShareProfileView,System.String,System.Int32,System.String)">
+            <summary>One profile's relative state after a check.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareSyncItemView">
+            <summary>One profile's outcome in a synchronisation run.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareSyncItemView.#ctor(System.String,System.String,System.String,System.Int32,System.String)">
+            <summary>One profile's outcome in a synchronisation run.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherShareSyncView">
+            <summary>The whole synchronisation run, including per-profile failures.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherShareSyncView.#ctor(System.Collections.Generic.IReadOnlyList{Re.Product.LauncherShareSyncItemView})">
+            <summary>The whole synchronisation run, including per-profile failures.</summary>
+        </member>
+        <member name="P:Re.Product.LauncherShareSyncView.Succeeded">
+            <summary>Whether every profile is current, was updated, or is deliberately pinned.</summary>
+        </member>
+        <member name="T:Re.Product.LauncherSharePublishView">
+            <summary>A published profile and the exact file written.</summary>
+        </member>
+        <member name="M:Re.Product.LauncherSharePublishView.#ctor(Re.Product.LauncherShareProfileView,System.String)">
+            <summary>A published profile and the exact file written.</summary>
+        </member>
+    </members>
+</doc>

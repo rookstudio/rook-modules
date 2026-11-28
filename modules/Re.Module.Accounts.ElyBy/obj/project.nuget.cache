@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "PCTI/jV0HGQ=",
+  "dgSpecHash": "FMYrFziQQ6U=",
   "success": true,
-  "projectFilePath": "/home/hoshi/Projects/ReLauncherEx/rook-elyby/modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj",
+  "projectFilePath": "/home/hoshi/Projects/ReLauncherEx/rook-modules/modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj",
   "expectedPackageFiles": [
     "/home/hoshi/.nuget/packages/microsoft.data.sqlite/10.0.11/microsoft.data.sqlite.10.0.11.nupkg.sha512",
     "/home/hoshi/.nuget/packages/microsoft.data.sqlite.core/10.0.11/microsoft.data.sqlite.core.10.0.11.nupkg.sha512",

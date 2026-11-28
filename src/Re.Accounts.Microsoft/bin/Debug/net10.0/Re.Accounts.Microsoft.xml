@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Re.Accounts.Microsoft</name>
+    </assembly>
+    <members>
+        <member name="T:Re.Accounts.Microsoft.MicrosoftAccountProvider">
+            <summary>Microsoft/Xbox provider. It can issue a Minecraft Java session capability, but the
+            account record stays provider-neutral and is also usable by another game that asks for the same
+            capability.</summary>
+        </member>
+        <member name="M:Re.Accounts.Microsoft.MicrosoftAccountProvider.#ctor(System.Net.Http.HttpClient,System.String)">
+            <summary>Microsoft/Xbox provider. It can issue a Minecraft Java session capability, but the
+            account record stays provider-neutral and is also usable by another game that asks for the same
+            capability.</summary>
+        </member>
+        <member name="P:Re.Accounts.Microsoft.MicrosoftAccountProvider.Id">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Accounts.Microsoft.MicrosoftAccountProvider.DisplayName">
+            <inheritdoc />
+        </member>
+        <member name="P:Re.Accounts.Microsoft.MicrosoftAccountProvider.Capabilities">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Accounts.Microsoft.MicrosoftAccountProvider.LoginAsync(Re.Accounts.AccountLoginRequest,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="M:Re.Accounts.Microsoft.MicrosoftAccountProvider.RefreshAsync(Re.Accounts.Account,Re.Accounts.AccountCredential,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+    </members>
+</doc>

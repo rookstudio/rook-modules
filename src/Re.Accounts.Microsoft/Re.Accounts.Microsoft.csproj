@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <PackageDescription>Microsoft/Xbox provider for the launcher's account capability contract.</PackageDescription>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.Accounts\Re.Accounts.csproj" />
+    <ProjectReference Include="$(ReLibAuthMicrosoftRoot)\src\ReLib.Auth.Microsoft\ReLib.Auth.Microsoft.csproj" />
+  </ItemGroup>
+</Project>
