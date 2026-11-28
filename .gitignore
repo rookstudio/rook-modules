@@ -1,3 +1,7 @@
 artifacts/
 registries/*/registry.json
 registries/*/packages/
+
+# Build output
+**/bin/
+**/obj/
