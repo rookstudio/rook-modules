@@ -4,5 +4,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/rookstudio/rook-modules</RepositoryUrl>
+    <NoWarn Condition="'$(IsPackable)' == 'false'">$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 </Project>
