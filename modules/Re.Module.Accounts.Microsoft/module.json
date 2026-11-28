@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 1,
   "kind": "extension",
   "version": "1.0.0",
   "id": "accounts.microsoft",
   "assembly": "Re.Module.Accounts.Microsoft.dll",
   "entry": "Re.Module.Accounts.Microsoft.MicrosoftAccountsModule",
-  "minHostApi": 3,
+  "minHostApi": 1,
   "after": [
     "accounts"
   ],

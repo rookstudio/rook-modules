@@ -1,5 +1,4 @@
 using System.Net.Http;
-using Re.Accounts;
 using Re.Accounts.ElyBy;
 using Re.Module.Sdk;
 
@@ -22,13 +21,12 @@ public sealed class ElyByAccountsModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var services = builder.Services;
-        var registry = services.Require<AccountProviderRegistry>();
         var http = services.Require<HttpClient>();
         var options = services.Require<ModuleOptions>();
         var configuredClientId = options.Setting("RELIB_ELYBY_CLIENT_ID");
         var clientId = string.IsNullOrWhiteSpace(configuredClientId)
             ? "relauncher2"
             : configuredClientId;
-        registry.Register(new ElyByAccountProvider(http, clientId));
+        builder.AddAccountProvider(new ElyByAccountProvider(http, clientId));
     }
 }

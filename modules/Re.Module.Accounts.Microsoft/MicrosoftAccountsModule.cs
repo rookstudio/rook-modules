@@ -1,5 +1,4 @@
 using System.Net.Http;
-using Re.Accounts;
 using Re.Accounts.Microsoft;
 using Re.Module.Sdk;
 
@@ -22,13 +21,12 @@ public sealed class MicrosoftAccountsModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var services = builder.Services;
-        var registry = services.Require<AccountProviderRegistry>();
         var http = services.Require<HttpClient>();
         var options = services.Require<ModuleOptions>();
         var configuredClientId = options.Setting("RELIB_MICROSOFT_CLIENT_ID");
         var clientId = string.IsNullOrWhiteSpace(configuredClientId)
             ? "6da3e803-e7d0-4b38-bc0b-e452d542fe46"
             : configuredClientId;
-        registry.Register(new MicrosoftAccountProvider(http, clientId));
+        builder.AddAccountProvider(new MicrosoftAccountProvider(http, clientId));
     }
 }
