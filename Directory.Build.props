@@ -11,9 +11,9 @@
 
     <!-- The launcher, its SDK and the Ely.by auth library are separate repositories. Override
          these on a machine or in CI; defaults match the local Rook workspace. -->
-    <RookRoot Condition="'$(RookRoot)' == ''">$(MSBuildThisFileDirectory)..\launcher</RookRoot>
-    <CoreRoot Condition="'$(CoreRoot)' == ''">$(MSBuildThisFileDirectory)..\launcher-core</CoreRoot>
-    <ReLibAuthElyByRoot Condition="'$(ReLibAuthElyByRoot)' == ''">$(MSBuildThisFileDirectory)..\..\ReProject.Repos\ReLib.Auth.ElyBy</ReLibAuthElyByRoot>
-    <ReLibAuthMicrosoftRoot Condition="'$(ReLibAuthMicrosoftRoot)' == ''">$(MSBuildThisFileDirectory)..\..\ReProject.Repos\ReLib.Auth.Microsoft</ReLibAuthMicrosoftRoot>
+    <RookRoot Condition="'$(RookRoot)' == ''">$(MSBuildThisFileDirectory)..\rook</RookRoot>
+    <CoreRoot Condition="'$(CoreRoot)' == ''">$(MSBuildThisFileDirectory)..\rook-core</CoreRoot>
+    <ReLibAuthElyByRoot Condition="'$(ReLibAuthElyByRoot)' == ''">$(MSBuildThisFileDirectory)..\libs\ReLib.Auth.ElyBy</ReLibAuthElyByRoot>
+    <ReLibAuthMicrosoftRoot Condition="'$(ReLibAuthMicrosoftRoot)' == ''">$(MSBuildThisFileDirectory)..\libs\ReLib.Auth.Microsoft</ReLibAuthMicrosoftRoot>
   </PropertyGroup>
 </Project>

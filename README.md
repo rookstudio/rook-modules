@@ -10,31 +10,46 @@ Both are `optional` registry entries; the base launcher does not bundle either. 
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
 the official account-provider set. Third-party providers can ship from their own repositories.
 
+The central registry index is not published yet. Until it is, install a provider archive directly
+or point `--registry` at a local child registry.
+
 ## Build
 
 The workspace expects sibling checkouts:
 
 ```text
-../launcher
-../launcher-core
-../ReProject.Repos/ReLib.Auth.Microsoft
-../ReProject.Repos/ReLib.Auth.ElyBy
+../rook
+../rook-core
+../libs/ReLib.Auth.Microsoft
+../libs/ReLib.Auth.ElyBy
 ```
 
 Override `RookRoot`, `CoreRoot`, `ReLibAuthMicrosoftRoot` and `ReLibAuthElyByRoot` for another
 layout.
 
 ```bash
+dotnet build modules/Re.Module.Accounts.Microsoft
+dotnet build modules/Re.Module.Accounts.ElyBy
 ./scripts/package-module.sh
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
 ```
 
 Packages are written to `artifacts/modules/`; the generated registry lives at
 `registries/accounts/registry.json`. Publish the registry and its `packages/` directory together.
-Sign it for production with the same key configured for the launcher's registry trust.
+Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
+unsigned packages are accepted only under permissive trust.
+
+Verify a local package before publishing:
+
+```bash
+rl module verify artifacts/modules/publish/modules/accounts.microsoft
+rl module registry verify --registry registries/accounts/registry.json
+```
 
 A user installs the provider explicitly:
 
 ```bash
+rl module install /path/to/accounts.microsoft-1.0.0.tar.gz
+# or, with a local/community registry:
 rl module registry install accounts.microsoft --registry <registry-url>
 ```
