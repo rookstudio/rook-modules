@@ -11,8 +11,9 @@ dotnet build modules/Re.Module.Accounts.ElyBy
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
 ```
 
-The central registry index is not published yet. Verify a local package or registry before
-publishing, and keep generated `artifacts/`, `registry.json` and `packages/` output out of commits.
+The central registry index is published from the `registry` branch of `rook-registry` and signed
+with the official key. Verify a local package or registry before publishing, and keep generated
+`artifacts/`, `registry.json` and `packages/` output out of commits.
 
 Modules are trusted in-process code; signatures are admission control, not a sandbox. Report
 security issues privately via GitHub private vulnerability reporting, not a public issue.

@@ -10,8 +10,17 @@ Both are `optional` registry entries; the base launcher does not bundle either. 
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
 the official account-provider set. Third-party providers can ship from their own repositories.
 
-The central registry index is not published yet. Until it is, install a provider archive directly
-or point `--registry` at a local child registry.
+The central registry index is published from the `registry` branch of
+[rook-registry](https://github.com/rookstudio/rook-registry) and signed with the embedded official
+key. Both providers can be installed from the default source:
+
+```bash
+rl module registry install accounts.microsoft
+rl module registry install accounts.elyby
+```
+
+A provider archive installed directly, or a local child registry passed with `--registry`, still
+works.
 
 ## Build
 
@@ -52,4 +61,6 @@ A user installs the provider explicitly:
 rl module install /path/to/accounts.microsoft-1.0.0.tar.gz
 # or, with a local/community registry:
 rl module registry install accounts.microsoft --registry <registry-url>
+# the default source serves the official entry:
+rl module registry install accounts.microsoft
 ```
