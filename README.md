@@ -1,7 +1,7 @@
 # Rook Modules
 
 Official non-game modules for Rook, published independently from the base launcher. This repository
-currently owns the account providers and the generic Steam game surface:
+currently owns the account providers, the generic Steam surface and the local game library:
 
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
@@ -11,9 +11,9 @@ currently owns the account providers and the generic Steam game surface:
 
 All are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
-the official account-provider set. The Steam module is generic: it takes an app id or an installed
-name and never names a game in the launcher. Third-party providers can ship from their own
-repositories.
+the official account-provider set. The Steam and local-library modules are generic: they take an
+app id or a local recipe and never name a game in the launcher. Third-party providers can ship from
+their own repositories.
 
 The central registry index is published from the `registry` branch of
 [rook-registry](https://github.com/rookstudio/rook-registry) and signed with the embedded official
