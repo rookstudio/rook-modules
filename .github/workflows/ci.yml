@@ -68,8 +68,8 @@ jobs:
           mkdir -p libs/_release/local-feed
           dotnet pack libs/relib/src/ReLib.Auth.Abstractions/ReLib.Auth.Abstractions.csproj \
             -c Release -o libs/_release/local-feed \
-            -p:PackageVersion=0.1.0-preview.1 \
-            -p:MinVerVersionOverride=0.1.0-preview.1 --nologo
+            -p:PackageVersion=0.1.1 \
+            -p:MinVerVersionOverride=0.1.1 --nologo
 
       - name: Build modules
         shell: bash
