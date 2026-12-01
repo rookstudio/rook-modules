@@ -22,11 +22,10 @@ rl module registry install accounts.microsoft
 rl module registry install accounts.elyby
 ```
 
-The Steam module is published from its own child registry in this repository; install the package
-or point the registry command at that local registry until the central index carries it:
+The Steam module is published in the central index under the `Steam games` child registry:
 
 ```bash
-rl module install artifacts/modules/steam-1.0.0.tar.gz
+rl module registry install steam
 ```
 
 The Steam module adds a command root instead of a game page:
