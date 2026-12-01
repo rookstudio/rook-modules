@@ -45,7 +45,12 @@ public sealed record SteamAppStatus(
     bool PrefixExists,
     string? PrefixVersion,
     string Next,
-    IReadOnlyList<SteamManifestIssue> ManifestIssues);
+    IReadOnlyList<SteamManifestIssue> ManifestIssues)
+{
+    /// <summary>The best locally cached image Steam has for this app, or null when the cache is
+    /// empty. This is local evidence for a drawing surface; it is never fetched.</summary>
+    public SteamArtwork? Artwork { get; init; }
+}
 
 /// <summary>The stable launch-outcome vocabulary shared with JSON and GUI surfaces.</summary>
 public static class SteamActionOutcome

@@ -1,0 +1,132 @@
+using System.Globalization;
+using Re.Product;
+using Re.Steam;
+
+namespace Re.Module.Steam;
+
+/// <summary>One installed Steam app as a home-screen game. Steam owns install, updates and launch;
+/// the card reports that external-store relationship instead of pretending the launcher supervises
+/// them. The id is stable across launches: <c>steam:&lt;appid&gt;</c>.</summary>
+internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILauncherGame
+{
+    internal const string IdPrefix = "steam:";
+
+    private static readonly LauncherGameCapabilities GameCapabilities = new()
+    {
+        ContributesInstances = false,
+        UsesAccounts = false,
+        HasMods = false,
+        ManagesInstall = false,
+        ManagesLaunch = false,
+        ExternalStore = "steam",
+    };
+
+    /// <inheritdoc />
+    public string Id => IdPrefix + appId.ToString(CultureInfo.InvariantCulture);
+
+    /// <inheritdoc />
+    public string DisplayName =>
+        catalog.FindApp(appId)?.Name ?? $"Steam app {appId.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <inheritdoc />
+    public Task<LauncherGameState> InspectGameAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var status = catalog.Status(appId, catalog.FindApp(appId));
+        var installed = status.InstallState == SteamInstallState.Installed;
+        var compatible = status.Launch.CompatToolInstalled != false;
+        var ready = status.SteamFound && installed && compatible;
+        var steps = new List<LauncherStepView>(3)
+        {
+            new("Steam available", status.SteamFound,
+                status.SteamFound ? null : "Install Steam, then run: rl steam list"),
+            new("Installed", installed,
+                installed
+                    ? null
+                    : $"rl steam install {appId.ToString(CultureInfo.InvariantCulture)} "
+                        + "--allow-launch"),
+            new("Ready to play", ready,
+                ready
+                    ? null
+                    : $"rl steam status {appId.ToString(CultureInfo.InvariantCulture)}"),
+        };
+
+        return Task.FromResult(new LauncherGameState(
+            Id,
+            DisplayName,
+            ready,
+            Summary(status),
+            Next(status, ready),
+            steps,
+            SelectedAccountId: null,
+            SelectedInstanceId: null,
+            Instances: [])
+        {
+            Capabilities = GameCapabilities,
+            InstallState = InstallState(status),
+            InstallDetail = Detail(status),
+            InstallEvidence = new LauncherGameInstallEvidence(
+                "steam", status.BuildId, status.UpdatedAt),
+        });
+    }
+
+    private static string Summary(SteamAppStatus status)
+    {
+        if (!status.SteamFound)
+            return "Steam was not found.";
+        if (status.AppName is null)
+            return "Not installed; Steam owns the install.";
+        if (status.InstallState == SteamInstallState.FilesCorrupt)
+            return "Steam reports missing or corrupt files.";
+        if (status.InstallState is SteamInstallState.Installing or SteamInstallState.Queued)
+            return "Steam is working on this app.";
+        if (status.InstallState == SteamInstallState.UpdatePending)
+            return "Steam has a pending update.";
+        if (status.Launch.CompatToolInstalled == false)
+            return $"Mapped compatibility tool '{status.Launch.CompatTool}' is not installed.";
+        return status.InstallState == SteamInstallState.Installed
+            ? $"Installed{Build(status)}; Steam owns updates."
+            : status.InstallState;
+    }
+
+    private static string Next(SteamAppStatus status, bool ready)
+    {
+        var app = status.AppId.ToString(CultureInfo.InvariantCulture);
+        if (!status.SteamFound)
+            return "Install Steam, then run: rl steam list";
+        if (ready)
+            return $"rl steam play {app} --allow-launch";
+        if (status.InstallState == SteamInstallState.NotInstalled || status.AppName is null)
+            return $"rl steam install {app} --allow-launch";
+        return $"rl steam status {app}";
+    }
+
+    private static string InstallState(SteamAppStatus status)
+    {
+        if (!status.SteamFound)
+            return LauncherGameInstallState.Unavailable;
+        return status.InstallState switch
+        {
+            SteamInstallState.Installed => LauncherGameInstallState.Installed,
+            SteamInstallState.Installing => LauncherGameInstallState.Installing,
+            SteamInstallState.Queued => LauncherGameInstallState.Queued,
+            SteamInstallState.UpdatePending => LauncherGameInstallState.UpdatePending,
+            SteamInstallState.FilesCorrupt => LauncherGameInstallState.FilesCorrupt,
+            SteamInstallState.NotInstalled => LauncherGameInstallState.NotInstalled,
+            SteamInstallState.Unavailable => LauncherGameInstallState.Unavailable,
+            _ => LauncherGameInstallState.Unknown,
+        };
+    }
+
+    private static string? Detail(SteamAppStatus status)
+    {
+        if (status.InstallState == SteamInstallState.FilesCorrupt)
+            return "Steam reports files corrupt";
+        if (status.BuildId is { Length: > 0 } build)
+            return $"build {build}";
+        return status.AppName is null ? null : status.InstallState;
+    }
+
+    private static string Build(SteamAppStatus status) =>
+        status.BuildId is { Length: > 0 } build ? $" (build {build})" : string.Empty;
+}

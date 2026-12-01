@@ -28,7 +28,8 @@ The Steam module is published in the central index under the `Steam games` child
 rl module registry install steam
 ```
 
-The Steam module adds a command root instead of a game page:
+The Steam module adds a command root and one home-screen card per installed game, so `rl status`
+and `rl overview` list Steam titles like any other game:
 
 ```bash
 rl steam list
@@ -38,9 +39,13 @@ rl steam play 105600 --allow-launch
 rl steam install 620 --allow-launch
 ```
 
-`status` accepts an app id or an installed name. `install` and `play` are previews until
-`--allow-launch` gives explicit consent; Steam owns the download, compatibility tool, launch
-options and game process.
+Each card has the stable id `steam:<appid>`. It reports Steam as the external store: the launcher
+does not install, update or supervise the game process. `status` accepts an app id or an installed
+name. It draws the game's locally cached Steam library art (the nested `logo.png`, then capsule,
+header, hero and finally icon) and falls back to generated block letters when Steam has no cache.
+Artwork is read from disk only; the module never fetches it. `install` and `play` are previews until
+`--allow-launch` gives explicit consent; Steam owns the download, compatibility tool, launch options
+and game process.
 
 A package archive installed directly, or a local child registry passed with `--registry`, still
 works.

@@ -35,6 +35,17 @@ pack() {
 pack accounts.microsoft modules/Re.Module.Accounts.Microsoft/Re.Module.Accounts.Microsoft.csproj
 pack accounts.elyby modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj
 pack steam modules/Re.Module.Steam/Re.Module.Steam.csproj
+
+command -v jq >/dev/null || {
+  printf 'package-module: jq is required to read module versions\n' >&2
+  exit 1
+}
+version_of() {
+  jq -r '.version' "modules/$1/module.json"
+}
+microsoft_version=$(version_of Re.Module.Accounts.Microsoft)
+elyby_version=$(version_of Re.Module.Accounts.ElyBy)
+steam_version=$(version_of Re.Module.Steam)
 "$rook_root/scripts/check-module-provenance.sh" --strip "$stage"
 if [ -n "${RL_MODULE_SIGNING_KEY:-}" ]; then
   "$rook_root/scripts/sign-module.sh" "$stage/modules/accounts.microsoft" "$RL_MODULE_SIGNING_KEY"
@@ -43,13 +54,17 @@ if [ -n "${RL_MODULE_SIGNING_KEY:-}" ]; then
 else
   printf 'package-module: modules are unsigned (set RL_MODULE_SIGNING_KEY to sign)\n' >&2
 fi
-for id in accounts.microsoft accounts.elyby steam; do
+package() {
+  local id=$1 version=$2
   tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
-    -C "$stage/modules" -czf "$out/$id-1.0.0.tar.gz" "$id"
-done
-cp "$out/accounts.microsoft-1.0.0.tar.gz" "registries/accounts/packages/"
-cp "$out/accounts.elyby-1.0.0.tar.gz" "registries/accounts/packages/"
-cp "$out/steam-1.0.0.tar.gz" "registries/steam/packages/"
+    -C "$stage/modules" -czf "$out/$id-$version.tar.gz" "$id"
+}
+package accounts.microsoft "$microsoft_version"
+package accounts.elyby "$elyby_version"
+package steam "$steam_version"
+cp "$out/accounts.microsoft-$microsoft_version.tar.gz" "registries/accounts/packages/"
+cp "$out/accounts.elyby-$elyby_version.tar.gz" "registries/accounts/packages/"
+cp "$out/steam-$steam_version.tar.gz" "registries/steam/packages/"
 rm -rf "$stage"
 
 printf 'packages: %s\n' "$out"

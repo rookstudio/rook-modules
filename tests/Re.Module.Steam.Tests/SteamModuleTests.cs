@@ -4,6 +4,7 @@ using FluentAssertions;
 using Re.Abi;
 using Re.Module.Sdk;
 using Re.Module.Testing;
+using Re.Product;
 
 namespace Re.Module.Steam.Tests;
 
@@ -93,6 +94,65 @@ public sealed class SteamModuleTests : IDisposable
         var text = await host.RunAsync("steam", "status", "Terraria");
         text.Succeeded.Should().BeTrue(text.StandardOutput + text.StandardError);
         text.StandardOutput.Should().Contain("Terraria").And.Contain("proton_experimental");
+    }
+
+    [Fact]
+    public async Task RegistersEveryInstalledGameAsALauncherCard()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        WriteInstalled(steamRoot, 1281930, "tModLoader", "tModLoader");
+        WriteInstalled(steamRoot, 9, "Proton Experimental", "Proton - Experimental");
+        await using var host = await StartAsync(steamRoot);
+
+        host.Games.Select(game => game.Id).Should().BeEquivalentTo(
+            ["steam:105600", "steam:1281930"]);
+        var terraria = host.Games.Single(game => game.Id == "steam:105600");
+        var state = await terraria.InspectGameAsync();
+
+        state.DisplayName.Should().Be("Terraria");
+        state.Ready.Should().BeTrue();
+        state.InstallState.Should().Be(LauncherGameInstallState.Installed);
+        state.InstallDetail.Should().Be("build 26751476");
+        state.InstallEvidence!.Source.Should().Be("steam");
+        state.Capabilities.ExternalStore.Should().Be("steam");
+        state.Capabilities.ManagesInstall.Should().BeFalse();
+        state.Capabilities.ManagesLaunch.Should().BeFalse();
+        state.Next.Should().Be("rl steam play 105600 --allow-launch");
+    }
+
+    [Fact]
+    public async Task LauncherCardRefusesAMappedCompatibilityToolThatIsMissing()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        WriteCompat(steamRoot, 105600, "proton_experimental", installed: false);
+        await using var host = await StartAsync(steamRoot);
+
+        var state = await host.Games.Single().InspectGameAsync();
+
+        state.Ready.Should().BeFalse();
+        state.Summary.Should().Contain("proton_experimental").And.Contain("not installed");
+        state.Next.Should().Be("rl steam status 105600");
+    }
+
+    [Fact]
+    public async Task StatusExposesCachedArtworkWithoutFetching()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        var cache = Path.Combine(steamRoot, "appcache", "librarycache", "105600");
+        Directory.CreateDirectory(cache);
+        File.WriteAllText(Path.Combine(cache, "logo.png"), "not a real image");
+        await using var host = await StartAsync(steamRoot);
+
+        var run = await host.RunAsync("--json", "steam", "status", "Terraria");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var artwork = Payload(run.StandardOutput).GetProperty("artwork");
+        artwork.GetProperty("kind").GetString().Should().Be("logo");
+        artwork.GetProperty("path").GetString().Should()
+            .EndWith(Path.Combine("105600", "logo.png"));
     }
 
     [Fact]

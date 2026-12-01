@@ -37,9 +37,39 @@ internal sealed class SteamCatalog(
 
     public IReadOnlyList<SteamApp> Apps => _apps;
 
+    /// <summary>The installed apps a home-screen card should show: games, not Proton runtimes or
+    /// Steamworks tools.</summary>
+    public IReadOnlyList<SteamApp> Games =>
+        _apps.Where(app => !IsSteamTool(app)).ToArray();
+
+    /// <summary>Finds one app by id, or null when Steam has no manifest for it.</summary>
+    public SteamApp? FindApp(uint appId)
+    {
+        foreach (var app in _apps)
+        {
+            if (app.AppId == appId)
+                return app;
+        }
+
+        return null;
+    }
+
+    /// <summary>The best locally cached artwork for an app, or null when Steam has none.</summary>
+    public SteamArtwork? Artwork(uint appId) => environment?.Artwork(appId);
+
     /// <summary>App manifests that could not be read or safely resolved.</summary>
     public IReadOnlyList<SteamManifestIssue> ManifestIssues =>
         environment?.ManifestIssues ?? [];
+
+    /// <summary>Steam installs runtimes and Proton beside games; the default listing hides the
+    /// obvious tools while <c>--all</c> keeps them for diagnostics.</summary>
+    internal static bool IsSteamTool(SteamApp app)
+    {
+        var name = app.Name;
+        return name.StartsWith("Proton", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Steamworks Common", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Resolves one selector: a decimal app id, an exact name, or a unique name
     /// substring.</summary>
@@ -89,6 +119,7 @@ internal sealed class SteamCatalog(
         var (prefixExists, prefixVersion) = Prefix(appId);
         var installState = app?.InstallState
             ?? (SteamFound ? SteamInstallState.NotInstalled : SteamInstallState.Unavailable);
+        var artwork = environment?.Artwork(appId);
         return new SteamAppStatus(
             SteamFound,
             Root,
@@ -109,7 +140,10 @@ internal sealed class SteamCatalog(
             prefixExists,
             prefixVersion,
             Next(appId, app, installState),
-            environment?.ManifestIssues ?? []);
+            environment?.ManifestIssues ?? [])
+        {
+            Artwork = artwork,
+        };
     }
 
     public async Task<SteamActionResult> InstallAsync(

@@ -53,9 +53,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
 
     private ProductCommandResult List(SteamListInput input)
     {
-        var apps = input.All
-            ? catalog.Apps
-            : catalog.Apps.Where(app => !IsSteamTool(app)).ToArray();
+        var apps = input.All ? catalog.Apps : catalog.Games;
         var fields = apps
             .Select(app => new ResultField(
                 $"{app.Name} ({app.AppId})",
@@ -192,6 +190,9 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             new("Prefix", status.PrefixVersion is { Length: > 0 } version
                 ? version
                 : status.PrefixExists ? "created" : "not created"),
+            new("Artwork", status.Artwork is { } artwork
+                ? $"{artwork.Kind}: {HomePath(artwork.Path)}"
+                : "none cached"),
             new("Next", status.Next),
         };
         fields.AddRange(status.ManifestIssues.Select(issue => new ResultField(
@@ -199,7 +200,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
         return fields;
     }
 
-    private static FetchView StatusView(SteamAppStatus status)
+    private FetchView StatusView(SteamAppStatus status)
     {
         var name = status.AppName ?? $"App {status.AppId}";
         var sections = new List<FetchSection>
@@ -269,7 +270,8 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             $"{name} @ Steam",
             new FetchEmblem(name, $"steam:{status.AppId}"),
             sections,
-            status.Next);
+            status.Next,
+            SteamLogoArt.FromFile(status.Artwork?.Path));
     }
 
     private static List<ResultField> ActionFields(SteamActionResult result)
@@ -337,16 +339,6 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             : launch.CompatToolInstalled == false
                 ? Emphasis.Negative
                 : Emphasis.Positive;
-
-    /// <summary>Steam installs runtimes and Proton beside games; the default listing hides the
-    /// obvious tools while <c>--all</c> keeps them for diagnostics.</summary>
-    private static bool IsSteamTool(SteamApp app)
-    {
-        var name = app.Name;
-        return name.StartsWith("Proton", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith("Steamworks Common", StringComparison.OrdinalIgnoreCase);
-    }
 
     private static string? HomePath(string? path)
     {
