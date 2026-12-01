@@ -1,0 +1,80 @@
+using Re.Steam;
+
+namespace Re.Module.Steam;
+
+/// <summary>One installed Steam app as a machine surface reads it. The record is deliberately
+/// independent of Steam's own manifest object so its JSON shape stays stable.</summary>
+public sealed record SteamAppView(
+    uint AppId,
+    string Name,
+    bool Installed,
+    string InstallState,
+    string? BuildId,
+    string? InstallDirectory,
+    string? LibraryRoot,
+    DateTimeOffset? UpdatedAt)
+{
+    internal static SteamAppView From(SteamApp app) => new(
+        app.AppId,
+        app.Name,
+        app.FullyInstalled,
+        app.InstallState,
+        app.BuildId,
+        app.InstallDirectory,
+        app.LibraryRoot,
+        app.LastUpdated);
+}
+
+/// <summary>A generic Steam app's local state plus the launch configuration Steam would apply.
+/// Nothing here proves ownership or that Steam accepts a launch.</summary>
+public sealed record SteamAppStatus(
+    bool SteamFound,
+    string? SteamRoot,
+    SteamClientState Client,
+    SteamSessionState Session,
+    SteamOwnershipState Ownership,
+    uint AppId,
+    string? AppName,
+    bool Installed,
+    string InstallState,
+    string? InstallDirectory,
+    string? LibraryRoot,
+    string? BuildId,
+    DateTimeOffset? UpdatedAt,
+    SteamLaunchConfiguration Launch,
+    bool PrefixExists,
+    string? PrefixVersion,
+    string Next,
+    IReadOnlyList<SteamManifestIssue> ManifestIssues);
+
+/// <summary>The stable launch-outcome vocabulary shared with JSON and GUI surfaces.</summary>
+public static class SteamActionOutcome
+{
+    /// <summary>Steam accepted the request and owns the game process.</summary>
+    public const string ExternalHandoff = "external-handoff";
+
+    /// <summary>The request was refused before any game process was handed to Steam.</summary>
+    public const string Refused = "refused";
+}
+
+/// <summary>The result of an install or launch request. Steam owns the long-running game process,
+/// so <see cref="Accepted"/> means the client accepted the request, not that a game loaded.</summary>
+public sealed record SteamActionResult(
+    bool Accepted,
+    bool Preview,
+    bool AlreadyInstalled,
+    string Action,
+    uint AppId,
+    string? NextCommand,
+    string? Error,
+    string? Warning,
+    SteamCommandResult? Steam)
+{
+    /// <summary>For play, <see cref="SteamActionOutcome.ExternalHandoff"/> once Steam accepted the
+    /// request, otherwise <see cref="SteamActionOutcome.Refused"/>. Null for previews and install
+    /// requests.</summary>
+    public string? LaunchOutcome { get; init; }
+
+    /// <summary>A stable machine code for a refusal, or null when the request was not a refusal.</summary>
+    public string? ErrorCode { get; init; }
+}

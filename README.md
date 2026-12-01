@@ -1,25 +1,49 @@
 # Rook Modules
 
 Official non-game modules for Rook, published independently from the base launcher. This repository
-currently owns the account providers:
+currently owns the account providers and the generic Steam game surface:
 
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
+- `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
 
-Both are `optional` registry entries; the base launcher does not bundle either. Ely.by is an
+All are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
-the official account-provider set. Third-party providers can ship from their own repositories.
+the official account-provider set. The Steam module is generic: it takes an app id or an installed
+name and never names a game in the launcher. Third-party providers can ship from their own
+repositories.
 
 The central registry index is published from the `registry` branch of
 [rook-registry](https://github.com/rookstudio/rook-registry) and signed with the embedded official
-key. Both providers can be installed from the default source:
+key. The account providers can be installed from the default source:
 
 ```bash
 rl module registry install accounts.microsoft
 rl module registry install accounts.elyby
 ```
 
-A provider archive installed directly, or a local child registry passed with `--registry`, still
+The Steam module is published from its own child registry in this repository; install the package
+or point the registry command at that local registry until the central index carries it:
+
+```bash
+rl module install artifacts/modules/steam-1.0.0.tar.gz
+```
+
+The Steam module adds a command root instead of a game page:
+
+```bash
+rl steam list
+rl steam list --all
+rl steam status 105600
+rl steam play 105600 --allow-launch
+rl steam install 620 --allow-launch
+```
+
+`status` accepts an app id or an installed name. `install` and `play` are previews until
+`--allow-launch` gives explicit consent; Steam owns the download, compatibility tool, launch
+options and game process.
+
+A package archive installed directly, or a local child registry passed with `--registry`, still
 works.
 
 ## Build
@@ -39,12 +63,16 @@ layout.
 ```bash
 dotnet build modules/Re.Module.Accounts.Microsoft
 dotnet build modules/Re.Module.Accounts.ElyBy
+dotnet build modules/Re.Module.Steam
+dotnet test tests/Re.Module.Steam.Tests
 ./scripts/package-module.sh
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
+./scripts/build-registry.py --dir registries/steam --name 'Rook Steam games'
 ```
 
-Packages are written to `artifacts/modules/`; the generated registry lives at
-`registries/accounts/registry.json`. Publish the registry and its `packages/` directory together.
+Packages are written to `artifacts/modules/`; generated registries live at
+`registries/accounts/registry.json` and `registries/steam/registry.json`. Publish each registry
+and its `packages/` directory together.
 Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
 unsigned packages are accepted only under permissive trust.
 
@@ -52,7 +80,9 @@ Verify a local package before publishing:
 
 ```bash
 rl module verify artifacts/modules/publish/modules/accounts.microsoft
+rl module verify artifacts/modules/publish/modules/steam
 rl module registry verify --registry registries/accounts/registry.json
+rl module registry verify --registry registries/steam/registry.json
 ```
 
 A user installs the provider explicitly:
