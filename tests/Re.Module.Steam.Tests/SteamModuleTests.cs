@@ -377,7 +377,7 @@ public sealed class SteamModuleTests : IDisposable
             {
                 ["RL_STEAM_ROOT"] = steamRoot,
             })
-            .WithSettings(["RL_STEAM_ROOT", "RELIB_STEAM_ROOT"]);
+            .WithSettings(["RL_STEAM_ROOT", "RELIB_STEAM_ROOT", "RL_STEAM_HOME"]);
 
     private static JsonElement Payload(string output)
     {

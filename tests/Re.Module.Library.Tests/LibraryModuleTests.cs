@@ -368,6 +368,7 @@ public sealed class LibraryModuleTests
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["RL_STEAM_ROOT"] = steam,
+            ["RL_STEAM_HOME"] = root,
         };
         await using var host = await StartAsync(
             new ModuleServices(), settings, settings.Keys.ToArray());
@@ -402,6 +403,7 @@ public sealed class LibraryModuleTests
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["RL_STEAM_ROOT"] = Path.Combine(root, "steam"),
+            ["RL_STEAM_HOME"] = root,
         };
         await using var steam = await StartAsync(
             new ModuleServices(), settings, settings.Keys.ToArray());
