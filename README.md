@@ -140,6 +140,11 @@ Packages are written to `artifacts/modules/`; generated registries live at
 Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
 unsigned packages are accepted only under permissive trust.
 
+The `Modules` workflow builds and tests every provider on push. A `modules-v*` tag runs the
+`Modules Release` workflow, which packages signed archives and attaches them to a GitHub release;
+it requires the `MODULE_SIGNING_KEY` repository secret. The central registry is still published
+separately so a package release cannot move the public index as a side effect.
+
 Verify a local package before publishing:
 
 ```bash
