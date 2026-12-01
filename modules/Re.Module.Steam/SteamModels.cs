@@ -52,6 +52,15 @@ public sealed record SteamAppStatus(
     public SteamArtwork? Artwork { get; init; }
 }
 
+/// <summary>One read-only Steam discovery report for troubleshooting a machine.</summary>
+public sealed record SteamDoctorView(
+    SteamDiscoveryReport Discovery,
+    SteamClientState Client,
+    SteamSessionState Session,
+    int Apps,
+    int Games,
+    IReadOnlyList<SteamManifestIssue> Issues);
+
 /// <summary>The stable launch-outcome vocabulary shared with JSON and GUI surfaces.</summary>
 public static class SteamActionOutcome
 {
@@ -82,4 +91,7 @@ public sealed record SteamActionResult(
 
     /// <summary>A stable machine code for a refusal, or null when the request was not a refusal.</summary>
     public string? ErrorCode { get; init; }
+
+    /// <summary>The install state observed before an install/validate request, when known.</summary>
+    public string? InstallState { get; init; }
 }

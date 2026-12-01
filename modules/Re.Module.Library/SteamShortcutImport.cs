@@ -16,7 +16,9 @@ internal static class SteamShortcutImport
     {
         var configuredRoot = options.Setting("RL_STEAM_ROOT")
             ?? options.Setting("RELIB_STEAM_ROOT");
-        var root = SteamEnvironment.FindRoot(new SteamDiscoveryOptions(Root: configuredRoot));
+        var home = options.Setting("RL_STEAM_HOME");
+        var root = SteamEnvironment.FindRoot(
+            new SteamDiscoveryOptions(Root: configuredRoot, Home: home));
         if (string.IsNullOrWhiteSpace(root))
         {
             throw new LibraryImportException(
@@ -30,26 +32,37 @@ internal static class SteamShortcutImport
 
         var candidates = new List<LibraryImportCandidate>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var shortcuts in Directory
-            .EnumerateDirectories(userdata)
-            .Select(directory => Path.Combine(directory, "config", "shortcuts.vdf"))
-            .Where(File.Exists)
-            .OrderBy(path => path, StringComparer.Ordinal))
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        string[] shortcutsFiles;
+        try
+        {
+            shortcutsFiles = Directory
+                .EnumerateDirectories(userdata)
+                .Select(directory => Path.Combine(directory, "config", "shortcuts.vdf"))
+                .Where(File.Exists)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is
+            IOException or UnauthorizedAccessException)
+        {
+            candidates.Add(new LibraryImportCandidate(
+                new LocalGame("steam-shortcuts-unreadable", "Steam shortcuts", string.Empty),
+                $"Steam userdata is unreadable: {exception.Message}"));
+            return candidates;
+        }
+
+        foreach (var shortcuts in shortcutsFiles)
         {
             IReadOnlyList<SteamShortcut> shortcutsRead;
             try
             {
                 shortcutsRead = SteamShortcutReader.Read(shortcuts);
             }
-            catch (Exception exception) when (exception is IOException or InvalidDataException)
+            catch (Exception exception) when (exception is
+                IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                candidates.Add(new LibraryImportCandidate(
-                    new LocalGame(
-                        "steam-shortcuts-" + SafeSlug(Path.GetFileName(Path.GetDirectoryName(
-                            Path.GetDirectoryName(shortcuts)) ?? "user")),
-                        "Steam shortcuts",
-                        string.Empty),
-                    $"Could not read {shortcuts}: {exception.Message}"));
+                candidates.Add(UnreadableShortcut(shortcuts, exception));
                 continue;
             }
 
@@ -61,7 +74,11 @@ internal static class SteamShortcutImport
                 var key = shortcut.Name + "\0" + shortcut.Executable;
                 if (!seen.Add(key))
                     continue;
-                var id = ShortcutId(shortcut);
+                var baseId = ShortcutId(shortcut);
+                var id = baseId;
+                var suffix = 2;
+                while (!ids.Add(id))
+                    id = $"{baseId}-{suffix++}";
                 var game = new LocalGame(
                     id,
                     shortcut.Name.Trim(),
@@ -85,13 +102,28 @@ internal static class SteamShortcutImport
         return candidates;
     }
 
+    private static LibraryImportCandidate UnreadableShortcut(
+        string path,
+        Exception exception)
+    {
+        var account = Path.GetFileName(
+            Path.GetDirectoryName(Path.GetDirectoryName(path)) ?? "user");
+        var id = "steam-shortcuts-" + SafeSlug(account);
+        if (id.Length > 64)
+            id = id[..64].TrimEnd('-');
+        return new LibraryImportCandidate(
+            new LocalGame(id, "Steam shortcuts", string.Empty),
+            $"Could not read {path}: {exception.Message}");
+    }
+
     private static string ShortcutId(SteamShortcut shortcut)
     {
         var baseId = shortcut.AppId == 0
             ? "steam-shortcut-" + SafeSlug(shortcut.Name)
             : "steam-shortcut-" + shortcut.AppId.ToString(CultureInfo.InvariantCulture);
-        if (baseId.Length > 64)
-            baseId = baseId[..64].TrimEnd('-');
+        // Leave room for a collision suffix without exceeding the library's 64-char id limit.
+        if (baseId.Length > 60)
+            baseId = baseId[..60].TrimEnd('-');
         return baseId;
     }
 

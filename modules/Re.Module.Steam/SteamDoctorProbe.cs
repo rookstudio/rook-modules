@@ -32,11 +32,26 @@ internal sealed class SteamDoctorProbe(SteamCatalog catalog) : IDoctorProbe
                 "steam.manifest-unreadable", DoctorSeverity.Warning, "repair-steam-manifest"));
         }
 
-        foreach (var _ in catalog.Apps.Where(
+        foreach (var app in catalog.AllApps.Where(
             app => app.InstallState == SteamInstallState.FilesCorrupt))
         {
             findings.Add(new DoctorFinding(
                 "steam.files-corrupt", DoctorSeverity.Warning, "verify-steam-files"));
+        }
+
+        var missingTools = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var app in catalog.Games)
+        {
+            var launch = catalog.LaunchConfiguration(app.AppId);
+            if (launch.CompatToolInstalled == false
+                && !string.IsNullOrWhiteSpace(launch.CompatTool))
+                missingTools.Add(launch.CompatTool);
+        }
+
+        foreach (var _ in missingTools)
+        {
+            findings.Add(new DoctorFinding(
+                "steam.compat-tool-missing", DoctorSeverity.Warning, "install-compat-tool"));
         }
 
         return Task.FromResult<IReadOnlyList<DoctorFinding>>(findings);

@@ -49,7 +49,7 @@ internal static class LutrisImport
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
-            var config = ReadConfig(ConfigPath(row, configRoot));
+            var config = ReadConfig(ConfigPath(row, configRoot, dataRoot));
             var executable = config.Exe ?? row.Executable;
             if (string.IsNullOrWhiteSpace(executable))
             {
@@ -78,7 +78,7 @@ internal static class LutrisImport
                 NormalizeDirectory(config.Prefix),
                 Trimmed(config.Arguments),
                 environment,
-                NormalizeLogo(config.Icon));
+                NormalizeLogo(config.Icon) ?? FindIcon(row.Slug, dataRoot));
             candidates.Add(new LibraryImportCandidate(
                 game, $"Lutris runner: {runner}; arguments and environment copied when present."));
         }
@@ -129,35 +129,101 @@ internal static class LutrisImport
         {
             return LutrisConfig.Read(path);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is
+            IOException or UnauthorizedAccessException or FormatException)
         {
             return new LutrisConfig();
         }
     }
 
-    private static string? ConfigPath(LutrisRow row, string configRoot)
+    private static string? ConfigPath(LutrisRow row, string configRoot, string dataRoot)
     {
+        var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(row.ConfigPath))
         {
             var configured = LibraryText.ExpandPath(row.ConfigPath);
-            return Path.IsPathRooted(configured)
-                ? configured
-                : Path.Combine(configRoot, configured);
+            if (Path.IsPathRooted(configured))
+            {
+                candidates.Add(configured);
+            }
+            else
+            {
+                var name = configured.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)
+                    ? configured
+                    : configured + ".yml";
+                foreach (var root in new[] { configRoot, dataRoot }.Distinct(StringComparer.Ordinal))
+                    candidates.Add(Path.Combine(root, "games", name));
+            }
         }
 
-        var directory = Path.Combine(configRoot, "games");
-        if (!Directory.Exists(directory))
-            return null;
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        // Lutris has used both ~/.config/lutris/games and ~/.local/share/lutris/games over time,
+        // and an older database may omit configpath. Fall back to the stable slug/id stem.
         var stem = string.IsNullOrWhiteSpace(row.Slug)
             ? row.Id.ToString(CultureInfo.InvariantCulture)
             : row.Slug;
-        return Directory.EnumerateFiles(directory, "*.yml")
-            .Where(file => Path.GetFileName(file).StartsWith(
-                stem + "-", StringComparison.OrdinalIgnoreCase)
-                || Path.GetFileNameWithoutExtension(file).Equals(
-                    stem, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(file => file, StringComparer.Ordinal)
-            .FirstOrDefault();
+        foreach (var root in new[] { configRoot, dataRoot }.Distinct(StringComparer.Ordinal))
+        {
+            var directory = Path.Combine(root, "games");
+            if (!Directory.Exists(directory))
+                continue;
+            try
+            {
+                var found = Directory.EnumerateFiles(directory, "*.yml")
+                    .Where(file => Path.GetFileName(file).StartsWith(
+                        stem + "-", StringComparison.OrdinalIgnoreCase)
+                        || Path.GetFileNameWithoutExtension(file).Equals(
+                            stem, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(file => file, StringComparer.Ordinal)
+                    .FirstOrDefault();
+                if (found is not null)
+                    return found;
+            }
+            catch (Exception exception) when (exception is
+                IOException or UnauthorizedAccessException)
+            {
+                // Try the other Lutris root.
+            }
+        }
+
+        return null;
+    }
+
+    private static string? FindIcon(string? slug, string dataRoot)
+    {
+        if (string.IsNullOrWhiteSpace(slug))
+            return null;
+        var name = "lutris_" + slug + ".png";
+        var iconRoots = new[]
+        {
+            Path.Combine(Path.GetDirectoryName(dataRoot) ?? dataRoot, "icons", "hicolor"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".local", "share", "icons", "hicolor"),
+        };
+        foreach (var root in iconRoots.Distinct(StringComparer.Ordinal))
+        {
+            if (!Directory.Exists(root))
+                continue;
+            try
+            {
+                var found = Directory.EnumerateFiles(
+                    root, name, SearchOption.AllDirectories).FirstOrDefault();
+                if (found is not null)
+                    return Path.GetFullPath(found);
+            }
+            catch (Exception exception) when (exception is
+                IOException or UnauthorizedAccessException)
+            {
+                // Icon discovery is optional; the launcher falls back to block letters.
+            }
+        }
+
+        return null;
     }
 
     private static string UniqueId(LutrisRow row, HashSet<string> used)
@@ -274,7 +340,9 @@ internal static class LutrisImport
             string? icon = null;
             var environment = new Dictionary<string, string>(StringComparer.Ordinal);
             var section = string.Empty;
-            var envIndent = -1;
+            var directIndent = -1;
+            var inEnvironment = false;
+            var environmentIndent = -1;
             foreach (var raw in File.ReadLines(path))
             {
                 if (string.IsNullOrWhiteSpace(raw))
@@ -286,16 +354,18 @@ internal static class LutrisImport
                 if (indent == 0)
                 {
                     section = KeyOf(trimmed) ?? string.Empty;
-                    envIndent = -1;
+                    directIndent = -1;
+                    inEnvironment = false;
                     continue;
                 }
 
-                if (!section.Equals("game", StringComparison.OrdinalIgnoreCase))
+                if (!section.Equals("game", StringComparison.OrdinalIgnoreCase)
+                    && !section.Equals("system", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                if (envIndent >= 0)
+                if (inEnvironment)
                 {
-                    if (indent > envIndent)
+                    if (indent > environmentIndent)
                     {
                         var (key, value) = Split(trimmed);
                         if (key is not null)
@@ -303,16 +373,35 @@ internal static class LutrisImport
                         continue;
                     }
 
-                    envIndent = -1;
+                    inEnvironment = false;
                 }
+
+                if (directIndent < 0)
+                    directIndent = indent;
+                if (indent != directIndent)
+                    continue;
 
                 var (name, rawValue) = Split(trimmed);
                 if (name is null)
                     continue;
-                switch (name.ToLowerInvariant())
+                var keyName = name.ToLowerInvariant();
+                if (keyName == "env" && string.IsNullOrEmpty(rawValue))
+                {
+                    inEnvironment = true;
+                    environmentIndent = indent;
+                    continue;
+                }
+
+                if (!section.Equals("game", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                switch (keyName)
                 {
                     case "exe":
                         exe = Scalar(rawValue ?? string.Empty);
+                        break;
+                    case "main_file":
+                        exe ??= Scalar(rawValue ?? string.Empty);
                         break;
                     case "args":
                         arguments = Scalar(rawValue ?? string.Empty);
@@ -325,9 +414,6 @@ internal static class LutrisImport
                         break;
                     case "icon":
                         icon = Scalar(rawValue ?? string.Empty);
-                        break;
-                    case "env" when string.IsNullOrEmpty(rawValue):
-                        envIndent = indent;
                         break;
                 }
             }

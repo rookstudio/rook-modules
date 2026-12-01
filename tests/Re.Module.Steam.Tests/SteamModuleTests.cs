@@ -26,7 +26,7 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
-    public void ConformancePassesAndDeclaresTheFourUseCases()
+    public void ConformancePassesAndDeclaresTheFiveUseCases()
     {
         var services = new ModuleServices();
         services.Provide(Options(Path.Combine(_root, "absent-steam-root")));
@@ -45,6 +45,7 @@ public sealed class SteamModuleTests : IDisposable
                 "re.product/steam.status",
                 "re.product/steam.install",
                 "re.product/steam.play",
+                "re.product/steam.doctor",
             ]);
         new SteamModule().Groups.Should().ContainSingle().Which.Rank.Should().Be(30);
     }
@@ -103,6 +104,9 @@ public sealed class SteamModuleTests : IDisposable
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
         WriteInstalled(steamRoot, 1281930, "tModLoader", "tModLoader");
         WriteInstalled(steamRoot, 9, "Proton Experimental", "Proton - Experimental");
+        WriteInstalled(steamRoot, 250820, "SteamVR", "SteamVR");
+        WriteInstalled(
+            steamRoot, 228980, "Steamworks Common Redistributables", "Steamworks Shared");
         await using var host = await StartAsync(steamRoot);
 
         host.Games.Select(game => game.Id).Should().BeEquivalentTo(
@@ -122,17 +126,94 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task UninstalledManifestsAreHiddenUnlessAllIsRequested()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        WriteInstalled(steamRoot, 620, "Portal 2", "Portal 2", stateFlags: 1,
+            createDirectory: false);
+        await using var host = await StartAsync(steamRoot);
+
+        host.Games.Select(game => game.Id).Should().Equal("steam:105600");
+        (await host.RunAsync("steam", "list")).StandardOutput.Should()
+            .Contain("Terraria").And.NotContain("Portal 2");
+        (await host.RunAsync("--json", "steam", "list", "--all")).StandardOutput.Should()
+            .Contain("Portal 2");
+    }
+
+    [Fact]
+    public async Task AnUpdatePendingGameIsReadyOnItsCardButAnInstallingGameIsNotPlayable()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria", stateFlags: 6);
+        WriteInstalled(steamRoot, 620, "Portal 2", "Portal 2", stateFlags: 256,
+            createDirectory: false);
+        await using var host = await StartAsync(steamRoot);
+
+        var terraria = host.Games.Single(game => game.Id == "steam:105600");
+        var card = await terraria.InspectGameAsync();
+        card.Ready.Should().BeTrue();
+        card.InstallState.Should().Be(LauncherGameInstallState.UpdatePending);
+        card.Next.Should().Be("rl steam play 105600 --allow-launch");
+
+        var install = await host.RunAsync("--json", "steam", "install", "620");
+        install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
+        var installPayload = Payload(install.StandardOutput);
+        installPayload.GetProperty("alreadyInstalled").GetBoolean().Should().BeTrue();
+        installPayload.GetProperty("installState").GetString().Should().Be("installing");
+        installPayload.GetProperty("nextCommand").GetString().Should().Be("rl steam status 620");
+
+        var play = await host.RunAsync("steam", "play", "620", "--allow-launch");
+        play.Succeeded.Should().BeFalse();
+        play.StandardOutput.Should().Contain("steam.not-ready");
+    }
+
+    [Fact]
+    public async Task CorruptFilesPointToRepairRatherThanPlay()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria", stateFlags: 32);
+        await using var host = await StartAsync(steamRoot);
+
+        var card = await host.Games.Single().InspectGameAsync();
+        card.Ready.Should().BeFalse();
+        card.InstallState.Should().Be(LauncherGameInstallState.FilesCorrupt);
+        card.Next.Should().Be("rl steam install 105600 --allow-launch");
+
+        var play = await host.RunAsync("steam", "play", "105600", "--allow-launch");
+        play.Succeeded.Should().BeFalse();
+        play.StandardOutput.Should().Contain("steam.files-corrupt");
+    }
+
+    [Fact]
+    public async Task LauncherCardCarriesCachedArtwork()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        var cache = Path.Combine(steamRoot, "appcache", "librarycache", "105600", "hash");
+        Directory.CreateDirectory(cache);
+        var logo = Path.Combine(cache, "logo.png");
+        File.WriteAllText(logo, "not a real image");
+        await using var host = await StartAsync(steamRoot);
+
+        var state = await host.Games.Single().InspectGameAsync();
+
+        state.Image.Should().NotBeNull();
+        state.Image!.Source.Should().Be(logo);
+    }
+
+    [Fact]
     public async Task LauncherCardRefusesAMappedCompatibilityToolThatIsMissing()
     {
         var steamRoot = Path.Combine(_root, "steam");
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
-        WriteCompat(steamRoot, 105600, "proton_experimental", installed: false);
+        WriteCompat(steamRoot, 105600, "GE-Proton", installed: false);
         await using var host = await StartAsync(steamRoot);
 
         var state = await host.Games.Single().InspectGameAsync();
 
         state.Ready.Should().BeFalse();
-        state.Summary.Should().Contain("proton_experimental").And.Contain("not installed");
+        state.Summary.Should().Contain("GE-Proton").And.Contain("not installed");
         state.Next.Should().Be("rl steam status 105600");
     }
 
@@ -169,6 +250,52 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task RecognizesASteamLinuxRuntimeToolAndAFlatpakCustomTool()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        Directory.CreateDirectory(Path.Combine(
+            steamRoot, "steamapps", "common", "SteamLinuxRuntime_sniper"));
+        WriteCompat(steamRoot, 105600, "steamlinuxruntime_sniper", installed: false);
+        await using var host = await StartAsync(steamRoot);
+        var state = await host.Games.Single().InspectGameAsync();
+        state.Ready.Should().BeTrue();
+        state.Summary.Should().NotContain("not installed");
+
+        var flatpakRoot = Path.Combine(
+            _root, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam");
+        Directory.CreateDirectory(Path.Combine(flatpakRoot, "steamapps"));
+        WriteInstalled(flatpakRoot, 105600, "Terraria", "Terraria");
+        Directory.CreateDirectory(Path.Combine(
+            _root, ".var", "app", "com.valvesoftware.Steam", "data", "Steam",
+            "compatibilitytools.d", "GE-Proton9-20"));
+        Directory.CreateDirectory(Path.Combine(flatpakRoot, "config"));
+        File.WriteAllText(
+            Path.Combine(flatpakRoot, "config", "config.vdf"),
+            """
+            "InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" {
+                "105600" { "name" "GE-Proton9-20" } } } } } }
+            """);
+        var flatpakOptions = new ModuleOptions(
+            false, null, new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RL_STEAM_ROOT"] = flatpakRoot,
+                ["RL_STEAM_HOME"] = _root,
+            }).WithSettings(["RL_STEAM_ROOT", "RELIB_STEAM_ROOT", "RL_STEAM_HOME"]);
+        await using var flatpakHost = await ModuleTestHost.StartAsync(
+            new SteamModule(),
+            new ModuleTestHostOptions
+            {
+                Services = new ModuleServices(),
+                Configuration = flatpakOptions.Configuration,
+                Settings = ["RL_STEAM_ROOT", "RELIB_STEAM_ROOT", "RL_STEAM_HOME"],
+            });
+        var flatpakState = await flatpakHost.Games.Single().InspectGameAsync();
+        flatpakState.Ready.Should().BeTrue();
+        flatpakState.Summary.Should().NotContain("not installed");
+    }
+
+    [Fact]
     public async Task PlayIsAPreviewUntilLaunchIsAllowed()
     {
         var steamRoot = Path.Combine(_root, "steam");
@@ -187,13 +314,31 @@ public sealed class SteamModuleTests : IDisposable
     {
         var steamRoot = Path.Combine(_root, "steam");
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
-        WriteCompat(steamRoot, 105600, "proton_experimental", installed: false);
+        WriteCompat(steamRoot, 105600, "GE-Proton", installed: false);
         await using var host = await StartAsync(steamRoot);
 
         var run = await host.RunAsync("steam", "play", "Terraria", "--allow-launch");
 
         run.Succeeded.Should().BeFalse();
         run.StandardOutput.Should().Contain("steam.compat-tool-missing");
+    }
+
+    [Fact]
+    public async Task DoctorReportsDiscoveryWithoutStartingSteam()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        await using var host = await StartAsync(steamRoot);
+
+        var run = await host.RunAsync("--json", "steam", "doctor");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var payload = Payload(run.StandardOutput);
+        payload.GetProperty("discovery").GetProperty("root").GetString().Should()
+            .Be(steamRoot);
+        payload.GetProperty("apps").GetInt32().Should().Be(1);
+        payload.GetProperty("games").GetInt32().Should().Be(1);
+        payload.GetProperty("client").GetProperty("running").GetBoolean().Should().BeFalse();
     }
 
     [Fact]
@@ -219,8 +364,9 @@ public sealed class SteamModuleTests : IDisposable
                 Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["RL_STEAM_ROOT"] = steamRoot,
+                    ["RL_STEAM_HOME"] = _root,
                 },
-                Settings = ["RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                Settings = ["RL_STEAM_ROOT", "RELIB_STEAM_ROOT", "RL_STEAM_HOME"],
             });
 
     private static ModuleOptions Options(string steamRoot) =>
@@ -243,11 +389,14 @@ public sealed class SteamModuleTests : IDisposable
         string root,
         uint appId,
         string name,
-        string installDirectory)
+        string installDirectory,
+        int stateFlags = 4,
+        bool createDirectory = true)
     {
         var steamApps = Path.Combine(root, "steamapps");
         var game = Path.Combine(steamApps, "common", installDirectory);
-        Directory.CreateDirectory(game);
+        if (createDirectory)
+            Directory.CreateDirectory(game);
         File.WriteAllText(Path.Combine(root, "steam.sh"), "#!/bin/sh\n");
         File.WriteAllText(
             Path.Combine(steamApps, $"appmanifest_{appId}.acf"),
@@ -256,7 +405,7 @@ public sealed class SteamModuleTests : IDisposable
             {
                 "appid"		"{{appId}}"
                 "name"		"{{name}}"
-                "StateFlags"		"4"
+                "StateFlags"		"{{stateFlags}}"
                 "installdir"		"{{installDirectory}}"
                 "buildid"		"26751476"
             }

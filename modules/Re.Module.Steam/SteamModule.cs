@@ -26,7 +26,8 @@ public sealed class SteamModule : ILauncherModule
         var options = builder.Services.Require<ModuleOptions>();
         var root = options.Setting("RL_STEAM_ROOT")
             ?? options.Setting("RELIB_STEAM_ROOT");
-        var discoveryOptions = new SteamDiscoveryOptions(Root: root);
+        var home = options.Setting("RL_STEAM_HOME");
+        var discoveryOptions = new SteamDiscoveryOptions(Root: root, Home: home);
         var environment = SteamEnvironment.DiscoverAll(discoveryOptions);
         var discovery = environment is null
             ? SteamEnvironment.Describe(discoveryOptions)

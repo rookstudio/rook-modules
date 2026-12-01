@@ -1,6 +1,7 @@
 using System.Globalization;
 using Re.Product;
 using Re.Steam;
+using Re.Vocab.Core;
 
 namespace Re.Module.Steam;
 
@@ -33,13 +34,20 @@ internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILau
     {
         ct.ThrowIfCancellationRequested();
         var status = catalog.Status(appId, catalog.FindApp(appId));
-        var installed = status.InstallState == SteamInstallState.Installed;
+        var installed = status.InstallState is
+            SteamInstallState.Installed
+            or SteamInstallState.UpdatePending
+            or SteamInstallState.Installing
+            or SteamInstallState.Queued;
         var compatible = status.Launch.CompatToolInstalled != false;
-        var ready = status.SteamFound && installed && compatible;
+        var steamAvailable = status.SteamFound && catalog.ClientAvailable;
+        var ready = steamAvailable
+            && SteamInstallState.IsLaunchable(status.InstallState)
+            && compatible;
         var steps = new List<LauncherStepView>(3)
         {
-            new("Steam available", status.SteamFound,
-                status.SteamFound ? null : "Install Steam, then run: rl steam list"),
+            new("Steam available", steamAvailable,
+                steamAvailable ? null : "Install Steam, then run: rl steam list"),
             new("Installed", installed,
                 installed
                     ? null
@@ -55,8 +63,8 @@ internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILau
             Id,
             DisplayName,
             ready,
-            Summary(status),
-            Next(status, ready),
+            Summary(catalog, status),
+            Next(catalog, status, ready),
             steps,
             SelectedAccountId: null,
             SelectedInstanceId: null,
@@ -67,13 +75,18 @@ internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILau
             InstallDetail = Detail(status),
             InstallEvidence = new LauncherGameInstallEvidence(
                 "steam", status.BuildId, status.UpdatedAt),
+            Image = catalog.Artwork(appId) is { } artwork
+                ? new ImageRef(ImageRole.Emblem, artwork.Path)
+                : null,
         });
     }
 
-    private static string Summary(SteamAppStatus status)
+    private static string Summary(SteamCatalog catalog, SteamAppStatus status)
     {
         if (!status.SteamFound)
             return "Steam was not found.";
+        if (!catalog.ClientAvailable)
+            return "The Steam client executable was not found.";
         if (status.AppName is null)
             return "Not installed; Steam owns the install.";
         if (status.InstallState == SteamInstallState.FilesCorrupt)
@@ -89,14 +102,16 @@ internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILau
             : status.InstallState;
     }
 
-    private static string Next(SteamAppStatus status, bool ready)
+    private static string Next(SteamCatalog catalog, SteamAppStatus status, bool ready)
     {
         var app = status.AppId.ToString(CultureInfo.InvariantCulture);
-        if (!status.SteamFound)
+        if (!status.SteamFound || !catalog.ClientAvailable)
             return "Install Steam, then run: rl steam list";
         if (ready)
             return $"rl steam play {app} --allow-launch";
-        if (status.InstallState == SteamInstallState.NotInstalled || status.AppName is null)
+        if (status.InstallState == SteamInstallState.NotInstalled
+            || status.InstallState == SteamInstallState.FilesCorrupt
+            || status.AppName is null)
             return $"rl steam install {app} --allow-launch";
         return $"rl steam status {app}";
     }

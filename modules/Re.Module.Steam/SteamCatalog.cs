@@ -22,12 +22,21 @@ internal sealed class SteamCatalog(
     SteamClient? client,
     SteamDiscoveryReport discovery)
 {
-    private readonly IReadOnlyList<SteamApp> _apps = environment is null
+    private readonly SteamApp[] _apps = environment is null
         ? []
         : environment.Apps
             .OrderBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(app => app.AppId)
             .ToArray();
+    private readonly SteamApp[] _games = environment is null
+        ? []
+        : environment.Apps
+            .Where(app => !IsSteamTool(app) && SteamInstallState.IsPresent(app.InstallState))
+            .OrderBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(app => app.AppId)
+            .ToArray();
+    private readonly Dictionary<uint, SteamArtwork?> _artwork = [];
+    private readonly object _artworkGate = new();
 
     public SteamDiscoveryReport Discovery { get; } = discovery;
 
@@ -35,12 +44,35 @@ internal sealed class SteamCatalog(
 
     public string? Root => environment?.Root;
 
+    /// <summary>Whether a Steam executable is available to hand a request to.</summary>
+    public bool ClientAvailable => client?.Available == true;
+
+    /// <summary>The local Steam client state, or a safe not-found state when discovery failed.</summary>
+    /// <summary>The Steam-side launch configuration for one app, read without starting Steam.</summary>
+    public SteamLaunchConfiguration LaunchConfiguration(uint appId) =>
+        environment?.LaunchConfiguration(appId)
+        ?? new SteamLaunchConfiguration(appId, null, null, null, null, null, null, null)
+        {
+            Detail = "Steam is not installed.",
+        };
+
+    public SteamClientState ClientState =>
+        environment?.ClientState ?? SteamClientState.NotRunning("Steam is not installed.");
+
+    /// <summary>The last remembered local login, or an unknown state when Steam is absent.</summary>
+    public SteamSessionState Session =>
+        environment?.Session ?? SteamSessionState.Unknown("Steam is not installed.");
+
     public IReadOnlyList<SteamApp> Apps => _apps;
 
-    /// <summary>The installed apps a home-screen card should show: games, not Proton runtimes or
-    /// Steamworks tools.</summary>
-    public IReadOnlyList<SteamApp> Games =>
-        _apps.Where(app => !IsSteamTool(app)).ToArray();
+    /// <summary>The installed apps a home-screen card should show: content Steam has on disk,
+    /// excluding runtimes and tools. A manifest Steam marks uninstalled or unavailable is not a
+    /// home-screen game; numeric status and install still work by app id.</summary>
+    public IReadOnlyList<SteamApp> Games => _games;
+
+    /// <summary>Every manifest Steam can see, including tools and uninstalled apps. This is the
+    /// diagnostic listing behind <c>--all</c>.</summary>
+    public IReadOnlyList<SteamApp> AllApps => _apps;
 
     /// <summary>Finds one app by id, or null when Steam has no manifest for it.</summary>
     public SteamApp? FindApp(uint appId)
@@ -54,8 +86,20 @@ internal sealed class SteamCatalog(
         return null;
     }
 
-    /// <summary>The best locally cached artwork for an app, or null when Steam has none.</summary>
-    public SteamArtwork? Artwork(uint appId) => environment?.Artwork(appId);
+    /// <summary>The best locally cached artwork for an app, or null when Steam has none. The
+    /// result is cached because a home-screen snapshot inspects many cards and the cache does not
+    /// change while the client is running.</summary>
+    public SteamArtwork? Artwork(uint appId)
+    {
+        lock (_artworkGate)
+        {
+            if (_artwork.TryGetValue(appId, out var cached))
+                return cached;
+            var artwork = environment?.Artwork(appId);
+            _artwork[appId] = artwork;
+            return artwork;
+        }
+    }
 
     /// <summary>App manifests that could not be read or safely resolved.</summary>
     public IReadOnlyList<SteamManifestIssue> ManifestIssues =>
@@ -65,10 +109,25 @@ internal sealed class SteamCatalog(
     /// obvious tools while <c>--all</c> keeps them for diagnostics.</summary>
     internal static bool IsSteamTool(SteamApp app)
     {
-        var name = app.Name;
-        return name.StartsWith("Proton", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith("Steamworks Common", StringComparison.OrdinalIgnoreCase);
+        // The display name alone is not evidence: a real game can begin with "Proton". Steam's
+        // runtime/tool install directories are the stable signal we can read from a manifest.
+        var directory = Path.GetFileName(Path.TrimEndingDirectorySeparator(
+            app.InstallDirectory));
+        return directory.Equals("Proton - Experimental", StringComparison.OrdinalIgnoreCase)
+            || directory.Equals("Proton Hotfix", StringComparison.OrdinalIgnoreCase)
+            || IsVersionedProton(directory)
+            || directory.StartsWith("SteamLinuxRuntime", StringComparison.OrdinalIgnoreCase)
+            || directory.StartsWith("Steamworks", StringComparison.OrdinalIgnoreCase)
+            || directory.Equals("SteamVR", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsVersionedProton(string directory)
+    {
+        var prefix = "Proton ";
+        if (!directory.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+        var rest = directory[prefix.Length..];
+        return rest.Length > 0 && (char.IsAsciiDigit(rest[0]));
     }
 
     /// <summary>Resolves one selector: a decimal app id, an exact name, or a unique name
@@ -86,17 +145,27 @@ internal sealed class SteamCatalog(
         if (uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var appId))
             return new SteamResolution(appId, environment?.FindApp(appId));
 
-        var exact = _apps
+        // Prefer installed games over tools/uninstalled manifests for a name selector. Numeric ids
+        // remain exact, so a diagnostic can still address a tool by id.
+        var exact = _games
             .Where(app => app.Name.Equals(value, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        if (exact.Length == 0)
+            exact = _apps
+                .Where(app => app.Name.Equals(value, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
         if (exact.Length == 1)
             return new SteamResolution(exact[0].AppId, exact[0]);
         if (exact.Length > 1)
             return Ambiguous(value, exact);
 
-        var matches = _apps
+        var matches = _games
             .Where(app => app.Name.Contains(value, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        if (matches.Length == 0)
+            matches = _apps
+                .Where(app => app.Name.Contains(value, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
         if (matches.Length == 1)
             return new SteamResolution(matches[0].AppId, matches[0]);
         if (matches.Length > 1)
@@ -111,15 +180,11 @@ internal sealed class SteamCatalog(
     /// apply and the compatibility prefix it would create.</summary>
     public SteamAppStatus Status(uint appId, SteamApp? app)
     {
-        var launch = environment?.LaunchConfiguration(appId)
-            ?? new SteamLaunchConfiguration(appId, null, null, null, null, null, null, null)
-            {
-                Detail = "Steam is not installed.",
-            };
+        var launch = LaunchConfiguration(appId);
         var (prefixExists, prefixVersion) = Prefix(appId);
         var installState = app?.InstallState
             ?? (SteamFound ? SteamInstallState.NotInstalled : SteamInstallState.Unavailable);
-        var artwork = environment?.Artwork(appId);
+        var artwork = Artwork(appId);
         return new SteamAppStatus(
             SteamFound,
             Root,
@@ -139,7 +204,7 @@ internal sealed class SteamCatalog(
             launch,
             prefixExists,
             prefixVersion,
-            Next(appId, app, installState),
+            Next(appId, app, installState, launch),
             environment?.ManifestIssues ?? [])
         {
             Artwork = artwork,
@@ -152,12 +217,23 @@ internal sealed class SteamCatalog(
         CancellationToken ct)
     {
         var app = environment?.FindApp(appId);
-        if (app?.InstallState == SteamInstallState.Installed)
+        if (app is not null
+            && app.InstallState is SteamInstallState.Installed
+                or SteamInstallState.UpdatePending
+                or SteamInstallState.Installing
+                or SteamInstallState.Queued)
         {
+            var state = app.InstallState;
+            var next = SteamInstallState.IsLaunchable(state)
+                ? $"rl steam play {appId} --allow-launch"
+                : $"rl steam status {appId}";
             return new SteamActionResult(
-                true, false, true, "install", appId, $"rl steam status {appId}", null, null, null);
+                true, false, true, "install", appId, next, null, null, null)
+            {
+                InstallState = state,
+            };
         }
-        if (environment is null || client is null)
+        if (environment is null || client is null || !client.Available)
         {
             return Refuse(
                 "install", appId,
@@ -171,17 +247,23 @@ internal sealed class SteamCatalog(
                 $"rl steam install {appId} --allow-launch", null, null, null);
         }
 
-        var result = await client.InstallAsync(appId, ct).ConfigureAwait(false);
+        var corrupt = app?.InstallState == SteamInstallState.FilesCorrupt;
+        var result = corrupt
+            ? await client.ValidateAsync(appId, ct).ConfigureAwait(false)
+            : await client.InstallAsync(appId, ct).ConfigureAwait(false);
         return new SteamActionResult(
             result.AwaitingSteam,
             false,
             false,
-            "install",
+            corrupt ? "validate" : "install",
             appId,
             result.AwaitingSteam ? $"rl steam status {appId}" : null,
             result.AwaitingSteam ? null : Failure(result),
             null,
-            result);
+            result)
+        {
+            InstallState = app?.InstallState,
+        };
     }
 
     public async Task<SteamActionResult> PlayAsync(
@@ -190,7 +272,7 @@ internal sealed class SteamCatalog(
         IReadOnlyList<string>? arguments,
         CancellationToken ct)
     {
-        if (environment is null || client is null)
+        if (environment is null || client is null || !client.Available)
         {
             return Refuse(
                 "play", appId,
@@ -201,15 +283,31 @@ internal sealed class SteamCatalog(
         var app = environment.FindApp(appId);
         var status = Status(appId, app);
         if (app is null || status.InstallState is
-            SteamInstallState.NotInstalled
-            or SteamInstallState.Unavailable
-            or SteamInstallState.FilesCorrupt)
+            SteamInstallState.NotInstalled or SteamInstallState.Unavailable)
         {
             return Refuse(
                 "play", appId,
                 $"Steam app {appId} is not installed.",
                 "steam.not-installed",
                 $"rl steam install {appId} --allow-launch");
+        }
+        if (status.InstallState == SteamInstallState.FilesCorrupt)
+        {
+            return Refuse(
+                "play", appId,
+                $"Steam reports missing or corrupt files for app {appId}. Verify the install in "
+                + "Steam, then run 'rl steam status " + appId + "'.",
+                "steam.files-corrupt",
+                $"rl steam install {appId} --allow-launch");
+        }
+        if (!SteamInstallState.IsLaunchable(status.InstallState))
+        {
+            return Refuse(
+                "play", appId,
+                $"Steam app {appId} is {status.InstallState}; wait for Steam to finish, then run "
+                + $"'rl steam status {appId}'.",
+                "steam.not-ready",
+                $"rl steam status {appId}");
         }
         if (status.Launch.CompatToolInstalled == false)
         {
@@ -269,7 +367,11 @@ internal sealed class SteamCatalog(
     private static string Failure(SteamCommandResult result) =>
         string.IsNullOrWhiteSpace(result.Error) ? result.Output : result.Error;
 
-    private static string Next(uint appId, SteamApp? app, string installState)
+    private static string Next(
+        uint appId,
+        SteamApp? app,
+        string installState,
+        SteamLaunchConfiguration launch)
     {
         if (installState == SteamInstallState.Unavailable)
             return "Install Steam, then run: rl steam list";
@@ -277,7 +379,7 @@ internal sealed class SteamCatalog(
             return $"rl steam install {appId} --allow-launch";
         if (installState is SteamInstallState.Installing or SteamInstallState.Queued)
             return $"Steam is working on app {appId}; run: rl steam status {appId}";
-        if (!app.FullyInstalled)
+        if (!SteamInstallState.IsLaunchable(installState))
             return $"rl steam install {appId} --allow-launch";
         return $"rl steam play {appId} --allow-launch";
     }

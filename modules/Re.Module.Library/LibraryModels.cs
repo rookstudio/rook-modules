@@ -19,10 +19,13 @@ public sealed record LocalGame(
     DateTimeOffset? LastLaunchedAt = null,
     int LaunchCount = 0)
 {
+    private static readonly IReadOnlyDictionary<string, string> EmptyEnvironment =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
     /// <summary>The environment actually used at launch; absent means empty.</summary>
     [JsonIgnore]
     public IReadOnlyDictionary<string, string> EnvironmentOrEmpty =>
-        Environment ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        Environment ?? EmptyEnvironment;
 }
 
 /// <summary>One row in the local library listing.</summary>
@@ -46,6 +49,7 @@ public sealed record LocalGameStatus(
     string? WorkingDirectory,
     string? Prefix,
     string? LogoPath,
+    bool LogoFound,
     string? Arguments,
     IReadOnlyList<string> EnvironmentKeys,
     bool ExecutableFound,

@@ -72,14 +72,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         {
             return ProductCommandResult.Refusal(
                 LocalGameErrors.IdInvalid,
-                "Use a lowercase id of 1-64 characters: letters, digits, '.', '_' or '-'.");
-        }
-
-        if (await repository.GetAsync(id, ct).ConfigureAwait(false) is not null)
-        {
-            return ProductCommandResult.Refusal(
-                LocalGameErrors.Duplicate,
-                $"A local game with id '{id}' already exists. Remove it before adding another.");
+                "Use an id of 1-64 characters: ASCII letters, digits, '.', '_' or '-'.");
         }
 
         var name = input.Name.Trim();
@@ -119,7 +112,12 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             string.IsNullOrWhiteSpace(input.Arguments) ? null : input.Arguments.Trim(),
             environment,
             LogoPath(input.Logo));
-        await repository.SaveAsync(game, ct).ConfigureAwait(false);
+        if (!await repository.TryAddAsync(game, ct).ConfigureAwait(false))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Duplicate,
+                $"A local game with id '{id}' already exists. Remove it before adding another.");
+        }
 
         var status = StatusOf(game);
         var fields = StatusFields(status);
@@ -282,16 +280,26 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             if (!input.Yes)
             {
                 entries.Add(new LibraryImportEntry(
-                    game.Id, game.Name, source, "preview", candidate.Detail));
+                    game.Id, game.Name, source, "preview",
+                    ImportDetail(game, candidate.Detail)));
                 continue;
             }
 
             try
             {
-                await repository.SaveAsync(game, ct).ConfigureAwait(false);
+                if (!await repository.TryAddAsync(game, ct).ConfigureAwait(false))
+                {
+                    skipped++;
+                    entries.Add(new LibraryImportEntry(
+                        game.Id, game.Name, source, "skipped",
+                        "An entry with this id already exists; import never overwrites."));
+                    continue;
+                }
+
                 imported++;
                 entries.Add(new LibraryImportEntry(
-                    game.Id, game.Name, source, "imported", candidate.Detail));
+                    game.Id, game.Name, source, "imported",
+                    ImportDetail(game, candidate.Detail)));
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -306,7 +314,6 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             {
                 ProductPresentation.Cell(entry.Id, Emphasis.Muted),
                 ProductPresentation.Cell(entry.Name),
-                ProductPresentation.Cell(entry.Source, Emphasis.Info),
                 ProductPresentation.Cell(
                     entry.Status,
                     entry.Status is "failed" or "skipped"
@@ -314,11 +321,14 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                         : entry.Status == "imported"
                             ? Emphasis.Positive
                             : Emphasis.Muted),
+                ProductPresentation.Cell(entry.Detail ?? "—", Emphasis.Muted),
             })
             .ToArray();
-        var table = ProductPresentation.Table(
-            input.Yes ? "Imported local games" : "Import preview",
-            ["Id", "Game", "Source", "Status"], rows);
+        var table = new TableSection(
+            ["Id", "Game", "Status", "Detail"], rows)
+        {
+            Title = input.Yes ? "Imported local games" : "Import preview",
+        };
         var fields = new List<ResultField>
         {
             new("Source", source),
@@ -343,11 +353,32 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         var detail = source == "steam" && candidates.Count == 0
             ? "No non-Steam shortcuts were found. Installed Steam apps already have steam:<id> cards."
             : null;
+        if (detail is not null)
+            fields.Add(new ResultField("Detail", detail));
         return new RichProductResult(
             true,
             fields,
-            table,
+            new PresentationView(
+            [
+                new FieldsSection(
+                    fields.Select(field => PresentedField.Of(field.Label, field.Value))
+                        .ToArray())
+                {
+                    Title = "Import",
+                },
+                table,
+            ]),
             new LibraryImportResult(source, candidates.Count, imported, skipped, entries, detail));
+    }
+
+    private static string ImportDetail(LocalGame game, string? detail)
+    {
+        var command = string.IsNullOrWhiteSpace(game.Executable)
+            ? null
+            : LibraryRunner.Build(game, []).Display;
+        return command is null
+            ? detail ?? "—"
+            : $"{detail ?? "—"}; command: {command}";
     }
 
     private static HashSet<string> ParseClear(string? value)
@@ -508,7 +539,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             LastLaunchedAt = launched,
             LaunchCount = game.LaunchCount + 1,
         };
-        var warning = await SaveLaunchAsync(updated, ct).ConfigureAwait(false);
+        var warning = await SaveLaunchAsync(game.Id, ct).ConfigureAwait(false);
         var launchedStatus = StatusOf(updated);
         var resultFields = new List<ResultField>
         {
@@ -580,12 +611,21 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             LocalGameErrors.NotFound,
             $"No local game has id '{id}'. Run 'rl library list'.");
 
-    private async Task<string?> SaveLaunchAsync(LocalGame game, CancellationToken ct)
+    private async Task<string?> SaveLaunchAsync(string id, CancellationToken ct)
     {
         try
         {
-            await repository.SaveAsync(game, ct).ConfigureAwait(false);
-            return null;
+            var updated = await repository.UpdateAsync(
+                id,
+                game => game with
+                {
+                    LastLaunchedAt = DateTimeOffset.UtcNow,
+                    LaunchCount = game.LaunchCount + 1,
+                },
+                ct).ConfigureAwait(false);
+            return updated is null
+                ? "The recipe was removed while the game was starting; launch state was not saved."
+                : null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -613,6 +653,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             game.WorkingDirectory,
             game.Prefix,
             game.LogoPath,
+            game.LogoPath is { Length: > 0 } logo && File.Exists(logo),
             game.Arguments,
             environmentKeys.ToArray(),
             readiness.ExecutableFound,
@@ -639,7 +680,9 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             new("Prefix", status.Prefix is null
                 ? "none"
                 : $"{HomePath(status.Prefix)} ({(status.PrefixFound ? "exists" : "not created")})"),
-            new("Logo", status.LogoPath is null ? "none" : HomePath(status.LogoPath)),
+            new("Logo", status.LogoPath is null
+                ? "none"
+                : $"{HomePath(status.LogoPath)} ({(status.LogoFound ? "found" : "missing")})"),
             new("Arguments", status.Arguments ?? "none"),
             new("Environment", status.EnvironmentKeys.Count == 0
                 ? "none"

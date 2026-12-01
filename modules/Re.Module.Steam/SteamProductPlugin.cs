@@ -42,6 +42,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                 ("steam.status", SteamStatusInput value) => Status(value),
                 ("steam.install", SteamInstallInput value) => await InstallAsync(value, ct),
                 ("steam.play", SteamPlayInput value) => await PlayAsync(value, ct),
+                ("steam.doctor", SteamDoctorInput) => Doctor(),
                 _ => ProductCommandResult.Failure(
                     $"Steam operation '{operation}' is not available in this build."),
             };
@@ -54,14 +55,18 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
 
     private ProductCommandResult List(SteamListInput input)
     {
-        var apps = input.All ? catalog.Apps : catalog.Games;
+        var apps = input.All ? catalog.AllApps : catalog.Games;
         var fields = apps
             .Select(app => new ResultField(
                 $"{app.Name} ({app.AppId})",
                 $"{app.InstallState}; {app.InstallDirectory}"))
             .ToList();
         if (fields.Count == 0)
-            fields.Add(new ResultField("Games", "No installed Steam games were found."));
+            fields.Add(new ResultField(
+                "Games",
+                input.All
+                    ? "No Steam app manifests were found."
+                    : "No installed Steam games were found."));
 
         var rows = apps
             .Select(app => new[]
@@ -74,7 +79,8 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             })
             .ToArray();
         var view = ProductPresentation.Table(
-            "Steam games", ["Id", "Game", "State", "Build"], rows);
+            input.All ? "Steam apps" : "Steam games",
+            ["Id", "Game", "State", "Build"], rows);
         var payload = apps.Select(SteamAppView.From).ToArray();
         return new RichProductResult(true, fields, view, payload);
     }
@@ -103,10 +109,18 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
         var fields = ActionFields(result);
         if (result.AlreadyInstalled)
         {
-            fields.Add(new ResultField("Installed", "yes; Steam owns the install and updates."));
-            fields.Add(new ResultField("Next", $"rl steam play {result.AppId} --allow-launch"));
+            var working = result.InstallState is SteamInstallState.Installing or SteamInstallState.Queued;
+            fields.Add(new ResultField(
+                "Installed",
+                working
+                    ? "Steam is already working on this app."
+                    : "yes; Steam owns the install and updates."));
+            fields.Add(new ResultField(
+                "Next", result.NextCommand ?? $"rl steam status {result.AppId}"));
             return new RichProductResult(
-                true, fields, ProductPresentation.Panel("Steam game already installed", fields),
+                true, fields, ProductPresentation.Panel(
+                    working ? "Steam is already working on this game" : "Steam game already installed",
+                    fields),
                 result);
         }
         if (result.Preview)
@@ -124,10 +138,17 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             return new RichProductResult(
                 false, fields, ProductPresentation.Panel("Steam install refused", fields), result);
         }
-        fields.Add(new ResultField("Download", "Steam owns the download and its queue."));
+        fields.Add(new ResultField(
+            result.Action == "validate" ? "Repair" : "Download",
+            result.Action == "validate"
+                ? "Steam owns file verification and any re-download."
+                : "Steam owns the download and its queue."));
         fields.Add(new ResultField("Next", result.NextCommand ?? $"rl steam status {result.AppId}"));
         return new RichProductResult(
-            true, fields, ProductPresentation.Panel("Steam install requested", fields), result);
+            true, fields, ProductPresentation.Panel(
+                result.Action == "validate" ? "Steam verification requested" : "Steam install requested",
+                fields),
+            result);
     }
 
     private async Task<ProductCommandResult> PlayAsync(
@@ -138,10 +159,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
         if (!resolution.Resolved)
             return ProductCommandResult.Refusal(resolution.ErrorCode!, resolution.Error!);
 
-        var arguments = string.IsNullOrWhiteSpace(input.Args)
-            ? []
-            : input.Args.Split(
-                ' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var arguments = SteamCommandLine.Split(input.Args);
         var result = await catalog.PlayAsync(
             resolution.AppId, input.AllowLaunch, arguments, ct).ConfigureAwait(false);
         var fields = ActionFields(result);
@@ -166,6 +184,34 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             + "launch, not when a game or server finishes loading."));
         return new RichProductResult(
             true, fields, ProductPresentation.Panel("Steam Play", fields), result);
+    }
+
+    private ProductCommandResult Doctor()
+    {
+        var fields = new List<ResultField>
+        {
+            new("Steam root", catalog.Root is { Length: > 0 } root ? HomePath(root) : "not found"),
+            new("Discovery", catalog.Discovery.Detail),
+            new("Libraries", catalog.Discovery.Libraries.Count == 0
+                ? "none"
+                : string.Join(", ", catalog.Discovery.Libraries.Select(HomePath))),
+            new("Searched", catalog.Discovery.Searched.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Client", ClientText(catalog.ClientState)),
+            new("Account", AccountText(catalog.Session)),
+            new("Manifests", catalog.AllApps.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Games", catalog.Games.Count.ToString(CultureInfo.InvariantCulture)),
+        };
+        foreach (var issue in catalog.ManifestIssues)
+            fields.Add(new ResultField("Manifest issue", $"{issue.AppId}: {issue.Detail}"));
+        return new RichProductResult(
+            true, fields, ProductPresentation.Panel("Steam discovery", fields),
+            new SteamDoctorView(
+                catalog.Discovery,
+                catalog.ClientState,
+                catalog.Session,
+                catalog.AllApps.Count,
+                catalog.Games.Count,
+                catalog.ManifestIssues));
     }
 
     private static List<ResultField> StatusFields(SteamAppStatus status)

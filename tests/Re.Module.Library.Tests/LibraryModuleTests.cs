@@ -95,9 +95,13 @@ public sealed class LibraryModuleTests
         var services = new ModuleServices();
         var store = new InMemoryStore();
         services.Provide<IStore>(store);
+        var logo = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n") + ".png");
+        Directory.CreateDirectory(Path.GetDirectoryName(logo)!);
+        File.WriteAllText(logo, "not a real image");
         await store.SetAsync(
             new EntityRef(LibraryRepository.Kind, "demo"),
-            new LocalGame("demo", "Demo", "/bin/true"));
+            new LocalGame("demo", "Demo", "/bin/true", LogoPath: logo));
 
         await using var host = await StartAsync(services);
 
@@ -110,6 +114,34 @@ public sealed class LibraryModuleTests
         state.Capabilities.ManagesLaunch.Should().BeTrue();
         state.Capabilities.ManagesInstall.Should().BeFalse();
         state.Next.Should().Be("rl library play demo --allow-launch");
+        state.Image.Should().NotBeNull();
+        state.Image!.Source.Should().Be(logo);
+    }
+
+    [Fact]
+    public async Task ANonNativeRunnerDoesNotRequireAnExecutableGameFile()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var executable = Path.Combine(root, "game.exe");
+        File.WriteAllText(executable, "PE");
+        File.SetUnixFileMode(
+            executable,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await using var host = await StartAsync(new ModuleServices());
+
+        var add = await host.RunAsync(
+            "library", "add", "wine-game", "--name", "Wine game",
+            "--runner", "/bin/echo", "--executable", executable);
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+        var status = await host.RunAsync("--json", "library", "status", "wine-game");
+        var payload = Payload(status.StandardOutput);
+        payload.GetProperty("ready").GetBoolean().Should().BeTrue();
+        payload.GetProperty("executableFound").GetBoolean().Should().BeTrue();
+        payload.GetProperty("command").GetString().Should().Be("/bin/echo " + executable);
     }
 
     [Fact]
@@ -157,6 +189,45 @@ public sealed class LibraryModuleTests
         var play = await host.RunAsync("library", "play", "missing", "--allow-launch");
         play.Succeeded.Should().BeFalse();
         play.StandardOutput.Should().Contain(LocalGameErrors.ExecutableMissing);
+    }
+
+    [Fact]
+    public async Task DoctorReportsAMissingLocalExecutable()
+    {
+        var store = new InMemoryStore();
+        var repository = new LibraryRepository(store);
+        await repository.SaveAsync(new LocalGame(
+            "missing", "Missing", "/definitely/not/a/game", LogoPath: null));
+
+        var findings = await new LibraryDoctorProbe(repository).InspectAsync();
+
+        findings.Should().ContainSingle()
+            .Which.Code.Should().Be("library.executable-missing");
+    }
+
+    [Fact]
+    public async Task AFileWithoutExecutePermissionIsNotReady()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var executable = Path.Combine(root, "not-executable");
+        File.WriteAllText(executable, "hello");
+        File.SetUnixFileMode(
+            executable,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await using var host = await StartAsync(new ModuleServices());
+
+        var add = await host.RunAsync(
+            "library", "add", "blocked", "--name", "Blocked",
+            "--executable", executable);
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+        var status = await host.RunAsync("--json", "library", "status", "blocked");
+        var payload = Payload(status.StandardOutput);
+        payload.GetProperty("ready").GetBoolean().Should().BeFalse();
+        payload.GetProperty("executableFound").GetBoolean().Should().BeFalse();
     }
 
     [Fact]
@@ -234,12 +305,18 @@ public sealed class LibraryModuleTests
               exe: /bin/true
               args: --foo
               working_dir: /tmp
-              prefix: /tmp/prefix
               icon: PLACEHOLDER
+              launch_configs:
+              - args: --editor
+                exe: /bin/false
+              - args: --mission
+                exe: /bin/false
+            system:
+              prefix: /tmp/prefix
               env:
                 DXVK_HUD: fps
             """.Replace("PLACEHOLDER", icon, StringComparison.Ordinal));
-        CreateLutrisDatabase(Path.Combine(data, "pga.db"), configPath);
+        CreateLutrisDatabase(Path.Combine(data, "pga.db"), "skyrim-1");
 
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -348,7 +425,7 @@ public sealed class LibraryModuleTests
                 executable TEXT, directory TEXT, configpath TEXT, installed INTEGER);
             INSERT INTO games
                 (id, name, slug, runner, executable, directory, configpath, installed)
-            VALUES (1, 'Skyrim', 'skyrim', 'wine', '/bin/true', '/tmp', $config, 1);
+            VALUES (1, 'Skyrim', 'skyrim', 'wine', '', '/tmp', $config, 1);
             """;
         command.Parameters.AddWithValue("$config", configPath);
         command.ExecuteNonQuery();

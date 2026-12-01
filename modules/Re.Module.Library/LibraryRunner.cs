@@ -28,10 +28,15 @@ internal static class LibraryRunner
 
     internal static LocalReadiness Inspect(LocalGame game)
     {
-        var executableFound = ProgramExists(game.Executable);
         var runner = string.IsNullOrWhiteSpace(game.Runner) ? Native : game.Runner;
-        var runnerFound = runner.Equals(Native, StringComparison.OrdinalIgnoreCase)
-            || ProgramExists(runner);
+        var native = runner.Equals(Native, StringComparison.OrdinalIgnoreCase);
+        // A non-native runner receives the game file as an argument. Wine/Proton game files are
+        // Windows PE files and are normally not executable Unix files, so only the runner itself
+        // needs the execute bit; the game file only has to exist.
+        var executableFound = native
+            ? ProgramExists(game.Executable)
+            : FileOrPathExists(game.Executable);
+        var runnerFound = native || ProgramExists(runner);
         var workingDirectoryFound = string.IsNullOrWhiteSpace(game.WorkingDirectory)
             || Directory.Exists(game.WorkingDirectory);
         var prefixFound = string.IsNullOrWhiteSpace(game.Prefix)
@@ -97,24 +102,57 @@ internal static class LibraryRunner
         return start;
     }
 
-    internal static bool ProgramExists(string value)
+    internal static bool ProgramExists(string value) => Lookup(value, requireExecutable: true);
+
+    private static bool FileOrPathExists(string value) =>
+        Lookup(value, requireExecutable: false);
+
+    private static bool Lookup(string value, bool requireExecutable)
     {
         if (string.IsNullOrWhiteSpace(value))
             return false;
         if (HasPathSeparator(value))
-            return File.Exists(value);
+            return requireExecutable ? IsExecutable(value) : File.Exists(value);
+        if (File.Exists(value))
+            return !requireExecutable || IsExecutable(value);
         var path = Environment.GetEnvironmentVariable("PATH");
         if (string.IsNullOrWhiteSpace(path))
             return false;
         foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = Path.Combine(directory, value);
-            if (File.Exists(candidate)
-                || (OperatingSystem.IsWindows() && File.Exists(candidate + ".exe")))
+            if (Exists(candidate))
+                return true;
+            if (OperatingSystem.IsWindows() && Exists(candidate + ".exe"))
                 return true;
         }
 
         return false;
+
+        bool Exists(string candidate) =>
+            requireExecutable ? IsExecutable(candidate) : File.Exists(candidate);
+    }
+
+    private static bool IsExecutable(string path)
+    {
+        if (!File.Exists(path))
+            return false;
+        if (OperatingSystem.IsWindows())
+            return true;
+        try
+        {
+            var mode = File.GetUnixFileMode(path);
+            return (mode & (UnixFileMode.UserExecute
+                | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherExecute)) != 0;
+        }
+        catch (Exception exception) when (exception is
+            IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // A file the platform cannot stat is still a useful recipe; let Process.Start report
+            // the exact failure rather than pretending the path is absent.
+            return true;
+        }
     }
 
     private static string? DirectoryOf(string executable) =>

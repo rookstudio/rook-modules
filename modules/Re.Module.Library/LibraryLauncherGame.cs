@@ -1,4 +1,5 @@
 using Re.Product;
+using Re.Vocab.Core;
 
 namespace Re.Module.Library;
 
@@ -75,6 +76,9 @@ internal sealed class LibraryLauncherGame(
                 : LauncherGameInstallState.NotInstalled,
             InstallDetail = $"{game.Runner} · {DisplayNameOf(game.Executable)}",
             InstallEvidence = new LauncherGameInstallEvidence("local", null, null),
+            Image = game.LogoPath is { Length: > 0 } logo && File.Exists(logo)
+                ? new ImageRef(ImageRole.Emblem, logo)
+                : null,
         };
     }
 

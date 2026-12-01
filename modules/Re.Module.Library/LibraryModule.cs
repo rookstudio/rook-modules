@@ -37,5 +37,6 @@ public sealed class LibraryModule : ILauncherModule
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(repository, options)));
+        builder.AddDoctorProbe(new LibraryDoctorProbe(repository));
     }
 }

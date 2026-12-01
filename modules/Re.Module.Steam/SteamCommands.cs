@@ -9,7 +9,7 @@ namespace Re.Module.Steam;
 public interface ISteamOperations : IProductOperations;
 
 /// <summary>Lists the apps Steam has manifests for on this machine.</summary>
-[Command("re.product/steam.list", Summary = "List installed Steam games",
+[Command("re.product/steam.list", Summary = "List Steam apps",
     PayloadType = "SteamAppList",
     Examples = new[] { "rl steam list" })]
 public sealed class SteamListCommand(ISteamOperations service)
@@ -18,7 +18,7 @@ public sealed class SteamListCommand(ISteamOperations service)
 /// <summary>Input for the library listing.</summary>
 public sealed record SteamListInput(
     [property: Flag("--all", help:
-        "Include Steam runtimes and tools, not only games.")]
+        "Include Steam runtimes, tools and manifests Steam marks uninstalled.")]
     bool All = false);
 
 /// <summary>Shows one Steam app's local state and launch configuration.</summary>
@@ -78,15 +78,29 @@ public sealed record SteamPlayInput(
         "Extra game arguments, space-separated. Quote the whole value.")]
     string? Args = null);
 
+/// <summary>Shows local Steam discovery evidence without changing anything.</summary>
+[Command("re.product/steam.doctor", Summary = "Diagnose Steam discovery",
+    PayloadType = "SteamDoctorView", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Names the Steam root, every library, the client state, the remembered login and every "
+        + "manifest the launcher could not read. It never starts Steam or writes to it.",
+    Examples = new[] { "rl steam doctor" })]
+public sealed class SteamDoctorCommand(ISteamOperations service)
+    : ProductCommand<ISteamOperations, SteamDoctorInput>(service, "steam.doctor");
+
+/// <summary>Input for the Steam doctor report.</summary>
+public sealed record SteamDoctorInput();
+
 /// <summary>Adds the generic Steam commands to a plugin.</summary>
 public static class SteamCommandRegistration
 {
-    /// <summary>Registers list, status, install and play.</summary>
+    /// <summary>Registers list, status, install, play and doctor.</summary>
     public static void AddSteamCommands(this IPluginBuilder builder)
     {
         builder.AddCommand<SteamListCommand, SteamListInput, ProductCommandResult>();
         builder.AddCommand<SteamStatusCommand, SteamStatusInput, ProductCommandResult>();
         builder.AddCommand<SteamInstallCommand, SteamInstallInput, ProductCommandResult>();
         builder.AddCommand<SteamPlayCommand, SteamPlayInput, ProductCommandResult>();
+        builder.AddCommand<SteamDoctorCommand, SteamDoctorInput, ProductCommandResult>();
     }
 }

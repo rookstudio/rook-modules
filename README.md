@@ -45,12 +45,21 @@ rl steam list --all
 rl steam status 105600
 rl steam play 105600 --allow-launch
 rl steam install 620 --allow-launch
+rl steam doctor
 ```
+
+By default `list` shows apps Steam has content for and hides Proton, Steam Linux Runtime, SteamVR and
+Steamworks tools. `--all` includes tools and manifests Steam marks uninstalled. `doctor` names the
+discovered root, every library, the client state and unreadable manifests. `play` accepts quoted
+extra arguments (`--args '"-windowed" --foo "two words"'`); an update-pending app is launchable,
+while an actively installing or queued app is refused.
 
 Each card has the stable id `steam:<appid>`. It reports Steam as the external store: the launcher
 does not install, update or supervise the game process. `status` accepts an app id or an installed
 name. It draws the game's locally cached Steam library art (the nested `logo.png`, then capsule,
 header, hero and finally icon) and falls back to generated block letters when Steam has no cache.
+The same local image is attached to the card payload as `image`, so `rl overview` and a GUI can draw
+it without a second scan.
 Artwork is read from disk only; the module never fetches it. `install` and `play` are previews until
 `--allow-launch` gives explicit consent; Steam owns the download, compatibility tool, launch options
 and game process.
@@ -74,8 +83,8 @@ rl library remove factorio --yes
 
 `--runner` accepts any executable: Wine, a Proton script, RetroArch, a wrapper script, or a
 launcher. `--runner-args` is inserted before the game executable; `--args` follows it. A prefix sets
-`WINEPREFIX`. `--logo` reads a local image for the fetch page; a missing or malformed image falls
-back to block letters. `set` updates only the options passed, and `--clear` removes optional fields.
+`WINEPREFIX`. `--logo` reads a local image for the fetch page and card payload; a missing or malformed image
+falls back to block letters. `set` updates only the options passed, and `--clear` removes optional fields.
 The launcher starts one process and returns its pid; it does not adopt the game's exit, download
 updates, manage mods or track playtime. Entries are stored in the shared product database and appear
 as `library:<id>` cards in `rl status` and `rl overview`.
