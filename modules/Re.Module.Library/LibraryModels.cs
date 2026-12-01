@@ -15,6 +15,7 @@ public sealed record LocalGame(
     string? Prefix = null,
     string? Arguments = null,
     IReadOnlyDictionary<string, string>? Environment = null,
+    string? LogoPath = null,
     DateTimeOffset? LastLaunchedAt = null,
     int LaunchCount = 0)
 {
@@ -44,6 +45,7 @@ public sealed record LocalGameStatus(
     string Executable,
     string? WorkingDirectory,
     string? Prefix,
+    string? LogoPath,
     string? Arguments,
     IReadOnlyList<string> EnvironmentKeys,
     bool ExecutableFound,
@@ -71,6 +73,24 @@ public sealed record LocalGameActionResult(
     string? Warning,
     string? Next,
     LocalGameStatus? Status);
+
+/// <summary>The result of importing local recipes from another launcher. Import is additive and
+/// never edits an existing entry; duplicates are reported as skipped.</summary>
+public sealed record LibraryImportResult(
+    string Source,
+    int Found,
+    int Imported,
+    int Skipped,
+    IReadOnlyList<LibraryImportEntry> Entries,
+    string? Detail);
+
+/// <summary>One candidate found by an import, with its stable outcome.</summary>
+public sealed record LibraryImportEntry(
+    string Id,
+    string Name,
+    string Source,
+    string Status,
+    string? Detail);
 
 /// <summary>The stable local-library error codes.</summary>
 public static class LocalGameErrors
@@ -101,4 +121,13 @@ public static class LocalGameErrors
 
     /// <summary>Removing an entry needs the explicit <c>--yes</c> flag.</summary>
     public const string RemoveConfirmation = "library.remove-confirmation";
+
+    /// <summary>The requested import source is not <c>steam</c> or <c>lutris</c>.</summary>
+    public const string ImportSourceInvalid = "library.import-source-invalid";
+
+    /// <summary>The import source is absent or unreadable.</summary>
+    public const string ImportSourceMissing = "library.import-source-missing";
+
+    /// <summary>An import produced no recipes because the source failed.</summary>
+    public const string ImportFailed = "library.import-failed";
 }

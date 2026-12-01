@@ -67,14 +67,33 @@ rl library add skyrim --name Skyrim --runner wine --prefix ~/.wine/skyrim \
 rl library list
 rl library status factorio
 rl library play factorio --allow-launch
+rl library set factorio --name 'Factorio 2' --logo ~/Pictures/factorio.png
+rl library set factorio --clear args,env
 rl library remove factorio --yes
 ```
 
 `--runner` accepts any executable: Wine, a Proton script, RetroArch, a wrapper script, or a
 launcher. `--runner-args` is inserted before the game executable; `--args` follows it. A prefix sets
-`WINEPREFIX`. The launcher starts one process and returns its pid; it does not adopt the game's exit,
-download updates, manage mods or track playtime. Entries are stored in the shared product database
-and appear as `library:<id>` cards in `rl status` and `rl overview`.
+`WINEPREFIX`. `--logo` reads a local image for the fetch page; a missing or malformed image falls
+back to block letters. `set` updates only the options passed, and `--clear` removes optional fields.
+The launcher starts one process and returns its pid; it does not adopt the game's exit, download
+updates, manage mods or track playtime. Entries are stored in the shared product database and appear
+as `library:<id>` cards in `rl status` and `rl overview`.
+
+Local recipes can be imported without modifying the source launcher. Import is additive; an
+existing library id is skipped:
+
+```bash
+rl library import --from lutris
+rl library import --from lutris --yes
+rl library import --from steam --yes
+```
+
+Lutris import reads `pga.db` and the per-game YAML for the executable, arguments, working directory,
+prefix, environment and icon. Steam import reads non-Steam shortcuts from `shortcuts.vdf`; installed
+Steam apps are already represented by the `steam:<id>` cards and are not duplicated. Steam shortcuts
+keep Steam's compatibility settings out of the recipe, so add `--runner` or `--prefix` after import
+when a shortcut needs Wine.
 
 A package archive installed directly, or a local child registry passed with `--registry`, still
 works.

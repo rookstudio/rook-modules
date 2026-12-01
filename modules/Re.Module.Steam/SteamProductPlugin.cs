@@ -1,5 +1,6 @@
 using System.Globalization;
 using Re.Abi;
+using Re.Module.Sdk;
 using Re.Product;
 using Re.Steam;
 using Re.Vocab.Core;
@@ -271,7 +272,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             new FetchEmblem(name, $"steam:{status.AppId}"),
             sections,
             status.Next,
-            SteamLogoArt.FromFile(status.Artwork?.Path));
+            ImageArt.FromFile(status.Artwork?.Path));
     }
 
     private static List<ResultField> ActionFields(SteamActionResult result)

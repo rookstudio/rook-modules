@@ -1,6 +1,8 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using Re.Abi;
 using Re.Module.Sdk;
 using Re.Module.Testing;
@@ -12,7 +14,7 @@ namespace Re.Module.Library.Tests;
 public sealed class LibraryModuleTests
 {
     [Fact]
-    public void ConformancePassesAndDeclaresFiveUseCases()
+    public void ConformancePassesAndDeclaresSevenUseCases()
     {
         var services = new ModuleServices();
         services.Provide<IStore>(new InMemoryStore());
@@ -30,6 +32,8 @@ public sealed class LibraryModuleTests
                 "re.product/library.add",
                 "re.product/library.list",
                 "re.product/library.status",
+                "re.product/library.set",
+                "re.product/library.import",
                 "re.product/library.play",
                 "re.product/library.remove",
             ]);
@@ -168,10 +172,246 @@ public sealed class LibraryModuleTests
             .Should().Throw<ArgumentException>();
     }
 
-    private static async Task<ModuleTestHost> StartAsync(ModuleServices services) =>
+
+    [Fact]
+    public async Task SetUpdatesAndClearsOptionalFields()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var logo = Path.Combine(root, "logo.png");
+        File.WriteAllBytes(logo, TinyPng());
+        await using var host = await StartAsync(new ModuleServices());
+
+        var add = await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true",
+            "--env", "DEMO=1");
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var set = await host.RunAsync(
+            "--json", "library", "set", "demo", "--name", "Renamed", "--logo", logo);
+        set.Succeeded.Should().BeTrue(set.StandardOutput + set.StandardError);
+        var setPayload = Payload(set.StandardOutput);
+        setPayload.GetProperty("name").GetString().Should().Be("Renamed");
+        setPayload.GetProperty("logoPath").GetString().Should().Be(logo);
+
+        var status = await host.RunAsync("--json", "library", "status", "demo");
+        status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
+        var statusPayload = Payload(status.StandardOutput);
+        statusPayload.GetProperty("name").GetString().Should().Be("Renamed");
+        statusPayload.GetProperty("logoPath").GetString().Should().Be(logo);
+
+        var cleared = await host.RunAsync(
+            "library", "set", "demo", "--clear", "env,logo");
+        cleared.Succeeded.Should().BeTrue(cleared.StandardOutput + cleared.StandardError);
+        var clearedStatus = await host.RunAsync("--json", "library", "status", "demo");
+        var clearedPayload = Payload(clearedStatus.StandardOutput);
+        clearedPayload.GetProperty("logoPath").ValueKind.Should().Be(JsonValueKind.Null);
+        clearedPayload.GetProperty("environmentKeys").GetArrayLength().Should().Be(0);
+
+        var conflict = await host.RunAsync(
+            "library", "set", "demo", "--args", "--foo", "--clear", "args");
+        conflict.Succeeded.Should().BeFalse();
+        conflict.StandardOutput.Should().Contain(LocalGameErrors.Invalid);
+    }
+
+    [Fact]
+    public async Task ImportsLutrisRecipesWithoutOverwriting()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data", "lutris");
+        var config = Path.Combine(root, "config", "lutris");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(Path.Combine(config, "games"));
+        var icon = Path.Combine(root, "icon.png");
+        File.WriteAllBytes(icon, TinyPng());
+        var configPath = Path.Combine(config, "games", "skyrim-1.yml");
+        File.WriteAllText(
+            configPath,
+            """
+            game:
+              exe: /bin/true
+              args: --foo
+              working_dir: /tmp
+              prefix: /tmp/prefix
+              icon: PLACEHOLDER
+              env:
+                DXVK_HUD: fps
+            """.Replace("PLACEHOLDER", icon, StringComparison.Ordinal));
+        CreateLutrisDatabase(Path.Combine(data, "pga.db"), configPath);
+
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_LUTRIS_DATA"] = data,
+            ["RL_LUTRIS_CONFIG"] = config,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var preview = await host.RunAsync("library", "import", "--from", "lutris");
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        preview.StandardOutput.Should().Contain("preview").And.Contain("skyrim");
+        (await host.RunAsync("library", "list")).StandardOutput.Should().Contain("No entries");
+
+        var imported = await host.RunAsync(
+            "--json", "library", "import", "--from", "lutris", "--yes");
+        imported.Succeeded.Should().BeTrue(imported.StandardOutput + imported.StandardError);
+        var payload = Payload(imported.StandardOutput);
+        payload.GetProperty("imported").GetInt32().Should().Be(1);
+        payload.GetProperty("entries")[0].GetProperty("id").GetString().Should()
+            .Be("lutris-skyrim");
+
+        var status = await host.RunAsync("--json", "library", "status", "lutris-skyrim");
+        status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
+        var statusPayload = Payload(status.StandardOutput);
+        statusPayload.GetProperty("name").GetString().Should().Be("Skyrim");
+        statusPayload.GetProperty("runner").GetString().Should().Be("wine");
+        statusPayload.GetProperty("command").GetString().Should().Be("wine /bin/true --foo");
+        statusPayload.GetProperty("logoPath").GetString().Should().Be(icon);
+
+        var duplicate = await host.RunAsync(
+            "--json", "library", "import", "--from", "lutris", "--yes");
+        duplicate.Succeeded.Should().BeTrue(duplicate.StandardOutput + duplicate.StandardError);
+        var duplicatePayload = Payload(duplicate.StandardOutput);
+        duplicatePayload.GetProperty("imported").GetInt32().Should().Be(0);
+        duplicatePayload.GetProperty("skipped").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ImportsSteamShortcutsButNotSteamApps()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var steam = Path.Combine(root, "steam");
+        var shortcuts = Path.Combine(steam, "userdata", "123", "config");
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+        Directory.CreateDirectory(shortcuts);
+        File.WriteAllBytes(Path.Combine(shortcuts, "shortcuts.vdf"), ShortcutsVdf());
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_STEAM_ROOT"] = steam,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var imported = await host.RunAsync(
+            "--json", "library", "import", "--from", "steam", "--yes");
+        imported.Succeeded.Should().BeTrue(imported.StandardOutput + imported.StandardError);
+        var payload = Payload(imported.StandardOutput);
+        payload.GetProperty("imported").GetInt32().Should().Be(1);
+
+        var status = await host.RunAsync(
+            "--json", "library", "status", "steam-shortcut-42");
+        status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
+        var statusPayload = Payload(status.StandardOutput);
+        statusPayload.GetProperty("name").GetString().Should().Be("Shortcut");
+        statusPayload.GetProperty("runner").GetString().Should().Be("native");
+        statusPayload.GetProperty("command").GetString().Should().Be("/bin/true --foo");
+    }
+
+
+    [Fact]
+    public async Task ImportRejectsUnknownSourcesAndEmptySteamShortcutSets()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        var bad = await host.RunAsync("library", "import", "--from", "gog");
+        bad.Succeeded.Should().BeFalse();
+        bad.StandardOutput.Should().Contain(LocalGameErrors.ImportSourceInvalid);
+
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(Path.Combine(root, "steam", "steamapps"));
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_STEAM_ROOT"] = Path.Combine(root, "steam"),
+        };
+        await using var steam = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+        var empty = await steam.RunAsync(
+            "--json", "library", "import", "--from", "steam", "--yes");
+        empty.Succeeded.Should().BeTrue(empty.StandardOutput + empty.StandardError);
+        var payload = Payload(empty.StandardOutput);
+        payload.GetProperty("imported").GetInt32().Should().Be(0);
+        payload.GetProperty("detail").GetString().Should().Contain("No non-Steam shortcuts");
+    }
+
+    private static void CreateLutrisDatabase(string path, string configPath)
+    {
+        using var connection = new SqliteConnection($"Data Source={path}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            CREATE TABLE games (
+                id INTEGER PRIMARY KEY, name TEXT, slug TEXT, runner TEXT,
+                executable TEXT, directory TEXT, configpath TEXT, installed INTEGER);
+            INSERT INTO games
+                (id, name, slug, runner, executable, directory, configpath, installed)
+            VALUES (1, 'Skyrim', 'skyrim', 'wine', '/bin/true', '/tmp', $config, 1);
+            """;
+        command.Parameters.AddWithValue("$config", configPath);
+        command.ExecuteNonQuery();
+    }
+
+    private static byte[] ShortcutsVdf()
+    {
+        var bytes = new List<byte>();
+        void CString(string value)
+        {
+            bytes.AddRange(Encoding.UTF8.GetBytes(value));
+            bytes.Add(0);
+        }
+
+        void ObjectStart(string key)
+        {
+            bytes.Add(0x00);
+            CString(key);
+        }
+
+        void String(string key, string value)
+        {
+            bytes.Add(0x01);
+            CString(key);
+            CString(value);
+        }
+
+        void Integer(string key, int value)
+        {
+            bytes.Add(0x02);
+            CString(key);
+            bytes.AddRange(BitConverter.GetBytes(value));
+        }
+
+        ObjectStart("shortcuts");
+        ObjectStart("0");
+        String("AppName", "Shortcut");
+        String("Exe", "\"/bin/true\"");
+        String("StartDir", "/tmp");
+        String("LaunchOptions", "--foo");
+        Integer("appid", 42);
+        Integer("IsHidden", 0);
+        bytes.Add(0x08);
+        bytes.Add(0x08);
+        return bytes.ToArray();
+    }
+
+    private static byte[] TinyPng() => Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+    private static async Task<ModuleTestHost> StartAsync(
+        ModuleServices services,
+        IReadOnlyDictionary<string, string>? configuration = null,
+        IReadOnlyList<string>? settings = null) =>
         await ModuleTestHost.StartAsync(
             new LibraryModule(),
-            new ModuleTestHostOptions { Services = services });
+            new ModuleTestHostOptions
+            {
+                Services = services,
+                Configuration = configuration
+                    ?? new Dictionary<string, string>(StringComparer.Ordinal),
+                Settings = settings ?? [],
+            });
 
     private static JsonElement Payload(string output)
     {

@@ -1,15 +1,21 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
   "minHostApi": 1,
-  "settings": [],
+  "settings": [
+    "RL_LUTRIS_DATA",
+    "RL_LUTRIS_CONFIG",
+    "RL_STEAM_ROOT",
+    "RELIB_STEAM_ROOT"
+  ],
   "capabilities": [
     "library:local",
-    "library:launch"
+    "library:launch",
+    "library:import"
   ],
   "distribution": "registry"
 }

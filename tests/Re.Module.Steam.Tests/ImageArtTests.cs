@@ -1,9 +1,10 @@
 using FluentAssertions;
+using Re.Module.Sdk;
 using SkiaSharp;
 
 namespace Re.Module.Steam.Tests;
 
-public sealed class SteamLogoArtTests : IDisposable
+public sealed class ImageArtTests : IDisposable
 {
     private readonly string _root = Path.Combine(
         Path.GetTempPath(), "re-steam-logo-tests", Guid.NewGuid().ToString("n"));
@@ -29,7 +30,7 @@ public sealed class SteamLogoArtTests : IDisposable
             canvas.DrawRect(new SKRect(1, 1, 3, 3), paint);
         });
 
-        var art = SteamLogoArt.FromFile(path);
+        var art = ImageArt.FromFile(path);
 
         art.Should().NotBeNull();
         var text = string.Concat(art!.Lines.SelectMany(line => line.Runs).Select(run => run.Text));
@@ -42,9 +43,9 @@ public sealed class SteamLogoArtTests : IDisposable
     {
         var path = Save("empty.png", _ => { });
 
-        SteamLogoArt.FromFile(path).Should().BeNull();
-        SteamLogoArt.FromFile(Path.Combine(_root, "missing.png")).Should().BeNull();
-        SteamLogoArt.FromFile(null).Should().BeNull();
+        ImageArt.FromFile(path).Should().BeNull();
+        ImageArt.FromFile(Path.Combine(_root, "missing.png")).Should().BeNull();
+        ImageArt.FromFile(null).Should().BeNull();
     }
 
     private string Save(string name, Action<SKCanvas> draw)

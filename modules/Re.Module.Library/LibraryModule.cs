@@ -16,7 +16,7 @@ public sealed class LibraryModule : ILauncherModule
     /// <inheritdoc />
     public IReadOnlyList<ModuleCommandGroup> Groups =>
     [
-        new("library", "Manage local games and runners", 35),
+        new("library", "Manage, import and launch local games", 35),
     ];
 
     /// <inheritdoc />
@@ -24,6 +24,9 @@ public sealed class LibraryModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var repository = new LibraryRepository(builder.Services.Require<IStore>());
+        var options = builder.Services.Find<ModuleOptions>()
+            ?? new ModuleOptions(
+                false, null, new Dictionary<string, string>(StringComparer.Ordinal));
 
         // Cards are read once at module load, like every other launcher contribution. A new or
         // removed recipe is visible to one-shot commands immediately and to a running daemon after
@@ -33,6 +36,6 @@ public sealed class LibraryModule : ILauncherModule
 
         builder.AddPlugin(
             LibraryProductPlugin.Id,
-            new LibraryProductPlugin(new LibraryOperations(repository)));
+            new LibraryProductPlugin(new LibraryOperations(repository, options)));
     }
 }
