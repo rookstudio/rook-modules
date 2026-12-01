@@ -6,6 +6,8 @@ currently owns the account providers and the generic Steam game surface:
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
+- `library` — local launch recipes for native games, Wine/Proton prefixes, emulator frontends and
+  wrapper commands, with one home-screen card per entry.
 
 All are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
@@ -28,6 +30,12 @@ The Steam module is published in the central index under the `Steam games` child
 rl module registry install steam
 ```
 
+The local library is published under the `Local game library` child registry:
+
+```bash
+rl module registry install library
+```
+
 The Steam module adds a command root and one home-screen card per installed game, so `rl status`
 and `rl overview` list Steam titles like any other game:
 
@@ -46,6 +54,27 @@ header, hero and finally icon) and falls back to generated block letters when St
 Artwork is read from disk only; the module never fetches it. `install` and `play` are previews until
 `--allow-launch` gives explicit consent; Steam owns the download, compatibility tool, launch options
 and game process.
+
+### Local library
+
+`library` is a partial, store-neutral Lutris-style surface. It stores a launch recipe; it does not
+download or install the game:
+
+```bash
+rl library add factorio --name Factorio --executable ~/Games/factorio/bin/x64/factorio
+rl library add skyrim --name Skyrim --runner wine --prefix ~/.wine/skyrim \
+  --executable ~/Games/skyrim/TESV.exe --env 'WINEDLLOVERRIDES=d3d11=n'
+rl library list
+rl library status factorio
+rl library play factorio --allow-launch
+rl library remove factorio --yes
+```
+
+`--runner` accepts any executable: Wine, a Proton script, RetroArch, a wrapper script, or a
+launcher. `--runner-args` is inserted before the game executable; `--args` follows it. A prefix sets
+`WINEPREFIX`. The launcher starts one process and returns its pid; it does not adopt the game's exit,
+download updates, manage mods or track playtime. Entries are stored in the shared product database
+and appear as `library:<id>` cards in `rl status` and `rl overview`.
 
 A package archive installed directly, or a local child registry passed with `--registry`, still
 works.
@@ -68,15 +97,18 @@ layout.
 dotnet build modules/Re.Module.Accounts.Microsoft
 dotnet build modules/Re.Module.Accounts.ElyBy
 dotnet build modules/Re.Module.Steam
+dotnet build modules/Re.Module.Library
 dotnet test tests/Re.Module.Steam.Tests
+dotnet test tests/Re.Module.Library.Tests
 ./scripts/package-module.sh
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
 ./scripts/build-registry.py --dir registries/steam --name 'Rook Steam games'
+./scripts/build-registry.py --dir registries/library --name 'Rook local game library'
 ```
 
 Packages are written to `artifacts/modules/`; generated registries live at
-`registries/accounts/registry.json` and `registries/steam/registry.json`. Publish each registry
-and its `packages/` directory together.
+`registries/accounts/registry.json`, `registries/steam/registry.json` and
+`registries/library/registry.json`. Publish each registry and its `packages/` directory together.
 Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
 unsigned packages are accepted only under permissive trust.
 

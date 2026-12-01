@@ -7,7 +7,8 @@ cd "$(dirname "$0")/.."
 out="artifacts/modules"
 stage="$(pwd)/artifacts/modules/publish"
 rm -rf "$out"
-mkdir -p "$stage/modules" "registries/accounts/packages" "registries/steam/packages"
+mkdir -p "$stage/modules" "registries/accounts/packages" "registries/steam/packages" \
+  "registries/library/packages"
 
 # The launcher supplies platform assemblies to every module. Publish into a staging tree and let
 # the launcher's provenance helper remove those shared copies; the package then contains only the
@@ -35,6 +36,7 @@ pack() {
 pack accounts.microsoft modules/Re.Module.Accounts.Microsoft/Re.Module.Accounts.Microsoft.csproj
 pack accounts.elyby modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj
 pack steam modules/Re.Module.Steam/Re.Module.Steam.csproj
+pack library modules/Re.Module.Library/Re.Module.Library.csproj
 
 command -v jq >/dev/null || {
   printf 'package-module: jq is required to read module versions\n' >&2
@@ -46,11 +48,13 @@ version_of() {
 microsoft_version=$(version_of Re.Module.Accounts.Microsoft)
 elyby_version=$(version_of Re.Module.Accounts.ElyBy)
 steam_version=$(version_of Re.Module.Steam)
+library_version=$(version_of Re.Module.Library)
 "$rook_root/scripts/check-module-provenance.sh" --strip "$stage"
 if [ -n "${RL_MODULE_SIGNING_KEY:-}" ]; then
   "$rook_root/scripts/sign-module.sh" "$stage/modules/accounts.microsoft" "$RL_MODULE_SIGNING_KEY"
   "$rook_root/scripts/sign-module.sh" "$stage/modules/accounts.elyby" "$RL_MODULE_SIGNING_KEY"
   "$rook_root/scripts/sign-module.sh" "$stage/modules/steam" "$RL_MODULE_SIGNING_KEY"
+  "$rook_root/scripts/sign-module.sh" "$stage/modules/library" "$RL_MODULE_SIGNING_KEY"
 else
   printf 'package-module: modules are unsigned (set RL_MODULE_SIGNING_KEY to sign)\n' >&2
 fi
@@ -62,9 +66,11 @@ package() {
 package accounts.microsoft "$microsoft_version"
 package accounts.elyby "$elyby_version"
 package steam "$steam_version"
+package library "$library_version"
 cp "$out/accounts.microsoft-$microsoft_version.tar.gz" "registries/accounts/packages/"
 cp "$out/accounts.elyby-$elyby_version.tar.gz" "registries/accounts/packages/"
 cp "$out/steam-$steam_version.tar.gz" "registries/steam/packages/"
+cp "$out/library-$library_version.tar.gz" "registries/library/packages/"
 rm -rf "$stage"
 
 printf 'packages: %s\n' "$out"
