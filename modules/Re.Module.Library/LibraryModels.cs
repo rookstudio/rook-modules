@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Re.Module.Library;
 
 /// <summary>One local game entry. The launcher owns the recipe and starts the process; the game
@@ -17,6 +19,7 @@ public sealed record LocalGame(
     int LaunchCount = 0)
 {
     /// <summary>The environment actually used at launch; absent means empty.</summary>
+    [JsonIgnore]
     public IReadOnlyDictionary<string, string> EnvironmentOrEmpty =>
         Environment ?? new Dictionary<string, string>(StringComparer.Ordinal);
 }
@@ -65,6 +68,7 @@ public sealed record LocalGameActionResult(
     string? Command,
     string? ErrorCode,
     string? Error,
+    string? Warning,
     string? Next,
     LocalGameStatus? Status);
 

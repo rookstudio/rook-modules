@@ -97,10 +97,11 @@ internal sealed class LibraryOperations(LibraryRepository repository) : ILibrary
             return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
         }
 
-        var runner = string.IsNullOrWhiteSpace(input.Runner)
-            || input.Runner.Equals(LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)
+        var runnerInput = input.Runner?.Trim();
+        var runner = string.IsNullOrWhiteSpace(runnerInput)
+            || runnerInput.Equals(LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)
             ? LibraryRunner.Native
-            : LibraryText.NormalizeProgram(input.Runner!);
+            : LibraryText.NormalizeProgram(runnerInput);
         var game = new LocalGame(
             id,
             name,
@@ -207,7 +208,7 @@ internal sealed class LibraryOperations(LibraryRepository repository) : ILibrary
             return new RichProductResult(
                 true, fields, ProductPanel("Local launch preview", fields),
                 new LocalGameActionResult(
-                    false, true, "play", game.Id, null, spec.Display, null, null,
+                    false, true, "play", game.Id, null, spec.Display, null, null, null,
                     $"rl library play {game.Id} --allow-launch", status));
         }
 
@@ -253,7 +254,7 @@ internal sealed class LibraryOperations(LibraryRepository repository) : ILibrary
             resultFields,
             ProductPanel("Local game started", resultFields),
             new LocalGameActionResult(
-                true, false, "play", game.Id, processId, spec.Display, null, warning,
+                true, false, "play", game.Id, processId, spec.Display, null, null, warning,
                 $"rl library status {game.Id}", launchedStatus));
     }
 
@@ -281,7 +282,7 @@ internal sealed class LibraryOperations(LibraryRepository repository) : ILibrary
         return new RichProductResult(
             true, fields, ProductPanel("Local recipe removed", fields),
             new LocalGameActionResult(
-                true, false, "remove", id, null, null, null, null, "rl library list", null));
+                true, false, "remove", id, null, null, null, null, null, "rl library list", null));
     }
 
     private static ProductCommandResult LaunchFailure(
@@ -300,7 +301,7 @@ internal sealed class LibraryOperations(LibraryRepository repository) : ILibrary
             false, fields, ProductPanel("Local launch refused", fields),
             new LocalGameActionResult(
                 false, false, "play", id, null, spec.Display, LocalGameErrors.LaunchFailed,
-                error, $"rl library status {id}", null));
+                error, null, $"rl library status {id}", null));
     }
 
     private static ProductCommandResult NotFound(string id) =>
