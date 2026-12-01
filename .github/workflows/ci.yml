@@ -53,9 +53,23 @@ jobs:
           path: libs/ReLib.Auth.ElyBy
           ref: 0086d0c2ab61b3c781dca54f4b37b1f8a0d4de98
 
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/ReLib
+          path: libs/relib
+          ref: 70ecacfb14712ab8c5639eeab62b5a84d85d7e4f
+
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+
+      - name: Stage the ReLib auth contracts package
+        run: |
+          mkdir -p libs/_release/local-feed
+          dotnet pack libs/relib/src/ReLib.Auth.Abstractions/ReLib.Auth.Abstractions.csproj \
+            -c Release -o libs/_release/local-feed \
+            -p:PackageVersion=0.1.0-preview.1 \
+            -p:MinVerVersionOverride=0.1.0-preview.1 --nologo
 
       - name: Build modules
         shell: bash
