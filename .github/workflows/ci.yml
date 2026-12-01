@@ -1,0 +1,77 @@
+name: Modules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  modules:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RookRoot: ${{ github.workspace }}/rook
+      CoreRoot: ${{ github.workspace }}/rook-core
+      RespectRoot: ${{ github.workspace }}/respect
+      ReLibAuthMicrosoftRoot: ${{ github.workspace }}/libs/ReLib.Auth.Microsoft
+      ReLibAuthElyByRoot: ${{ github.workspace }}/libs/ReLib.Auth.ElyBy
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook
+          path: rook
+          ref: e7c8b4fddb471c4a62a97d5e5e34c9ac2b72db64
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook-core
+          path: rook-core
+          ref: 9f1e559045a5584091ac0649d31aaf519dad64f2
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Hoxiee/Respect.CommandLine
+          path: respect
+          ref: 80bf762ad5779bee6ad58103f90b7a7b398f5988
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/ReLib.Auth.Microsoft
+          path: libs/ReLib.Auth.Microsoft
+          ref: 9e340d820c9882c6749a2c1f7fb7632fc8fd6cd6
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/ReLib.Auth.ElyBy
+          path: libs/ReLib.Auth.ElyBy
+          ref: 0086d0c2ab61b3c781dca54f4b37b1f8a0d4de98
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in modules/*/*.csproj; do
+            dotnet build "$project" --configuration Release --nologo
+          done
+
+      - name: Test modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          for project in tests/*/*.csproj; do
+            dotnet test "$project" --configuration Release --nologo -v:minimal
+          done
+
+      - name: Package module archives
+        run: ./scripts/package-module.sh
