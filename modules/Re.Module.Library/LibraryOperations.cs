@@ -49,6 +49,8 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                     await ProfileRemoveAsync(value, ct).ConfigureAwait(false),
                 ("library.profile.use", LibraryProfileUseInput value) =>
                     await ProfileUseAsync(value, ct).ConfigureAwait(false),
+                ("library.runner.list", LibraryRunnerListInput) =>
+                    await RunnerListAsync(ct).ConfigureAwait(false),
                 ("library.prefix.init", LibraryPrefixInitInput value) =>
                     await PrefixInitAsync(value, ct).ConfigureAwait(false),
                 ("library.export", LibraryExportInput value) => await ExportAsync(value, ct)
@@ -744,6 +746,52 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         if (result is null || updated is null)
             return NotFound(gameId);
         return StatusResult(updated, updated.FindProfile(profileId));
+    }
+
+    private Task<ProductCommandResult> RunnerListAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var runners = LibraryRunnerDiscovery.Discover(options);
+        var rows = runners.Select(runner => new[]
+        {
+            ProductPresentation.Cell(runner.Id, Emphasis.Muted),
+            ProductPresentation.Cell(runner.Kind, Emphasis.Info),
+            ProductPresentation.Cell(runner.Name),
+            ProductPresentation.Cell(runner.Source, Emphasis.Muted),
+            ProductPresentation.Cell(runner.Path, Emphasis.Muted),
+        }).ToArray();
+        var fields = new List<ResultField>
+        {
+            new("Runners", runners.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Wine", runners.Count(runner => runner.Kind == LibraryRunnerKinds.Wine)
+                .ToString(CultureInfo.InvariantCulture)),
+            new("Proton", runners.Count(runner => runner.Kind == LibraryRunnerKinds.Proton)
+                .ToString(CultureInfo.InvariantCulture)),
+            new("Emulators", runners.Count(runner => runner.Kind == LibraryRunnerKinds.Emulator)
+                .ToString(CultureInfo.InvariantCulture)),
+        };
+        if (runners.Count == 0)
+            fields.Add(new ResultField(
+                "Detail", "No runners were found. Install Wine, Steam Proton or a runner on PATH."));
+        var view = new TableSection(
+            ["Id", "Kind", "Name", "Source", "Path"], rows)
+        {
+            Title = "Discovered runners",
+        };
+        return Task.FromResult<ProductCommandResult>(new RichProductResult(
+            true,
+            fields,
+            new PresentationView(
+            [
+                new FieldsSection(
+                    fields.Select(field => PresentedField.Of(field.Label, field.Value))
+                        .ToArray())
+                {
+                    Title = "Runners",
+                },
+                view,
+            ]),
+            new LibraryRunnerList(runners)));
     }
 
     private async Task<ProductCommandResult> PrefixInitAsync(

@@ -346,6 +346,19 @@ public sealed record LibraryProfileUseInput(
     [property: Argument("id", help: "Local game id.")] string GameId,
     [property: Argument("profile", help: "Profile id to make default.")] string ProfileId);
 
+/// <summary>Lists runners discovered on this machine.</summary>
+[Command("re.product/library.runner.list", Summary = "List discovered runners",
+    PayloadType = "LibraryRunnerList", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Reports system Wine, Steam Proton, Lutris Wine and common wrappers/emulators found on "
+        + "PATH. Discovery only stats files; it never starts or downloads a runner.",
+    Examples = new[] { "rl library runner list", "rl library runner list --json" })]
+public sealed class LibraryRunnerListCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryRunnerListInput>(service, "library.runner.list");
+
+/// <summary>Input for runner discovery.</summary>
+public sealed record LibraryRunnerListInput();
+
 /// <summary>Initializes the Wine prefix of one profile.</summary>
 [Command("re.product/library.prefix.init", Summary = "Initialize a Wine prefix",
     PayloadType = "LocalGameActionResult", Execution = CommandExecution.Standard,
@@ -443,6 +456,8 @@ public static class LibraryCommandRegistration
         builder.AddCommand<
             LibraryProfileRemoveCommand, LibraryProfileRemoveInput, ProductCommandResult>();
         builder.AddCommand<LibraryProfileUseCommand, LibraryProfileUseInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryRunnerListCommand, LibraryRunnerListInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryPrefixInitCommand, LibraryPrefixInitInput, ProductCommandResult>();
         builder.AddCommand<LibraryExportCommand, LibraryExportInput, ProductCommandResult>();

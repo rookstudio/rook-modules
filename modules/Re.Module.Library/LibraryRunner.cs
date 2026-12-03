@@ -221,7 +221,30 @@ internal static class LibraryRunner
                 _ => Native,
             };
 
-    internal static bool ProgramExists(string value) => Lookup(value, requireExecutable: true);
+    internal static bool ProgramExists(string value) => FindProgram(value) is not null;
+
+    internal static string? FindProgram(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        if (HasPathSeparator(value))
+            return IsExecutable(value) ? Path.GetFullPath(value) : null;
+        if (File.Exists(value))
+            return IsExecutable(value) ? Path.GetFullPath(value) : null;
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(directory, value);
+            if (IsExecutable(candidate))
+                return Path.GetFullPath(candidate);
+            if (OperatingSystem.IsWindows() && IsExecutable(candidate + ".exe"))
+                return Path.GetFullPath(candidate + ".exe");
+        }
+
+        return null;
+    }
 
     private static bool FileOrPathExists(string value) =>
         Lookup(value, requireExecutable: false);

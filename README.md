@@ -77,6 +77,7 @@ rl library add skyrim --name Skyrim --runner wine --runner-kind wine \
   --prefix ~/.wine/skyrim --wine-arch win64 --dll-override 'd3d11=n' \
   --wrapper gamemoderun --executable ~/Games/skyrim/TESV.exe
 rl library prefix init skyrim --yes
+rl library runner list
 rl library profile add factorio modded --name Modded --executable ~/Games/factorio/bin/x64/factorio \
   --args '-m mods'
 rl library profile use factorio modded
@@ -98,6 +99,10 @@ A wine profile adds `WINEPREFIX`, `WINEARCH` and `WINEDLLOVERRIDES` to the launc
 to `run` and receives `STEAM_COMPAT_DATA_PATH` when a prefix is set. `--wrapper` applies command
 wrappers in order, such as `gamemoderun,mangohud`. `rl library prefix init` runs `wineboot -u` and
 waits for it; only wine profiles are supported, because Proton owns its own prefix lifecycle.
+
+`rl library runner list` is read-only discovery: it reports system Wine, Steam Proton, Lutris Wine
+and common emulators/wrappers found on `PATH` or in those install roots. It never starts a runner
+or downloads one; managed Wine/Proton versions are a separate slice.
 
 A game owns one or more named launch profiles. The first profile is the default; `profile add`,
 `profile set`, `profile remove` and `profile use` manage the rest. `list` hides hidden games unless

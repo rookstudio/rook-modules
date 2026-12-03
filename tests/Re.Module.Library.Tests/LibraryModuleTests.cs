@@ -38,6 +38,7 @@ public sealed class LibraryModuleTests
                 "re.product/library.profile.set",
                 "re.product/library.profile.remove",
                 "re.product/library.profile.use",
+                "re.product/library.runner.list",
                 "re.product/library.prefix.init",
                 "re.product/library.export",
                 "re.product/library.import",
@@ -783,6 +784,53 @@ public sealed class LibraryModuleTests
         var init = await host.RunAsync("library", "prefix", "init", "native", "--yes");
         init.Succeeded.Should().BeFalse();
         init.StandardOutput.Should().Contain(LocalGameErrors.PrefixUnsupported);
+    }
+
+    [Fact]
+    public async Task DiscoversLutrisAndSteamRunnersWithoutStartingThem()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var lutris = Path.Combine(root, "lutris");
+        var wine = Path.Combine(lutris, "runners", "wine", "wine-ge-8-26", "bin", "wine");
+        Directory.CreateDirectory(Path.GetDirectoryName(wine)!);
+        await File.WriteAllTextAsync(wine, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(
+            wine,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var steam = Path.Combine(root, "steam");
+        var proton = Path.Combine(steam, "steamapps", "common", "Proton 9.0", "proton");
+        Directory.CreateDirectory(Path.GetDirectoryName(proton)!);
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+        await File.WriteAllTextAsync(proton, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(
+            proton,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_LUTRIS_DATA"] = lutris,
+            ["RL_STEAM_ROOT"] = steam,
+            ["RL_STEAM_HOME"] = root,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var result = await host.RunAsync("--json", "library", "runner", "list");
+        result.Succeeded.Should().BeTrue(result.StandardOutput + result.StandardError);
+        var payload = Payload(result.StandardOutput);
+        var runners = payload.GetProperty("runners").EnumerateArray().ToArray();
+        runners.Should().Contain(runner =>
+            runner.GetProperty("kind").GetString() == "wine"
+            && runner.GetProperty("source").GetString() == "Lutris"
+            && runner.GetProperty("path").GetString() == wine);
+        runners.Should().Contain(runner =>
+            runner.GetProperty("kind").GetString() == "proton"
+            && runner.GetProperty("source").GetString() == "Steam"
+            && runner.GetProperty("path").GetString() == proton);
     }
 
     private static void CreateLutrisDatabase(string path, string configPath)

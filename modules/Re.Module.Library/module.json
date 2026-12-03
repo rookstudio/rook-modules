@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
@@ -22,7 +22,8 @@
     "library:profiles",
     "library:export",
     "library:runners",
-    "library:prefix"
+    "library:prefix",
+    "library:runner-discovery"
   ],
   "distribution": "registry"
 }
