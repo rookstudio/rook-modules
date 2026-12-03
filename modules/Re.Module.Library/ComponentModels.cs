@@ -59,9 +59,6 @@ public sealed record ManagedComponent(
     public string DisplayName => $"{Kind} {Version}";
 }
 
-/// <summary>The installed managed component set.</summary>
-public sealed record ManagedComponentList(IReadOnlyList<ManagedComponent> Components);
-
 /// <summary>One row shown by <c>library component list</c>.</summary>
 public sealed record ComponentView(
     string Id,
@@ -136,8 +133,6 @@ public static class ComponentErrors
     public const string RemoveFailed = "component.remove-failed";
     public const string PrefixMissing = "component.prefix-missing";
     public const string PrefixUnsupported = "component.prefix-unsupported";
-    public const string ApplyConfirmation = "component.apply-confirmation";
-    public const string RevertConfirmation = "component.revert-confirmation";
     public const string AlreadyApplied = "component.already-applied";
     public const string NotApplied = "component.not-applied";
     public const string ApplyFailed = "component.apply-failed";
