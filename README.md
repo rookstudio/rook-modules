@@ -132,6 +132,32 @@ pointed at with `RL_RUNNERS_CATALOG`; the default catalog is embedded in the mod
 references a managed runner is refused on removal unless `--force` is passed. Update compares the
 installed version and checksum with the catalog; `--check` never writes.
 
+DXVK and VKD3D-Proton are managed separately from runners. The pinned catalog is downloaded on
+demand, verified and extracted under the component root; applying it to an initialized Wine/Proton
+prefix copies the matching architecture DLLs, backs up files it replaces and sets native DLL
+overrides on the selected profile:
+
+```bash
+rl library component list
+rl library component install dxvk --yes
+rl library component apply skyrim dxvk --yes
+rl library component status skyrim
+rl library component revert skyrim dxvk --yes
+rl library component install vkd3d --yes
+rl library component apply skyrim vkd3d --yes
+```
+
+`dxvk` installs `d3d8`, `d3d9`, `d3d10core`, `d3d11` and `dxgi`; `vkd3d` installs `d3d12` and
+`d3d12core`. A win64 prefix receives x64 DLLs in `system32` and x86 DLLs in `syswow64`; a win32
+prefix receives x86 DLLs in `system32`. The prefix must already be initialized (`system.reg` must
+exist); apply does not run `wineboot`. Overrides are written as `n,b`, and revert restores the
+previous value only if the profile still holds the value Rook set. Backups and the component
+manifest live under `<prefix>/.rook/`; the managed archives live under
+`$XDG_DATA_HOME/rook/components` (`RL_COMPONENTS_ROOT`) with a cache under
+`$XDG_CACHE_HOME/rook/components` (`RL_COMPONENTS_CACHE`). `RL_COMPONENTS_CATALOG` overrides the
+embedded catalog for tests or mirrors. VKD3D-Proton's `.tar.zst` archive needs a system `tar` with
+zstd support. Applying is explicit; launch never downloads or mutates a prefix.
+
 A game owns one or more named launch profiles. The first profile is the default; `profile add`,
 `profile set`, `profile remove` and `profile use` manage the rest. `list` hides hidden games unless
 `--hidden` (only hidden) or `--include-hidden` is passed; filters are case-insensitive and

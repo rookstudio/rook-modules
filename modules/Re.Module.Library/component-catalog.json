@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "dxvk-3.2",
+      "kind": "dxvk",
+      "version": "3.2",
+      "url": "https://github.com/doitsujin/dxvk/releases/download/v3.2/dxvk-3.2.tar.gz",
+      "hash": "17449ed21602377971289eb2984750699825ac1bac3bbfa2426b2bba0f355692",
+      "hashAlgorithm": "sha256",
+      "bytes": 18662088
+    },
+    {
+      "id": "vkd3d-proton-3.1",
+      "kind": "vkd3d",
+      "version": "3.1",
+      "url": "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.1/vkd3d-proton-3.1.tar.zst",
+      "hash": "b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67f02120b",
+      "hashAlgorithm": "sha256",
+      "bytes": 5665978
+    }
+  ]
+}

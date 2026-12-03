@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>Re.Module.Library</AssemblyName>
     <RootNamespace>Re.Module.Library</RootNamespace>
-    <Version>1.7.0</Version>
+    <Version>1.8.0</Version>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
@@ -24,5 +24,6 @@
   <ItemGroup>
     <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="runner-catalog.json" />
+    <EmbeddedResource Include="component-catalog.json" />
   </ItemGroup>
 </Project>

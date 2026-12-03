@@ -47,6 +47,12 @@ public sealed class LibraryModuleTests
                 "re.product/library.runner.install",
                 "re.product/library.runner.remove",
                 "re.product/library.prefix.init",
+                "re.product/library.component.list",
+                "re.product/library.component.install",
+                "re.product/library.component.remove",
+                "re.product/library.component.apply",
+                "re.product/library.component.revert",
+                "re.product/library.component.status",
                 "re.product/library.export",
                 "re.product/library.import",
                 "re.product/library.play",
@@ -1111,6 +1117,277 @@ public sealed class LibraryModuleTests
             entry.GetProperty("id").GetString() == "proton-ge-11-16"
             && entry.GetProperty("kind").GetString() == "proton");
     }
+
+    [Fact]
+    public async Task EmbeddedComponentCatalogListsDxvkAndVkd3d()
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_COMPONENTS_CATALOG"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var catalog = Payload((await host.RunAsync(
+            "--json", "library", "component", "list")).StandardOutput);
+        var components = catalog.GetProperty("components").EnumerateArray().ToArray();
+        components.Should().Contain(component =>
+            component.GetProperty("id").GetString() == "dxvk-3.2"
+            && component.GetProperty("kind").GetString() == "dxvk"
+            && component.GetProperty("installed").GetBoolean() == false);
+        components.Should().Contain(component =>
+            component.GetProperty("id").GetString() == "vkd3d-proton-3.1"
+            && component.GetProperty("kind").GetString() == "vkd3d");
+    }
+
+    [Fact]
+    public async Task ComponentInstallApplyStatusAndRevertRoundTrips()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-component-tests", Guid.NewGuid().ToString("n"));
+        var archive = CreateComponentArchive(
+            Path.Combine(root, "dxvk"),
+            "dxvk-test",
+            "x32",
+            ["d3d9", "d3d10core", "d3d11", "dxgi"]);
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var catalogPath = Path.Combine(root, "components.json");
+        await File.WriteAllTextAsync(catalogPath, ComponentCatalogJson("dxvk-test", "dxvk",
+            "9.9", archive, hash, new FileInfo(archive).Length));
+        var prefix = CreatePrefix(root, "win64");
+        var executable = Path.Combine(prefix, "drive_c", "game.exe");
+        await File.WriteAllTextAsync(executable, "game");
+        var original = Path.Combine(prefix, "drive_c", "windows", "system32", "d3d11.dll");
+        await File.WriteAllTextAsync(original, "original");
+        var settings = ComponentSettings(root, catalogPath);
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var add = await host.RunAsync(
+            "--json", "library", "add", "skyrim", "--name", "Skyrim",
+            "--runner", "wine", "--runner-kind", "wine", "--prefix", prefix,
+            "--executable", executable, "--dll-override", "d3d11=b");
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var preview = Payload((await host.RunAsync(
+            "--json", "library", "component", "install", "dxvk")).StandardOutput);
+        preview.GetProperty("preview").GetBoolean().Should().BeTrue();
+        preview.GetProperty("componentId").GetString().Should().Be("dxvk-test");
+
+        var install = await host.RunAsync(
+            "--json", "library", "component", "install", "dxvk", "--yes");
+        install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
+        Payload(install.StandardOutput).GetProperty("files").GetInt32().Should().Be(8);
+
+        var apply = await host.RunAsync(
+            "--json", "library", "component", "apply", "skyrim", "dxvk", "--yes");
+        apply.Succeeded.Should().BeTrue(apply.StandardOutput + apply.StandardError);
+        var applied = Payload(apply.StandardOutput);
+        applied.GetProperty("prefix").GetString().Should().Be(Path.GetFullPath(prefix));
+        File.ReadAllText(original).Should().NotBe("original");
+        File.Exists(Path.Combine(
+            prefix, "drive_c", "windows", "syswow64", "d3d9.dll")).Should().BeTrue();
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "component", "status", "skyrim")).StandardOutput);
+        status.GetProperty("initialized").GetBoolean().Should().BeTrue();
+        status.GetProperty("arch").GetString().Should().Be("win64");
+        status.GetProperty("components").GetArrayLength().Should().Be(1);
+
+        var again = await host.RunAsync(
+            "library", "component", "apply", "skyrim", "dxvk", "--yes");
+        again.Succeeded.Should().BeFalse();
+        (again.StandardOutput + again.StandardError).Should()
+            .Contain("component.already-applied");
+
+        var exportPath = Path.Combine(root, "library.json");
+        (await host.RunAsync(
+            "library", "export", "--output", exportPath)).Succeeded.Should().BeTrue();
+        var exported = JsonDocument.Parse(await File.ReadAllTextAsync(exportPath));
+        var overrides = exported.RootElement.GetProperty("games")[0]
+            .GetProperty("profiles")[0].GetProperty("dllOverrides");
+        overrides.GetProperty("d3d11").GetString().Should().Be("n,b");
+        overrides.GetProperty("dxgi").GetString().Should().Be("n,b");
+
+        var revert = await host.RunAsync(
+            "--json", "library", "component", "revert", "skyrim", "dxvk", "--yes");
+        revert.Succeeded.Should().BeTrue(revert.StandardOutput + revert.StandardError);
+        File.ReadAllText(original).Should().Be("original");
+        File.Exists(Path.Combine(
+            prefix, "drive_c", "windows", "syswow64", "d3d9.dll")).Should().BeFalse();
+
+        var export2 = Path.Combine(root, "library2.json");
+        (await host.RunAsync(
+            "library", "export", "--output", export2)).Succeeded.Should().BeTrue();
+        var exported2 = JsonDocument.Parse(await File.ReadAllTextAsync(export2));
+        var overrides2 = exported2.RootElement.GetProperty("games")[0]
+            .GetProperty("profiles")[0].GetProperty("dllOverrides");
+        overrides2.GetProperty("d3d11").GetString().Should().Be("b");
+        overrides2.TryGetProperty("dxgi", out _).Should().BeFalse();
+
+        var remove = await host.RunAsync(
+            "--json", "library", "component", "remove", "dxvk-test", "--yes");
+        remove.Succeeded.Should().BeTrue(remove.StandardOutput + remove.StandardError);
+        Directory.Exists(Path.Combine(root, "components", "dxvk-test")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Win32PrefixUsesX86DllsAndUninitializedPrefixIsRefused()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-component-tests", Guid.NewGuid().ToString("n"));
+        var archive = CreateComponentArchive(
+            Path.Combine(root, "vkd3d"),
+            "vkd3d-test",
+            "x86",
+            ["d3d12", "d3d12core"]);
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var catalogPath = Path.Combine(root, "components.json");
+        await File.WriteAllTextAsync(catalogPath, ComponentCatalogJson("vkd3d-test", "vkd3d",
+            "9.9", archive, hash, new FileInfo(archive).Length));
+        var prefix = CreatePrefix(root, "win32");
+        var executable = Path.Combine(prefix, "drive_c", "game.exe");
+        await File.WriteAllTextAsync(executable, "game");
+        var settings = ComponentSettings(root, catalogPath);
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        (await host.RunAsync(
+            "library", "add", "win32game", "--name", "Win32",
+            "--runner", "wine", "--runner-kind", "wine", "--wine-arch", "win32",
+            "--prefix", prefix, "--executable", executable)).Succeeded.Should().BeTrue();
+        (await host.RunAsync(
+            "library", "component", "install", "vkd3d", "--yes")).Succeeded.Should().BeTrue();
+        var apply = await host.RunAsync(
+            "library", "component", "apply", "win32game", "vkd3d", "--yes");
+        apply.Succeeded.Should().BeTrue(apply.StandardOutput + apply.StandardError);
+        File.Exists(Path.Combine(
+            prefix, "drive_c", "windows", "system32", "d3d12.dll")).Should().BeTrue();
+        Directory.Exists(Path.Combine(
+            prefix, "drive_c", "windows", "syswow64")).Should().BeFalse();
+        (await host.RunAsync(
+            "library", "component", "revert", "win32game", "vkd3d", "--yes"))
+            .Succeeded.Should().BeTrue();
+
+        var emptyPrefix = Path.Combine(root, "empty-prefix");
+        Directory.CreateDirectory(emptyPrefix);
+        (await host.RunAsync(
+            "library", "add", "empty", "--name", "Empty", "--runner", "wine",
+            "--runner-kind", "wine", "--prefix", emptyPrefix,
+            "--executable", executable)).Succeeded.Should().BeTrue();
+        var refused = await host.RunAsync(
+            "library", "component", "apply", "empty", "vkd3d", "--yes");
+        refused.Succeeded.Should().BeFalse();
+        (refused.StandardOutput + refused.StandardError).Should()
+            .Contain("component.prefix-missing");
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "component", "status", "empty")).StandardOutput);
+        status.GetProperty("prefixExists").GetBoolean().Should().BeTrue();
+        status.GetProperty("initialized").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public void ComponentArchDirectoriesResolveToExpectedLayout()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-component-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(Path.Combine(root, "system32"));
+        var win64 = new PrefixLayout(
+            root,
+            true,
+            Path.Combine(root, "system32"),
+            Path.Combine(root, "syswow64"));
+        win64.Destination("x64").Should().Be(Path.Combine(root, "system32"));
+        win64.Destination("x86").Should().Be(Path.Combine(root, "syswow64"));
+        var win32 = new PrefixLayout(
+            root,
+            false,
+            Path.Combine(root, "system32"),
+            null);
+        win32.Destination("x86").Should().Be(Path.Combine(root, "system32"));
+        win32.Destination("x64").Should().BeNull();
+    }
+
+    private static Dictionary<string, string> ComponentSettings(
+        string root,
+        string catalogPath) => new(StringComparer.Ordinal)
+        {
+            ["RL_COMPONENTS_ROOT"] = Path.Combine(root, "components"),
+            ["RL_COMPONENTS_CACHE"] = Path.Combine(root, "cache"),
+            ["RL_COMPONENTS_CATALOG"] = catalogPath,
+            ["RL_RUNNERS_ROOT"] = Path.Combine(root, "runners"),
+            ["RL_RUNNERS_CACHE"] = Path.Combine(root, "runner-cache"),
+            ["RL_RUNNERS_CATALOG"] = "",
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+            ["RL_LUTRIS_CONFIG"] = "",
+        };
+
+    private static string CreatePrefix(string root, string arch)
+    {
+        var prefix = Path.Combine(root, "prefix-" + arch);
+        Directory.CreateDirectory(Path.Combine(prefix, "drive_c", "windows", "system32"));
+        if (arch == "win64")
+            Directory.CreateDirectory(Path.Combine(prefix, "drive_c", "windows", "syswow64"));
+        File.WriteAllText(
+            Path.Combine(prefix, "system.reg"),
+            "WINE REGISTRY Version 2\n#arch=" + arch + "\n");
+        return prefix;
+    }
+
+    private static string CreateComponentArchive(
+        string root,
+        string name,
+        string x86Directory,
+        IReadOnlyList<string> dlls)
+    {
+        var source = Path.Combine(root, "source", name);
+        foreach (var arch in new[] { "x64", x86Directory })
+        {
+            var directory = Path.Combine(source, arch);
+            Directory.CreateDirectory(directory);
+            foreach (var dll in dlls)
+                File.WriteAllText(Path.Combine(directory, dll + ".dll"), arch + "-" + dll);
+        }
+
+        Directory.CreateDirectory(root);
+        var archive = Path.Combine(root, name + ".zip");
+        ZipFile.CreateFromDirectory(Path.Combine(root, "source"), archive);
+        return archive;
+    }
+
+    private static string ComponentCatalogJson(
+        string id,
+        string kind,
+        string version,
+        string archive,
+        string hash,
+        long bytes) =>
+        JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            entries = new[]
+            {
+                new
+                {
+                    id,
+                    kind,
+                    version,
+                    url = new Uri(archive).AbsoluteUri,
+                    hash,
+                    hashAlgorithm = "sha256",
+                    bytes,
+                },
+            },
+        });
 
     private static void CreateLutrisDatabase(string path, string configPath)
     {

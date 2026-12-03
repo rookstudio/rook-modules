@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using Re.Module.Sdk;
 
 namespace Re.Module.Library;
@@ -37,18 +36,6 @@ internal sealed class ManagedRunnerException(string code, string message) : Exce
 /// and returns the record. The caller writes the record only after this method succeeds.</summary>
 internal static class ManagedRunnerInstaller
 {
-    private static readonly HttpClient Http = CreateHttpClient();
-
-    private static HttpClient CreateHttpClient()
-    {
-        var client = new HttpClient
-        {
-            Timeout = TimeSpan.FromMinutes(30),
-        };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Rook-Library/1.6");
-        return client;
-    }
-
     internal static async Task<ManagedRunner> InstallAsync(
         string id,
         string kind,
@@ -72,8 +59,18 @@ internal static class ManagedRunnerInstaller
                 "Managed runners currently support kind wine or proton.");
         }
 
-        var algorithm = NormalizeAlgorithm(checksumAlgorithm);
-        var expected = NormalizeHash(checksum, algorithm);
+        string algorithm;
+        string expected;
+        try
+        {
+            algorithm = VerifiedArchive.NormalizeAlgorithm(checksumAlgorithm);
+            expected = VerifiedArchive.NormalizeHash(checksum, algorithm);
+        }
+        catch (ArchiveFailure failure)
+        {
+            throw new ManagedRunnerException(ManagedRunnerErrors.Invalid, failure.Message);
+        }
+
         var destination = Path.Combine(runnersRoot, id);
         if (Directory.Exists(destination) && !replace)
         {
@@ -84,8 +81,23 @@ internal static class ManagedRunnerInstaller
 
         Directory.CreateDirectory(runnersRoot);
         Directory.CreateDirectory(cacheRoot);
-        var archive = await DownloadAsync(url, cacheRoot, expected, algorithm, ct)
-            .ConfigureAwait(false);
+        string archive;
+        try
+        {
+            archive = await VerifiedArchive.DownloadAsync(
+                url, cacheRoot, expected, algorithm, ct).ConfigureAwait(false);
+        }
+        catch (ArchiveFailure failure)
+        {
+            var code = failure.Code switch
+            {
+                ArchiveFailureCodes.DownloadFailed => ManagedRunnerErrors.DownloadFailed,
+                ArchiveFailureCodes.ChecksumMismatch => ManagedRunnerErrors.ChecksumMismatch,
+                _ => ManagedRunnerErrors.Invalid,
+            };
+            throw new ManagedRunnerException(code, failure.Message);
+        }
+
         var staging = Path.Combine(runnersRoot, ".staging-" + id + "-" + Guid.NewGuid().ToString("n"));
         try
         {
@@ -159,91 +171,6 @@ internal static class ManagedRunnerInstaller
         }
     }
 
-    private static async Task<string> DownloadAsync(
-        string url,
-        string cacheRoot,
-        string expected,
-        string algorithm,
-        CancellationToken ct)
-    {
-        Uri uri;
-        try
-        {
-            uri = new Uri(url, UriKind.Absolute);
-        }
-        catch (UriFormatException)
-        {
-            throw new ManagedRunnerException(
-                ManagedRunnerErrors.Invalid, $"'{url}' is not an absolute URL.");
-        }
-
-        if (uri.Scheme is not ("https" or "http" or "file"))
-        {
-            throw new ManagedRunnerException(
-                ManagedRunnerErrors.Invalid, "Runner URLs must use https, http or file.");
-        }
-
-        var cached = Path.Combine(cacheRoot, algorithm + "-" + expected + ".archive");
-        if (File.Exists(cached))
-        {
-            var actual = await HashAsync(cached, algorithm, ct).ConfigureAwait(false);
-            if (actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-                return cached;
-            File.Delete(cached);
-        }
-
-        var temporary = cached + ".part-" + Guid.NewGuid().ToString("n");
-        try
-        {
-            if (uri.IsFile)
-            {
-                await using var source = File.OpenRead(uri.LocalPath);
-                await using var target = File.Create(temporary);
-                await source.CopyToAsync(target, ct).ConfigureAwait(false);
-            }
-            else
-            {
-                using var response = await Http.GetAsync(
-                    uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync(ct)
-                    .ConfigureAwait(false);
-                await using var target = File.Create(temporary);
-                await source.CopyToAsync(target, ct).ConfigureAwait(false);
-            }
-
-            var actual = await HashAsync(temporary, algorithm, ct).ConfigureAwait(false);
-            if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ManagedRunnerException(
-                    ManagedRunnerErrors.ChecksumMismatch,
-                    $"Archive {algorithm.ToUpperInvariant()} is {actual}, expected {expected}.");
-            }
-
-            File.Move(temporary, cached, overwrite: true);
-            return cached;
-        }
-        catch (ManagedRunnerException)
-        {
-            TryDelete(temporary);
-            throw;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            TryDelete(temporary);
-            throw;
-        }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException or HttpRequestException
-            or TaskCanceledException)
-        {
-            TryDelete(temporary);
-            throw new ManagedRunnerException(
-                ManagedRunnerErrors.DownloadFailed,
-                $"Could not download '{url}': {exception.Message}");
-        }
-    }
-
     private static ExtractedRunner FindExtractedRoot(string staging, string kind)
     {
         var entries = Directory.GetFileSystemEntries(staging);
@@ -285,41 +212,6 @@ internal static class ManagedRunnerInstaller
         {
             // The runner may still be usable through a wrapper; let the launch report it.
         }
-    }
-
-    private static async Task<string> HashAsync(
-        string path,
-        string algorithm,
-        CancellationToken ct)
-    {
-        await using var stream = File.OpenRead(path);
-        var hash = algorithm == "sha512"
-            ? await SHA512.HashDataAsync(stream, ct).ConfigureAwait(false)
-            : await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
-        return Convert.ToHexStringLower(hash);
-    }
-
-    private static string NormalizeAlgorithm(string value) =>
-        value.Trim().ToLowerInvariant() switch
-        {
-            "sha256" => "sha256",
-            "sha512" => "sha512",
-            _ => throw new ManagedRunnerException(
-                ManagedRunnerErrors.Invalid, "Checksum algorithm must be sha256 or sha512."),
-        };
-
-    private static string NormalizeHash(string value, string algorithm)
-    {
-        var hash = value.Trim().ToLowerInvariant();
-        var length = algorithm == "sha512" ? 128 : 64;
-        if (hash.Length != length || !hash.All(char.IsAsciiHexDigit))
-        {
-            throw new ManagedRunnerException(
-                ManagedRunnerErrors.Invalid,
-                $"{algorithm.ToUpperInvariant()} must be {length} hexadecimal characters.");
-        }
-
-        return hash;
     }
 
     private static bool IsValidId(string value)

@@ -485,6 +485,131 @@ public sealed record LibraryPrefixInitInput(
         Effect = ParamEffect.Process)]
     bool Yes = false);
 
+/// <summary>Lists pinned DXVK/VKD3D offers and managed component downloads.</summary>
+[Command("re.product/library.component.list", Summary = "List DXVK/VKD3D components",
+    PayloadType = "ComponentListResult", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Shows the pinned DXVK and VKD3D-Proton catalog plus any component archives already "
+        + "downloaded under the managed component root.",
+    Examples = new[] { "rl library component list", "rl library component list --json" })]
+public sealed class LibraryComponentListCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryComponentListInput>(
+        service, "library.component.list");
+
+/// <summary>Input for the component catalog and installed set.</summary>
+public sealed record LibraryComponentListInput();
+
+/// <summary>Downloads and verifies a pinned DXVK or VKD3D-Proton archive.</summary>
+[Command("re.product/library.component.install", Summary = "Install a component archive",
+    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Resolves a catalog id or kind (dxvk, vkd3d), downloads and verifies the pinned archive, "
+        + "and extracts its DLLs under the managed component root. Without --yes only previews.",
+    Examples = new[]
+    {
+        "rl library component install dxvk --yes",
+        "rl library component install vkd3d-proton-3.1 --yes",
+    })]
+public sealed class LibraryComponentInstallCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryComponentInstallInput>(
+        service, "library.component.install");
+
+/// <summary>Input for installing a managed component.</summary>
+public sealed record LibraryComponentInstallInput(
+    [property: Argument("id", help: "Catalog id or kind: dxvk, vkd3d.")]
+    string Id,
+    [property: Flag("--replace", help: "Reinstall an existing component id.")]
+    bool Replace = false,
+    [property: Flag("--yes", help: "Download and write the component.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
+
+/// <summary>Removes one downloaded managed component; prefix copies are independent.</summary>
+[Command("re.product/library.component.remove", Summary = "Remove a managed component",
+    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Deletes the managed component archive and extracted files. Prefixes that already "
+        + "received the DLLs keep their copies and backups until reverted separately.",
+    Examples = new[] { "rl library component remove dxvk-3.2 --yes" })]
+public sealed class LibraryComponentRemoveCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryComponentRemoveInput>(
+        service, "library.component.remove");
+
+/// <summary>Input for removing a managed component.</summary>
+public sealed record LibraryComponentRemoveInput(
+    [property: Argument("id", help: "Managed component id.")] string Id,
+    [property: Flag("--yes", help: "Confirm deleting the component directory.",
+        Effect = ParamEffect.Delete)]
+    bool Yes = false);
+
+/// <summary>Copies a managed DXVK/VKD3D set into a profile prefix and sets DLL overrides.</summary>
+[Command("re.product/library.component.apply", Summary = "Apply a component to a prefix",
+    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Copies the selected component into an initialized prefix, backing up existing DLLs, "
+        + "and sets native DLL overrides on the profile. The change is reversible with "
+        + "'library component revert'. Without --yes only previews.",
+    Examples = new[]
+    {
+        "rl library component apply skyrim dxvk --yes",
+        "rl library component apply skyrim vkd3d --component vkd3d-proton-3.1 --yes",
+    })]
+public sealed class LibraryComponentApplyCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryComponentApplyInput>(
+        service, "library.component.apply");
+
+/// <summary>Input for applying a component to a game prefix.</summary>
+public sealed record LibraryComponentApplyInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Argument("kind", help: "Component kind: dxvk or vkd3d.")]
+    string Kind,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null,
+    [property: Option("--component", help: "Exact managed component id; defaults to the newest.")]
+    string? Component = null,
+    [property: Flag("--yes", help: "Copy DLLs and update the profile.",
+        Effect = ParamEffect.Write)]
+    bool Yes = false);
+
+/// <summary>Restores the DLL backups and profile overrides for one component.</summary>
+[Command("re.product/library.component.revert", Summary = "Revert a prefix component",
+    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Restores the DLLs that were present before the component was applied, removes files "
+        + "Rook created and restores the profile's DLL overrides. Requires --yes.",
+    Examples = new[] { "rl library component revert skyrim dxvk --yes" })]
+public sealed class LibraryComponentRevertCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryComponentRevertInput>(
+        service, "library.component.revert");
+
+/// <summary>Input for reverting a prefix component.</summary>
+public sealed record LibraryComponentRevertInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Argument("kind", help: "Component kind: dxvk or vkd3d.")]
+    string Kind,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null,
+    [property: Flag("--yes", help: "Restore DLLs and profile overrides.",
+        Effect = ParamEffect.Delete)]
+    bool Yes = false);
+
+/// <summary>Reports the components and DLL overrides recorded in a profile prefix.</summary>
+[Command("re.product/library.component.status", Summary = "Show prefix components",
+    PayloadType = "PrefixComponentStatus", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Reads the prefix manifest and reports installed DXVK/VKD3D versions, their file counts "
+        + "and the profile's DLL overrides. It never starts Wine or writes files.",
+    Examples = new[] { "rl library component status skyrim" })]
+public sealed class LibraryComponentStatusCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryComponentStatusInput>(
+        service, "library.component.status");
+
+/// <summary>Input for prefix component status.</summary>
+public sealed record LibraryComponentStatusInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null);
+
 /// <summary>Exports the library as a portable JSON document.</summary>
 [Command("re.product/library.export", Summary = "Export the local library",
     PayloadType = "LibraryExport", Execution = CommandExecution.Standard,
@@ -572,6 +697,18 @@ public static class LibraryCommandRegistration
             LibraryRunnerRemoveCommand, LibraryRunnerRemoveInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryPrefixInitCommand, LibraryPrefixInitInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryComponentListCommand, LibraryComponentListInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryComponentInstallCommand, LibraryComponentInstallInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryComponentRemoveCommand, LibraryComponentRemoveInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryComponentApplyCommand, LibraryComponentApplyInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryComponentRevertCommand, LibraryComponentRevertInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryComponentStatusCommand, LibraryComponentStatusInput, ProductCommandResult>();
         builder.AddCommand<LibraryExportCommand, LibraryExportInput, ProductCommandResult>();
         builder.AddCommand<LibraryImportCommand, LibraryImportInput, ProductCommandResult>();
         builder.AddCommand<LibraryPlayCommand, LibraryPlayInput, ProductCommandResult>();
