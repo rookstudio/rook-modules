@@ -181,7 +181,9 @@ missing component DLLs/overrides, and reports missing `winetricks` as an informa
 A game owns one or more named launch profiles. The first profile is the default; `profile add`,
 `profile set`, `profile remove` and `profile use` manage the rest. `list` hides hidden games unless
 `--hidden` (only hidden) or `--include-hidden` is passed; filters are case-insensitive and
-`--sort` accepts `name`, `added`, `last-played`, `playtime` or `year`.
+`--sort` accepts `name`, `added`, `last-played`, `playtime` or `year`. A listing inspects only the
+default profile for readiness, so a large library does not probing every named profile; `--limit`
+bounds the returned rows while `total` keeps the match count.
 
 A normal `rl library play` submits a supervised launch to the background daemon:
 the daemon owns the process, records its exit code and playtime, and releases the per-game launch
@@ -277,6 +279,16 @@ the command previews. Fetched artwork is downloaded into the same artwork cache.
 
 A package archive installed directly, or a local child registry passed with `--registry`, still
 works.
+
+The desktop collection is exercised against the real daemon, gRPC edge and module with:
+
+```bash
+ROOK_MODULES_ROOT=../rook-modules ../rook/scripts/check-library-desktop.sh
+```
+
+That script publishes the module into an isolated module root, starts the real daemons and runs
+the transport and library payload/supervised-launch contracts. It is not part of the base gate
+because it needs the sibling `rook-modules` checkout and Flutter.
 
 ## Build
 

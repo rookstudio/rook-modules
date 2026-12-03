@@ -128,6 +128,48 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task LargeLibraryListIsBoundedAndUsesDefaultProfileReadiness()
+    {
+        const int total = 1200;
+        var store = new InMemoryStore();
+        for (var index = 0; index < total; index++)
+        {
+            var id = $"bulk-{index:0000}";
+            await store.SetAsync(
+                new EntityRef(LibraryRepository.Kind, id),
+                new LocalGame(
+                    id,
+                    $"Bulk {index:0000}",
+                    Metadata: new LocalGameMetadata(
+                        Year: 2000 + index % 20,
+                        Developer: "Fixture",
+                        Genres: ["simulation"]),
+                    Profiles:
+                    [
+                        new LocalLaunchProfile("default", "Default", "/bin/true", IsDefault: true),
+                        new LocalLaunchProfile("alt", "Alt", "/bin/true"),
+                        new LocalLaunchProfile("spare", "Spare", "/bin/true"),
+                    ],
+                    Categories: ["bulk"],
+                    AddedAt: DateTimeOffset.UnixEpoch.AddMinutes(index)));
+        }
+
+        var services = new ModuleServices();
+        services.Provide<IStore>(store);
+        await using var host = await StartAsync(services);
+
+        var list = await host.RunAsync(
+            "--json", "library", "list", "--include-hidden", "--limit", "25");
+        list.Succeeded.Should().BeTrue(list.StandardOutput + list.StandardError);
+        var payload = Payload(list.StandardOutput);
+        payload.GetProperty("total").GetInt32().Should().Be(total);
+        var games = payload.GetProperty("games");
+        games.GetArrayLength().Should().Be(25);
+        games[0].GetProperty("profileCount").GetInt32().Should().Be(3);
+        games[0].GetProperty("ready").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task RegistersExistingRecipesAsHomeScreenCards()
     {
         var services = new ModuleServices();
@@ -1010,6 +1052,43 @@ public sealed class LibraryModuleTests
             exported.Succeeded.Should().BeTrue(exported.StandardOutput + exported.StandardError);
             var json = await File.ReadAllTextAsync(path);
             json.Should().Contain("\"schemaVersion\": 2").And.Contain("\"demo\"");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task ExportFromAnotherSchemaIsRefusedWithoutWriting()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        var path = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n") + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(
+            path,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                games = new[]
+                {
+                    new
+                    {
+                        id = "legacy",
+                        name = "Legacy",
+                        executable = "/bin/true",
+                    },
+                },
+            }));
+
+        try
+        {
+            var imported = await host.RunAsync(
+                "library", "import", "--from", "rook", "--file", path, "--yes");
+            imported.Succeeded.Should().BeFalse();
+            imported.StandardOutput.Should().Contain(LocalGameErrors.ExportInvalid);
+            (await host.RunAsync("library", "status", "legacy")).Succeeded.Should().BeFalse();
         }
         finally
         {

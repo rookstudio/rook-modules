@@ -108,7 +108,13 @@ internal static class LibraryPresentation
 
     internal static LocalGameView ViewOf(LocalGame game)
     {
-        var status = StatusOf(game);
+        // Listing needs only the selected profile's launch readiness. Building a full status here
+        // would inspect every profile of every game, which dominates a large library for fields the
+        // list never renders.
+        var profile = game.DefaultProfile;
+        var readiness = profile is null
+            ? new LocalReadiness(false, false, true, true, false, "No launch profile is configured.")
+            : LibraryRunner.Inspect(profile);
         var metadata = game.MetadataOrEmpty;
         return new LocalGameView(
             game.Id,
@@ -120,13 +126,13 @@ internal static class LibraryPresentation
             metadata.GenreList,
             game.Categories ?? [],
             game.Tags ?? [],
-            status.Runner,
-            status.RunnerKind,
+            profile is null ? LibraryRunner.Native : DisplayRunner(profile.Runner),
+            profile is null ? LibraryRunnerKinds.Custom : LibraryRunner.Kind(profile),
             game.ProfileList.Count,
             game.Favorite,
             game.Hidden,
-            status.Ready,
-            status.Summary,
+            readiness.Ready,
+            readiness.Summary,
             game.LastLaunchedAt,
             game.PlaytimeSeconds,
             game.ArtworkOrEmpty.Primary);
