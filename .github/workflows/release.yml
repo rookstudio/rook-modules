@@ -40,13 +40,13 @@ jobs:
         with:
           repository: rookstudio/rook
           path: rook
-          ref: e7c8b4fddb471c4a62a97d5e5e34c9ac2b72db64
+          ref: 157caed11c98ffb4c32f389cd7dabb9f4f558dc7
 
       - uses: actions/checkout@v4
         with:
           repository: rookstudio/rook-core
           path: rook-core
-          ref: 9f1e559045a5584091ac0649d31aaf519dad64f2
+          ref: 77289f4f5502e3a9293d5974ea1dced28854122f
 
       - uses: actions/checkout@v4
         with:
