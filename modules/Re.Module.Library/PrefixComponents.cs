@@ -109,6 +109,21 @@ internal static class PrefixComponents
             component.Kind.Equals(kind, StringComparison.Ordinal));
     }
 
+    internal static IReadOnlyList<PrefixComponentRecord> Records(string prefix) =>
+        ReadManifest(prefix).Components;
+
+    internal static IReadOnlyList<string> MissingFiles(string prefix)
+    {
+        var missing = new List<string>();
+        foreach (var file in ReadManifest(prefix).Components.SelectMany(item => item.Files))
+        {
+            if (!File.Exists(SafePath(prefix, file.Destination)))
+                missing.Add(file.Destination);
+        }
+
+        return missing;
+    }
+
     internal static IReadOnlyList<PrefixComponentView> Status(string prefix)
     {
         var manifest = ReadManifest(prefix);

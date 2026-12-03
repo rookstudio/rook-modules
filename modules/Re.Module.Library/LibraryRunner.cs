@@ -193,6 +193,105 @@ internal static class LibraryRunner
             LibraryText.Command(program, arguments));
     }
 
+    /// <summary>Builds a Wine/Proton configuration tool launch without the game executable.
+    /// Wine runs <c>winecfg</c>/<c>regedit</c> directly; Proton inserts its default <c>run</c>
+    /// command, matching a game launch.</summary>
+    internal static LocalLaunchSpec BuildTool(
+        LocalLaunchProfile profile,
+        string tool,
+        string? file = null)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (string.IsNullOrWhiteSpace(tool))
+            throw new ArgumentException("A tool name is required.", nameof(tool));
+        var kind = Kind(profile);
+        if (kind is not (LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton))
+            throw new InvalidOperationException("Prefix tools require a wine or proton profile.");
+        if (string.IsNullOrWhiteSpace(profile.Prefix))
+            throw new InvalidOperationException("The profile has no prefix.");
+
+        var program = RunnerFor(kind, profile.Runner);
+        var arguments = new List<string>();
+        if (kind == LibraryRunnerKinds.Proton)
+        {
+            if (string.IsNullOrWhiteSpace(profile.RunnerArguments))
+                arguments.Add("run");
+            else
+                arguments.AddRange(LibraryText.Split(profile.RunnerArguments));
+        }
+
+        arguments.Add(tool);
+        if (!string.IsNullOrWhiteSpace(file))
+            arguments.Add(file);
+        return new LocalLaunchSpec(
+            program,
+            arguments,
+            profile.Prefix,
+            ToolEnvironment(profile, kind),
+            LibraryText.Command(program, arguments));
+    }
+
+    /// <summary>Builds a winetricks launch. Wine is passed through <c>WINE</c> so winetricks uses
+    /// the same managed or discovered runner as the profile.</summary>
+    internal static LocalLaunchSpec BuildWinetricks(
+        LocalLaunchProfile profile,
+        IReadOnlyList<string> verbs,
+        string program)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(verbs);
+        if (Kind(profile) != LibraryRunnerKinds.Wine)
+            throw new InvalidOperationException("winetricks requires a wine profile.");
+        if (verbs.Count == 0)
+            throw new ArgumentException("At least one winetricks verb is required.", nameof(verbs));
+        if (string.IsNullOrWhiteSpace(profile.Prefix))
+            throw new InvalidOperationException("The profile has no prefix.");
+
+        var environment = ToolEnvironment(profile, LibraryRunnerKinds.Wine);
+        environment["WINE"] = LibraryRunner.FindProgram(
+            RunnerFor(LibraryRunnerKinds.Wine, profile.Runner))
+            ?? RunnerFor(LibraryRunnerKinds.Wine, profile.Runner);
+        return new LocalLaunchSpec(
+            program,
+            verbs,
+            profile.Prefix,
+            environment,
+            LibraryText.Command(program, verbs));
+    }
+
+    internal static bool ToolRunnerAvailable(LocalLaunchProfile profile)
+    {
+        var kind = Kind(profile);
+        return kind is LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton
+            && ProgramExists(RunnerFor(kind, profile.Runner));
+    }
+
+    private static Dictionary<string, string> ToolEnvironment(
+        LocalLaunchProfile profile,
+        string kind)
+    {
+        var environment = new Dictionary<string, string>(
+            profile.EnvironmentOrEmpty, StringComparer.Ordinal)
+        {
+            ["WINEPREFIX"] = profile.Prefix!,
+        };
+        if (kind == LibraryRunnerKinds.Proton)
+            environment["STEAM_COMPAT_DATA_PATH"] = profile.Prefix!;
+        if (kind == LibraryRunnerKinds.Wine
+            && !string.IsNullOrWhiteSpace(profile.WineArch))
+            environment["WINEARCH"] = profile.WineArch;
+        if (profile.DllOverridesOrEmpty.Count > 0)
+        {
+            environment["WINEDLLOVERRIDES"] = string.Join(
+                ';',
+                profile.DllOverridesOrEmpty
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => pair.Key + "=" + pair.Value));
+        }
+
+        return environment;
+    }
+
     internal static ProcessStartInfo StartInfo(LocalLaunchSpec spec)
     {
         var start = new ProcessStartInfo(spec.Program)

@@ -219,6 +219,22 @@ public sealed record LocalGameStatus(
     int LaunchCount,
     string? SelectedProfileId = null);
 
+/// <summary>The result of starting or running a prefix configuration tool. A GUI tool returns
+/// immediately with its process id; winetricks waits and reports its exit code.</summary>
+public sealed record PrefixToolResult(
+    string Action,
+    string GameId,
+    string ProfileId,
+    string Tool,
+    string? Prefix,
+    string? Command,
+    bool Preview,
+    string? ProcessId,
+    int? ExitCode,
+    string? ErrorCode,
+    string? Error,
+    string? Next);
+
 /// <summary>The result of a local launch request. Steam and external stores own their own
 /// processes; a local entry starts one process and returns its id without adopting its exit.</summary>
 public sealed record LocalGameActionResult(
@@ -324,4 +340,16 @@ public static class LocalGameErrors
 
     /// <summary>The prefix initializer exited non-zero or did not start.</summary>
     public const string PrefixFailed = "library.prefix-failed";
+
+    /// <summary>A prefix exists but has no wine registry yet.</summary>
+    public const string PrefixNotInitialized = "library.prefix-uninitialized";
+
+    /// <summary>An external prefix tool is not installed or not executable.</summary>
+    public const string ToolMissing = "library.tool-missing";
+
+    /// <summary>The selected runner cannot run the requested tool.</summary>
+    public const string ToolUnsupported = "library.tool-unsupported";
+
+    /// <summary>A prefix tool started but exited non-zero.</summary>
+    public const string ToolFailed = "library.tool-failed";
 }

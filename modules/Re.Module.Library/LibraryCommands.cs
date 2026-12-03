@@ -485,6 +485,80 @@ public sealed record LibraryPrefixInitInput(
         Effect = ParamEffect.Process)]
     bool Yes = false);
 
+/// <summary>Runs winetricks against one game's Wine prefix.</summary>
+[Command("re.product/library.prefix.winetricks", Summary = "Run winetricks in a prefix",
+    PayloadType = "PrefixToolResult", Execution = CommandExecution.Standard,
+    Description =
+        "Runs the discovered winetricks (or RL_WINETRICKS) with the profile prefix and waits for "
+        + "it to finish. Only wine profiles are supported; winetricks may download and install "
+        + "components into the prefix, so --yes is required. Verbs are passed as arguments, not "
+        + "through a shell.",
+    Examples = new[]
+    {
+        "rl library prefix winetricks skyrim corefonts --yes",
+        "rl library prefix winetricks skyrim 'dotnet48 vcrun2019' --yes",
+    })]
+public sealed class LibraryPrefixWinetricksCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryPrefixWinetricksInput>(
+        service, "library.prefix.winetricks");
+
+/// <summary>Input for running winetricks.</summary>
+public sealed record LibraryPrefixWinetricksInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Argument("verbs", help: "Winetricks verb(s), quoted when more than one.")]
+    string Verbs,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null,
+    [property: Flag("--yes", help: "Run winetricks; without it only preview.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
+
+/// <summary>Starts winecfg for one game's prefix.</summary>
+[Command("re.product/library.prefix.winecfg", Summary = "Open winecfg for a prefix",
+    PayloadType = "PrefixToolResult", Execution = CommandExecution.Standard,
+    Description =
+        "Starts winecfg with the profile prefix and returns its process id. The profile must "
+        + "have an initialized prefix; --yes starts the GUI.",
+    Examples = new[] { "rl library prefix winecfg skyrim --yes" })]
+public sealed class LibraryPrefixWinecfgCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryPrefixWinecfgInput>(
+        service, "library.prefix.winecfg");
+
+/// <summary>Input for starting winecfg.</summary>
+public sealed record LibraryPrefixWinecfgInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null,
+    [property: Flag("--yes", help: "Start winecfg; without it only preview.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
+
+/// <summary>Starts regedit for one game's prefix.</summary>
+[Command("re.product/library.prefix.regedit", Summary = "Open regedit for a prefix",
+    PayloadType = "PrefixToolResult", Execution = CommandExecution.Standard,
+    Description =
+        "Starts regedit with the profile prefix and returns its process id. --file imports one "
+        + "registry file. The profile must have an initialized prefix; --yes starts the GUI.",
+    Examples = new[]
+    {
+        "rl library prefix regedit skyrim --yes",
+        "rl library prefix regedit skyrim --file ~/settings.reg --yes",
+    })]
+public sealed class LibraryPrefixRegeditCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryPrefixRegeditInput>(
+        service, "library.prefix.regedit");
+
+/// <summary>Input for starting regedit.</summary>
+public sealed record LibraryPrefixRegeditInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null,
+    [property: Option("--file", help: "Optional .reg file to import.")]
+    string? File = null,
+    [property: Flag("--yes", help: "Start regedit; without it only preview.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
+
 /// <summary>Lists pinned DXVK/VKD3D offers and managed component downloads.</summary>
 [Command("re.product/library.component.list", Summary = "List DXVK/VKD3D components",
     PayloadType = "ComponentListResult", Execution = CommandExecution.ReadOnly,
@@ -697,6 +771,13 @@ public static class LibraryCommandRegistration
             LibraryRunnerRemoveCommand, LibraryRunnerRemoveInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryPrefixInitCommand, LibraryPrefixInitInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryPrefixWinetricksCommand, LibraryPrefixWinetricksInput,
+            ProductCommandResult>();
+        builder.AddCommand<
+            LibraryPrefixWinecfgCommand, LibraryPrefixWinecfgInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryPrefixRegeditCommand, LibraryPrefixRegeditInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryComponentListCommand, LibraryComponentListInput, ProductCommandResult>();
         builder.AddCommand<

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
@@ -17,7 +17,8 @@
     "RL_RUNNERS_CATALOG",
     "RL_COMPONENTS_ROOT",
     "RL_COMPONENTS_CACHE",
-    "RL_COMPONENTS_CATALOG"
+    "RL_COMPONENTS_CATALOG",
+    "RL_WINETRICKS"
   ],
   "capabilities": [
     "library:local",
@@ -35,7 +36,9 @@
     "library:runner-update",
     "library:components",
     "library:dxvk",
-    "library:vkd3d"
+    "library:vkd3d",
+    "library:prefix-tools",
+    "library:winetricks"
   ],
   "distribution": "registry"
 }

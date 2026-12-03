@@ -47,6 +47,9 @@ public sealed class LibraryModuleTests
                 "re.product/library.runner.install",
                 "re.product/library.runner.remove",
                 "re.product/library.prefix.init",
+                "re.product/library.prefix.winetricks",
+                "re.product/library.prefix.winecfg",
+                "re.product/library.prefix.regedit",
                 "re.product/library.component.list",
                 "re.product/library.component.install",
                 "re.product/library.component.remove",
@@ -1388,6 +1391,215 @@ public sealed class LibraryModuleTests
                 },
             },
         });
+
+    [Fact]
+    public async Task PrefixToolsRunWinetricksWinecfgAndRegedit()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tool-tests", Guid.NewGuid().ToString("n"));
+        var prefix = CreatePrefix(root, "win64");
+        var game = Path.Combine(prefix, "drive_c", "game.exe");
+        await File.WriteAllTextAsync(game, "game");
+        var log = Path.Combine(root, "tool.log");
+        var wine = Path.Combine(root, "wine");
+        await File.WriteAllTextAsync(
+            wine,
+            "#!/bin/sh\nprintf 'wine:%s\\n' \"$*\" >> \"$TOOL_LOG\"\nexit 0\n");
+        MakeExecutable(wine);
+        var winetricks = Path.Combine(root, "winetricks");
+        await File.WriteAllTextAsync(
+            winetricks,
+            "#!/bin/sh\nprintf 'winetricks:%s|%s|%s\\n' \"$WINEPREFIX\" \"$WINE\" \"$*\" >> \"$TOOL_LOG\"\nexit 0\n");
+        MakeExecutable(winetricks);
+        var regFile = Path.Combine(root, "settings.reg");
+        await File.WriteAllTextAsync(regFile, "REGEDIT4\n");
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_WINETRICKS"] = winetricks;
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var add = await host.RunAsync(
+            "--json", "library", "add", "toolgame", "--name", "Tool",
+            "--runner", wine, "--runner-kind", "wine", "--prefix", prefix,
+            "--executable", game, "--env", "TOOL_LOG=" + log);
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var winetricksRun = await host.RunAsync(
+            "--json", "library", "prefix", "winetricks", "toolgame",
+            "corefonts vcrun2019", "--yes");
+        winetricksRun.Succeeded.Should().BeTrue(
+            winetricksRun.StandardOutput + winetricksRun.StandardError);
+        var winetricksPayload = Payload(winetricksRun.StandardOutput);
+        winetricksPayload.GetProperty("exitCode").GetInt32().Should().Be(0);
+        winetricksPayload.GetProperty("tool").GetString().Should().Be("winetricks");
+        var winetricksLog = await WaitForTextAsync(log, "winetricks:");
+        winetricksLog.Should().Contain(
+            "winetricks:" + prefix + "|" + wine + "|corefonts vcrun2019");
+
+        var winecfg = await host.RunAsync(
+            "--json", "library", "prefix", "winecfg", "toolgame", "--yes");
+        winecfg.Succeeded.Should().BeTrue(winecfg.StandardOutput + winecfg.StandardError);
+        Payload(winecfg.StandardOutput).GetProperty("processId").GetString()
+            .Should().NotBeNullOrWhiteSpace();
+        (await WaitForTextAsync(log, "wine:winecfg")).Should().Contain("wine:winecfg");
+
+        var regedit = await host.RunAsync(
+            "--json", "library", "prefix", "regedit", "toolgame",
+            "--file", regFile, "--yes");
+        regedit.Succeeded.Should().BeTrue(regedit.StandardOutput + regedit.StandardError);
+        (await WaitForTextAsync(log, "wine:regedit"))
+            .Should().Contain("wine:regedit " + regFile);
+    }
+
+    [Fact]
+    public async Task PrefixToolsRefuseUninitializedPrefixAndMissingWinetricks()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tool-tests", Guid.NewGuid().ToString("n"));
+        var emptyPrefix = Path.Combine(root, "empty");
+        Directory.CreateDirectory(emptyPrefix);
+        var game = Path.Combine(root, "game.exe");
+        await File.WriteAllTextAsync(game, "game");
+        var wine = Path.Combine(root, "wine");
+        await File.WriteAllTextAsync(wine, "#!/bin/sh\nexit 0\n");
+        MakeExecutable(wine);
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_WINETRICKS"] = Path.Combine(root, "missing-winetricks");
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        await host.RunAsync(
+            "library", "add", "unready", "--name", "Unready",
+            "--runner", wine, "--runner-kind", "wine", "--prefix", emptyPrefix,
+            "--executable", game);
+        var uninitialized = await host.RunAsync(
+            "library", "prefix", "winetricks", "unready", "corefonts", "--yes");
+        uninitialized.Succeeded.Should().BeFalse();
+        (uninitialized.StandardOutput + uninitialized.StandardError)
+            .Should().Contain("library.prefix-uninitialized");
+
+        var prefix = CreatePrefix(root, "win64");
+        await host.RunAsync(
+            "library", "add", "ready", "--name", "Ready",
+            "--runner", wine, "--runner-kind", "wine", "--prefix", prefix,
+            "--executable", game);
+        var missing = await host.RunAsync(
+            "library", "prefix", "winetricks", "ready", "corefonts", "--yes");
+        missing.Succeeded.Should().BeFalse();
+        (missing.StandardOutput + missing.StandardError)
+            .Should().Contain("library.tool-missing");
+    }
+
+    [Fact]
+    public async Task DoctorReportsPrefixAndWinetricksProblems()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tool-tests", Guid.NewGuid().ToString("n"));
+        var store = new InMemoryStore();
+        var repository = new LibraryRepository(store);
+        await repository.SaveAsync(new LocalGame(
+            "wine",
+            "Wine",
+            Profiles:
+            [
+                new LocalLaunchProfile(
+                    "default", "Default", "/missing/game.exe", "wine",
+                    Prefix: Path.Combine(root, "missing-prefix"),
+                    RunnerKind: LibraryRunnerKinds.Wine,
+                    IsDefault: true),
+            ]));
+        var options = new ModuleOptions(
+            false, null, new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RL_WINETRICKS"] = Path.Combine(root, "missing-winetricks"),
+            });
+
+        var findings = await new LibraryDoctorProbe(repository, options).InspectAsync();
+
+        findings.Select(finding => finding.Code).Should().Contain(
+            LibraryDoctorProbe.ExecutableMissing);
+        findings.Select(finding => finding.Code).Should().Contain(
+            LibraryDoctorProbe.PrefixMissing);
+        findings.Select(finding => finding.Code).Should().Contain(
+            LibraryDoctorProbe.WinetricksMissing);
+    }
+
+    [Fact]
+    public async Task DoctorReportsMissingComponentFilesAndOverrides()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tool-tests", Guid.NewGuid().ToString("n"));
+        var prefix = CreatePrefix(root, "win64");
+        var componentRoot = Path.Combine(root, "component");
+        var source = Path.Combine(componentRoot, "x64", "d3d11.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await File.WriteAllTextAsync(source, "dxvk");
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(source)));
+        var component = new ManagedComponent(
+            "dxvk-test", "dxvk", "1.0", componentRoot,
+            new Uri(source).AbsoluteUri, hash, "sha256", 4,
+            [new ManagedComponentFile("x64", "d3d11.dll", "x64/d3d11.dll", hash, 4)],
+            DateTimeOffset.UtcNow);
+        var layout = PrefixComponents.ReadLayout(prefix);
+        PrefixComponents.Apply(
+            layout,
+            component,
+            new Dictionary<string, string?>(StringComparer.Ordinal) { ["d3d11"] = null },
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["d3d11"] = "n,b" });
+        File.Delete(Path.Combine(prefix, "drive_c", "windows", "system32", "d3d11.dll"));
+
+        var store = new InMemoryStore();
+        var repository = new LibraryRepository(store);
+        await repository.SaveAsync(new LocalGame(
+            "broken",
+            "Broken",
+            Profiles:
+            [
+                new LocalLaunchProfile(
+                    "default", "Default", "/missing/game.exe", "wine",
+                    Prefix: prefix,
+                    RunnerKind: LibraryRunnerKinds.Wine,
+                    IsDefault: true),
+            ]));
+        var findings = await new LibraryDoctorProbe(repository).InspectAsync();
+
+        var codes = findings.Select(finding => finding.Code).ToArray();
+        codes.Should().Contain(LibraryDoctorProbe.ComponentFilesMissing);
+        codes.Should().Contain(LibraryDoctorProbe.ComponentOverridesMissing);
+    }
+
+    private static async Task<string> WaitForTextAsync(string path, string text)
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            if (File.Exists(path))
+            {
+                var content = await File.ReadAllTextAsync(path);
+                if (content.Contains(text, StringComparison.Ordinal))
+                    return content;
+            }
+
+            await Task.Delay(20);
+        }
+
+        return File.Exists(path) ? await File.ReadAllTextAsync(path) : "";
+    }
+
+    private static void MakeExecutable(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        File.SetUnixFileMode(
+            path,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
 
     private static void CreateLutrisDatabase(string path, string configPath)
     {

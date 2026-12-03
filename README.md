@@ -158,6 +158,25 @@ manifest live under `<prefix>/.rook/`; the managed archives live under
 embedded catalog for tests or mirrors. VKD3D-Proton's `.tar.zst` archive needs a system `tar` with
 zstd support. Applying is explicit; launch never downloads or mutates a prefix.
 
+Prefix configuration tools use the same runner and prefix as the profile. `winetricks` waits for
+the process and reports its exit code; only Wine profiles are supported, because winetricks expects
+a plain Wine command. Install it with the distribution package or point `RL_WINETRICKS` at an
+executable. `winecfg` and `regedit` start asynchronously and return the process id; both work for
+Wine and Proton profiles. A prefix must already be initialized:
+
+```bash
+rl library prefix winetricks skyrim corefonts --yes
+rl library prefix winetricks skyrim 'dotnet48 vcrun2019' --yes
+rl library prefix winecfg skyrim --yes
+rl library prefix regedit skyrim --yes
+rl library prefix regedit skyrim --file ~/settings.reg --yes
+```
+
+Verbs and the registry file are passed as process arguments, never through a shell. Without
+`--yes` each command only previews. `rl doctor` now checks each default Wine/Proton profile for a
+missing or uninitialized prefix, an architecture mismatch, unreadable component manifests and
+missing component DLLs/overrides, and reports missing `winetricks` as an informational finding.
+
 A game owns one or more named launch profiles. The first profile is the default; `profile add`,
 `profile set`, `profile remove` and `profile use` manage the rest. `list` hides hidden games unless
 `--hidden` (only hidden) or `--include-hidden` is passed; filters are case-insensitive and
