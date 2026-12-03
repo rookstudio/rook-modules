@@ -74,7 +74,11 @@ internal static class YamlSubset
 
             if (rest.Length == 0)
             {
-                map[key] = index < lines.Count && lines[index].Indent > indent
+                // YAML permits a block sequence to share the key's indentation. Treat it as the
+                // key's child when the next significant line is a list item.
+                map[key] = index < lines.Count
+                    && (lines[index].Indent > indent
+                        || lines[index].Indent == indent && IsList(lines[index].Text))
                     ? ParseBlock(lines, ref index, lines[index].Indent)
                     : null;
             }

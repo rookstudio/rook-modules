@@ -21,7 +21,8 @@ internal sealed class LibraryOperations(
     LibraryInstaller installer,
     LibrarySessionRepository sessions,
     DaemonGateway? daemon,
-    ModuleOptions options)
+    ModuleOptions options,
+    LibraryArtworkCache artworkCache)
     : ILibraryOperations
 {
     private const string RookSource = "rook";
@@ -105,6 +106,10 @@ internal sealed class LibraryOperations(
                     .ConfigureAwait(false),
                 ("library.import", LibraryImportInput value) => await ImportAsync(value, ct)
                     .ConfigureAwait(false),
+                ("library.artwork.cache", LibraryArtworkCacheInput value) =>
+                    await ArtworkCacheAsync(value, ct).ConfigureAwait(false),
+                ("library.metadata.fetch", LibraryMetadataFetchInput value) =>
+                    await MetadataFetchAsync(value, ct).ConfigureAwait(false),
                 ("library.play", LibraryPlayInput value) => await PlayAsync(value, ct)
                     .ConfigureAwait(false),
                 ("library.running", LibraryRunningInput) => await RunningAsync(ct)
@@ -124,6 +129,10 @@ internal sealed class LibraryOperations(
             return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
         catch (InstallerException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
+        }
+        catch (LibraryArtworkException exception)
         {
             return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
@@ -2772,11 +2781,11 @@ internal sealed class LibraryOperations(
         CancellationToken ct)
     {
         var source = input.From.Trim().ToLowerInvariant();
-        if (source is not (LutrisImport.Source or SteamShortcutImport.Source or RookSource))
+        if (!LibraryImportSources.IsKnown(source))
         {
             return ProductCommandResult.Refusal(
                 LocalGameErrors.ImportSourceInvalid,
-                "Use --from lutris, --from steam or --from rook.");
+                "Use --from " + LibraryImportSources.List().Replace(", rook", " or rook") + ".");
         }
 
         IReadOnlyList<LibraryImportCandidate> candidates;
@@ -2796,9 +2805,7 @@ internal sealed class LibraryOperations(
             }
             else
             {
-                candidates = source == LutrisImport.Source
-                    ? LutrisImport.Discover(options)
-                    : SteamShortcutImport.Discover(options);
+                candidates = LibraryImportSources.Discover(source, options);
             }
         }
         catch (LibraryImportException exception)
@@ -2914,10 +2921,20 @@ internal sealed class LibraryOperations(
         }
 
         detail ??= source == SteamShortcutImport.Source && candidates.Count == 0
-            ? "No non-Steam shortcuts were found. Installed Steam apps already have steam:<id> cards."
-            : source == RookSource && candidates.Count == 0
-                ? "The export contains no games."
-                : null;
+            ? "No non-Steam shortcuts were found. Use --from steam-apps for installed Steam apps."
+            : source == SteamAppImport.Source && candidates.Count == 0
+                ? "Steam has no installed apps to import."
+                : source == HeroicImport.Source && candidates.Count == 0
+                    ? "Heroic has no installed games in its store caches."
+                    : source == GogImport.Source && candidates.Count == 0
+                        ? "No installed GOG manifests were found."
+                        : source == BottlesImport.Source && candidates.Count == 0
+                            ? "No Bottles external programs were found."
+                            : source == RetroArchImport.Source && candidates.Count == 0
+                                ? "No RetroArch playlists were found."
+                                : source == RookSource && candidates.Count == 0
+                                    ? "The export contains no games."
+                                    : null;
         if (detail is not null)
             fields.Add(new ResultField("Detail", detail));
         return new RichProductResult(
@@ -3791,6 +3808,269 @@ internal sealed class LibraryOperations(
             || clear.Contains("prefix") && input.Prefix is not null
             || clear.Contains("args") && input.Arguments is not null
             || clear.Contains("env") && input.Environment is not null;
+    }
+
+    private async Task<ProductCommandResult> ArtworkCacheAsync(
+        LibraryArtworkCacheInput input,
+        CancellationToken ct)
+    {
+        IReadOnlyList<LocalGame> games;
+        if (!string.IsNullOrWhiteSpace(input.Id))
+        {
+            var game = await repository.GetAsync(input.Id.Trim(), ct).ConfigureAwait(false);
+            if (game is null)
+                return NotFound(input.Id.Trim());
+            games = [game];
+        }
+        else
+        {
+            games = await repository.ListAsync(ct).ConfigureAwait(false);
+        }
+
+        var entries = new List<LibraryArtworkEntry>();
+        var cached = 0;
+        var skipped = 0;
+        foreach (var game in games)
+        {
+            if (input.Yes)
+            {
+                var (updated, cacheEntries) = artworkCache.Cache(game);
+                entries.AddRange(cacheEntries);
+                cached += cacheEntries.Count(entry => entry.Status is "cached" or "reused");
+                skipped += cacheEntries.Count(entry => entry.Status == "missing");
+                if (cacheEntries.Any(entry => entry.Status is "cached" or "reused"))
+                    await repository.SaveAsync(updated, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                var preview = artworkCache.Preview(game);
+                entries.AddRange(preview);
+                cached += preview.Count(entry => entry.Status == "ready");
+                skipped += preview.Count(entry => entry.Status == "missing");
+            }
+        }
+
+        var rows = entries
+            .Select(entry => new[]
+            {
+                ProductPresentation.Cell(entry.Id, Emphasis.Muted),
+                ProductPresentation.Cell(entry.Role),
+                ProductPresentation.Cell(
+                    entry.Status,
+                    entry.Status is "missing" or "failed"
+                        ? Emphasis.Warning
+                        : entry.Status is "cached" or "ready"
+                            ? Emphasis.Positive
+                            : Emphasis.Muted),
+                ProductPresentation.Cell(entry.CachedPath ?? entry.Source ?? "—", Emphasis.Muted),
+            })
+            .ToArray();
+        var fields = new List<ResultField>
+        {
+            new("Action", input.Yes ? "cache" : "preview"),
+            new("Games", games.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Roles", entries.Count.ToString(CultureInfo.InvariantCulture)),
+            new(input.Yes ? "Cached" : "Ready", cached.ToString(CultureInfo.InvariantCulture)),
+            new("Skipped", skipped.ToString(CultureInfo.InvariantCulture)),
+        };
+        if (!input.Yes)
+        {
+            fields.Add(new ResultField(
+                "Consent", "Re-run with --yes to copy these images into the managed cache."));
+            fields.Add(new ResultField("Next", "rl library artwork cache --yes"));
+        }
+        else
+        {
+            fields.Add(new ResultField("Next", "rl library list"));
+        }
+
+        var detail = entries.Count == 0
+            ? "No local artwork is configured on these games."
+            : null;
+        if (detail is not null)
+            fields.Add(new ResultField("Detail", detail));
+        var result = new LibraryArtworkResult(
+            input.Yes ? "cache" : "preview",
+            !input.Yes,
+            games.Count,
+            cached,
+            skipped,
+            entries,
+            detail);
+        return new RichProductResult(
+            true,
+            fields,
+            new PresentationView(
+            [
+                new FieldsSection(
+                    fields.Select(field => PresentedField.Of(field.Label, field.Value))
+                        .ToArray())
+                {
+                    Title = input.Yes ? "Artwork cached" : "Artwork preview",
+                },
+                new TableSection(["Game", "Role", "Status", "Path"], rows)
+                {
+                    Title = "Artwork roles",
+                },
+            ]),
+            result);
+    }
+
+    private async Task<ProductCommandResult> MetadataFetchAsync(
+        LibraryMetadataFetchInput input,
+        CancellationToken ct)
+    {
+        var provider = input.Provider.Trim().ToLowerInvariant();
+        if (provider != "steam")
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.MetadataProviderInvalid,
+                "The only online metadata provider is 'steam'.");
+        }
+
+        var id = input.Id.Trim();
+        var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(id);
+        var metadata = game.MetadataOrEmpty;
+        if (metadata.Source != SteamAppImport.Source)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.MetadataUnavailable,
+                "Online metadata needs a game imported from --from steam-apps.");
+        }
+
+        if (!input.Yes)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Provider", provider),
+                new("Source", metadata.Source),
+                new("SourceId", metadata.SourceId ?? "—"),
+                new("Consent", "Re-run with --yes to fetch metadata and artwork from Steam."),
+                new("Next", $"rl library metadata fetch {LibraryText.Quote(id)} --yes"),
+            };
+            return new RichProductResult(
+                true,
+                previewFields,
+                new PresentationView(
+                [
+                    new FieldsSection(
+                        previewFields.Select(field => PresentedField.Of(field.Label, field.Value))
+                            .ToArray())
+                    {
+                        Title = "Metadata preview",
+                    },
+                ]),
+                new LibraryMetadataResult(
+                    id, provider, true, false, [], [], "Nothing was fetched."));
+        }
+
+        OnlineMetadataPatch patch;
+        try
+        {
+            patch = await LibraryOnlineMetadata.FetchAsync(game, provider, ct).ConfigureAwait(false);
+        }
+        catch (LibraryMetadataException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
+        }
+
+        var artworkEntries = new List<LibraryArtworkEntry>();
+        foreach (var (role, url) in patch.ArtworkUrls)
+        {
+            try
+            {
+                var path = await artworkCache.DownloadAsync(game.Id, role, url, ct)
+                    .ConfigureAwait(false);
+                artworkEntries.Add(new LibraryArtworkEntry(
+                    id, role, url, path, "cached", null));
+            }
+            catch (LibraryArtworkException exception)
+            {
+                artworkEntries.Add(new LibraryArtworkEntry(
+                    id, role, url, null, "failed", exception.Message));
+            }
+        }
+
+        var saved = await repository.UpdateAsync(
+            id,
+            current =>
+            {
+                var currentMetadata = current.MetadataOrEmpty;
+                var currentArtwork = current.ArtworkOrEmpty;
+                foreach (var entry in artworkEntries.Where(entry => entry.Status == "cached"))
+                {
+                    if (entry.CachedPath is not null)
+                        currentArtwork = LibraryArtworkCache.WithRole(
+                            currentArtwork, entry.Role, entry.CachedPath);
+                }
+
+                return current with
+                {
+                    Metadata = currentMetadata with
+                    {
+                        Year = patch.Metadata.Year ?? currentMetadata.Year,
+                        Developer = patch.Metadata.Developer ?? currentMetadata.Developer,
+                        Publisher = patch.Metadata.Publisher ?? currentMetadata.Publisher,
+                        Platform = patch.Metadata.Platform ?? currentMetadata.Platform,
+                        Description = patch.Metadata.Description ?? currentMetadata.Description,
+                        Genres = patch.Metadata.Genres ?? currentMetadata.Genres,
+                    },
+                    Artwork = currentArtwork,
+                };
+            },
+            ct).ConfigureAwait(false);
+        if (saved is null)
+            return NotFound(id);
+        var result = new LibraryMetadataResult(
+            id,
+            provider,
+            false,
+            true,
+            patch.Fields,
+            artworkEntries,
+            patch.Fields.Count == 0 && artworkEntries.Count == 0
+                ? "Steam returned no additional metadata."
+                : null);
+        var rows = artworkEntries
+            .Select(entry => new[]
+            {
+                ProductPresentation.Cell(entry.Role),
+                ProductPresentation.Cell(
+                    entry.Status,
+                    entry.Status == "cached" ? Emphasis.Positive : Emphasis.Warning),
+                ProductPresentation.Cell(entry.CachedPath ?? entry.Source ?? "—", Emphasis.Muted),
+            })
+            .ToArray();
+        var fields = new List<ResultField>
+        {
+            new("Provider", provider),
+            new("Updated", "yes"),
+            new("Fields", string.Join(", ", patch.Fields)),
+            new("Artwork", artworkEntries.Count(entry => entry.Status == "cached")
+                .ToString(CultureInfo.InvariantCulture)),
+            new("Next", $"rl library status {LibraryText.Quote(id)}"),
+        };
+        if (result.Detail is not null)
+            fields.Add(new ResultField("Detail", result.Detail));
+        return new RichProductResult(
+            true,
+            fields,
+            new PresentationView(
+            [
+                new FieldsSection(
+                    fields.Select(field => PresentedField.Of(field.Label, field.Value))
+                        .ToArray())
+                {
+                    Title = "Steam metadata",
+                },
+                new TableSection(["Role", "Status", "Path"], rows)
+                {
+                    Title = "Artwork",
+                },
+            ]),
+            result);
     }
 
     private static IReadOnlyList<LibraryImportCandidate> ReadRookExport(string file)

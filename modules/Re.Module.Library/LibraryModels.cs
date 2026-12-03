@@ -369,7 +369,7 @@ public static class LocalGameErrors
     /// <summary>Removing an entry needs the explicit <c>--yes</c> flag.</summary>
     public const string RemoveConfirmation = "library.remove-confirmation";
 
-    /// <summary>The requested import source is not <c>steam</c>, <c>lutris</c> or <c>rook</c>.</summary>
+    /// <summary>The requested import source is not one of the local scanners.</summary>
     public const string ImportSourceInvalid = "library.import-source-invalid";
 
     /// <summary>The import source is absent or unreadable.</summary>
@@ -377,6 +377,21 @@ public static class LocalGameErrors
 
     /// <summary>An import produced no recipes because the source failed.</summary>
     public const string ImportFailed = "library.import-failed";
+
+    /// <summary>Artwork cannot be copied or downloaded into the managed cache.</summary>
+    public const string ArtworkFailed = "library.artwork-failed";
+
+    /// <summary>An artwork URL is not an absolute HTTP(S) URL.</summary>
+    public const string ArtworkInvalid = "library.artwork-invalid";
+
+    /// <summary>Online metadata was requested for a game without a provider identity.</summary>
+    public const string MetadataUnavailable = "library.metadata-unavailable";
+
+    /// <summary>The requested online metadata provider is unknown.</summary>
+    public const string MetadataProviderInvalid = "library.metadata-provider-invalid";
+
+    /// <summary>The online metadata request failed or returned no record.</summary>
+    public const string MetadataFailed = "library.metadata-failed";
 
     /// <summary>A named launch profile does not exist.</summary>
     public const string ProfileNotFound = "library.profile-not-found";

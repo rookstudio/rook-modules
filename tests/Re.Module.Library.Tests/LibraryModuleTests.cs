@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -64,6 +65,8 @@ public sealed class LibraryModuleTests
                 "re.product/library.component.status",
                 "re.product/library.export",
                 "re.product/library.import",
+                "re.product/library.artwork.cache",
+                "re.product/library.metadata.fetch",
                 "re.product/library.play",
                 "re.product/library.running",
                 "re.product/library.sessions",
@@ -395,6 +398,8 @@ public sealed class LibraryModuleTests
               args: --foo
               working_dir: /tmp
               icon: PLACEHOLDER
+              categories:
+              - RPG
               launch_configs:
               - args: --editor
                 exe: /bin/false
@@ -404,6 +409,10 @@ public sealed class LibraryModuleTests
               prefix: /tmp/prefix
               env:
                 DXVK_HUD: fps
+            wine:
+              arch: win64
+              overrides:
+                d3d11: n
             """.Replace("PLACEHOLDER", icon, StringComparison.Ordinal));
         CreateLutrisDatabase(Path.Combine(data, "pga.db"), "skyrim-1");
 
@@ -436,6 +445,14 @@ public sealed class LibraryModuleTests
         statusPayload.GetProperty("runnerKind").GetString().Should().Be("wine");
         statusPayload.GetProperty("command").GetString().Should().Be("wine /bin/true --foo");
         statusPayload.GetProperty("logoPath").GetString().Should().Be(icon);
+        statusPayload.GetProperty("profiles").GetArrayLength().Should().Be(3);
+        statusPayload.GetProperty("wineArch").GetString().Should().Be("win64");
+        statusPayload.GetProperty("dllOverrides").EnumerateArray()
+            .Select(value => value.GetString()).Should().Contain("d3d11");
+        statusPayload.GetProperty("categories").EnumerateArray()
+            .Select(value => value.GetString()).Should().Contain("RPG");
+        statusPayload.GetProperty("playtimeSeconds").GetInt64().Should().Be(3600);
+        statusPayload.GetProperty("lastLaunchedAt").ValueKind.Should().Be(JsonValueKind.String);
 
         var duplicate = await host.RunAsync(
             "--json", "library", "import", "--from", "lutris", "--yes");
@@ -480,10 +497,305 @@ public sealed class LibraryModuleTests
 
 
     [Fact]
+    public async Task ImportsHeroicGogBottlesAndRetroArchLibraries()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var heroic = Path.Combine(root, "heroic");
+        var heroicCache = Path.Combine(heroic, "store_cache");
+        var heroicInstall = Path.Combine(root, "heroic-game");
+        Directory.CreateDirectory(heroicCache);
+        Directory.CreateDirectory(heroicInstall);
+        var heroicExecutable = Path.Combine(heroicInstall, "game.sh");
+        await File.WriteAllTextAsync(heroicExecutable, "#!/bin/sh\n");
+        MakeExecutable(heroicExecutable);
+        await File.WriteAllTextAsync(
+            Path.Combine(heroicCache, "legendary_library.json"),
+            JsonSerializer.Serialize(new
+            {
+                library = new object[]
+                {
+                    new
+                    {
+                        app_name = "Fortnite",
+                        title = "Fortnite",
+                        is_installed = true,
+                        developer = "Epic Games",
+                        install = new
+                        {
+                            install_path = heroicInstall,
+                            executable = "game.sh",
+                            launch_parameters = "--epic",
+                        },
+                    },
+                },
+            }));
+
+        var gog = Path.Combine(root, "gog");
+        var gogInstall = Path.Combine(gog, "GOG Game");
+        Directory.CreateDirectory(gogInstall);
+        var gogExecutable = Path.Combine(gogInstall, "game.sh");
+        await File.WriteAllTextAsync(gogExecutable, "#!/bin/sh\n");
+        MakeExecutable(gogExecutable);
+        await File.WriteAllBytesAsync(Path.Combine(gogInstall, "cover.png"), TinyPng());
+        await File.WriteAllTextAsync(
+            Path.Combine(gogInstall, "goggame-123.info"),
+            JsonSerializer.Serialize(new
+            {
+                gameId = "123",
+                name = "GOG Game",
+                playTasks = new object[]
+                {
+                    new
+                    {
+                        type = "FileTask",
+                        path = "game.sh",
+                        name = "Play",
+                        arguments = "--gog",
+                        isPrimary = true,
+                    },
+                },
+            }));
+
+        var bottles = Path.Combine(root, "bottles");
+        var bottle = Path.Combine(bottles, "MyBottle");
+        Directory.CreateDirectory(Path.Combine(bottle, "drive_c", "Games"));
+        var bottleExecutable = Path.Combine(bottle, "drive_c", "Games", "game.exe");
+        await File.WriteAllTextAsync(bottleExecutable, "");
+        await File.WriteAllTextAsync(
+            Path.Combine(bottle, "bottle.yml"),
+            $$"""
+            Name: MyBottle
+            Path: {{bottle}}
+            Arch: win64
+            External_Programs:
+              0:
+                name: Bottle Game
+                path: C:\Games\game.exe
+                arguments: --bottle
+            """);
+
+        var retroarch = Path.Combine(root, "retroarch");
+        var playlists = Path.Combine(retroarch, "playlists");
+        Directory.CreateDirectory(playlists);
+        var rom = Path.Combine(root, "roms", "retro.sfc");
+        Directory.CreateDirectory(Path.GetDirectoryName(rom)!);
+        await File.WriteAllBytesAsync(rom, [1, 2, 3]);
+        var core = Path.Combine(retroarch, "cores", "snes9x_libretro.so");
+        Directory.CreateDirectory(Path.GetDirectoryName(core)!);
+        await File.WriteAllBytesAsync(core, [4, 5, 6]);
+        await File.WriteAllTextAsync(
+            Path.Combine(playlists, "SNES.lpl"),
+            JsonSerializer.Serialize(new object[]
+            {
+                new
+                {
+                    path = rom,
+                    label = "Retro Game",
+                    core_path = core,
+                    core_name = "snes9x_libretro",
+                },
+            }));
+
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_HEROIC_CONFIG"] = heroic,
+            ["RL_GOG_ROOT"] = gog,
+            ["RL_BOTTLES_ROOT"] = bottles,
+            ["RL_RETROARCH_CONFIG"] = retroarch,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        foreach (var source in new[] { "heroic", "gog", "bottles", "retroarch" })
+        {
+            var imported = await host.RunAsync(
+                "--json", "library", "import", "--from", source, "--yes");
+            imported.Succeeded.Should().BeTrue(
+                source + ": " + imported.StandardOutput + imported.StandardError);
+            Payload(imported.StandardOutput).GetProperty("imported").GetInt32().Should().Be(1);
+        }
+
+        var heroicStatus = Payload((await host.RunAsync(
+            "--json", "library", "status", "heroic-epic-fortnite")).StandardOutput);
+        heroicStatus.GetProperty("command").GetString().Should()
+            .Be(heroicExecutable + " --epic");
+        heroicStatus.GetProperty("runner").GetString().Should().Be("native");
+
+        var gogStatus = Payload((await host.RunAsync(
+            "--json", "library", "status", "gog-123")).StandardOutput);
+        gogStatus.GetProperty("command").GetString().Should()
+            .Be(LibraryText.Command(gogExecutable, ["--gog"]));
+        gogStatus.GetProperty("coverPath").GetString().Should()
+            .Be(Path.Combine(gogInstall, "cover.png"));
+
+        var bottleStatus = Payload((await host.RunAsync(
+            "--json", "library", "status", "bottles-mybottle-bottle-game")).StandardOutput);
+        bottleStatus.GetProperty("runnerKind").GetString().Should().Be("wine");
+        bottleStatus.GetProperty("prefix").GetString().Should().Be(bottle);
+        bottleStatus.GetProperty("command").GetString().Should()
+            .Be("wine " + bottleExecutable + " --bottle");
+
+        var retroStatus = Payload((await host.RunAsync(
+            "--json", "library", "status", "retroarch-snes-retro-game")).StandardOutput);
+        retroStatus.GetProperty("runnerKind").GetString().Should().Be("emulator");
+        retroStatus.GetProperty("command").GetString().Should()
+            .Be("retroarch -L " + core + " " + rom);
+    }
+
+    [Fact]
+    public async Task ImportsInstalledSteamAppsWithCachedArtwork()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var steam = Path.Combine(root, "steam");
+        var steamApps = Path.Combine(steam, "steamapps");
+        var common = Path.Combine(steamApps, "common", "Steam Game");
+        Directory.CreateDirectory(common);
+        await File.WriteAllTextAsync(
+            Path.Combine(steamApps, "appmanifest_42.acf"),
+            """
+            "AppState"
+            {
+              "appid" "42"
+              "name" "Steam Game"
+              "installdir" "Steam Game"
+              "StateFlags" "4"
+            }
+            """);
+        var artwork = Path.Combine(steam, "appcache", "librarycache", "42");
+        Directory.CreateDirectory(artwork);
+        await File.WriteAllBytesAsync(Path.Combine(artwork, "logo.png"), TinyPng());
+        await File.WriteAllBytesAsync(Path.Combine(artwork, "library_600x900.jpg"), [7, 8, 9]);
+
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_STEAM_ROOT"] = steam,
+            ["RL_STEAM_HOME"] = root,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var imported = await host.RunAsync(
+            "--json", "library", "import", "--from", "steam-apps", "--yes");
+        imported.Succeeded.Should().BeTrue(imported.StandardOutput + imported.StandardError);
+        Payload(imported.StandardOutput).GetProperty("imported").GetInt32().Should().Be(1);
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "status", "steam-42")).StandardOutput);
+        status.GetProperty("name").GetString().Should().Be("Steam Game");
+        status.GetProperty("command").GetString().Should().Contain("-applaunch 42");
+        status.GetProperty("logoPath").GetString().Should().Be(Path.Combine(artwork, "logo.png"));
+        status.GetProperty("coverPath").GetString().Should()
+            .Be(Path.Combine(artwork, "library_600x900.jpg"));
+
+        var preview = await host.RunAsync("--json", "library", "metadata", "fetch", "steam-42");
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        var previewPayload = Payload(preview.StandardOutput);
+        previewPayload.GetProperty("preview").GetBoolean().Should().BeTrue();
+        previewPayload.GetProperty("updated").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task OnlineMetadataParsesASteamStoreRecord()
+    {
+        var game = new LocalGame(
+            "steam-42",
+            "Steam Game",
+            Metadata: new LocalGameMetadata(
+                Source: SteamAppImport.Source,
+                SourceId: "42"));
+        var handler = new StubHttpHandler(
+            """
+            {
+              "42": {
+                "success": true,
+                "data": {
+                  "release_date": { "date": "21 Oct, 2011" },
+                  "developers": [ "Valve" ],
+                  "publishers": [ "Valve" ],
+                  "short_description": "A test game.",
+                  "genres": [ { "description": "Action" } ],
+                  "platforms": { "windows": true, "linux": true, "mac": false },
+                  "header_image": "https://cdn.example/header.jpg",
+                  "capsule_imagev5": "https://cdn.example/capsule.jpg",
+                  "background_raw": "https://cdn.example/hero.jpg"
+                }
+              }
+            }
+            """);
+        using var client = new HttpClient(handler);
+
+        var patch = await LibraryOnlineMetadata.FetchAsync(
+            game, "steam", client, CancellationToken.None);
+
+        patch.Metadata.Year.Should().Be(2011);
+        patch.Metadata.Developer.Should().Be("Valve");
+        patch.Metadata.Platform.Should().Be("Windows, Linux");
+        patch.Metadata.Genres.Should().BeEquivalentTo(["Action"]);
+        patch.Fields.Should().Contain(["year", "developer", "publisher", "genres", "platform"]);
+        patch.ArtworkUrls.Should().ContainKeys("banner", "cover", "hero");
+        handler.LastUri.Should().NotBeNull();
+        handler.LastUri!.AbsoluteUri.Should().Contain("appids=42");
+    }
+
+    [Fact]
+    public async Task CachesLocalArtworkAndRefusesMetadataWithoutASteamIdentity()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var logo = Path.Combine(root, "logo.png");
+        var cover = Path.Combine(root, "cover.png");
+        await File.WriteAllBytesAsync(logo, TinyPng());
+        await File.WriteAllBytesAsync(cover, TinyPng());
+        var cache = Path.Combine(root, "artwork");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_LIBRARY_ARTWORK"] = cache,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var add = await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true",
+            "--logo", logo, "--cover", cover);
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var preview = await host.RunAsync(
+            "--json", "library", "artwork", "cache", "--id", "demo");
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        var previewPayload = Payload(preview.StandardOutput);
+        previewPayload.GetProperty("preview").GetBoolean().Should().BeTrue();
+        previewPayload.GetProperty("entries").GetArrayLength().Should().Be(2);
+        Directory.Exists(cache).Should().BeFalse();
+
+        var cached = await host.RunAsync(
+            "--json", "library", "artwork", "cache", "--id", "demo", "--yes");
+        cached.Succeeded.Should().BeTrue(cached.StandardOutput + cached.StandardError);
+        var cachedPayload = Payload(cached.StandardOutput);
+        cachedPayload.GetProperty("cached").GetInt32().Should().Be(2);
+        var cachedLogo = Path.Combine(cache, "demo", "logo.png");
+        var cachedCover = Path.Combine(cache, "demo", "cover.png");
+        File.Exists(cachedLogo).Should().BeTrue();
+        File.Exists(cachedCover).Should().BeTrue();
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "status", "demo")).StandardOutput);
+        status.GetProperty("logoPath").GetString().Should().Be(cachedLogo);
+        status.GetProperty("coverPath").GetString().Should().Be(cachedCover);
+
+        var metadata = await host.RunAsync(
+            "library", "metadata", "fetch", "demo", "--yes");
+        metadata.Succeeded.Should().BeFalse();
+        metadata.StandardOutput.Should().Contain(LocalGameErrors.MetadataUnavailable);
+    }
+
+    [Fact]
     public async Task ImportRejectsUnknownSourcesAndEmptySteamShortcutSets()
     {
         await using var host = await StartAsync(new ModuleServices());
-        var bad = await host.RunAsync("library", "import", "--from", "gog");
+        var bad = await host.RunAsync("library", "import", "--from", "origin");
         bad.Succeeded.Should().BeFalse();
         bad.StandardOutput.Should().Contain(LocalGameErrors.ImportSourceInvalid);
 
@@ -2108,10 +2420,13 @@ public sealed class LibraryModuleTests
             """
             CREATE TABLE games (
                 id INTEGER PRIMARY KEY, name TEXT, slug TEXT, runner TEXT,
-                executable TEXT, directory TEXT, configpath TEXT, installed INTEGER);
+                executable TEXT, directory TEXT, configpath TEXT, installed INTEGER,
+                playtime INTEGER, lastplayed INTEGER, installed_at TEXT, hidden INTEGER);
             INSERT INTO games
-                (id, name, slug, runner, executable, directory, configpath, installed)
-            VALUES (1, 'Skyrim', 'skyrim', 'wine', '', '/tmp', $config, 1);
+                (id, name, slug, runner, executable, directory, configpath, installed,
+                 playtime, lastplayed, installed_at, hidden)
+            VALUES (1, 'Skyrim', 'skyrim', 'wine', '', '/tmp', $config, 1,
+                    3600, 1700000000, '2023-11-14T22:13:20+00:00', 0);
             """;
         command.Parameters.AddWithValue("$config", configPath);
         command.ExecuteNonQuery();
@@ -2180,5 +2495,21 @@ public sealed class LibraryModuleTests
     {
         using var document = JsonDocument.Parse(output.Trim());
         return document.RootElement.GetProperty("data").GetProperty("payload").Clone();
+    }
+
+    private sealed class StubHttpHandler(string body) : HttpMessageHandler
+    {
+        public Uri? LastUri { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            LastUri = request.RequestUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
     }
 }

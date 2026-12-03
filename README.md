@@ -6,9 +6,10 @@ currently owns the account providers, the generic Steam surface and the local ga
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
-- `library` — a local game library with catalogue metadata, categories, multiple launch profiles
-  and recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands,
-  with one home-screen card per entry.
+- `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
+  recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
+  read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
+  cache. One home-screen card is added per entry.
 
 All are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
@@ -235,16 +236,44 @@ rl library import --from rook --file ~/rook-library.json --yes
 Local recipes can also be imported without modifying the source launcher:
 
 ```bash
-rl library import --from lutris
 rl library import --from lutris --yes
 rl library import --from steam --yes
+rl library import --from steam-apps --yes
+rl library import --from heroic --yes
+rl library import --from gog --yes
+rl library import --from bottles --yes
+rl library import --from retroarch --yes
 ```
 
-Lutris import reads `pga.db` and the per-game YAML for the executable, arguments, working directory,
-prefix, environment and icon. Steam import reads non-Steam shortcuts from `shortcuts.vdf`; installed
-Steam apps are already represented by the `steam:<id>` cards and are not duplicated. Steam shortcuts
-keep Steam's compatibility settings out of the recipe, so add `--runner` or `--prefix` after import
-when a shortcut needs Wine.
+Lutris import reads `pga.db` and per-game YAML, including `launch_configs`, categories, playtime,
+last-played time, Wine architecture/overrides/version, environment, icon, cover and banner. Steam
+import reads non-Steam shortcuts from `shortcuts.vdf`; `steam-apps` separately imports installed
+Steam manifests and keeps Steam itself as the launcher, so the `steam:<id>` cards remain the
+canonical Steam surface. Heroic import reads its cached Epic/GOG/Amazon/Ubisoft/sideload libraries.
+GOG import scans `goggame-*.info` manifests under `~/GOG Games`, `$XDG_DATA_HOME/GOG` or
+`RL_GOG_ROOT`. Bottles import reads `bottle.yml` external programs and keeps the bottle prefix.
+RetroArch import reads `.lpl` playlists under `$XDG_CONFIG_HOME/retroarch` or
+`RL_RETROARCH_CONFIG`. Source roots can be overridden with `RL_HEROIC_CONFIG`, `RL_GOG_ROOT`,
+`RL_BOTTLES_ROOT` and `RL_RETROARCH_CONFIG`.
+
+Artwork paths can be moved into a Rook-owned cache so a source launcher's files are not needed at
+draw time:
+
+```bash
+rl library artwork cache --id factorio
+rl library artwork cache --yes
+```
+
+The cache lives under `$XDG_DATA_HOME/rook/library/artwork` (`RL_LIBRARY_ARTWORK`); without
+`--yes` the command prints the source and destination paths only. A game imported from `steam-apps`
+can also fetch its store metadata and artwork explicitly:
+
+```bash
+rl library metadata fetch steam-42 --provider steam --yes
+```
+
+Only `steam` is supported, and only for `steam-apps` entries with a numeric app id; without `--yes`
+the command previews. Fetched artwork is downloaded into the same artwork cache.
 
 A package archive installed directly, or a local child registry passed with `--registry`, still
 works.

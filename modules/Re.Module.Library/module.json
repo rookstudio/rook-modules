@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
@@ -20,7 +20,12 @@
     "RL_COMPONENTS_CATALOG",
     "RL_WINETRICKS",
     "RL_LIBRARY_ROOT",
-    "RL_INSTALLER_CACHE"
+    "RL_INSTALLER_CACHE",
+    "RL_HEROIC_CONFIG",
+    "RL_GOG_ROOT",
+    "RL_BOTTLES_ROOT",
+    "RL_RETROARCH_CONFIG",
+    "RL_LIBRARY_ARTWORK"
   ],
   "capabilities": [
     "library:local",
@@ -44,7 +49,14 @@
     "library:sessions",
     "library:playtime",
     "library:installer",
-    "library:install-state"
+    "library:install-state",
+    "library:steam-apps",
+    "library:heroic",
+    "library:gog",
+    "library:bottles",
+    "library:retroarch",
+    "library:artwork-cache",
+    "library:online-metadata"
   ],
   "distribution": "registry"
 }

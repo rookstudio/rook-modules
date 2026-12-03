@@ -44,11 +44,12 @@ public sealed class LibraryModule : ILauncherModule
         foreach (var game in repository.ListAsync().GetAwaiter().GetResult())
             builder.AddLauncherGame(new LibraryLauncherGame(repository, daemon, game.Id, game.Name));
 
+        var artworkCache = new LibraryArtworkCache(options);
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(
                 repository, managedRunners, managedComponents, installer, sessions, daemon,
-                options)));
+                options, artworkCache)));
         builder.AddDoctorProbe(new LibraryDoctorProbe(repository, options));
         builder.AddDaemonHandler("library.play", supervisor.ResolveAsync);
     }

@@ -846,14 +846,16 @@ public sealed record LibraryExportInput(
 [Command("re.product/library.import", Summary = "Import local games",
     PayloadType = "LibraryImportResult", Execution = CommandExecution.Standard,
     Description =
-        "Finds local recipes without changing the source launcher. Lutris imports installed games "
-        + "from pga.db and per-game YAML; Steam imports non-Steam shortcuts; rook imports a file "
-        + "written by 'rl library export'. Import is additive: an existing library id is skipped. "
-        + "Pass --yes to write; without it the command only previews.",
+        "Finds local recipes without changing the source launcher. Sources are lutris, steam "
+        + "(non-Steam shortcuts), steam-apps (installed Steam manifests), heroic, gog, bottles, "
+        + "retroarch and rook (a file written by 'rl library export'). Import is additive: an "
+        + "existing library id is skipped. Pass --yes to write; without it the command only previews.",
     Examples = new[]
     {
         "rl library import --from lutris",
         "rl library import --from steam --yes",
+        "rl library import --from heroic --yes",
+        "rl library import --from retroarch --yes",
         "rl library import --from rook --file ~/rook-library.json --yes",
     })]
 public sealed class LibraryImportCommand(ILibraryOperations service)
@@ -861,11 +863,57 @@ public sealed class LibraryImportCommand(ILibraryOperations service)
 
 /// <summary>Input for importing local recipes.</summary>
 public sealed record LibraryImportInput(
-    [property: Option("--from", required: true, help: "Source: lutris, steam or rook.")]
+    [property: Option("--from", required: true, help:
+        "Source: lutris, steam, steam-apps, heroic, gog, bottles, retroarch or rook.")]
     string From,
     [property: Option("--file", help: "Source JSON file; required for --from rook.")]
     string? File = null,
     [property: Flag("--yes", help: "Write the imported recipes; without it only preview.",
+        Effect = ParamEffect.Write)]
+    bool Yes = false);
+
+/// <summary>Copies current local artwork into Rook's managed cache.</summary>
+[Command("re.product/library.artwork.cache", Summary = "Cache local artwork",
+    PayloadType = "LibraryArtworkResult", Execution = CommandExecution.Standard,
+    Description =
+        "Copies logo, cover, banner, hero and icon paths into RL_LIBRARY_ARTWORK so the library "
+        + "does not depend on another launcher's image files. Without --id every game is considered. "
+        + "Without --yes only previews the source and destination paths.",
+    Examples = new[]
+    {
+        "rl library artwork cache --id factorio",
+        "rl library artwork cache --yes",
+    })]
+public sealed class LibraryArtworkCacheCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryArtworkCacheInput>(
+        service, "library.artwork.cache");
+
+/// <summary>Input for caching local artwork.</summary>
+public sealed record LibraryArtworkCacheInput(
+    [property: Option("--id", help: "Cache one game; omit to consider the whole library.")]
+    string? Id = null,
+    [property: Flag("--yes", help: "Copy the images into the managed cache.",
+        Effect = ParamEffect.Write)]
+    bool Yes = false);
+
+/// <summary>Refreshes optional online metadata and artwork for one game.</summary>
+[Command("re.product/library.metadata.fetch", Summary = "Fetch online metadata",
+    PayloadType = "LibraryMetadataResult", Execution = CommandExecution.Standard,
+    Description =
+        "Fetches store metadata and artwork for a game imported from --from steam-apps. The only "
+        + "provider is steam. Without --yes the command only explains what would be fetched; "
+        + "artwork is stored in the managed artwork cache.",
+    Examples = new[] { "rl library metadata fetch steam-app --provider steam --yes" })]
+public sealed class LibraryMetadataFetchCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryMetadataFetchInput>(
+        service, "library.metadata.fetch");
+
+/// <summary>Input for an online metadata refresh.</summary>
+public sealed record LibraryMetadataFetchInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--provider", help: "Metadata provider; only 'steam' is supported.")]
+    string Provider = "steam",
+    [property: Flag("--yes", help: "Fetch and write metadata and artwork.",
         Effect = ParamEffect.Write)]
     bool Yes = false);
 
@@ -940,6 +988,10 @@ public static class LibraryCommandRegistration
             LibraryComponentStatusCommand, LibraryComponentStatusInput, ProductCommandResult>();
         builder.AddCommand<LibraryExportCommand, LibraryExportInput, ProductCommandResult>();
         builder.AddCommand<LibraryImportCommand, LibraryImportInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryArtworkCacheCommand, LibraryArtworkCacheInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryMetadataFetchCommand, LibraryMetadataFetchInput, ProductCommandResult>();
         builder.AddCommand<LibraryPlayCommand, LibraryPlayInput, ProductCommandResult>();
         builder.AddCommand<LibraryRunningCommand, LibraryRunningInput, ProductCommandResult>();
         builder.AddCommand<LibrarySessionsCommand, LibrarySessionsInput, ProductCommandResult>();
