@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using Re.Abi;
 using Re.Module.Sdk;
 using Re.Module.Testing;
+using Re.Platform.Local;
 using Re.Product;
 using Re.Testing;
 
@@ -189,6 +190,40 @@ public sealed class LibraryModuleTests
         var play = await host.RunAsync("library", "play", "missing", "--allow-launch");
         play.Succeeded.Should().BeFalse();
         play.StandardOutput.Should().Contain(LocalGameErrors.ExecutableMissing);
+    }
+
+    [Fact]
+    public async Task IndependentRepositoryInstancesCannotLoseAddsOrUpdates()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var database = Path.Combine(root, "product.db");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var first = new LibraryRepository(new SqliteAppStore(database));
+            var second = new LibraryRepository(new SqliteAppStore(database));
+            var game = new LocalGame("demo", "Demo", "/bin/true");
+
+            var adds = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
+                (index % 2 == 0 ? first : second).TryAddAsync(game)));
+            adds.Count(added => added).Should().Be(1);
+
+            var updates = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
+                (index % 2 == 0 ? first : second).UpdateAsync(
+                    "demo",
+                    current => current with { LaunchCount = current.LaunchCount + 1 })));
+
+            updates.Should().OnlyContain(current => current != null);
+            var stored = await first.GetAsync("demo");
+            stored.Should().NotBeNull();
+            stored!.LaunchCount.Should().Be(20);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

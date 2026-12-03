@@ -10,6 +10,7 @@ internal sealed class LibraryRepository(IStore store)
 {
     internal const string Kind = "library.game";
 
+    private readonly IStoreAtomic? _atomic = store as IStoreAtomic;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
 
     public async Task<IReadOnlyList<LocalGame>> ListAsync(CancellationToken ct = default)
@@ -30,10 +31,14 @@ internal sealed class LibraryRepository(IStore store)
     public Task<LocalGame?> GetAsync(string id, CancellationToken ct = default) =>
         store.GetAsync<LocalGame>(Entity(id), ct);
 
-    /// <summary>Adds only when the id is still free. The check and write share the repository gate
-    /// so two commands in one module process cannot both create the same id.</summary>
+    /// <summary>Adds only when the id is still free. An atomic store does the check and insert in
+    /// one transaction; a store without that capability falls back to this repository's gate.</summary>
     public async Task<bool> TryAddAsync(LocalGame game, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(game);
+        if (_atomic is not null)
+            return (await _atomic.TryAddAsync(Entity(game.Id), game, ct).ConfigureAwait(false)).Written;
+
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -49,14 +54,24 @@ internal sealed class LibraryRepository(IStore store)
         }
     }
 
-    /// <summary>Reads and updates one record under the same gate. Returns null when the entry was
-    /// removed while the caller was preparing the update.</summary>
+    /// <summary>Reads and updates one record atomically. Returns null when the entry was removed
+    /// before the update or when the store's address holds a different type.</summary>
     public async Task<LocalGame?> UpdateAsync(
         string id,
         Func<LocalGame, LocalGame> update,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(update);
+        if (_atomic is not null)
+        {
+            LocalGame? next = null;
+            var result = await _atomic.UpdateAsync<LocalGame>(
+                Entity(id),
+                current => next = update(current),
+                ct).ConfigureAwait(false);
+            return result.Written ? next : null;
+        }
+
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
