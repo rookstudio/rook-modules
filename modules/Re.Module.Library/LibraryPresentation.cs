@@ -51,6 +51,10 @@ internal static class LibraryPresentation
             artwork.Cover,
             Found(artwork.Cover),
             profile is null ? LibraryRunner.Native : DisplayRunner(profile.Runner),
+            profile is null ? LibraryRunnerKinds.Custom : LibraryRunner.Kind(profile),
+            profile?.WineArch,
+            profile?.DllOverridesOrEmpty.Keys.Order(StringComparer.Ordinal).ToArray() ?? [],
+            profile?.WrappersOrEmpty ?? [],
             profile?.Executable ?? "",
             profile?.WorkingDirectory,
             profile?.Prefix,
@@ -81,6 +85,10 @@ internal static class LibraryPresentation
             profile.Id,
             profile.Name,
             DisplayRunner(profile.Runner),
+            LibraryRunner.Kind(profile),
+            profile.WineArch,
+            profile.DllOverridesOrEmpty.Keys.Order(StringComparer.Ordinal).ToArray(),
+            profile.WrappersOrEmpty,
             profile.Executable,
             profile.WorkingDirectory,
             profile.Prefix,
@@ -111,6 +119,7 @@ internal static class LibraryPresentation
             game.Categories ?? [],
             game.Tags ?? [],
             status.Runner,
+            status.RunnerKind,
             game.ProfileList.Count,
             game.Favorite,
             game.Hidden,
@@ -208,7 +217,12 @@ internal static class LibraryPresentation
                     ProductPresentation.Fact(FetchIcon.Target, "Profile",
                         status.SelectedProfileId ?? status.DefaultProfileId ?? "none",
                         Emphasis.Info),
+                    ProductPresentation.Fact(FetchIcon.Target, "Runner",
+                        $"{status.RunnerKind} · {status.Runner}", Emphasis.Info),
                     ProductPresentation.Fact(FetchIcon.Play, "Command", status.Command),
+                    ProductPresentation.Fact(FetchIcon.Key, "DLL overrides",
+                        Join(status.DllOverrides)),
+                    ProductPresentation.Fact(FetchIcon.Key, "Wrappers", Join(status.Wrappers)),
                     ProductPresentation.Fact(FetchIcon.Key, "Environment",
                         Join(status.EnvironmentKeys)),
                     ProductPresentation.Fact(FetchIcon.Clock, "Last launch",
@@ -259,7 +273,7 @@ internal static class LibraryPresentation
             ProductPresentation.Cell(game.Name),
             ProductPresentation.Cell(
                 game.Year?.ToString(CultureInfo.InvariantCulture) ?? "—", Emphasis.Muted),
-            ProductPresentation.Cell(game.Runner, Emphasis.Info),
+            ProductPresentation.Cell(game.RunnerKind, Emphasis.Info),
             ProductPresentation.Cell(Playtime(game.PlaytimeSeconds), Emphasis.Muted),
             ProductPresentation.Cell(
                 Flags(game),
@@ -270,7 +284,7 @@ internal static class LibraryPresentation
         }).ToArray();
         return ProductPresentation.Table(
             "Local games",
-            ["Id", "Game", "Year", "Runner", "Playtime", "Flags", "State"],
+            ["Id", "Game", "Year", "Kind", "Playtime", "Flags", "State"],
             rows);
     }
 
@@ -373,6 +387,10 @@ internal static class LibraryPresentation
             profile.EnvironmentOrEmpty.Keys, StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(profile.Prefix))
             keys.Add("WINEPREFIX");
+        if (!string.IsNullOrWhiteSpace(profile.WineArch))
+            keys.Add("WINEARCH");
+        if (profile.DllOverridesOrEmpty.Count > 0)
+            keys.Add("WINEDLLOVERRIDES");
         return keys.ToArray();
     }
 

@@ -49,6 +49,8 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                     await ProfileRemoveAsync(value, ct).ConfigureAwait(false),
                 ("library.profile.use", LibraryProfileUseInput value) =>
                     await ProfileUseAsync(value, ct).ConfigureAwait(false),
+                ("library.prefix.init", LibraryPrefixInitInput value) =>
+                    await PrefixInitAsync(value, ct).ConfigureAwait(false),
                 ("library.export", LibraryExportInput value) => await ExportAsync(value, ct)
                     .ConfigureAwait(false),
                 ("library.import", LibraryImportInput value) => await ImportAsync(value, ct)
@@ -92,6 +94,10 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 input.Prefix,
                 input.Arguments,
                 input.Environment,
+                input.RunnerKind,
+                input.WineArch,
+                input.DllOverrides,
+                input.Wrappers,
                 isDefault: true,
                 out var profile,
                 out var profileError))
@@ -188,6 +194,39 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             }
         }
 
+        if (input.RunnerKind is { Length: > 0 } kind
+            && !LibraryRunnerKinds.IsKnown(LibraryRunnerKinds.Normalize(kind)))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid,
+                "Runner kind must be native, wine, proton, emulator or custom.");
+        }
+
+        if (input.WineArch is { Length: > 0 } arch && !IsWineArch(arch))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "Wine architecture must be win64 or win32.");
+        }
+
+        if (input.DllOverrides is not null)
+        {
+            try
+            {
+                LibraryText.EnvironmentAssignments(input.DllOverrides);
+            }
+            catch (ArgumentException exception)
+            {
+                return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
+            }
+        }
+
+        if (input.Wrappers is not null
+            && LibraryText.List(input.Wrappers).Any(string.IsNullOrWhiteSpace))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "Wrapper commands cannot be blank.");
+        }
+
         var name = input.Name is null ? game.Name : input.Name.Trim();
         if (name.Length == 0)
             return ProductCommandResult.Refusal(LocalGameErrors.Invalid, "A display name is required.");
@@ -238,17 +277,60 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             clear.Contains("banner") ? null : PathText(input.Banner, artwork.Banner),
             clear.Contains("hero") ? null : PathText(input.Hero, artwork.Hero),
             clear.Contains("icon") ? null : PathText(input.Icon, artwork.Icon));
+        var nextKind = input.RunnerKind is null
+            ? input.Runner is null
+                ? profile.RunnerKind
+                : LibraryRunnerKinds.Infer(input.Runner, null)
+            : LibraryRunnerKinds.Normalize(input.RunnerKind);
+        var nextRunner = input.Runner is null ? profile.Runner : NormalizeRunner(input.Runner);
+        if (input.Runner is null
+            && input.RunnerKind is not null
+            && nextKind is LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton
+            && (string.IsNullOrWhiteSpace(nextRunner)
+                || nextRunner.Equals(LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)))
+        {
+            nextRunner = nextKind == LibraryRunnerKinds.Wine ? "wine" : "proton";
+        }
+
+        var nextArch = clear.Contains("wine-arch")
+            ? null
+            : input.WineArch is null
+                ? profile.WineArch
+                : Optional(input.WineArch);
+        if (nextKind != LibraryRunnerKinds.Wine)
+            nextArch = null;
+        else if (string.IsNullOrWhiteSpace(nextArch))
+            nextArch = "win64";
+        var nextRunnerArguments = clear.Contains("runner-args")
+            ? null
+            : input.RunnerArguments is null
+                ? profile.RunnerArguments
+                : Optional(input.RunnerArguments);
+        if (nextKind == LibraryRunnerKinds.Proton
+            && string.IsNullOrWhiteSpace(nextRunnerArguments))
+        {
+            nextRunnerArguments = "run";
+        }
+
         var nextProfile = profile with
         {
             Executable = input.Executable is null
                 ? profile.Executable
                 : LibraryText.NormalizeProgram(input.Executable),
-            Runner = input.Runner is null ? profile.Runner : NormalizeRunner(input.Runner),
-            RunnerArguments = clear.Contains("runner-args")
+            Runner = nextRunner,
+            RunnerKind = nextKind,
+            WineArch = nextArch,
+            DllOverrides = clear.Contains("dll-override")
                 ? null
-                : input.RunnerArguments is null
-                    ? profile.RunnerArguments
-                    : Optional(input.RunnerArguments),
+                : input.DllOverrides is null
+                    ? profile.DllOverrides
+                    : OverridesOrNull(input.DllOverrides),
+            Wrappers = clear.Contains("wrapper")
+                ? null
+                : input.Wrappers is null
+                    ? profile.Wrappers
+                    : ListOrNull(input.Wrappers),
+            RunnerArguments = nextRunnerArguments,
             WorkingDirectory = clear.Contains("workdir")
                 ? null
                 : input.WorkingDirectory is null
@@ -381,6 +463,10 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 input.Prefix,
                 input.Arguments,
                 input.Environment,
+                input.RunnerKind,
+                input.WineArch,
+                input.DllOverrides,
+                input.Wrappers,
                 input.Default || game.ProfileList.Count == 0,
                 out var profile,
                 out var profileError))
@@ -451,6 +537,39 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             }
         }
 
+        if (input.RunnerKind is { Length: > 0 } kind
+            && !LibraryRunnerKinds.IsKnown(LibraryRunnerKinds.Normalize(kind)))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid,
+                "Runner kind must be native, wine, proton, emulator or custom.");
+        }
+
+        if (input.WineArch is { Length: > 0 } arch && !IsWineArch(arch))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "Wine architecture must be win64 or win32.");
+        }
+
+        if (input.DllOverrides is not null)
+        {
+            try
+            {
+                LibraryText.EnvironmentAssignments(input.DllOverrides);
+            }
+            catch (ArgumentException exception)
+            {
+                return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
+            }
+        }
+
+        if (input.Wrappers is not null
+            && LibraryText.List(input.Wrappers).Any(string.IsNullOrWhiteSpace))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "Wrapper commands cannot be blank.");
+        }
+
         LocalGame? updated = null;
         var result = await repository.UpdateAsync(
             gameId,
@@ -460,18 +579,62 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 {
                     if (!profile.Id.Equals(profileId, StringComparison.Ordinal))
                         return profile;
+                    var nextKind = input.RunnerKind is null
+                        ? input.Runner is null
+                            ? profile.RunnerKind
+                            : LibraryRunnerKinds.Infer(input.Runner, null)
+                        : LibraryRunnerKinds.Normalize(input.RunnerKind);
+                    var nextRunner = input.Runner is null
+                        ? profile.Runner
+                        : NormalizeRunner(input.Runner);
+                    if (input.Runner is null
+                        && input.RunnerKind is not null
+                        && nextKind is LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton
+                        && (string.IsNullOrWhiteSpace(nextRunner)
+                            || nextRunner.Equals(
+                                LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        nextRunner = nextKind == LibraryRunnerKinds.Wine ? "wine" : "proton";
+                    }
+
+                    var nextArch = clear.Contains("wine-arch")
+                        ? null
+                        : input.WineArch is null
+                            ? profile.WineArch
+                            : Optional(input.WineArch);
+                    if (nextKind != LibraryRunnerKinds.Wine)
+                        nextArch = null;
+                    else if (string.IsNullOrWhiteSpace(nextArch))
+                        nextArch = "win64";
+                    var nextRunnerArguments = clear.Contains("runner-args")
+                        ? null
+                        : Text(input.RunnerArguments, profile.RunnerArguments);
+                    if (nextKind == LibraryRunnerKinds.Proton
+                        && string.IsNullOrWhiteSpace(nextRunnerArguments))
+                    {
+                        nextRunnerArguments = "run";
+                    }
+
                     return profile with
                     {
                         Name = input.Name is null ? profile.Name : input.Name.Trim(),
                         Executable = input.Executable is null
                             ? profile.Executable
                             : LibraryText.NormalizeProgram(input.Executable),
-                        Runner = input.Runner is null
-                            ? profile.Runner
-                            : NormalizeRunner(input.Runner),
-                        RunnerArguments = clear.Contains("runner-args")
+                        Runner = nextRunner,
+                        RunnerKind = nextKind,
+                        WineArch = nextArch,
+                        DllOverrides = clear.Contains("dll-override")
                             ? null
-                            : Text(input.RunnerArguments, profile.RunnerArguments),
+                            : input.DllOverrides is null
+                                ? profile.DllOverrides
+                                : OverridesOrNull(input.DllOverrides),
+                        Wrappers = clear.Contains("wrapper")
+                            ? null
+                            : input.Wrappers is null
+                                ? profile.Wrappers
+                                : ListOrNull(input.Wrappers),
+                        RunnerArguments = nextRunnerArguments,
                         WorkingDirectory = clear.Contains("workdir")
                             ? null
                             : input.WorkingDirectory is null
@@ -582,6 +745,143 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             return NotFound(gameId);
         return StatusResult(updated, updated.FindProfile(profileId));
     }
+
+    private async Task<ProductCommandResult> PrefixInitAsync(
+        LibraryPrefixInitInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(id);
+        var profile = game.FindProfile(input.Profile);
+        if (profile is null)
+            return ProfileNotFound(input.Profile ?? "");
+        if (string.IsNullOrWhiteSpace(profile.Prefix))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.PrefixMissing,
+                "The selected profile has no prefix. Set --prefix before initializing it.");
+        }
+
+        if (LibraryRunner.Kind(profile) != LibraryRunnerKinds.Wine)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.PrefixUnsupported,
+                "Only a wine profile can be initialized with wineboot.");
+        }
+
+        var spec = LibraryRunner.BuildPrefixInit(profile);
+        var status = LibraryPresentation.StatusOf(game, profile);
+        if (!input.Yes)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Action", "prefix.init"),
+                new("Profile", profile.Id),
+                new("Prefix", profile.Prefix),
+                new("Command", spec.Display),
+                new("Consent", "Re-run with --yes to create and initialize the prefix."),
+                new("Next", PrefixInitCommand(id, profile.Id)),
+            };
+            return new RichProductResult(
+                true, previewFields, ProductPanel("Wine prefix preview", previewFields),
+                new LocalGameActionResult(
+                    false, true, "prefix.init", id, profile.Id, null, spec.Display,
+                    null, null, null, PrefixInitCommand(id, profile.Id), status));
+        }
+
+        string? processId;
+        int exitCode;
+        try
+        {
+            Directory.CreateDirectory(profile.Prefix);
+            using var process = Process.Start(LibraryRunner.StartInfo(spec));
+            if (process is null)
+            {
+                return PrefixFailure(
+                    id, profile, spec, "The operating system did not start wineboot.");
+            }
+
+            processId = process.Id.ToString(CultureInfo.InvariantCulture);
+            if (!process.WaitForExit(120_000))
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception exception) when (exception is
+                    InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // The timeout diagnostic remains the useful result.
+                }
+
+                return PrefixFailure(
+                    id, profile, spec, "wineboot did not finish within 120 seconds.");
+            }
+
+            exitCode = process.ExitCode;
+        }
+        catch (Exception exception) when (exception is
+            System.ComponentModel.Win32Exception
+            or InvalidOperationException
+            or IOException
+            or UnauthorizedAccessException)
+        {
+            return PrefixFailure(id, profile, spec, exception.Message);
+        }
+
+        if (exitCode != 0)
+        {
+            return PrefixFailure(
+                id, profile, spec, $"wineboot exited with code {exitCode}.");
+        }
+
+        var refreshed = await repository.GetAsync(id, ct).ConfigureAwait(false) ?? game;
+        var refreshedProfile = refreshed.FindProfile(profile.Id) ?? profile;
+        var refreshedStatus = LibraryPresentation.StatusOf(refreshed, refreshedProfile);
+        var fields = new List<ResultField>
+        {
+            new("Action", "prefix.init"),
+            new("Profile", profile.Id),
+            new("Prefix", profile.Prefix),
+            new("Process id", processId),
+            new("Command", spec.Display),
+            new("State", "wineboot completed; the prefix exists."),
+            new("Next", LibraryPresentation.StatusCommand(refreshed, refreshedProfile)),
+        };
+        return new RichProductResult(
+            true, fields, ProductPanel("Wine prefix initialized", fields),
+            new LocalGameActionResult(
+                true, false, "prefix.init", id, profile.Id, processId, spec.Display,
+                null, null, null, LibraryPresentation.StatusCommand(refreshed, refreshedProfile),
+                refreshedStatus));
+    }
+
+    private static ProductCommandResult PrefixFailure(
+        string id,
+        LocalLaunchProfile profile,
+        LocalLaunchSpec spec,
+        string error)
+    {
+        var fields = new List<ResultField>
+        {
+            new("Action", "prefix.init"),
+            new("Profile", profile.Id),
+            new("Prefix", profile.Prefix ?? "none"),
+            new("Command", spec.Display),
+            new("Error code", LocalGameErrors.PrefixFailed),
+            new("Error", error),
+        };
+        return new RichProductResult(
+            false, fields, ProductPanel("Wine prefix refused", fields),
+            new LocalGameActionResult(
+                false, false, "prefix.init", id, profile.Id, null, spec.Display,
+                LocalGameErrors.PrefixFailed, error, null, null, null));
+    }
+
+    private static string PrefixInitCommand(string id, string profileId) =>
+        $"rl library prefix init {id} --profile {profileId} --yes";
 
     private async Task<ProductCommandResult> ExportAsync(
         LibraryExportInput input,
@@ -1037,6 +1337,12 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             && !EqualsText(
                 LibraryPresentation.DisplayRunner(game.DefaultProfile?.Runner), runner))
             return false;
+        if (input.RunnerKind is { Length: > 0 } kind)
+        {
+            var profile = game.DefaultProfile;
+            if (profile is null || !EqualsText(LibraryRunner.Kind(profile), kind))
+                return false;
+        }
         if (input.Query is { Length: > 0 } query)
         {
             var haystack = string.Join(
@@ -1092,6 +1398,10 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         string? prefix,
         string? arguments,
         string? environment,
+        string? runnerKind,
+        string? wineArch,
+        string? dllOverrides,
+        string? wrappers,
         bool isDefault,
         out LocalLaunchProfile profile,
         out string error)
@@ -1118,10 +1428,41 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             return false;
         }
 
+        var kind = LibraryRunnerKinds.Infer(runner, runnerKind);
+        if (!LibraryRunnerKinds.IsKnown(kind))
+        {
+            error = "Runner kind must be native, wine, proton, emulator or custom.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(runner)
+            && kind is LibraryRunnerKinds.Emulator or LibraryRunnerKinds.Custom)
+        {
+            error = "A runner is required for the emulator and custom kinds.";
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(wineArch))
+        {
+            if (!IsWineArch(wineArch))
+            {
+                error = "Wine architecture must be win64 or win32.";
+                return false;
+            }
+
+            if (kind != LibraryRunnerKinds.Wine)
+            {
+                error = "Wine architecture only applies to a wine profile.";
+                return false;
+            }
+        }
+
         IReadOnlyDictionary<string, string> assignments;
+        IReadOnlyDictionary<string, string> overrides;
         try
         {
             assignments = LibraryText.EnvironmentAssignments(environment);
+            overrides = LibraryText.EnvironmentAssignments(dllOverrides);
         }
         catch (ArgumentException exception)
         {
@@ -1129,17 +1470,39 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             return false;
         }
 
+        var wrapperList = LibraryText.List(wrappers);
+        if (wrapperList.Any(string.IsNullOrWhiteSpace))
+        {
+            error = "Wrapper commands cannot be blank.";
+            return false;
+        }
+
+        var effectiveArguments = Optional(runnerArguments);
+        if (kind == LibraryRunnerKinds.Proton && effectiveArguments is null)
+            effectiveArguments = "run";
+
+        var normalizedRunner = NormalizeRunner(runner);
+        if (string.IsNullOrWhiteSpace(runner)
+            && kind is LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton)
+        {
+            normalizedRunner = kind == LibraryRunnerKinds.Wine ? "wine" : "proton";
+        }
+
         profile = new LocalLaunchProfile(
             id,
             profileName,
             program,
-            NormalizeRunner(runner),
-            Optional(runnerArguments),
+            normalizedRunner,
+            effectiveArguments,
             DirectoryPath(workingDirectory),
             DirectoryPath(prefix),
             Optional(arguments),
             assignments.Count == 0 ? null : assignments,
-            isDefault);
+            isDefault,
+            kind,
+            kind == LibraryRunnerKinds.Wine ? Optional(wineArch) ?? "win64" : null,
+            overrides.Count == 0 ? null : overrides,
+            wrapperList.Count == 0 ? null : wrapperList);
         return true;
     }
 
@@ -1168,12 +1531,14 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             if (field is not ("sort-name" or "year" or "developer" or "publisher"
                 or "platform" or "genre" or "description" or "categories" or "tags"
                 or "notes" or "logo" or "cover" or "banner" or "hero" or "icon"
+                or "wine-arch" or "dll-override" or "wrapper"
                 or "runner-args" or "workdir" or "prefix" or "args" or "env"))
             {
                 throw new ArgumentException(
                     $"Unknown clear field '{field}'. Use sort-name, year, developer, publisher, "
                     + "platform, genre, description, categories, tags, notes, logo, cover, banner, "
-                    + "hero, icon, runner-args, workdir, prefix, args or env.",
+                    + "hero, icon, wine-arch, dll-override, wrapper, runner-args, workdir, prefix, "
+                    + "args or env.",
                     nameof(value));
             }
 
@@ -1191,11 +1556,12 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         foreach (var field in value.Split(
             ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (field is not ("runner-args" or "workdir" or "prefix" or "args" or "env"))
+            if (field is not ("wine-arch" or "dll-override" or "wrapper"
+                or "runner-args" or "workdir" or "prefix" or "args" or "env"))
             {
                 throw new ArgumentException(
-                    $"Unknown profile clear field '{field}'. Use runner-args, workdir, prefix, "
-                    + "args or env.",
+                    $"Unknown profile clear field '{field}'. Use wine-arch, dll-override, wrapper, "
+                    + "runner-args, workdir, prefix, args or env.",
                     nameof(value));
             }
 
@@ -1222,6 +1588,9 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             || clear.Contains("banner") && input.Banner is not null
             || clear.Contains("hero") && input.Hero is not null
             || clear.Contains("icon") && input.Icon is not null
+            || clear.Contains("wine-arch") && input.WineArch is not null
+            || clear.Contains("dll-override") && input.DllOverrides is not null
+            || clear.Contains("wrapper") && input.Wrappers is not null
             || clear.Contains("runner-args") && input.RunnerArguments is not null
             || clear.Contains("workdir") && input.WorkingDirectory is not null
             || clear.Contains("prefix") && input.Prefix is not null
@@ -1233,7 +1602,10 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         LibraryProfileSetInput input,
         HashSet<string> clear)
     {
-        return clear.Contains("runner-args") && input.RunnerArguments is not null
+        return clear.Contains("wine-arch") && input.WineArch is not null
+            || clear.Contains("dll-override") && input.DllOverrides is not null
+            || clear.Contains("wrapper") && input.Wrappers is not null
+            || clear.Contains("runner-args") && input.RunnerArguments is not null
             || clear.Contains("workdir") && input.WorkingDirectory is not null
             || clear.Contains("prefix") && input.Prefix is not null
             || clear.Contains("args") && input.Arguments is not null
@@ -1292,6 +1664,15 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         return command is null
             ? detail ?? "—"
             : $"{detail ?? "—"}; command: {command}";
+    }
+
+    private static bool IsWineArch(string? value) =>
+        value is "win32" or "win64";
+
+    private static IReadOnlyDictionary<string, string>? OverridesOrNull(string? value)
+    {
+        var overrides = LibraryText.EnvironmentAssignments(value);
+        return overrides.Count == 0 ? null : overrides;
     }
 
     private static bool IsValidId(string value)

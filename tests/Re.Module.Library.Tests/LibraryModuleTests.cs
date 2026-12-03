@@ -38,6 +38,7 @@ public sealed class LibraryModuleTests
                 "re.product/library.profile.set",
                 "re.product/library.profile.remove",
                 "re.product/library.profile.use",
+                "re.product/library.prefix.init",
                 "re.product/library.export",
                 "re.product/library.import",
                 "re.product/library.play",
@@ -404,6 +405,7 @@ public sealed class LibraryModuleTests
         var statusPayload = Payload(status.StandardOutput);
         statusPayload.GetProperty("name").GetString().Should().Be("Skyrim");
         statusPayload.GetProperty("runner").GetString().Should().Be("wine");
+        statusPayload.GetProperty("runnerKind").GetString().Should().Be("wine");
         statusPayload.GetProperty("command").GetString().Should().Be("wine /bin/true --foo");
         statusPayload.GetProperty("logoPath").GetString().Should().Be(icon);
 
@@ -682,6 +684,105 @@ public sealed class LibraryModuleTests
         var result = await host.RunAsync("library", "list", "--sort", "nope");
         result.Succeeded.Should().BeFalse();
         result.StandardOutput.Should().Contain(LocalGameErrors.Invalid);
+    }
+
+    [Fact]
+    public async Task WineKindCarriesArchitectureAndDllOverrides()
+    {
+        var prefix = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"), "wine");
+        await using var host = await StartAsync(new ModuleServices());
+
+        var add = await host.RunAsync(
+            "library", "add", "skyrim", "--name", "Skyrim", "--runner", "/bin/echo",
+            "--runner-kind", "wine", "--wine-arch", "win32", "--prefix", prefix,
+            "--dll-override", "d3d11=n;dxgi=b", "--executable", "/bin/true");
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "status", "skyrim")).StandardOutput);
+        status.GetProperty("runnerKind").GetString().Should().Be("wine");
+        status.GetProperty("wineArch").GetString().Should().Be("win32");
+        status.GetProperty("dllOverrides").EnumerateArray()
+            .Select(value => value.GetString()).Should().BeEquivalentTo(["d3d11", "dxgi"]);
+        status.GetProperty("environmentKeys").EnumerateArray()
+            .Select(value => value.GetString()).Should()
+            .BeEquivalentTo(["WINEARCH", "WINEDLLOVERRIDES", "WINEPREFIX"]);
+        status.GetProperty("command").GetString().Should().Be("/bin/echo /bin/true");
+
+        (await host.RunAsync(
+            "library", "add", "default-wine", "--name", "Default Wine",
+            "--runner-kind", "wine", "--executable", "/bin/true")).Succeeded.Should().BeTrue();
+        var defaultWine = Payload((await host.RunAsync(
+            "--json", "library", "status", "default-wine")).StandardOutput);
+        defaultWine.GetProperty("runner").GetString().Should().Be("wine");
+        defaultWine.GetProperty("runnerKind").GetString().Should().Be("wine");
+        defaultWine.GetProperty("command").GetString().Should().Be("wine /bin/true");
+    }
+
+    [Fact]
+    public async Task ProtonGetsRunAndWrapperPrecedesTheProgram()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "proton", "--name", "Proton", "--runner", "/bin/echo",
+            "--runner-kind", "proton", "--executable", "/bin/true", "--args", "--foo"))
+            .Succeeded.Should().BeTrue();
+
+        var proton = Payload((await host.RunAsync(
+            "--json", "library", "status", "proton")).StandardOutput);
+        proton.GetProperty("command").GetString().Should()
+            .Be("/bin/echo run /bin/true --foo");
+
+        (await host.RunAsync(
+            "library", "add", "wrapped", "--name", "Wrapped", "--executable", "/bin/true",
+            "--wrapper", "/bin/echo,/bin/true")).Succeeded.Should().BeTrue();
+
+        var wrapped = Payload((await host.RunAsync(
+            "--json", "library", "status", "wrapped")).StandardOutput);
+        wrapped.GetProperty("wrappers").EnumerateArray()
+            .Select(value => value.GetString()).Should()
+            .BeEquivalentTo(["/bin/echo", "/bin/true"]);
+        wrapped.GetProperty("command").GetString().Should()
+            .Be("/bin/echo /bin/true /bin/true");
+    }
+
+    [Fact]
+    public async Task PrefixInitCreatesTheDirectoryAndRunsWineboot()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var prefix = Path.Combine(root, "prefix");
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "skyrim", "--name", "Skyrim", "--runner", "/bin/true",
+            "--runner-kind", "wine", "--prefix", prefix, "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+
+        var preview = await host.RunAsync("library", "prefix", "init", "skyrim");
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        Directory.Exists(prefix).Should().BeFalse();
+
+        var init = await host.RunAsync("library", "prefix", "init", "skyrim", "--yes");
+        init.Succeeded.Should().BeTrue(init.StandardOutput + init.StandardError);
+        Directory.Exists(prefix).Should().BeTrue();
+        var payload = Payload((await host.RunAsync(
+            "--json", "library", "status", "skyrim")).StandardOutput);
+        payload.GetProperty("prefixFound").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task PrefixInitRefusesASeparateNonWineRunner()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "native", "--name", "Native", "--executable", "/bin/true",
+            "--prefix", Path.Combine(Path.GetTempPath(), "re-library-tests", "native")))
+            .Succeeded.Should().BeTrue();
+
+        var init = await host.RunAsync("library", "prefix", "init", "native", "--yes");
+        init.Succeeded.Should().BeFalse();
+        init.StandardOutput.Should().Contain(LocalGameErrors.PrefixUnsupported);
     }
 
     private static void CreateLutrisDatabase(string path, string configPath)

@@ -19,25 +19,59 @@ internal sealed record LocalLaunchSpec(
     IReadOnlyDictionary<string, string> Environment,
     string Display);
 
-/// <summary>The runner seam: direct native starts, or any external runner such as Wine, Proton,
+/// <summary>The stable runner kinds a profile can name.</summary>
+internal static class LibraryRunnerKinds
+{
+    internal const string Native = "native";
+    internal const string Wine = "wine";
+    internal const string Proton = "proton";
+    internal const string Emulator = "emulator";
+    internal const string Custom = "custom";
+
+    internal static bool IsKnown(string? kind) =>
+        kind is Native or Wine or Proton or Emulator or Custom;
+
+    internal static string Normalize(string? kind) =>
+        string.IsNullOrWhiteSpace(kind) ? Custom : kind.Trim().ToLowerInvariant();
+
+    internal static string Infer(string? runner, string? requested)
+    {
+        if (!string.IsNullOrWhiteSpace(requested))
+            return Normalize(requested);
+        if (string.IsNullOrWhiteSpace(runner)
+            || runner.Equals(LibraryRunner.Native, StringComparison.OrdinalIgnoreCase))
+            return Native;
+        var name = Path.GetFileNameWithoutExtension(runner).ToLowerInvariant();
+        return name.Contains("proton", StringComparison.Ordinal)
+            ? Proton
+            : name.Contains("wine", StringComparison.Ordinal)
+                ? Wine
+                : Custom;
+    }
+}
+
+/// <summary>The runner seam: direct native starts, or an external runner such as Wine, Proton,
 /// RetroArch or a wrapper script. The game executable is passed as one argument, never shell
 /// interpolated.</summary>
 internal static class LibraryRunner
 {
-    internal const string Native = "native";
+    internal const string Native = LibraryRunnerKinds.Native;
 
     internal static LocalReadiness Inspect(LocalLaunchProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        var runner = string.IsNullOrWhiteSpace(profile.Runner) ? Native : profile.Runner;
-        var native = runner.Equals(Native, StringComparison.OrdinalIgnoreCase);
+        var kind = Kind(profile);
+        var runner = RunnerFor(kind, profile.Runner);
+        var native = kind.Equals(LibraryRunnerKinds.Native, StringComparison.Ordinal)
+            || runner.Equals(Native, StringComparison.OrdinalIgnoreCase);
         // A non-native runner receives the game file as an argument. Wine/Proton game files are
         // Windows PE files and are normally not executable Unix files, so only the runner itself
         // needs the execute bit; the game file only has to exist.
         var executableFound = native
             ? ProgramExists(profile.Executable)
             : FileOrPathExists(profile.Executable);
-        var runnerFound = native || ProgramExists(runner);
+        var missingWrapper = profile.WrappersOrEmpty.FirstOrDefault(wrapper => !ProgramExists(wrapper));
+        var runnerFound = (native || ProgramExists(runner)) && missingWrapper is null;
         var workingDirectoryFound = string.IsNullOrWhiteSpace(profile.WorkingDirectory)
             || Directory.Exists(profile.WorkingDirectory);
         var prefixFound = string.IsNullOrWhiteSpace(profile.Prefix)
@@ -45,13 +79,15 @@ internal static class LibraryRunner
         var ready = executableFound && runnerFound && workingDirectoryFound;
         var summary = !executableFound
             ? $"Executable not found: {profile.Executable}"
-            : !runnerFound
-                ? $"Runner not found: {runner}"
-                : !workingDirectoryFound
-                    ? $"Working directory not found: {profile.WorkingDirectory}"
-                    : native
-                        ? "Ready; starts the executable directly."
-                        : $"Ready; starts through {runner}.";
+            : missingWrapper is not null
+                ? $"Wrapper not found: {missingWrapper}"
+                : !runnerFound
+                    ? $"Runner not found: {runner}"
+                    : !workingDirectoryFound
+                        ? $"Working directory not found: {profile.WorkingDirectory}"
+                        : native
+                            ? "Ready; starts the executable directly."
+                            : $"Ready; starts through {runner}.";
         return new LocalReadiness(
             executableFound, runnerFound, workingDirectoryFound, prefixFound, ready, summary);
     }
@@ -62,14 +98,24 @@ internal static class LibraryRunner
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(extraArguments);
-        var runner = string.IsNullOrWhiteSpace(profile.Runner) ? Native : profile.Runner;
+        var kind = Kind(profile);
+        var runner = RunnerFor(kind, profile.Runner);
         var gameArguments = LibraryText.Split(profile.Arguments);
         var arguments = new List<string>();
         var program = profile.Executable;
-        if (!runner.Equals(Native, StringComparison.OrdinalIgnoreCase))
+        if (!kind.Equals(LibraryRunnerKinds.Native, StringComparison.Ordinal))
         {
             program = runner;
-            arguments.AddRange(LibraryText.Split(profile.RunnerArguments));
+            if (kind.Equals(LibraryRunnerKinds.Proton, StringComparison.Ordinal)
+                && string.IsNullOrWhiteSpace(profile.RunnerArguments))
+            {
+                arguments.Add("run");
+            }
+            else
+            {
+                arguments.AddRange(LibraryText.Split(profile.RunnerArguments));
+            }
+
             arguments.Add(profile.Executable);
         }
 
@@ -79,7 +125,33 @@ internal static class LibraryRunner
         var environment = new Dictionary<string, string>(
             profile.EnvironmentOrEmpty, StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(profile.Prefix))
+        {
             environment["WINEPREFIX"] = profile.Prefix;
+            if (kind.Equals(LibraryRunnerKinds.Proton, StringComparison.Ordinal))
+                environment["STEAM_COMPAT_DATA_PATH"] = profile.Prefix;
+        }
+
+        if (kind.Equals(LibraryRunnerKinds.Wine, StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(profile.WineArch))
+        {
+            environment["WINEARCH"] = profile.WineArch;
+        }
+
+        if (profile.DllOverridesOrEmpty.Count > 0)
+        {
+            environment["WINEDLLOVERRIDES"] = string.Join(
+                ';',
+                profile.DllOverridesOrEmpty
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => pair.Key + "=" + pair.Value));
+        }
+
+        foreach (var wrapper in profile.WrappersOrEmpty.Reverse())
+        {
+            arguments.Insert(0, program);
+            program = wrapper;
+        }
+
         var workingDirectory = string.IsNullOrWhiteSpace(profile.WorkingDirectory)
             ? DirectoryOf(profile.Executable)
             : profile.WorkingDirectory;
@@ -87,6 +159,36 @@ internal static class LibraryRunner
             program,
             arguments,
             workingDirectory,
+            environment,
+            LibraryText.Command(program, arguments));
+    }
+
+    /// <summary>Builds the one command that initializes a Wine prefix. Proton owns its prefix
+    /// creation through <c>proton run</c>, so only a Wine profile can be initialized here.</summary>
+    internal static LocalLaunchSpec BuildPrefixInit(LocalLaunchProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (Kind(profile) != LibraryRunnerKinds.Wine)
+        {
+            throw new InvalidOperationException(
+                "Only a wine profile can initialize a prefix with wineboot.");
+        }
+
+        if (string.IsNullOrWhiteSpace(profile.Prefix))
+            throw new InvalidOperationException("The profile has no prefix.");
+
+        var program = string.IsNullOrWhiteSpace(profile.Runner) ? "wine" : profile.Runner;
+        var arguments = new List<string> { "wineboot", "-u" };
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["WINEPREFIX"] = profile.Prefix,
+        };
+        if (!string.IsNullOrWhiteSpace(profile.WineArch))
+            environment["WINEARCH"] = profile.WineArch;
+        return new LocalLaunchSpec(
+            program,
+            arguments,
+            profile.Prefix,
             environment,
             LibraryText.Command(program, arguments));
     }
@@ -105,6 +207,19 @@ internal static class LibraryRunner
             start.Environment[key] = value;
         return start;
     }
+
+    internal static string Kind(LocalLaunchProfile profile) =>
+        LibraryRunnerKinds.Infer(profile.Runner, profile.RunnerKind);
+
+    internal static string RunnerFor(string kind, string? runner) =>
+        !string.IsNullOrWhiteSpace(runner)
+            ? runner
+            : kind switch
+            {
+                LibraryRunnerKinds.Wine => "wine",
+                LibraryRunnerKinds.Proton => "proton",
+                _ => Native,
+            };
 
     internal static bool ProgramExists(string value) => Lookup(value, requireExecutable: true);
 

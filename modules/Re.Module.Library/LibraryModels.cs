@@ -97,7 +97,11 @@ public sealed record LocalLaunchProfile(
     string? Prefix = null,
     string? Arguments = null,
     IReadOnlyDictionary<string, string>? Environment = null,
-    bool IsDefault = false)
+    bool IsDefault = false,
+    string RunnerKind = "",
+    string? WineArch = null,
+    IReadOnlyDictionary<string, string>? DllOverrides = null,
+    IReadOnlyList<string>? Wrappers = null)
 {
     private static readonly IReadOnlyDictionary<string, string> EmptyEnvironment =
         new Dictionary<string, string>(StringComparer.Ordinal);
@@ -106,6 +110,13 @@ public sealed record LocalLaunchProfile(
     [JsonIgnore]
     public IReadOnlyDictionary<string, string> EnvironmentOrEmpty =>
         Environment ?? EmptyEnvironment;
+
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, string> DllOverridesOrEmpty =>
+        DllOverrides ?? EmptyEnvironment;
+
+    [JsonIgnore]
+    public IReadOnlyList<string> WrappersOrEmpty => Wrappers ?? [];
 }
 
 /// <summary>One row in the local library listing.</summary>
@@ -120,6 +131,7 @@ public sealed record LocalGameView(
     IReadOnlyList<string> Categories,
     IReadOnlyList<string> Tags,
     string Runner,
+    string RunnerKind,
     int ProfileCount,
     bool Favorite,
     bool Hidden,
@@ -139,6 +151,10 @@ public sealed record LocalLaunchProfileStatus(
     string Id,
     string Name,
     string Runner,
+    string RunnerKind,
+    string? WineArch,
+    IReadOnlyList<string> DllOverrides,
+    IReadOnlyList<string> Wrappers,
     string Executable,
     string? WorkingDirectory,
     string? Prefix,
@@ -175,6 +191,10 @@ public sealed record LocalGameStatus(
     string? CoverPath,
     bool CoverFound,
     string Runner,
+    string RunnerKind,
+    string? WineArch,
+    IReadOnlyList<string> DllOverrides,
+    IReadOnlyList<string> Wrappers,
     string Executable,
     string? WorkingDirectory,
     string? Prefix,
@@ -292,4 +312,13 @@ public static class LocalGameErrors
 
     /// <summary>An export document is absent, unreadable or has an unsupported schema.</summary>
     public const string ExportInvalid = "library.export-invalid";
+
+    /// <summary>A prefix command was requested for a profile without a prefix.</summary>
+    public const string PrefixMissing = "library.prefix-missing";
+
+    /// <summary>The selected runner kind cannot initialize a prefix.</summary>
+    public const string PrefixUnsupported = "library.prefix-unsupported";
+
+    /// <summary>The prefix initializer exited non-zero or did not start.</summary>
+    public const string PrefixFailed = "library.prefix-failed";
 }

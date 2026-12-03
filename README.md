@@ -73,8 +73,10 @@ does not download or install the game:
 ```bash
 rl library add factorio --name Factorio --executable ~/Games/factorio/bin/x64/factorio \
   --year 2020 --developer Wube --genre simulation,automation --category sim --favorite
-rl library add skyrim --name Skyrim --runner wine --prefix ~/.wine/skyrim \
-  --executable ~/Games/skyrim/TESV.exe --env 'WINEDLLOVERRIDES=d3d11=n'
+rl library add skyrim --name Skyrim --runner wine --runner-kind wine \
+  --prefix ~/.wine/skyrim --wine-arch win64 --dll-override 'd3d11=n' \
+  --wrapper gamemoderun --executable ~/Games/skyrim/TESV.exe
+rl library prefix init skyrim --yes
 rl library profile add factorio modded --name Modded --executable ~/Games/factorio/bin/x64/factorio \
   --args '-m mods'
 rl library profile use factorio modded
@@ -88,8 +90,14 @@ rl library remove factorio --yes
 
 Each game can carry year, developer, publisher, platform, genres, description, categories, tags,
 notes, favorite/hidden flags and local logo/cover/banner/hero/icon paths. `--runner` accepts any
-executable: Wine, a Proton script, RetroArch, a wrapper script, or a launcher. `--runner-args` is
-inserted before the game executable; `--args` follows it. A prefix sets `WINEPREFIX`.
+executable: Wine, a Proton script, RetroArch, a wrapper script, or a launcher. `--runner-kind`
+selects `native`, `wine`, `proton`, `emulator` or `custom`; when omitted it is inferred from
+`--runner`. `--runner-args` is inserted before the game executable; `--args` follows it.
+
+A wine profile adds `WINEPREFIX`, `WINEARCH` and `WINEDLLOVERRIDES` to the launch. Proton defaults
+to `run` and receives `STEAM_COMPAT_DATA_PATH` when a prefix is set. `--wrapper` applies command
+wrappers in order, such as `gamemoderun,mangohud`. `rl library prefix init` runs `wineboot -u` and
+waits for it; only wine profiles are supported, because Proton owns its own prefix lifecycle.
 
 A game owns one or more named launch profiles. The first profile is the default; `profile add`,
 `profile set`, `profile remove` and `profile use` manage the rest. `list` hides hidden games unless

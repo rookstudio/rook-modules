@@ -78,7 +78,8 @@ internal static class LutrisImport
                 NormalizeDirectory(config.Prefix),
                 Trimmed(config.Arguments),
                 environment,
-                IsDefault: true);
+                IsDefault: true,
+                RunnerKind: KindOf(runner));
             var game = new LocalGame(
                 id,
                 name,
@@ -258,6 +259,15 @@ internal static class LutrisImport
             id = $"{baseId}-{suffix++}";
         return id;
     }
+
+    private static string KindOf(string runner) => runner switch
+    {
+        LibraryRunner.Native => LibraryRunnerKinds.Native,
+        "wine" => LibraryRunnerKinds.Wine,
+        "retroarch" or "dosbox" or "scummvm" or "pcsx2" or "dolphin" =>
+            LibraryRunnerKinds.Emulator,
+        _ => LibraryRunnerKinds.Custom,
+    };
 
     private static string? MapRunner(string? runner)
     {

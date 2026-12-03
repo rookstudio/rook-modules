@@ -36,6 +36,17 @@ public sealed record LibraryAddInput(
     [property: Option("--runner", help:
         "External runner command or path; omit for a direct native start.")]
     string? Runner = null,
+    [property: Option("--runner-kind", help:
+        "native, wine, proton, emulator or custom; inferred from --runner when omitted.")]
+    string? RunnerKind = null,
+    [property: Option("--wine-arch", help: "Wine prefix architecture: win64 (default) or win32.")]
+    string? WineArch = null,
+    [property: Option("--dll-override", help:
+        "Semicolon-separated Wine DLL overrides, such as 'd3d11=n;dxgi=b'.")]
+    string? DllOverrides = null,
+    [property: Option("--wrapper", help:
+        "Comma-separated wrapper commands applied in order, such as 'gamemoderun,mangohud'.")]
+    string? Wrappers = null,
     [property: Option("--runner-args", help:
         "Quoted arguments inserted before the game executable, such as 'run' for Proton.")]
     string? RunnerArguments = null,
@@ -110,6 +121,13 @@ public sealed record LibrarySetInput(
     string? Executable = null,
     [property: Option("--runner", help: "New runner; use 'native' for a direct start.")]
     string? Runner = null,
+    [property: Option("--runner-kind", help: "New runner kind.")] string? RunnerKind = null,
+    [property: Option("--wine-arch", help: "New Wine architecture: win64 or win32.")]
+    string? WineArch = null,
+    [property: Option("--dll-override", help: "New semicolon-separated DLL overrides.")]
+    string? DllOverrides = null,
+    [property: Option("--wrapper", help: "New comma-separated wrapper commands.")]
+    string? Wrappers = null,
     [property: Option("--runner-args", help: "New arguments inserted before the executable.")]
     string? RunnerArguments = null,
     [property: Option("--workdir", help: "New working directory.")]
@@ -138,8 +156,8 @@ public sealed record LibrarySetInput(
     [property: Flag("--no-hidden", help: "Show in the default listing.")] bool NoHidden = false,
     [property: Option("--clear", help:
         "Comma-separated optional fields to clear: sort-name, year, developer, publisher, platform, "
-        + "genre, description, categories, tags, notes, logo, cover, banner, hero, icon, runner-args, "
-        + "workdir, prefix, args or env.")]
+        + "genre, description, categories, tags, notes, logo, cover, banner, hero, icon, wine-arch, "
+        + "dll-override, wrapper, runner-args, workdir, prefix, args or env.")]
     string? Clear = null);
 
 /// <summary>Lists local games with optional filters.</summary>
@@ -168,6 +186,8 @@ public sealed record LibraryListInput(
     [property: Option("--platform", help: "Only this platform.")] string? Platform = null,
     [property: Option("--runner", help: "Only games whose default profile uses this runner.")]
     string? Runner = null,
+    [property: Option("--runner-kind", help: "Only games whose default profile uses this kind.")]
+    string? RunnerKind = null,
     [property: Flag("--favorite", help: "Only favorites.")] bool Favorite = false,
     [property: Flag("--hidden", help: "Only hidden games.")] bool Hidden = false,
     [property: Flag("--include-hidden", help: "Include hidden games in the result.")]
@@ -241,6 +261,14 @@ public sealed record LibraryProfileAddInput(
     string Executable,
     [property: Option("--runner", help: "Runner command or path; omit for native.")]
     string? Runner = null,
+    [property: Option("--runner-kind", help: "native, wine, proton, emulator or custom.")]
+    string? RunnerKind = null,
+    [property: Option("--wine-arch", help: "Wine architecture: win64 or win32.")]
+    string? WineArch = null,
+    [property: Option("--dll-override", help: "Semicolon-separated DLL overrides.")]
+    string? DllOverrides = null,
+    [property: Option("--wrapper", help: "Comma-separated wrapper commands.")]
+    string? Wrappers = null,
     [property: Option("--runner-args", help: "Runner arguments before the executable.")]
     string? RunnerArguments = null,
     [property: Option("--workdir", help: "Working directory.")] string? WorkingDirectory = null,
@@ -270,6 +298,13 @@ public sealed record LibraryProfileSetInput(
     [property: Option("--executable", help: "New executable.")] string? Executable = null,
     [property: Option("--runner", help: "New runner; use 'native' for a direct start.")]
     string? Runner = null,
+    [property: Option("--runner-kind", help: "New runner kind.")] string? RunnerKind = null,
+    [property: Option("--wine-arch", help: "New Wine architecture: win64 or win32.")]
+    string? WineArch = null,
+    [property: Option("--dll-override", help: "New semicolon-separated DLL overrides.")]
+    string? DllOverrides = null,
+    [property: Option("--wrapper", help: "New comma-separated wrapper commands.")]
+    string? Wrappers = null,
     [property: Option("--runner-args", help: "New runner arguments.")]
     string? RunnerArguments = null,
     [property: Option("--workdir", help: "New working directory.")] string? WorkingDirectory = null,
@@ -277,7 +312,8 @@ public sealed record LibraryProfileSetInput(
     [property: Option("--args", help: "New game arguments.")] string? Arguments = null,
     [property: Option("--env", help: "New environment assignments.")] string? Environment = null,
     [property: Option("--clear", help:
-        "Comma-separated optional fields to clear: runner-args, workdir, prefix, args or env.")]
+        "Comma-separated optional fields to clear: wine-arch, dll-override, wrapper, runner-args, "
+        + "workdir, prefix, args or env.")]
     string? Clear = null);
 
 /// <summary>Removes one named launch profile.</summary>
@@ -309,6 +345,28 @@ public sealed class LibraryProfileUseCommand(ILibraryOperations service)
 public sealed record LibraryProfileUseInput(
     [property: Argument("id", help: "Local game id.")] string GameId,
     [property: Argument("profile", help: "Profile id to make default.")] string ProfileId);
+
+/// <summary>Initializes the Wine prefix of one profile.</summary>
+[Command("re.product/library.prefix.init", Summary = "Initialize a Wine prefix",
+    PayloadType = "LocalGameActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Runs wineboot -u for a wine profile and waits for it to finish. The prefix directory is "
+        + "created when missing; other runner kinds own their own prefix lifecycle.",
+    Examples = new[]
+    {
+        "rl library prefix init skyrim --profile default --yes",
+    })]
+public sealed class LibraryPrefixInitCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryPrefixInitInput>(service, "library.prefix.init");
+
+/// <summary>Input for initializing a Wine prefix.</summary>
+public sealed record LibraryPrefixInitInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null,
+    [property: Flag("--yes", help: "Actually run wineboot; without it only preview.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
 
 /// <summary>Exports the library as a portable JSON document.</summary>
 [Command("re.product/library.export", Summary = "Export the local library",
@@ -385,6 +443,8 @@ public static class LibraryCommandRegistration
         builder.AddCommand<
             LibraryProfileRemoveCommand, LibraryProfileRemoveInput, ProductCommandResult>();
         builder.AddCommand<LibraryProfileUseCommand, LibraryProfileUseInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryPrefixInitCommand, LibraryPrefixInitInput, ProductCommandResult>();
         builder.AddCommand<LibraryExportCommand, LibraryExportInput, ProductCommandResult>();
         builder.AddCommand<LibraryImportCommand, LibraryImportInput, ProductCommandResult>();
         builder.AddCommand<LibraryPlayCommand, LibraryPlayInput, ProductCommandResult>();
