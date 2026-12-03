@@ -11,7 +11,10 @@ namespace Re.Module.Library;
 
 /// <summary>Executes the local library use cases. Every write is explicit; the module stores
 /// recipes and presentation metadata, not game files or downloaded installers.</summary>
-internal sealed class LibraryOperations(LibraryRepository repository, ModuleOptions options)
+internal sealed class LibraryOperations(
+    LibraryRepository repository,
+    ManagedRunnerRepository managedRunners,
+    ModuleOptions options)
     : ILibraryOperations
 {
     private const string RookSource = "rook";
@@ -51,6 +54,10 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                     await ProfileUseAsync(value, ct).ConfigureAwait(false),
                 ("library.runner.list", LibraryRunnerListInput) =>
                     await RunnerListAsync(ct).ConfigureAwait(false),
+                ("library.runner.install", LibraryRunnerInstallInput value) =>
+                    await RunnerInstallAsync(value, ct).ConfigureAwait(false),
+                ("library.runner.remove", LibraryRunnerRemoveInput value) =>
+                    await RunnerRemoveAsync(value, ct).ConfigureAwait(false),
                 ("library.prefix.init", LibraryPrefixInitInput value) =>
                     await PrefixInitAsync(value, ct).ConfigureAwait(false),
                 ("library.export", LibraryExportInput value) => await ExportAsync(value, ct)
@@ -86,20 +93,25 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         if (!TryYear(input.Year, out var yearError))
             return ProductCommandResult.Refusal(LocalGameErrors.Invalid, yearError);
 
+        var (managedRunner, runnerError) = await ResolveManagedRunnerAsync(
+            input.RunnerId, ct).ConfigureAwait(false);
+        if (runnerError is not null)
+            return runnerError;
         if (!TryProfile(
                 "default",
                 "Default",
                 input.Executable,
-                input.Runner,
+                managedRunner?.Executable ?? input.Runner,
                 input.RunnerArguments,
                 input.WorkingDirectory,
                 input.Prefix,
                 input.Arguments,
                 input.Environment,
-                input.RunnerKind,
+                managedRunner?.Kind ?? input.RunnerKind,
                 input.WineArch,
                 input.DllOverrides,
                 input.Wrappers,
+                managedRunner?.Id,
                 isDefault: true,
                 out var profile,
                 out var profileError))
@@ -237,12 +249,17 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             return ProductCommandResult.Refusal(
                 LocalGameErrors.ProfileInvalid, "This entry has no launch profile; add one first.");
 
+        var (managedRunner, runnerError) = await ResolveManagedRunnerAsync(
+            input.RunnerId, ct).ConfigureAwait(false);
+        if (runnerError is not null)
+            return runnerError;
+
         LocalGame? updated = null;
         var result = await repository.UpdateAsync(
             id,
             current =>
             {
-                updated = ApplySet(current, input, clear, name);
+                updated = ApplySet(current, input, clear, name, managedRunner);
                 return updated;
             },
             ct).ConfigureAwait(false);
@@ -255,7 +272,8 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         LocalGame game,
         LibrarySetInput input,
         HashSet<string> clear,
-        string name)
+        string name,
+        ManagedRunner? managedRunner)
     {
         var profile = game.DefaultProfile!;
         var metadata = game.MetadataOrEmpty;
@@ -279,12 +297,14 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             clear.Contains("banner") ? null : PathText(input.Banner, artwork.Banner),
             clear.Contains("hero") ? null : PathText(input.Hero, artwork.Hero),
             clear.Contains("icon") ? null : PathText(input.Icon, artwork.Icon));
-        var nextKind = input.RunnerKind is null
-            ? input.Runner is null
-                ? profile.RunnerKind
-                : LibraryRunnerKinds.Infer(input.Runner, null)
-            : LibraryRunnerKinds.Normalize(input.RunnerKind);
-        var nextRunner = input.Runner is null ? profile.Runner : NormalizeRunner(input.Runner);
+        var nextKind = managedRunner?.Kind
+            ?? (input.RunnerKind is null
+                ? input.Runner is null
+                    ? profile.RunnerKind
+                    : LibraryRunnerKinds.Infer(input.Runner, null)
+                : LibraryRunnerKinds.Normalize(input.RunnerKind));
+        var nextRunner = managedRunner?.Executable
+            ?? (input.Runner is null ? profile.Runner : NormalizeRunner(input.Runner));
         if (input.Runner is null
             && input.RunnerKind is not null
             && nextKind is LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton
@@ -314,6 +334,12 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             nextRunnerArguments = "run";
         }
 
+        var nextRunnerId = clear.Contains("runner-id")
+            ? null
+            : managedRunner?.Id
+                ?? (input.RunnerId is null
+                    ? (input.Runner is null ? profile.RunnerId : null)
+                    : input.RunnerId);
         var nextProfile = profile with
         {
             Executable = input.Executable is null
@@ -321,6 +347,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 : LibraryText.NormalizeProgram(input.Executable),
             Runner = nextRunner,
             RunnerKind = nextKind,
+            RunnerId = nextRunnerId,
             WineArch = nextArch,
             DllOverrides = clear.Contains("dll-override")
                 ? null
@@ -455,20 +482,25 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 $"Profile '{profileId}' already exists on '{gameId}'.");
         }
 
+        var (managedRunner, runnerError) = await ResolveManagedRunnerAsync(
+            input.RunnerId, ct).ConfigureAwait(false);
+        if (runnerError is not null)
+            return runnerError;
         if (!TryProfile(
                 profileId,
                 input.Name,
                 input.Executable,
-                input.Runner,
+                managedRunner?.Executable ?? input.Runner,
                 input.RunnerArguments,
                 input.WorkingDirectory,
                 input.Prefix,
                 input.Arguments,
                 input.Environment,
-                input.RunnerKind,
+                managedRunner?.Kind ?? input.RunnerKind,
                 input.WineArch,
                 input.DllOverrides,
                 input.Wrappers,
+                managedRunner?.Id,
                 input.Default || game.ProfileList.Count == 0,
                 out var profile,
                 out var profileError))
@@ -572,6 +604,11 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 LocalGameErrors.Invalid, "Wrapper commands cannot be blank.");
         }
 
+        var (managedRunner, runnerError) = await ResolveManagedRunnerAsync(
+            input.RunnerId, ct).ConfigureAwait(false);
+        if (runnerError is not null)
+            return runnerError;
+
         LocalGame? updated = null;
         var result = await repository.UpdateAsync(
             gameId,
@@ -581,14 +618,16 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 {
                     if (!profile.Id.Equals(profileId, StringComparison.Ordinal))
                         return profile;
-                    var nextKind = input.RunnerKind is null
-                        ? input.Runner is null
-                            ? profile.RunnerKind
-                            : LibraryRunnerKinds.Infer(input.Runner, null)
-                        : LibraryRunnerKinds.Normalize(input.RunnerKind);
-                    var nextRunner = input.Runner is null
-                        ? profile.Runner
-                        : NormalizeRunner(input.Runner);
+                    var nextKind = managedRunner?.Kind
+                        ?? (input.RunnerKind is null
+                            ? input.Runner is null
+                                ? profile.RunnerKind
+                                : LibraryRunnerKinds.Infer(input.Runner, null)
+                            : LibraryRunnerKinds.Normalize(input.RunnerKind));
+                    var nextRunner = managedRunner?.Executable
+                        ?? (input.Runner is null
+                            ? profile.Runner
+                            : NormalizeRunner(input.Runner));
                     if (input.Runner is null
                         && input.RunnerKind is not null
                         && nextKind is LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton
@@ -617,6 +656,12 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                         nextRunnerArguments = "run";
                     }
 
+                    var nextRunnerId = clear.Contains("runner-id")
+                        ? null
+                        : managedRunner?.Id
+                            ?? (input.RunnerId is null
+                                ? (input.Runner is null ? profile.RunnerId : null)
+                                : input.RunnerId);
                     return profile with
                     {
                         Name = input.Name is null ? profile.Name : input.Name.Trim(),
@@ -625,6 +670,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                             : LibraryText.NormalizeProgram(input.Executable),
                         Runner = nextRunner,
                         RunnerKind = nextKind,
+                        RunnerId = nextRunnerId,
                         WineArch = nextArch,
                         DllOverrides = clear.Contains("dll-override")
                             ? null
@@ -748,10 +794,191 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         return StatusResult(updated, updated.FindProfile(profileId));
     }
 
-    private Task<ProductCommandResult> RunnerListAsync(CancellationToken ct)
+    private async Task<ProductCommandResult> RunnerInstallAsync(
+        LibraryRunnerInstallInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var kind = input.Kind.Trim().ToLowerInvariant();
+        if (kind is not (LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton))
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.Invalid, "Managed runner kind must be wine or proton.");
+        }
+
+        var runnersRoot = ManagedRunnerPaths.Root(options);
+        var cacheRoot = ManagedRunnerPaths.Cache(options);
+        var destination = Path.Combine(runnersRoot, id);
+        if (!input.Yes)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Action", "runner.install"),
+                new("Id", id),
+                new("Kind", kind),
+                new("Url", input.Url),
+                new("SHA-256", input.Sha256),
+                new("Destination", destination),
+                new("Consent", "Re-run with --yes to download and install this runner."),
+                new("Next", RunnerInstallCommand(input)),
+            };
+            return new RichProductResult(
+                true, previewFields, ProductPanel("Managed runner preview", previewFields),
+                new ManagedRunnerActionResult(
+                    false, true, "runner.install", id, destination, null, null, null,
+                    RunnerInstallCommand(input)));
+        }
+
+        var existing = await managedRunners.GetAsync(id, ct).ConfigureAwait(false);
+        if (existing is not null && !input.Replace)
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.Duplicate,
+                $"Runner '{id}' is already installed. Pass --replace to reinstall it.");
+        }
+
+        ManagedRunner managed;
+        try
+        {
+            managed = await ManagedRunnerInstaller.InstallAsync(
+                id,
+                kind,
+                input.Version,
+                input.Url,
+                input.Sha256,
+                runnersRoot,
+                cacheRoot,
+                input.Replace,
+                ct).ConfigureAwait(false);
+        }
+        catch (ManagedRunnerException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.InstallFailed, exception.Message);
+        }
+
+        if (existing is not null)
+            await managedRunners.DeleteAsync(id, ct).ConfigureAwait(false);
+        if (!await managedRunners.TryAddAsync(managed, ct).ConfigureAwait(false))
+        {
+            ManagedRunnerInstaller.Remove(managed, runnersRoot);
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.InstallFailed,
+                $"Runner '{id}' was extracted but its record could not be written.");
+        }
+
+        var fields = new List<ResultField>
+        {
+            new("Action", "runner.install"),
+            new("Id", managed.Id),
+            new("Kind", managed.Kind),
+            new("Version", managed.Version),
+            new("Root", managed.Root),
+            new("Executable", managed.Executable),
+            new("SHA-256", managed.Sha256),
+            new("Next", $"rl library profile set <game> <profile> --runner-id {managed.Id}"),
+        };
+        return new RichProductResult(
+            true, fields, ProductPanel("Managed runner installed", fields),
+            new ManagedRunnerActionResult(
+                true, false, "runner.install", managed.Id, managed.Root, managed.Executable,
+                null, null, $"rl library profile set <game> <profile> --runner-id {managed.Id}"));
+    }
+
+    private async Task<ProductCommandResult> RunnerRemoveAsync(
+        LibraryRunnerRemoveInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var runner = await managedRunners.GetAsync(id, ct).ConfigureAwait(false);
+        if (runner is null)
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.NotFound, $"No managed runner has id '{id}'.");
+        }
+
+        if (!input.Yes)
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.RemoveConfirmation,
+                $"Re-run with --yes to delete managed runner '{id}' from {runner.Root}.");
+        }
+
+        var used = (await repository.ListAsync(ct).ConfigureAwait(false))
+            .Any(game => game.ProfileList.Any(profile =>
+                string.Equals(profile.RunnerId, id, StringComparison.Ordinal)));
+        if (used && !input.Force)
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.InUse,
+                $"Runner '{id}' is referenced by a library profile. Pass --force to remove it.");
+        }
+
+        var runnersRoot = ManagedRunnerPaths.Root(options);
+        try
+        {
+            ManagedRunnerInstaller.Remove(runner, runnersRoot);
+        }
+        catch (ManagedRunnerException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
+        }
+
+        if (!await managedRunners.DeleteAsync(id, ct).ConfigureAwait(false))
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.RemoveFailed,
+                $"Runner '{id}' was deleted but its record could not be removed.");
+        }
+
+        var fields = new List<ResultField>
+        {
+            new("Action", "runner.remove"),
+            new("Id", id),
+            new("Root", runner.Root),
+            new("Next", "rl library runner list"),
+        };
+        return new RichProductResult(
+            true, fields, ProductPanel("Managed runner removed", fields),
+            new ManagedRunnerActionResult(
+                true, false, "runner.remove", id, runner.Root, null, null, null,
+                "rl library runner list"));
+    }
+
+    private static string RunnerInstallCommand(LibraryRunnerInstallInput input) =>
+        "rl library runner install " + input.Id + " --kind " + input.Kind
+        + " --url " + LibraryText.Quote(input.Url)
+        + " --sha256 " + input.Sha256
+        + (input.Replace ? " --replace" : "")
+        + " --yes";
+
+    private async Task<ProductCommandResult> RunnerListAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var runners = LibraryRunnerDiscovery.Discover(options);
+        var runners = LibraryRunnerDiscovery.Discover(options).ToList();
+        foreach (var managed in await managedRunners.ListAsync(ct).ConfigureAwait(false))
+        {
+            if (runners.Any(runner => runner.Path.Equals(
+                managed.Executable, StringComparison.Ordinal)))
+                continue;
+            runners.Add(new DiscoveredRunner(
+                managed.Id,
+                managed.Id,
+                managed.Kind,
+                managed.Executable,
+                "managed",
+                managed.Version));
+        }
+
+        runners = runners
+            .OrderBy(runner => runner.Kind, StringComparer.Ordinal)
+            .ThenBy(runner => runner.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(runner => runner.Path, StringComparer.Ordinal)
+            .ToList();
         var rows = runners.Select(runner => new[]
         {
             ProductPresentation.Cell(runner.Id, Emphasis.Muted),
@@ -778,7 +1005,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         {
             Title = "Discovered runners",
         };
-        return Task.FromResult<ProductCommandResult>(new RichProductResult(
+        return new RichProductResult(
             true,
             fields,
             new PresentationView(
@@ -791,7 +1018,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
                 },
                 view,
             ]),
-            new LibraryRunnerList(runners)));
+            new LibraryRunnerList(runners));
     }
 
     private async Task<ProductCommandResult> PrefixInitAsync(
@@ -1436,6 +1663,19 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         return descending ? ordered.Reverse() : ordered;
     }
 
+    private async Task<(ManagedRunner? Runner, ProductCommandResult? Error)>
+        ResolveManagedRunnerAsync(string? runnerId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(runnerId))
+            return (null, null);
+        var managed = await managedRunners.GetAsync(runnerId.Trim(), ct).ConfigureAwait(false);
+        return managed is null
+            ? (null, ProductCommandResult.Refusal(
+                ManagedRunnerErrors.NotFound,
+                $"No managed runner has id '{runnerId.Trim()}'. Run 'rl library runner list'."))
+            : (managed, null);
+    }
+
     private static bool TryProfile(
         string id,
         string name,
@@ -1450,6 +1690,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         string? wineArch,
         string? dllOverrides,
         string? wrappers,
+        string? runnerId,
         bool isDefault,
         out LocalLaunchProfile profile,
         out string error)
@@ -1550,7 +1791,8 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             kind,
             kind == LibraryRunnerKinds.Wine ? Optional(wineArch) ?? "win64" : null,
             overrides.Count == 0 ? null : overrides,
-            wrapperList.Count == 0 ? null : wrapperList);
+            wrapperList.Count == 0 ? null : wrapperList,
+            runnerId);
         return true;
     }
 
@@ -1579,14 +1821,14 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             if (field is not ("sort-name" or "year" or "developer" or "publisher"
                 or "platform" or "genre" or "description" or "categories" or "tags"
                 or "notes" or "logo" or "cover" or "banner" or "hero" or "icon"
-                or "wine-arch" or "dll-override" or "wrapper"
+                or "wine-arch" or "dll-override" or "wrapper" or "runner-id"
                 or "runner-args" or "workdir" or "prefix" or "args" or "env"))
             {
                 throw new ArgumentException(
                     $"Unknown clear field '{field}'. Use sort-name, year, developer, publisher, "
                     + "platform, genre, description, categories, tags, notes, logo, cover, banner, "
-                    + "hero, icon, wine-arch, dll-override, wrapper, runner-args, workdir, prefix, "
-                    + "args or env.",
+                    + "hero, icon, wine-arch, dll-override, wrapper, runner-id, runner-args, "
+                    + "workdir, prefix, args or env.",
                     nameof(value));
             }
 
@@ -1604,12 +1846,12 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         foreach (var field in value.Split(
             ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (field is not ("wine-arch" or "dll-override" or "wrapper"
+            if (field is not ("wine-arch" or "dll-override" or "wrapper" or "runner-id"
                 or "runner-args" or "workdir" or "prefix" or "args" or "env"))
             {
                 throw new ArgumentException(
                     $"Unknown profile clear field '{field}'. Use wine-arch, dll-override, wrapper, "
-                    + "runner-args, workdir, prefix, args or env.",
+                    + "runner-id, runner-args, workdir, prefix, args or env.",
                     nameof(value));
             }
 
@@ -1639,6 +1881,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
             || clear.Contains("wine-arch") && input.WineArch is not null
             || clear.Contains("dll-override") && input.DllOverrides is not null
             || clear.Contains("wrapper") && input.Wrappers is not null
+            || clear.Contains("runner-id") && input.RunnerId is not null
             || clear.Contains("runner-args") && input.RunnerArguments is not null
             || clear.Contains("workdir") && input.WorkingDirectory is not null
             || clear.Contains("prefix") && input.Prefix is not null
@@ -1653,6 +1896,7 @@ internal sealed class LibraryOperations(LibraryRepository repository, ModuleOpti
         return clear.Contains("wine-arch") && input.WineArch is not null
             || clear.Contains("dll-override") && input.DllOverrides is not null
             || clear.Contains("wrapper") && input.Wrappers is not null
+            || clear.Contains("runner-id") && input.RunnerId is not null
             || clear.Contains("runner-args") && input.RunnerArguments is not null
             || clear.Contains("workdir") && input.WorkingDirectory is not null
             || clear.Contains("prefix") && input.Prefix is not null

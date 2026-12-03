@@ -39,6 +39,9 @@ public sealed record LibraryAddInput(
     [property: Option("--runner-kind", help:
         "native, wine, proton, emulator or custom; inferred from --runner when omitted.")]
     string? RunnerKind = null,
+    [property: Option("--runner-id", help:
+        "Installed managed runner id; sets --runner and --runner-kind from that record.")]
+    string? RunnerId = null,
     [property: Option("--wine-arch", help: "Wine prefix architecture: win64 (default) or win32.")]
     string? WineArch = null,
     [property: Option("--dll-override", help:
@@ -122,6 +125,8 @@ public sealed record LibrarySetInput(
     [property: Option("--runner", help: "New runner; use 'native' for a direct start.")]
     string? Runner = null,
     [property: Option("--runner-kind", help: "New runner kind.")] string? RunnerKind = null,
+    [property: Option("--runner-id", help: "New installed managed runner id.")]
+    string? RunnerId = null,
     [property: Option("--wine-arch", help: "New Wine architecture: win64 or win32.")]
     string? WineArch = null,
     [property: Option("--dll-override", help: "New semicolon-separated DLL overrides.")]
@@ -263,6 +268,8 @@ public sealed record LibraryProfileAddInput(
     string? Runner = null,
     [property: Option("--runner-kind", help: "native, wine, proton, emulator or custom.")]
     string? RunnerKind = null,
+    [property: Option("--runner-id", help: "Installed managed runner id.")]
+    string? RunnerId = null,
     [property: Option("--wine-arch", help: "Wine architecture: win64 or win32.")]
     string? WineArch = null,
     [property: Option("--dll-override", help: "Semicolon-separated DLL overrides.")]
@@ -299,6 +306,8 @@ public sealed record LibraryProfileSetInput(
     [property: Option("--runner", help: "New runner; use 'native' for a direct start.")]
     string? Runner = null,
     [property: Option("--runner-kind", help: "New runner kind.")] string? RunnerKind = null,
+    [property: Option("--runner-id", help: "New installed managed runner id.")]
+    string? RunnerId = null,
     [property: Option("--wine-arch", help: "New Wine architecture: win64 or win32.")]
     string? WineArch = null,
     [property: Option("--dll-override", help: "New semicolon-separated DLL overrides.")]
@@ -312,8 +321,8 @@ public sealed record LibraryProfileSetInput(
     [property: Option("--args", help: "New game arguments.")] string? Arguments = null,
     [property: Option("--env", help: "New environment assignments.")] string? Environment = null,
     [property: Option("--clear", help:
-        "Comma-separated optional fields to clear: wine-arch, dll-override, wrapper, runner-args, "
-        + "workdir, prefix, args or env.")]
+        "Comma-separated optional fields to clear: wine-arch, dll-override, wrapper, runner-id, "
+        + "runner-args, workdir, prefix, args or env.")]
     string? Clear = null);
 
 /// <summary>Removes one named launch profile.</summary>
@@ -358,6 +367,60 @@ public sealed class LibraryRunnerListCommand(ILibraryOperations service)
 
 /// <summary>Input for runner discovery.</summary>
 public sealed record LibraryRunnerListInput();
+
+/// <summary>Downloads and installs a managed Wine or Proton runner.</summary>
+[Command("re.product/library.runner.install", Summary = "Install a managed runner",
+    PayloadType = "ManagedRunnerActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Downloads one archive, verifies its SHA-256, extracts it under the managed runner root "
+        + "and records the executable. Without --yes the command only previews. Use --replace to "
+        + "reinstall an existing id.",
+    Examples = new[]
+    {
+        "rl library runner install wine-ge-8-26 --kind wine --url https://example/wine.tar.xz --sha256 <64 hex>",
+        "rl library runner install proton-ge-9-1 --kind proton --url https://example/proton.tar.xz --sha256 <64 hex> --yes",
+    })]
+public sealed class LibraryRunnerInstallCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryRunnerInstallInput>(
+        service, "library.runner.install");
+
+/// <summary>Input for installing a managed runner.</summary>
+public sealed record LibraryRunnerInstallInput(
+    [property: Argument("id", help: "Stable runner id, such as wine-ge-8-26.")]
+    string Id,
+    [property: Option("--kind", required: true, help: "wine or proton.")]
+    string Kind,
+    [property: Option("--url", required: true, help: "Archive URL; https, http or file.")]
+    string Url,
+    [property: Option("--sha256", required: true, help: "Archive SHA-256 (64 hex).")]
+    string Sha256,
+    [property: Option("--runner-version", help: "Version label; defaults to the archive root name.")]
+    string? Version = null,
+    [property: Flag("--replace", help: "Reinstall an existing managed id.")]
+    bool Replace = false,
+    [property: Flag("--yes", help: "Download and write the runner.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
+
+/// <summary>Removes one managed runner.</summary>
+[Command("re.product/library.runner.remove", Summary = "Remove a managed runner",
+    PayloadType = "ManagedRunnerActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Deletes the managed runner directory and record. Profiles that still reference it are "
+        + "refused unless --force is passed. Discovery-only runners are never touched.",
+    Examples = new[] { "rl library runner remove wine-ge-8-26 --yes" })]
+public sealed class LibraryRunnerRemoveCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryRunnerRemoveInput>(
+        service, "library.runner.remove");
+
+/// <summary>Input for removing a managed runner.</summary>
+public sealed record LibraryRunnerRemoveInput(
+    [property: Argument("id", help: "Managed runner id.")] string Id,
+    [property: Flag("--yes", help: "Confirm deleting the runner directory.",
+        Effect = ParamEffect.Delete)]
+    bool Yes = false,
+    [property: Flag("--force", help: "Remove even when a profile references the runner.")]
+    bool Force = false);
 
 /// <summary>Initializes the Wine prefix of one profile.</summary>
 [Command("re.product/library.prefix.init", Summary = "Initialize a Wine prefix",
@@ -458,6 +521,10 @@ public static class LibraryCommandRegistration
         builder.AddCommand<LibraryProfileUseCommand, LibraryProfileUseInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryRunnerListCommand, LibraryRunnerListInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryRunnerInstallCommand, LibraryRunnerInstallInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryRunnerRemoveCommand, LibraryRunnerRemoveInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryPrefixInitCommand, LibraryPrefixInitInput, ProductCommandResult>();
         builder.AddCommand<LibraryExportCommand, LibraryExportInput, ProductCommandResult>();

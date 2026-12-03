@@ -101,7 +101,8 @@ public sealed record LocalLaunchProfile(
     string RunnerKind = "",
     string? WineArch = null,
     IReadOnlyDictionary<string, string>? DllOverrides = null,
-    IReadOnlyList<string>? Wrappers = null)
+    IReadOnlyList<string>? Wrappers = null,
+    string? RunnerId = null)
 {
     private static readonly IReadOnlyDictionary<string, string> EmptyEnvironment =
         new Dictionary<string, string>(StringComparer.Ordinal);
@@ -150,6 +151,7 @@ public sealed record LocalGameList(
 public sealed record LocalLaunchProfileStatus(
     string Id,
     string Name,
+    string? RunnerId,
     string Runner,
     string RunnerKind,
     string? WineArch,
@@ -192,6 +194,7 @@ public sealed record LocalGameStatus(
     bool CoverFound,
     string Runner,
     string RunnerKind,
+    string? RunnerId,
     string? WineArch,
     IReadOnlyList<string> DllOverrides,
     IReadOnlyList<string> Wrappers,

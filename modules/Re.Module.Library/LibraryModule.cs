@@ -24,7 +24,9 @@ public sealed class LibraryModule : ILauncherModule
     public void Register(IModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var repository = new LibraryRepository(builder.Services.Require<IStore>());
+        var store = builder.Services.Require<IStore>();
+        var repository = new LibraryRepository(store);
+        var managedRunners = new ManagedRunnerRepository(store);
         var options = builder.Services.Find<ModuleOptions>()
             ?? new ModuleOptions(
                 false, null, new Dictionary<string, string>(StringComparer.Ordinal));
@@ -37,7 +39,7 @@ public sealed class LibraryModule : ILauncherModule
 
         builder.AddPlugin(
             LibraryProductPlugin.Id,
-            new LibraryProductPlugin(new LibraryOperations(repository, options)));
+            new LibraryProductPlugin(new LibraryOperations(repository, managedRunners, options)));
         builder.AddDoctorProbe(new LibraryDoctorProbe(repository));
     }
 }

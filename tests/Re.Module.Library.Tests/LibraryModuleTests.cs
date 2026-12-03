@@ -1,4 +1,7 @@
+using System.Formats.Tar;
+using System.IO.Compression;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
@@ -39,6 +42,8 @@ public sealed class LibraryModuleTests
                 "re.product/library.profile.remove",
                 "re.product/library.profile.use",
                 "re.product/library.runner.list",
+                "re.product/library.runner.install",
+                "re.product/library.runner.remove",
                 "re.product/library.prefix.init",
                 "re.product/library.export",
                 "re.product/library.import",
@@ -831,6 +836,169 @@ public sealed class LibraryModuleTests
             runner.GetProperty("kind").GetString() == "proton"
             && runner.GetProperty("source").GetString() == "Steam"
             && runner.GetProperty("path").GetString() == proton);
+    }
+
+    [Fact]
+    public async Task InstallsManagedRunnerAndSelectsItByProfile()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var archiveSource = Path.Combine(root, "archive", "wine");
+        var wine = Path.Combine(archiveSource, "bin", "wine");
+        Directory.CreateDirectory(Path.GetDirectoryName(wine)!);
+        await File.WriteAllTextAsync(wine, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(
+            wine,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var archive = Path.Combine(root, "wine.zip");
+        ZipFile.CreateFromDirectory(Path.Combine(root, "archive"), archive);
+        var sha = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var runners = Path.Combine(root, "runners");
+        var cache = Path.Combine(root, "cache");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_ROOT"] = runners,
+            ["RL_RUNNERS_CACHE"] = cache,
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+
+        var url = new Uri(archive).AbsoluteUri;
+        var preview = await host.RunAsync(
+            "--json", "library", "runner", "install", "test-wine", "--kind", "wine",
+            "--url", url, "--sha256", sha);
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        Directory.Exists(Path.Combine(runners, "test-wine")).Should().BeFalse();
+
+        var install = await host.RunAsync(
+            "--json", "library", "runner", "install", "test-wine", "--kind", "wine",
+            "--url", url, "--sha256", sha, "--runner-version", "9.0", "--yes");
+        install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
+        var installed = Payload(install.StandardOutput);
+        var executable = installed.GetProperty("executable").GetString()!;
+        File.Exists(executable).Should().BeTrue();
+        Path.IsPathRooted(executable).Should().BeTrue();
+
+        var list = Payload((await host.RunAsync(
+            "--json", "library", "runner", "list")).StandardOutput);
+        list.GetProperty("runners").EnumerateArray().Should().Contain(runner =>
+            runner.GetProperty("id").GetString() == "test-wine"
+            && runner.GetProperty("source").GetString() == "managed");
+
+        var select = await host.RunAsync(
+            "library", "profile", "set", "demo", "default", "--runner-id", "test-wine");
+        select.Succeeded.Should().BeTrue(select.StandardOutput + select.StandardError);
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "status", "demo")).StandardOutput);
+        status.GetProperty("runnerId").GetString().Should().Be("test-wine");
+        status.GetProperty("runner").GetString().Should().Be(executable);
+        status.GetProperty("command").GetString().Should().Be(executable + " /bin/true");
+        status.GetProperty("ready").GetBoolean().Should().BeTrue();
+
+        var inUse = await host.RunAsync(
+            "library", "runner", "remove", "test-wine", "--yes");
+        inUse.Succeeded.Should().BeFalse();
+        inUse.StandardOutput.Should().Contain(ManagedRunnerErrors.InUse);
+
+        var removed = await host.RunAsync(
+            "library", "runner", "remove", "test-wine", "--yes", "--force");
+        removed.Succeeded.Should().BeTrue(removed.StandardOutput + removed.StandardError);
+        Directory.Exists(Path.Combine(runners, "test-wine")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ManagedRunnerChecksumMismatchLeavesNoRecord()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var archiveSource = Path.Combine(root, "archive", "wine");
+        var wine = Path.Combine(archiveSource, "bin", "wine");
+        Directory.CreateDirectory(Path.GetDirectoryName(wine)!);
+        await File.WriteAllTextAsync(wine, "#!/bin/sh\nexit 0\n");
+        var archive = Path.Combine(root, "wine.zip");
+        ZipFile.CreateFromDirectory(Path.Combine(root, "archive"), archive);
+        var runners = Path.Combine(root, "runners");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_ROOT"] = runners,
+            ["RL_RUNNERS_CACHE"] = Path.Combine(root, "cache"),
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var failed = await host.RunAsync(
+            "library", "runner", "install", "bad", "--kind", "wine",
+            "--url", new Uri(archive).AbsoluteUri, "--sha256", new string('0', 64), "--yes");
+        failed.Succeeded.Should().BeFalse();
+        failed.StandardOutput.Should().Contain(ManagedRunnerErrors.ChecksumMismatch);
+        Directory.Exists(Path.Combine(runners, "bad")).Should().BeFalse();
+        var list = Payload((await host.RunAsync(
+            "--json", "library", "runner", "list")).StandardOutput);
+        list.GetProperty("runners").EnumerateArray().Should().NotContain(runner =>
+            runner.GetProperty("id").GetString() == "bad");
+    }
+
+    [Fact]
+    public async Task InstallsManagedRunnerFromTarGz()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var source = Path.Combine(root, "archive");
+        var wine = Path.Combine(source, "wine", "bin", "wine");
+        Directory.CreateDirectory(Path.GetDirectoryName(wine)!);
+        await File.WriteAllTextAsync(wine, "#!/bin/sh\nexit 0\n");
+        File.SetUnixFileMode(
+            wine,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var tar = Path.Combine(root, "wine.tar");
+        TarFile.CreateFromDirectory(source, tar, includeBaseDirectory: false);
+        var tarGz = tar + ".gz";
+        await using (var input = File.OpenRead(tar))
+        await using (var output = File.Create(tarGz))
+        await using (var gzip = new GZipStream(output, CompressionLevel.Fastest))
+        {
+            await input.CopyToAsync(gzip);
+        }
+
+        var sha = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(tarGz)));
+        var runners = Path.Combine(root, "runners");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_ROOT"] = runners,
+            ["RL_RUNNERS_CACHE"] = Path.Combine(root, "cache"),
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var install = await host.RunAsync(
+            "--json", "library", "runner", "install", "tar-wine", "--kind", "wine",
+            "--url", new Uri(tarGz).AbsoluteUri, "--sha256", sha, "--yes");
+        install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
+        var executable = Payload(install.StandardOutput).GetProperty("executable").GetString()!;
+        File.Exists(executable).Should().BeTrue();
     }
 
     private static void CreateLutrisDatabase(string path, string configPath)

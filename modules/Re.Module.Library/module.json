@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
@@ -11,7 +11,9 @@
     "RL_LUTRIS_CONFIG",
     "RL_STEAM_ROOT",
     "RELIB_STEAM_ROOT",
-    "RL_STEAM_HOME"
+    "RL_STEAM_HOME",
+    "RL_RUNNERS_ROOT",
+    "RL_RUNNERS_CACHE"
   ],
   "capabilities": [
     "library:local",
@@ -23,7 +25,8 @@
     "library:export",
     "library:runners",
     "library:prefix",
-    "library:runner-discovery"
+    "library:runner-discovery",
+    "library:runner-managed"
   ],
   "distribution": "registry"
 }
