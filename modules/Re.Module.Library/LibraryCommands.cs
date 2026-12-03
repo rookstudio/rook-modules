@@ -221,14 +221,17 @@ public sealed record LibraryStatusInput(
 
 /// <summary>Starts one local game through its configured recipe.</summary>
 [Command("re.product/library.play", Summary = "Play a local game",
-    PayloadType = "LocalGameActionResult", Execution = CommandExecution.ExternalHandoff,
+    PayloadType = "LocalGameActionResult", Execution = CommandExecution.LongRunning,
     Description =
-        "Starts the selected profile and returns its process id. The launcher does not adopt the "
-        + "game's exit, update it, or track playtime yet.",
+        "Submits the selected profile to the background daemon, which owns the process, reports "
+        + "its exit and records playtime. Start the daemon first. --background returns after the "
+        + "submit; --untracked is the explicit one-shot fallback without exit or playtime.",
     Examples = new[]
     {
         "rl library play factorio",
         "rl library play factorio --profile modded --allow-launch",
+        "rl library play factorio --allow-launch --background",
+        "rl library play factorio --allow-launch --untracked",
     })]
 public sealed class LibraryPlayCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryPlayInput>(service, "library.play");
@@ -243,7 +246,65 @@ public sealed record LibraryPlayInput(
         Effect = ParamEffect.Process)]
     bool AllowLaunch = false,
     [property: Option("--args", help: "Extra quoted game arguments.")]
-    string? Arguments = null);
+    string? Arguments = null,
+    [property: Flag("--background", help:
+        "Submit to the daemon and return after acknowledgement; attach later with 'rl attach'.")]
+    bool Background = false,
+    [property: Flag("--untracked", help:
+        "Explicit one-shot fallback: start outside the daemon; exit and playtime are not tracked.",
+        Effect = ParamEffect.Process)]
+    bool Untracked = false);
+
+/// <summary>Lists supervised game sessions that are still running.</summary>
+[Command("re.product/library.running", Summary = "List running game sessions",
+    PayloadType = "LibrarySessionList", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Shows supervised launches currently owned by the background daemon. One-shot launches "
+        + "started with --untracked are deliberately absent.",
+    Examples = new[] { "rl library running", "rl library running --json" })]
+public sealed class LibraryRunningCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryRunningInput>(service, "library.running");
+
+/// <summary>Input for running session discovery.</summary>
+public sealed record LibraryRunningInput();
+
+/// <summary>Lists retained supervised session history.</summary>
+[Command("re.product/library.sessions", Summary = "List game session history",
+    PayloadType = "LibrarySessionList", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Shows running and finished supervised sessions, including exit code and playtime. "
+        + "History is bounded; one-shot launches are not recorded.",
+    Examples = new[] { "rl library sessions", "rl library sessions --game skyrim" })]
+public sealed class LibrarySessionsCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibrarySessionsInput>(service, "library.sessions");
+
+/// <summary>Input for session history.</summary>
+public sealed record LibrarySessionsInput(
+    [property: Option("--game", help: "Only sessions for one local game id.")]
+    string? Game = null);
+
+/// <summary>Stops a supervised launch through the daemon.</summary>
+[Command("re.product/library.stop", Summary = "Stop a supervised game session",
+    PayloadType = "LibrarySessionActionResult", Execution = CommandExecution.Standard,
+    Description =
+        "Requests cancellation of a running daemon-owned launch. One-shot --untracked launches "
+        + "cannot be stopped here; use the process's own control surface. --yes is required.",
+    Examples = new[]
+    {
+        "rl library stop skyrim --yes",
+        "rl library stop skyrim --session library:play:skyrim:... --yes",
+    })]
+public sealed class LibraryStopCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryStopInput>(service, "library.stop");
+
+/// <summary>Input for stopping a session.</summary>
+public sealed record LibraryStopInput(
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--session", help: "Exact session id; defaults to every running session.")]
+    string? Session = null,
+    [property: Flag("--yes", help: "Actually request cancellation.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
 
 /// <summary>Adds a named launch profile to a game.</summary>
 [Command("re.product/library.profile.add", Summary = "Add a launch profile",
@@ -793,6 +854,9 @@ public static class LibraryCommandRegistration
         builder.AddCommand<LibraryExportCommand, LibraryExportInput, ProductCommandResult>();
         builder.AddCommand<LibraryImportCommand, LibraryImportInput, ProductCommandResult>();
         builder.AddCommand<LibraryPlayCommand, LibraryPlayInput, ProductCommandResult>();
+        builder.AddCommand<LibraryRunningCommand, LibraryRunningInput, ProductCommandResult>();
+        builder.AddCommand<LibrarySessionsCommand, LibrarySessionsInput, ProductCommandResult>();
+        builder.AddCommand<LibraryStopCommand, LibraryStopInput, ProductCommandResult>();
         builder.AddCommand<LibraryRemoveCommand, LibraryRemoveInput, ProductCommandResult>();
     }
 }

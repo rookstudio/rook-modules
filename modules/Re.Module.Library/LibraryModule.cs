@@ -1,4 +1,5 @@
 using Re.Abi;
+using Re.Application.Operations;
 using Re.Module.Sdk;
 
 [assembly: LauncherModuleContract(ModuleContract.Version)]
@@ -28,6 +29,9 @@ public sealed class LibraryModule : ILauncherModule
         var repository = new LibraryRepository(store);
         var managedRunners = new ManagedRunnerRepository(store);
         var managedComponents = new ManagedComponentRepository(store);
+        var sessions = new LibrarySessionRepository(store);
+        var supervisor = new LibrarySessionSupervisor(repository, sessions);
+        var daemon = builder.Services.Find<DaemonGateway>();
         var options = builder.Services.Find<ModuleOptions>()
             ?? new ModuleOptions(
                 false, null, new Dictionary<string, string>(StringComparer.Ordinal));
@@ -36,12 +40,13 @@ public sealed class LibraryModule : ILauncherModule
         // removed recipe is visible to one-shot commands immediately and to a running daemon after
         // its module set reloads.
         foreach (var game in repository.ListAsync().GetAwaiter().GetResult())
-            builder.AddLauncherGame(new LibraryLauncherGame(repository, game.Id, game.Name));
+            builder.AddLauncherGame(new LibraryLauncherGame(repository, daemon, game.Id, game.Name));
 
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(
-                repository, managedRunners, managedComponents, options)));
+                repository, managedRunners, managedComponents, sessions, daemon, options)));
         builder.AddDoctorProbe(new LibraryDoctorProbe(repository, options));
+        builder.AddDaemonHandler("library.play", supervisor.ResolveAsync);
     }
 }

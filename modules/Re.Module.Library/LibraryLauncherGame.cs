@@ -1,12 +1,14 @@
+using Re.Application.Operations;
 using Re.Product;
 using Re.Vocab.Core;
 
 namespace Re.Module.Library;
 
-/// <summary>One local game as a home-screen card. The launcher owns the recipe and starts the
-/// process, but it does not install, update or supervise the game.</summary>
+/// <summary>One local game as a home-screen card. The launcher owns the recipe and supervises a
+/// daemon-owned process when the daemon is available; install and update stay external.</summary>
 internal sealed class LibraryLauncherGame(
     LibraryRepository repository,
+    DaemonGateway? daemon,
     string id,
     string displayName) : ILauncherGame
 {
@@ -70,17 +72,26 @@ internal sealed class LibraryLauncherGame(
         }
 
         var readiness = LibraryRunner.Inspect(profile);
+        var daemonReady = daemon is null || await daemon.IsRunningAsync(ct).ConfigureAwait(false);
         var next = readiness.Ready
-            ? LibraryPresentation.PlayCommand(game, profile)
+            ? daemonReady
+                ? LibraryPresentation.PlayCommand(game, profile)
+                : "rl daemon start"
             : LibraryPresentation.StatusCommand(game, profile);
-        var steps = new List<LauncherStepView>(3)
+        var steps = new List<LauncherStepView>(4)
         {
             new("Recipe", true, null),
             new("Files", readiness.Ready, readiness.Ready
                 ? null
                 : LibraryPresentation.StatusCommand(game, profile)),
-            new("Ready to play", readiness.Ready, readiness.Ready ? null : next),
         };
+        if (readiness.Ready && daemon is not null)
+        {
+            steps.Add(new LauncherStepView(
+                "Daemon", daemonReady, daemonReady ? null : "rl daemon start"));
+        }
+        steps.Add(new LauncherStepView("Ready to play", readiness.Ready,
+            readiness.Ready ? null : next));
         var artwork = game.ArtworkOrEmpty;
         var image = new[] { artwork.Logo, artwork.Cover, artwork.Banner, artwork.Hero, artwork.Icon }
             .FirstOrDefault(path => path is { Length: > 0 } && File.Exists(path));
@@ -88,7 +99,9 @@ internal sealed class LibraryLauncherGame(
             Id,
             game.Name,
             readiness.Ready,
-            readiness.Summary,
+            readiness.Ready && !daemonReady
+                ? readiness.Summary + " Start the daemon for supervised play."
+                : readiness.Summary,
             next,
             steps,
             SelectedAccountId: null,

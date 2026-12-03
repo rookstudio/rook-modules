@@ -235,8 +235,8 @@ public sealed record PrefixToolResult(
     string? Error,
     string? Next);
 
-/// <summary>The result of a local launch request. Steam and external stores own their own
-/// processes; a local entry starts one process and returns its id without adopting its exit.</summary>
+/// <summary>The result of a local launch request. A supervised daemon launch carries an operation
+/// id, exit code and playtime; an explicit <c>--untracked</c> launch returns only a process id.</summary>
 public sealed record LocalGameActionResult(
     bool Accepted,
     bool Preview,
@@ -249,7 +249,10 @@ public sealed record LocalGameActionResult(
     string? Error,
     string? Warning,
     string? Next,
-    LocalGameStatus? Status);
+    LocalGameStatus? Status,
+    string? OperationId = null,
+    int? ExitCode = null,
+    bool Supervised = false);
 
 /// <summary>One portable library document. It contains recipes and presentation metadata; game
 /// files, prefixes and runner installations stay outside it.</summary>
@@ -274,6 +277,67 @@ public sealed record LibraryImportEntry(
     string Source,
     string Status,
     string? Detail);
+
+/// <summary>The stable lifecycle states of one launch session.</summary>
+public static class LocalSessionStates
+{
+    public const string Starting = "starting";
+    public const string Running = "running";
+    public const string Exited = "exited";
+    public const string Stopped = "stopped";
+    public const string Failed = "failed";
+    public const string Abandoned = "abandoned";
+}
+
+/// <summary>One supervised launch owned by the background daemon. The process id and start time
+/// make a recovered record verifiable instead of trusting a reused pid.</summary>
+public sealed record LocalSession(
+    string Id,
+    string GameId,
+    string ProfileId,
+    string ProfileName,
+    string Command,
+    string State,
+    int? ProcessId,
+    DateTimeOffset? ProcessStartedAt,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? EndedAt,
+    int? ExitCode,
+    long PlaytimeSeconds,
+    string? Error);
+
+/// <summary>One session row for a running/history surface.</summary>
+public sealed record LibrarySessionView(
+    string Id,
+    string GameId,
+    string ProfileId,
+    string ProfileName,
+    string State,
+    bool Running,
+    int? ProcessId,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? EndedAt,
+    int? ExitCode,
+    long PlaytimeSeconds,
+    string? Command,
+    string? Error);
+
+/// <summary>A running list or retained session history.</summary>
+public sealed record LibrarySessionList(
+    IReadOnlyList<LibrarySessionView> Sessions,
+    bool RunningOnly);
+
+/// <summary>The result of requesting a stop for one supervised session.</summary>
+public sealed record LibrarySessionActionResult(
+    bool Accepted,
+    bool Preview,
+    string Action,
+    string? SessionId,
+    string GameId,
+    string? State,
+    string? Message,
+    string? ErrorCode,
+    string? Next);
 
 /// <summary>The stable local-library error codes.</summary>
 public static class LocalGameErrors
@@ -340,6 +404,21 @@ public static class LocalGameErrors
 
     /// <summary>The prefix initializer exited non-zero or did not start.</summary>
     public const string PrefixFailed = "library.prefix-failed";
+
+    /// <summary>A supervised launch needs the background daemon.</summary>
+    public const string DaemonUnavailable = "library.daemon-unavailable";
+
+    /// <summary>A running launch already holds the game's launch lock.</summary>
+    public const string SessionAlreadyRunning = "library.session-already-running";
+
+    /// <summary>The requested session does not exist in the retained history.</summary>
+    public const string SessionNotFound = "library.session-not-found";
+
+    /// <summary>The session already ended or was abandoned.</summary>
+    public const string SessionNotRunning = "library.session-not-running";
+
+    /// <summary>A one-shot launch was explicit and has no supervised exit or playtime.</summary>
+    public const string SessionUntracked = "library.session-untracked";
 
     /// <summary>A prefix exists but has no wine registry yet.</summary>
     public const string PrefixNotInitialized = "library.prefix-uninitialized";

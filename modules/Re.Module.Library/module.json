@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
@@ -38,7 +38,9 @@
     "library:dxvk",
     "library:vkd3d",
     "library:prefix-tools",
-    "library:winetricks"
+    "library:winetricks",
+    "library:sessions",
+    "library:playtime"
   ],
   "distribution": "registry"
 }

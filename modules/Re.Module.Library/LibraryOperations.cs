@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Re.Abi;
+using Re.Application;
+using Re.Application.Operations;
 using Re.Module.Sdk;
 using Re.Product;
 using Re.Vocab.Core;
@@ -16,6 +18,8 @@ internal sealed class LibraryOperations(
     LibraryRepository repository,
     ManagedRunnerRepository managedRunners,
     ManagedComponentRepository managedComponents,
+    LibrarySessionRepository sessions,
+    DaemonGateway? daemon,
     ModuleOptions options)
     : ILibraryOperations
 {
@@ -93,6 +97,12 @@ internal sealed class LibraryOperations(
                 ("library.import", LibraryImportInput value) => await ImportAsync(value, ct)
                     .ConfigureAwait(false),
                 ("library.play", LibraryPlayInput value) => await PlayAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.running", LibraryRunningInput) => await RunningAsync(ct)
+                    .ConfigureAwait(false),
+                ("library.sessions", LibrarySessionsInput value) => await SessionsAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.stop", LibraryStopInput value) => await StopAsync(value, ct)
                     .ConfigureAwait(false),
                 ("library.remove", LibraryRemoveInput value) => await RemoveAsync(value, ct)
                     .ConfigureAwait(false),
@@ -2479,6 +2489,9 @@ internal sealed class LibraryOperations(
                 error, null));
     }
 
+    private static string StopCommand(string id, string sessionId) =>
+        $"rl library stop {id} --session {sessionId} --yes";
+
     private static string PrefixToolCommand(
         string id,
         string profileId,
@@ -2713,6 +2726,205 @@ internal sealed class LibraryOperations(
             new LibraryImportResult(source, candidates.Count, imported, skipped, entries, detail));
     }
 
+    private async Task<ProductCommandResult> RunningAsync(CancellationToken ct) =>
+        await SessionListAsync(true, null, ct).ConfigureAwait(false);
+
+    private async Task<ProductCommandResult> SessionsAsync(
+        LibrarySessionsInput input,
+        CancellationToken ct) =>
+        await SessionListAsync(false, input.Game, ct).ConfigureAwait(false);
+
+    private async Task<ProductCommandResult> SessionListAsync(
+        bool runningOnly,
+        string? game,
+        CancellationToken ct)
+    {
+        var all = await sessions.ReconcileAsync(ct).ConfigureAwait(false);
+        var filtered = all
+            .Where(session => !runningOnly
+                || session.State is LocalSessionStates.Starting or LocalSessionStates.Running)
+            .Where(session => string.IsNullOrWhiteSpace(game)
+                || session.GameId.Equals(game.Trim(), StringComparison.Ordinal))
+            .ToArray();
+        var views = filtered.Select(session => new LibrarySessionView(
+            session.Id,
+            session.GameId,
+            session.ProfileId,
+            session.ProfileName,
+            session.State,
+            session.State is LocalSessionStates.Starting or LocalSessionStates.Running,
+            session.ProcessId,
+            session.StartedAt,
+            session.EndedAt,
+            session.ExitCode,
+            session.PlaytimeSeconds,
+            session.Command,
+            session.Error)).ToArray();
+        var fields = new List<ResultField>
+        {
+            new("Sessions", views.Length.ToString(CultureInfo.InvariantCulture)),
+            new("Running", views.Count(view => view.Running)
+                .ToString(CultureInfo.InvariantCulture)),
+            new("Playtime", LibraryPresentation.Playtime(
+                views.Sum(view => view.PlaytimeSeconds))),
+        };
+        if (views.Length == 0)
+        {
+            fields.Add(new ResultField(
+                "Detail",
+                runningOnly
+                    ? "No supervised game session is running."
+                    : "No supervised game session has been recorded."));
+        }
+
+        var rows = views.Select(view => new[]
+        {
+            ProductPresentation.Cell(view.State,
+                view.Running ? Emphasis.Positive : Emphasis.Muted),
+            ProductPresentation.Cell(view.GameId, Emphasis.Info),
+            ProductPresentation.Cell(view.ProfileId, Emphasis.Muted),
+            ProductPresentation.Cell(
+                view.ProcessId?.ToString(CultureInfo.InvariantCulture) ?? "—",
+                Emphasis.Muted),
+            ProductPresentation.Cell(
+                view.StartedAt.ToString("u", CultureInfo.InvariantCulture), Emphasis.Muted),
+            ProductPresentation.Cell(
+                view.PlaytimeSeconds.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
+            ProductPresentation.Cell(view.Command ?? "—", Emphasis.Muted),
+        }).ToArray();
+        var view = new PresentationView(
+        [
+            new FieldsSection(
+                fields.Select(field => PresentedField.Of(field.Label, field.Value)).ToArray())
+            {
+                Title = runningOnly ? "Running sessions" : "Session history",
+            },
+            new TableSection(
+                ["State", "Game", "Profile", "Pid", "Started", "Seconds", "Command"], rows)
+            {
+                Title = runningOnly ? "Running" : "Sessions",
+            },
+        ]);
+        return new RichProductResult(
+            true, fields, view, new LibrarySessionList(views, runningOnly));
+    }
+
+    private async Task<ProductCommandResult> StopAsync(
+        LibraryStopInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(id);
+
+        var all = await sessions.ReconcileAsync(ct).ConfigureAwait(false);
+        var running = all
+            .Where(session => session.GameId.Equals(id, StringComparison.Ordinal))
+            .Where(session => session.State is LocalSessionStates.Starting
+                or LocalSessionStates.Running)
+            .ToArray();
+        LocalSession? selected = null;
+        if (!string.IsNullOrWhiteSpace(input.Session))
+        {
+            selected = running.FirstOrDefault(session =>
+                session.Id.Equals(input.Session.Trim(), StringComparison.Ordinal));
+            if (selected is null)
+            {
+                return ProductCommandResult.Refusal(
+                    LocalGameErrors.SessionNotFound,
+                    $"No running supervised session '{input.Session}' for '{id}'.");
+            }
+
+            running = [selected];
+        }
+
+        if (running.Length == 0)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.SessionNotRunning,
+                $"No supervised session is running for '{id}'. Run 'rl library running'.");
+        }
+
+        var target = selected ?? running[0];
+        var stopCommand = StopCommand(id, target.Id);
+        if (!input.Yes)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Action", "stop"),
+                new("Game", game.Name),
+                new("Sessions", running.Length.ToString(CultureInfo.InvariantCulture)),
+                new("Session", target.Id),
+                new("State", target.State),
+                new("Consent", "Re-run with --yes to request cancellation through the daemon."),
+                new("Next", stopCommand),
+            };
+            return new RichProductResult(
+                true, previewFields, ProductPanel("Session stop preview", previewFields),
+                new LibrarySessionActionResult(
+                    false, true, "stop", target.Id, id, target.State,
+                    "Cancellation is not requested yet.", null, stopCommand));
+        }
+
+        if (daemon is null || !await daemon.IsRunningAsync(ct).ConfigureAwait(false))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.DaemonUnavailable,
+                "The daemon is not running, so a supervised session cannot be cancelled. "
+                + "Start it with 'rl daemon start'.");
+        }
+
+        var failures = new List<string>();
+        var canceled = 0;
+        foreach (var session in running)
+        {
+            if (await daemon.CancelAsync(session.Id, ct).ConfigureAwait(false))
+            {
+                canceled++;
+                continue;
+            }
+
+            var current = await sessions.GetAsync(session.Id, ct).ConfigureAwait(false);
+            if (current is not null && !LibrarySessionProcess.IsAlive(current))
+            {
+                await sessions.FinishAsync(current with
+                {
+                    State = LocalSessionStates.Abandoned,
+                    EndedAt = DateTimeOffset.UtcNow,
+                    Error = "The process was already gone when stop was requested.",
+                }, ct).ConfigureAwait(false);
+                canceled++;
+                continue;
+            }
+
+            failures.Add(session.Id);
+        }
+
+        var fields = new List<ResultField>
+        {
+            new("Action", "stop"),
+            new("Game", game.Name),
+            new("Requested", running.Length.ToString(CultureInfo.InvariantCulture)),
+            new("Cancelled", canceled.ToString(CultureInfo.InvariantCulture)),
+            new("Next", "rl library running"),
+        };
+        if (failures.Count > 0)
+            fields.Add(new ResultField("Failed", string.Join(", ", failures)));
+        var accepted = failures.Count == 0;
+        var payload = new LibrarySessionActionResult(
+            accepted, false, "stop", target.Id, id, target.State,
+            accepted
+                ? "Cancellation was requested through the daemon."
+                : "Some sessions could not be cancelled.",
+            accepted ? null : LocalGameErrors.SessionNotRunning,
+            "rl library running");
+        return new RichProductResult(
+            accepted, fields,
+            ProductPanel(accepted ? "Session stop requested" : "Session stop incomplete", fields),
+            payload);
+    }
+
     private async Task<ProductCommandResult> PlayAsync(
         LibraryPlayInput input,
         CancellationToken ct)
@@ -2724,6 +2936,12 @@ internal sealed class LibraryOperations(
         var profile = game.FindProfile(input.Profile);
         if (profile is null)
             return ProfileNotFound(input.Profile ?? "");
+
+        if (input.Background && input.Untracked)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "--background and --untracked cannot be combined.");
+        }
 
         var readiness = LibraryRunner.Inspect(profile);
         if (!readiness.Ready)
@@ -2753,6 +2971,7 @@ internal sealed class LibraryOperations(
                 new("Action", "play"),
                 new("Profile", profile.Id),
                 new("Command", spec.Display),
+                new("Mode", input.Untracked ? "untracked one-shot" : "supervised daemon"),
                 new("Consent", "Re-run with --allow-launch to start the process."),
                 new("Next", LibraryPresentation.PlayCommand(game, profile)),
             };
@@ -2760,9 +2979,24 @@ internal sealed class LibraryOperations(
                 true, previewFields, ProductPanel("Local launch preview", previewFields),
                 new LocalGameActionResult(
                     false, true, "play", game.Id, profile.Id, null, spec.Display, null, null,
-                    null, LibraryPresentation.PlayCommand(game, profile), status));
+                    null, LibraryPresentation.PlayCommand(game, profile), status,
+                    Supervised: !input.Untracked));
         }
 
+        if (input.Untracked)
+            return await LaunchUntrackedAsync(game, profile, spec, status, ct)
+                .ConfigureAwait(false);
+        return await LaunchSupervisedAsync(game, profile, spec, extra, input.Background, ct)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<ProductCommandResult> LaunchUntrackedAsync(
+        LocalGame game,
+        LocalLaunchProfile profile,
+        LocalLaunchSpec spec,
+        LocalGameStatus status,
+        CancellationToken ct)
+    {
         string? processId;
         try
         {
@@ -2785,6 +3019,9 @@ internal sealed class LibraryOperations(
 
         var launched = DateTimeOffset.UtcNow;
         var warning = await SaveLaunchAsync(game.Id, launched, ct).ConfigureAwait(false);
+        warning = warning is null
+            ? "Untracked one-shot: exit code and playtime are not supervised."
+            : warning + " Untracked one-shot: exit code and playtime are not supervised.";
         var launchedGame = game with
         {
             LastLaunchedAt = launched,
@@ -2797,18 +3034,125 @@ internal sealed class LibraryOperations(
             new("Profile", profile.Id),
             new("Process id", processId),
             new("Command", spec.Display),
-            new("Process", "started; the launcher does not adopt its exit or track playtime yet."),
+            new("Mode", "untracked one-shot (--untracked)"),
+            new("Tracking", "exit code and playtime are not supervised."),
             new("Next", LibraryPresentation.StatusCommand(launchedGame, profile)),
         };
-        if (warning is not null)
-            resultFields.Add(new ResultField("Warning", warning));
+        resultFields.Add(new ResultField("Warning", warning));
         return new RichProductResult(
             true,
             resultFields,
-            ProductPanel("Local game started", resultFields),
+            ProductPanel("Local game started (untracked)", resultFields),
             new LocalGameActionResult(
                 true, false, "play", game.Id, profile.Id, processId, spec.Display, null, null,
-                warning, LibraryPresentation.StatusCommand(launchedGame, profile), launchedStatus));
+                warning, LibraryPresentation.StatusCommand(launchedGame, profile), launchedStatus,
+                Supervised: false));
+    }
+
+    private async Task<ProductCommandResult> LaunchSupervisedAsync(
+        LocalGame game,
+        LocalLaunchProfile profile,
+        LocalLaunchSpec spec,
+        IReadOnlyList<string> extra,
+        bool background,
+        CancellationToken ct)
+    {
+        if (daemon is null || !await daemon.IsRunningAsync(ct).ConfigureAwait(false))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.DaemonUnavailable,
+                "A supervised launch needs the background daemon. Start it with 'rl daemon start', "
+                + "or pass --untracked for an explicit one-shot launch.");
+        }
+
+        var target = game.DefaultProfile?.Id.Equals(profile.Id, StringComparison.Ordinal) == true
+            ? game.Id
+            : game.Id + "@" + profile.Id;
+        var request = new DaemonRequest(
+            DaemonProtocol.Submit,
+            Kind: "library.play",
+            Target: target,
+            Argv: extra);
+        string? operationId = null;
+        OperationStatus? terminal = null;
+        try
+        {
+            await foreach (var frame in daemon.SendAsync(request, ct).ConfigureAwait(false))
+            {
+                if (frame.Type == DaemonFrame.Error)
+                {
+                    return ProductCommandResult.Failure(
+                        frame.Message ?? "The daemon refused the supervised launch.");
+                }
+
+                if (frame.Type == DaemonFrame.Ack)
+                {
+                    operationId = frame.OperationId;
+                    if (background || options.MachineReadable)
+                        break;
+                    continue;
+                }
+
+                if (frame.Progress is { } progress)
+                {
+                    terminal = progress.Status;
+                    if (!background && !options.MachineReadable)
+                        options.Progress?.Report(progress);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.SessionUntracked,
+                "The daemon connection ended before the supervised session was confirmed: "
+                + exception.Message);
+        }
+
+        if (operationId is null)
+            return ProductCommandResult.Failure("The daemon did not acknowledge the launch.");
+
+        var session = await sessions.GetAsync(operationId!, ct).ConfigureAwait(false);
+        var refreshed = await repository.GetAsync(game.Id, ct).ConfigureAwait(false) ?? game;
+        var refreshedProfile = refreshed.FindProfile(profile.Id) ?? profile;
+        var refreshedStatus = LibraryPresentation.StatusOf(refreshed, refreshedProfile);
+        var finished = session?.EndedAt is not null;
+        var failed = terminal is OperationStatus.Failed or OperationStatus.Canceled
+            || session?.State is LocalSessionStates.Failed or LocalSessionStates.Stopped;
+        var next = finished
+            ? LibraryPresentation.StatusCommand(refreshed, refreshedProfile)
+            : $"rl attach {operationId}";
+        var fields = new List<ResultField>
+        {
+            new("Action", "play"),
+            new("Profile", profile.Id),
+            new("Operation", operationId!),
+            new("Mode", background ? "supervised (background)" : "supervised"),
+            new("Command", spec.Display),
+        };
+        if (session?.ProcessId is { } pid)
+            fields.Add(new ResultField("Process id", pid.ToString(CultureInfo.InvariantCulture)));
+        fields.Add(new ResultField(
+            "State",
+            session?.State ?? (background ? "submitted" : terminal?.ToString() ?? "submitted")));
+        if (session?.ExitCode is { } exitCode)
+            fields.Add(new ResultField("Exit code", exitCode.ToString(CultureInfo.InvariantCulture)));
+        if (session?.PlaytimeSeconds is > 0)
+            fields.Add(new ResultField("Playtime",
+                LibraryPresentation.Playtime(session.PlaytimeSeconds)));
+        if (failed && session?.Error is { } error)
+            fields.Add(new ResultField("Error", error));
+        fields.Add(new ResultField("Next", next));
+        return new RichProductResult(
+            !failed,
+            fields,
+            ProductPanel(failed ? "Supervised launch failed" : "Local game supervised", fields),
+            new LocalGameActionResult(
+                !failed, false, "play", game.Id, profile.Id,
+                session?.ProcessId?.ToString(CultureInfo.InvariantCulture), spec.Display,
+                failed ? LocalGameErrors.SessionUntracked : null,
+                failed ? session?.Error : null, null, next, refreshedStatus,
+                operationId, session?.ExitCode, true));
     }
 
     private async Task<ProductCommandResult> RemoveAsync(

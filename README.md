@@ -182,8 +182,25 @@ A game owns one or more named launch profiles. The first profile is the default;
 `--hidden` (only hidden) or `--include-hidden` is passed; filters are case-insensitive and
 `--sort` accepts `name`, `added`, `last-played`, `playtime` or `year`.
 
-The launcher starts one process and returns its pid; it does not yet adopt the game's exit or track
-playtime. Entries are stored in the shared product database and appear as `library:<id>` cards in
+A normal `rl library play` submits a supervised launch to the background daemon:
+the daemon owns the process, records its exit code and playtime, and releases the per-game launch
+lock when it ends. Start the daemon first. `--background` returns immediately after the submit;
+`rl attach <operation>` follows it, and `rl library running` / `rl library sessions` show live and
+retained sessions. `--untracked` is the explicit one-shot fallback: it starts outside the daemon
+and therefore cannot report exit or playtime.
+
+```bash
+rl daemon start
+rl library play skyrim --allow-launch
+rl library play skyrim --allow-launch --background
+rl library play skyrim --allow-launch --untracked
+rl library running
+rl library sessions --game skyrim
+rl library stop skyrim --yes
+```
+
+A game has one launch lock; a second supervised launch for the same game is refused while one is
+running. Entries are stored in the shared product database and appear as `library:<id>` cards in
 `rl status` and `rl overview`. The 1.3 schema nests metadata and profiles; entries written by 1.2
 are not migrated.
 
