@@ -2,10 +2,92 @@ using System.Text.Json.Serialization;
 
 namespace Re.Module.Library;
 
-/// <summary>One local game entry. The launcher owns the recipe and starts the process; the game
-/// itself is already installed. Paths are stored as the person entered them, with <c>~</c>
+/// <summary>One local game in the library. A game owns presentation metadata, artwork and one or
+/// more launch profiles; the game files are already installed unless a profile names an installer
+/// that is outside this module's current scope. Paths are stored as entered, with <c>~</c>
 /// expanded, so a missing file stays visible instead of being silently rewritten.</summary>
 public sealed record LocalGame(
+    string Id,
+    string Name,
+    string? SortName = null,
+    LocalGameMetadata? Metadata = null,
+    LocalGameArtwork? Artwork = null,
+    IReadOnlyList<LocalLaunchProfile>? Profiles = null,
+    IReadOnlyList<string>? Categories = null,
+    IReadOnlyList<string>? Tags = null,
+    bool Favorite = false,
+    bool Hidden = false,
+    string? Notes = null,
+    DateTimeOffset? AddedAt = null,
+    DateTimeOffset? LastLaunchedAt = null,
+    long PlaytimeSeconds = 0,
+    int LaunchCount = 0)
+{
+    /// <summary>The current on-disk shape. A record without this value predates the nested
+    /// metadata/profile model and is reported as an empty recipe rather than guessed at.</summary>
+    public int SchemaVersion { get; init; } = 2;
+
+    [JsonIgnore]
+    public LocalGameMetadata MetadataOrEmpty => Metadata ?? new LocalGameMetadata();
+
+    [JsonIgnore]
+    public LocalGameArtwork ArtworkOrEmpty => Artwork ?? new LocalGameArtwork();
+
+    [JsonIgnore]
+    public IReadOnlyList<LocalLaunchProfile> ProfileList =>
+        Profiles ?? [];
+
+    /// <summary>The profile a play command uses when no explicit profile is named. The first
+    /// profile is the default when a record has no explicit marker.</summary>
+    [JsonIgnore]
+    public LocalLaunchProfile? DefaultProfile =>
+        ProfileList.FirstOrDefault(profile => profile.IsDefault) ?? ProfileList.FirstOrDefault();
+
+    /// <summary>The stable display sort key, falling back to the display name.</summary>
+    [JsonIgnore]
+    public string SortKey =>
+        string.IsNullOrWhiteSpace(SortName) ? Name : SortName.Trim();
+
+    public LocalLaunchProfile? FindProfile(string? id) =>
+        string.IsNullOrWhiteSpace(id)
+            ? DefaultProfile
+            : ProfileList.FirstOrDefault(profile =>
+                profile.Id.Equals(id.Trim(), StringComparison.Ordinal));
+}
+
+/// <summary>Optional catalogue facts that do not participate in launching.</summary>
+public sealed record LocalGameMetadata(
+    int? Year = null,
+    string? Developer = null,
+    string? Publisher = null,
+    string? Platform = null,
+    string? Description = null,
+    IReadOnlyList<string>? Genres = null,
+    string? Source = null,
+    string? SourceId = null)
+{
+    [JsonIgnore]
+    public IReadOnlyList<string> GenreList => Genres ?? [];
+}
+
+/// <summary>Local image paths. Each surface picks the role it can draw; a missing file is a
+/// presentation fallback, not a broken recipe.</summary>
+public sealed record LocalGameArtwork(
+    string? Logo = null,
+    string? Cover = null,
+    string? Banner = null,
+    string? Hero = null,
+    string? Icon = null)
+{
+    /// <summary>The first present image, used by surfaces that have only one image slot.</summary>
+    [JsonIgnore]
+    public string? Primary => Logo ?? Cover ?? Banner ?? Hero ?? Icon;
+}
+
+/// <summary>One named launch recipe for a game. A profile keeps the runner seam explicit: the
+/// executable is the game file, the optional runner wraps it, and the launcher never shell-
+/// interpolates either.</summary>
+public sealed record LocalLaunchProfile(
     string Id,
     string Name,
     string Executable,
@@ -15,9 +97,7 @@ public sealed record LocalGame(
     string? Prefix = null,
     string? Arguments = null,
     IReadOnlyDictionary<string, string>? Environment = null,
-    string? LogoPath = null,
-    DateTimeOffset? LastLaunchedAt = null,
-    int LaunchCount = 0)
+    bool IsDefault = false)
 {
     private static readonly IReadOnlyDictionary<string, string> EmptyEnvironment =
         new Dictionary<string, string>(StringComparer.Ordinal);
@@ -32,24 +112,72 @@ public sealed record LocalGame(
 public sealed record LocalGameView(
     string Id,
     string Name,
+    string? SortName,
+    int? Year,
+    string? Developer,
+    string? Platform,
+    IReadOnlyList<string> Genres,
+    IReadOnlyList<string> Categories,
+    IReadOnlyList<string> Tags,
     string Runner,
-    string Executable,
+    int ProfileCount,
+    bool Favorite,
+    bool Hidden,
     bool Ready,
-    string Summary);
+    string Summary,
+    DateTimeOffset? LastLaunchedAt,
+    long PlaytimeSeconds,
+    string? ArtworkPath);
 
 /// <summary>The whole local library listing.</summary>
-public sealed record LocalGameList(IReadOnlyList<LocalGameView> Games);
+public sealed record LocalGameList(
+    IReadOnlyList<LocalGameView> Games,
+    int Total);
 
-/// <summary>The local facts a status page and a GUI read for one game.</summary>
-public sealed record LocalGameStatus(
+/// <summary>One launch profile's readiness as a status page sees it.</summary>
+public sealed record LocalLaunchProfileStatus(
     string Id,
     string Name,
     string Runner,
     string Executable,
     string? WorkingDirectory,
     string? Prefix,
+    string? Arguments,
+    IReadOnlyList<string> EnvironmentKeys,
+    bool ExecutableFound,
+    bool RunnerFound,
+    bool WorkingDirectoryFound,
+    bool PrefixFound,
+    bool Ready,
+    bool IsDefault,
+    string Summary,
+    string Command);
+
+/// <summary>The local facts a status page and a GUI read for one game. The flat runner fields
+/// describe the selected profile; <see cref="Profiles"/> carries every recipe.</summary>
+public sealed record LocalGameStatus(
+    string Id,
+    string Name,
+    string? SortName,
+    int? Year,
+    string? Developer,
+    string? Publisher,
+    string? Platform,
+    string? Description,
+    IReadOnlyList<string> Genres,
+    IReadOnlyList<string> Categories,
+    IReadOnlyList<string> Tags,
+    bool Favorite,
+    bool Hidden,
+    string? Notes,
     string? LogoPath,
     bool LogoFound,
+    string? CoverPath,
+    bool CoverFound,
+    string Runner,
+    string Executable,
+    string? WorkingDirectory,
+    string? Prefix,
     string? Arguments,
     IReadOnlyList<string> EnvironmentKeys,
     bool ExecutableFound,
@@ -60,8 +188,13 @@ public sealed record LocalGameStatus(
     string Summary,
     string? Next,
     string Command,
+    string? DefaultProfileId,
+    IReadOnlyList<LocalLaunchProfileStatus> Profiles,
+    DateTimeOffset? AddedAt,
     DateTimeOffset? LastLaunchedAt,
-    int LaunchCount);
+    long PlaytimeSeconds,
+    int LaunchCount,
+    string? SelectedProfileId = null);
 
 /// <summary>The result of a local launch request. Steam and external stores own their own
 /// processes; a local entry starts one process and returns its id without adopting its exit.</summary>
@@ -70,6 +203,7 @@ public sealed record LocalGameActionResult(
     bool Preview,
     string Action,
     string Id,
+    string? ProfileId,
     string? ProcessId,
     string? Command,
     string? ErrorCode,
@@ -77,6 +211,12 @@ public sealed record LocalGameActionResult(
     string? Warning,
     string? Next,
     LocalGameStatus? Status);
+
+/// <summary>One portable library document. It contains recipes and presentation metadata; game
+/// files, prefixes and runner installations stay outside it.</summary>
+public sealed record LibraryExport(
+    int SchemaVersion,
+    IReadOnlyList<LocalGame> Games);
 
 /// <summary>The result of importing local recipes from another launcher. Import is additive and
 /// never edits an existing entry; duplicates are reported as skipped.</summary>
@@ -126,7 +266,7 @@ public static class LocalGameErrors
     /// <summary>Removing an entry needs the explicit <c>--yes</c> flag.</summary>
     public const string RemoveConfirmation = "library.remove-confirmation";
 
-    /// <summary>The requested import source is not <c>steam</c> or <c>lutris</c>.</summary>
+    /// <summary>The requested import source is not <c>steam</c>, <c>lutris</c> or <c>rook</c>.</summary>
     public const string ImportSourceInvalid = "library.import-source-invalid";
 
     /// <summary>The import source is absent or unreadable.</summary>
@@ -134,4 +274,22 @@ public static class LocalGameErrors
 
     /// <summary>An import produced no recipes because the source failed.</summary>
     public const string ImportFailed = "library.import-failed";
+
+    /// <summary>A named launch profile does not exist.</summary>
+    public const string ProfileNotFound = "library.profile-not-found";
+
+    /// <summary>A profile with this id already exists.</summary>
+    public const string ProfileDuplicate = "library.profile-duplicate";
+
+    /// <summary>A game must keep at least one launch profile.</summary>
+    public const string ProfileLast = "library.profile-last";
+
+    /// <summary>A profile id is malformed.</summary>
+    public const string ProfileInvalid = "library.profile-invalid";
+
+    /// <summary>An export file already exists and <c>--yes</c> was not supplied.</summary>
+    public const string ExportConfirmation = "library.export-confirmation";
+
+    /// <summary>An export document is absent, unreadable or has an unsupported schema.</summary>
+    public const string ExportInvalid = "library.export-invalid";
 }

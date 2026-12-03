@@ -15,7 +15,7 @@ namespace Re.Module.Library.Tests;
 public sealed class LibraryModuleTests
 {
     [Fact]
-    public void ConformancePassesAndDeclaresSevenUseCases()
+    public void ConformancePassesAndDeclaresTheLibraryUseCases()
     {
         var services = new ModuleServices();
         services.Provide<IStore>(new InMemoryStore());
@@ -34,6 +34,11 @@ public sealed class LibraryModuleTests
                 "re.product/library.list",
                 "re.product/library.status",
                 "re.product/library.set",
+                "re.product/library.profile.add",
+                "re.product/library.profile.set",
+                "re.product/library.profile.remove",
+                "re.product/library.profile.use",
+                "re.product/library.export",
                 "re.product/library.import",
                 "re.product/library.play",
                 "re.product/library.remove",
@@ -102,7 +107,15 @@ public sealed class LibraryModuleTests
         File.WriteAllText(logo, "not a real image");
         await store.SetAsync(
             new EntityRef(LibraryRepository.Kind, "demo"),
-            new LocalGame("demo", "Demo", "/bin/true", LogoPath: logo));
+            new LocalGame(
+                "demo",
+                "Demo",
+                Artwork: new LocalGameArtwork(Logo: logo),
+                Profiles:
+                [
+                    new LocalLaunchProfile("default", "Default", "/bin/true", IsDefault: true),
+                ],
+                AddedAt: DateTimeOffset.UtcNow));
 
         await using var host = await StartAsync(services);
 
@@ -203,7 +216,13 @@ public sealed class LibraryModuleTests
         {
             var first = new LibraryRepository(new SqliteAppStore(database));
             var second = new LibraryRepository(new SqliteAppStore(database));
-            var game = new LocalGame("demo", "Demo", "/bin/true");
+            var game = new LocalGame(
+                "demo",
+                "Demo",
+                Profiles:
+                [
+                    new LocalLaunchProfile("default", "Default", "/bin/true", IsDefault: true),
+                ]);
 
             var adds = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
                 (index % 2 == 0 ? first : second).TryAddAsync(game)));
@@ -232,7 +251,13 @@ public sealed class LibraryModuleTests
         var store = new InMemoryStore();
         var repository = new LibraryRepository(store);
         await repository.SaveAsync(new LocalGame(
-            "missing", "Missing", "/definitely/not/a/game", LogoPath: null));
+            "missing",
+            "Missing",
+            Profiles:
+            [
+                new LocalLaunchProfile(
+                    "default", "Default", "/definitely/not/a/game", IsDefault: true),
+            ]));
 
         var findings = await new LibraryDoctorProbe(repository).InspectAsync();
 
@@ -448,6 +473,215 @@ public sealed class LibraryModuleTests
         var payload = Payload(empty.StandardOutput);
         payload.GetProperty("imported").GetInt32().Should().Be(0);
         payload.GetProperty("detail").GetString().Should().Contain("No non-Steam shortcuts");
+    }
+
+    [Fact]
+    public async Task MetadataFiltersProfilesAndExportRoundTrip()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+
+        var factorio = await host.RunAsync(
+            "library", "add", "factorio", "--name", "Factorio",
+            "--executable", "/bin/true", "--year", "2020", "--developer", "Wube",
+            "--platform", "Linux", "--genre", "simulation,automation",
+            "--category", "sim", "--tag", "modded", "--favorite",
+            "--description", "Factory game");
+        factorio.Succeeded.Should().BeTrue(factorio.StandardOutput + factorio.StandardError);
+
+        var other = await host.RunAsync(
+            "library", "add", "other", "--name", "Other Game",
+            "--executable", "/bin/true", "--year", "1999", "--platform", "Windows");
+        other.Succeeded.Should().BeTrue(other.StandardOutput + other.StandardError);
+
+        var filtered = await host.RunAsync(
+            "--json", "library", "list", "--category", "sim", "--favorite");
+        filtered.Succeeded.Should().BeTrue(filtered.StandardOutput + filtered.StandardError);
+        var filteredPayload = Payload(filtered.StandardOutput);
+        filteredPayload.GetProperty("games").GetArrayLength().Should().Be(1);
+        filteredPayload.GetProperty("games")[0].GetProperty("id").GetString().Should()
+            .Be("factorio");
+        filteredPayload.GetProperty("games")[0].GetProperty("year").GetInt32().Should().Be(2020);
+
+        var sorted = await host.RunAsync(
+            "--json", "library", "list", "--sort", "year", "--descending");
+        var sortedPayload = Payload(sorted.StandardOutput);
+        sortedPayload.GetProperty("games")[0].GetProperty("id").GetString().Should()
+            .Be("factorio");
+
+        var profile = await host.RunAsync(
+            "library", "profile", "add", "factorio", "modded",
+            "--name", "Modded", "--executable", "/bin/true", "--args", "-m mods");
+        profile.Succeeded.Should().BeTrue(profile.StandardOutput + profile.StandardError);
+
+        var use = await host.RunAsync("library", "profile", "use", "factorio", "modded");
+        use.Succeeded.Should().BeTrue(use.StandardOutput + use.StandardError);
+
+        var status = await host.RunAsync("--json", "library", "status", "factorio");
+        var statusPayload = Payload(status.StandardOutput);
+        statusPayload.GetProperty("defaultProfileId").GetString().Should().Be("modded");
+        statusPayload.GetProperty("profiles").GetArrayLength().Should().Be(2);
+        statusPayload.GetProperty("command").GetString().Should().Be("/bin/true -m mods");
+
+        var exportPath = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n") + ".json");
+        var export = await host.RunAsync(
+            "library", "export", "--output", exportPath);
+        export.Succeeded.Should().BeTrue(export.StandardOutput + export.StandardError);
+        File.Exists(exportPath).Should().BeTrue();
+
+        await using var importedHost = await StartAsync(new ModuleServices());
+        var imported = await importedHost.RunAsync(
+            "--json", "library", "import", "--from", "rook", "--file", exportPath, "--yes");
+        imported.Succeeded.Should().BeTrue(imported.StandardOutput + imported.StandardError);
+        var importedPayload = Payload(imported.StandardOutput);
+        importedPayload.GetProperty("imported").GetInt32().Should().Be(2);
+
+        var importedStatus = await importedHost.RunAsync(
+            "--json", "library", "status", "factorio");
+        var importedStatusPayload = Payload(importedStatus.StandardOutput);
+        importedStatusPayload.GetProperty("year").GetInt32().Should().Be(2020);
+        importedStatusPayload.GetProperty("categories").EnumerateArray()
+            .Select(value => value.GetString()).Should().Contain("sim");
+        importedStatusPayload.GetProperty("profiles").GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task HiddenGamesAreExcludedUnlessRequested()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "visible", "--name", "Visible", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+        (await host.RunAsync(
+            "library", "add", "secret", "--name", "Secret", "--executable", "/bin/true",
+            "--hidden")).Succeeded.Should().BeTrue();
+
+        var defaultList = await host.RunAsync("--json", "library", "list");
+        Payload(defaultList.StandardOutput).GetProperty("games").GetArrayLength().Should().Be(1);
+
+        var hidden = await host.RunAsync("--json", "library", "list", "--hidden");
+        var hiddenPayload = Payload(hidden.StandardOutput);
+        hiddenPayload.GetProperty("games").GetArrayLength().Should().Be(1);
+        hiddenPayload.GetProperty("games")[0].GetProperty("id").GetString().Should().Be("secret");
+
+        var included = await host.RunAsync("--json", "library", "list", "--include-hidden");
+        Payload(included.StandardOutput).GetProperty("games").GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RemovingTheLastProfileIsRefused()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+
+        var remove = await host.RunAsync(
+            "library", "profile", "remove", "demo", "default", "--yes");
+        remove.Succeeded.Should().BeFalse();
+        remove.StandardOutput.Should().Contain(LocalGameErrors.ProfileLast);
+    }
+
+    [Fact]
+    public async Task ProfileSetAndClearChangesOnlyTheNamedProfile()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true",
+            "--args", "base")).Succeeded.Should().BeTrue();
+        (await host.RunAsync(
+            "library", "profile", "add", "demo", "modded", "--name", "Modded",
+            "--executable", "/bin/true", "--args", "mod", "--env", "A=1")).Succeeded
+            .Should().BeTrue();
+
+        var set = await host.RunAsync(
+            "library", "profile", "set", "demo", "modded", "--args", "changed",
+            "--clear", "env");
+        set.Succeeded.Should().BeTrue(set.StandardOutput + set.StandardError);
+
+        var modded = Payload((await host.RunAsync(
+            "--json", "library", "status", "demo", "--profile", "modded")).StandardOutput);
+        modded.GetProperty("command").GetString().Should().Be("/bin/true changed");
+        modded.GetProperty("environmentKeys").GetArrayLength().Should().Be(0);
+
+        var defaultProfile = Payload((await host.RunAsync(
+            "--json", "library", "status", "demo")).StandardOutput);
+        defaultProfile.GetProperty("command").GetString().Should().Be("/bin/true base");
+    }
+
+    [Fact]
+    public async Task SetUpdatesMetadataAndNegativeFlags()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+
+        var set = await host.RunAsync(
+            "library", "set", "demo", "--year", "2020", "--genre", "simulation,automation",
+            "--category", "sim", "--tag", "modded", "--favorite", "--hidden",
+            "--notes", "hello");
+        set.Succeeded.Should().BeTrue(set.StandardOutput + set.StandardError);
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "status", "demo")).StandardOutput);
+        status.GetProperty("year").GetInt32().Should().Be(2020);
+        status.GetProperty("genres").GetArrayLength().Should().Be(2);
+        status.GetProperty("categories")[0].GetString().Should().Be("sim");
+        status.GetProperty("favorite").GetBoolean().Should().BeTrue();
+        status.GetProperty("hidden").GetBoolean().Should().BeTrue();
+        status.GetProperty("notes").GetString().Should().Be("hello");
+
+        var cleared = await host.RunAsync(
+            "library", "set", "demo", "--no-favorite", "--no-hidden",
+            "--clear", "year,genre,categories,tags,notes");
+        cleared.Succeeded.Should().BeTrue(cleared.StandardOutput + cleared.StandardError);
+        var clearedStatus = Payload((await host.RunAsync(
+            "--json", "library", "status", "demo")).StandardOutput);
+        clearedStatus.GetProperty("year").ValueKind.Should().Be(JsonValueKind.Null);
+        clearedStatus.GetProperty("genres").GetArrayLength().Should().Be(0);
+        clearedStatus.GetProperty("favorite").GetBoolean().Should().BeFalse();
+        clearedStatus.GetProperty("hidden").GetBoolean().Should().BeFalse();
+        clearedStatus.GetProperty("notes").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task ExportRefusesOverwriteWithoutConsent()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+        var path = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n") + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "old");
+
+        try
+        {
+            var refused = await host.RunAsync("library", "export", "--output", path);
+            refused.Succeeded.Should().BeFalse();
+            refused.StandardOutput.Should().Contain(LocalGameErrors.ExportConfirmation);
+
+            var exported = await host.RunAsync(
+                "library", "export", "--output", path, "--yes");
+            exported.Succeeded.Should().BeTrue(exported.StandardOutput + exported.StandardError);
+            var json = await File.ReadAllTextAsync(path);
+            json.Should().Contain("\"schemaVersion\": 2").And.Contain("\"demo\"");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task UnknownSortIsAStableRefusal()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        var result = await host.RunAsync("library", "list", "--sort", "nope");
+        result.Succeeded.Should().BeFalse();
+        result.StandardOutput.Should().Contain(LocalGameErrors.Invalid);
     }
 
     private static void CreateLutrisDatabase(string path, string configPath)

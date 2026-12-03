@@ -5,9 +5,10 @@ using Re.Module.Sdk;
 
 namespace Re.Module.Library;
 
-/// <summary>A local, store-neutral game library: durable launch recipes for native games, Wine
-/// prefixes, emulator frontends and wrapper commands. It is an extension module, not a game
-/// ecosystem, so a game entry names its own runner and the base launcher stays game-free.</summary>
+/// <summary>A local, store-neutral game library: catalogue metadata and named launch profiles for
+/// native games, Wine prefixes, emulator frontends and wrapper commands. It is an extension
+/// module, not a game ecosystem, so a game entry names its own runner and the base launcher stays
+/// game-free.</summary>
 public sealed class LibraryModule : ILauncherModule
 {
     /// <inheritdoc />

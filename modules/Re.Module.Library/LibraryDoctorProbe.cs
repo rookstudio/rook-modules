@@ -19,7 +19,15 @@ internal sealed class LibraryDoctorProbe(LibraryRepository repository) : IDoctor
         foreach (var game in await repository.ListAsync(ct).ConfigureAwait(false))
         {
             ct.ThrowIfCancellationRequested();
-            var readiness = LibraryRunner.Inspect(game);
+            var profile = game.DefaultProfile;
+            if (profile is null)
+            {
+                findings.Add(new DoctorFinding(
+                    LocalGameErrors.ProfileInvalid, DoctorSeverity.Warning, "repair-local-recipe"));
+                continue;
+            }
+
+            var readiness = LibraryRunner.Inspect(profile);
             if (!readiness.ExecutableFound)
             {
                 findings.Add(new DoctorFinding(

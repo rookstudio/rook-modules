@@ -6,8 +6,9 @@ currently owns the account providers, the generic Steam surface and the local ga
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
-- `library` — local launch recipes for native games, Wine/Proton prefixes, emulator frontends and
-  wrapper commands, with one home-screen card per entry.
+- `library` — a local game library with catalogue metadata, categories, multiple launch profiles
+  and recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands,
+  with one home-screen card per entry.
 
 All are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
@@ -66,31 +67,49 @@ and game process.
 
 ### Local library
 
-`library` is a partial, store-neutral Lutris-style surface. It stores a launch recipe; it does not
-download or install the game:
+`library` is a store-neutral library surface. It stores a launch recipe and catalogue metadata; it
+does not download or install the game:
 
 ```bash
-rl library add factorio --name Factorio --executable ~/Games/factorio/bin/x64/factorio
+rl library add factorio --name Factorio --executable ~/Games/factorio/bin/x64/factorio \
+  --year 2020 --developer Wube --genre simulation,automation --category sim --favorite
 rl library add skyrim --name Skyrim --runner wine --prefix ~/.wine/skyrim \
   --executable ~/Games/skyrim/TESV.exe --env 'WINEDLLOVERRIDES=d3d11=n'
-rl library list
-rl library status factorio
-rl library play factorio --allow-launch
-rl library set factorio --name 'Factorio 2' --logo ~/Pictures/factorio.png
+rl library profile add factorio modded --name Modded --executable ~/Games/factorio/bin/x64/factorio \
+  --args '-m mods'
+rl library profile use factorio modded
+rl library list --query factorio --category sim --sort last-played
+rl library status factorio --profile modded
+rl library play factorio --profile modded --allow-launch
+rl library set factorio --name 'Factorio 2' --cover ~/Pictures/factorio-cover.png
 rl library set factorio --clear args,env
 rl library remove factorio --yes
 ```
 
-`--runner` accepts any executable: Wine, a Proton script, RetroArch, a wrapper script, or a
-launcher. `--runner-args` is inserted before the game executable; `--args` follows it. A prefix sets
-`WINEPREFIX`. `--logo` reads a local image for the fetch page and card payload; a missing or malformed image
-falls back to block letters. `set` updates only the options passed, and `--clear` removes optional fields.
-The launcher starts one process and returns its pid; it does not adopt the game's exit, download
-updates, manage mods or track playtime. Entries are stored in the shared product database and appear
-as `library:<id>` cards in `rl status` and `rl overview`.
+Each game can carry year, developer, publisher, platform, genres, description, categories, tags,
+notes, favorite/hidden flags and local logo/cover/banner/hero/icon paths. `--runner` accepts any
+executable: Wine, a Proton script, RetroArch, a wrapper script, or a launcher. `--runner-args` is
+inserted before the game executable; `--args` follows it. A prefix sets `WINEPREFIX`.
 
-Local recipes can be imported without modifying the source launcher. Import is additive; an
-existing library id is skipped:
+A game owns one or more named launch profiles. The first profile is the default; `profile add`,
+`profile set`, `profile remove` and `profile use` manage the rest. `list` hides hidden games unless
+`--hidden` (only hidden) or `--include-hidden` is passed; filters are case-insensitive and
+`--sort` accepts `name`, `added`, `last-played`, `playtime` or `year`.
+
+The launcher starts one process and returns its pid; it does not yet adopt the game's exit or track
+playtime. Entries are stored in the shared product database and appear as `library:<id>` cards in
+`rl status` and `rl overview`. The 1.3 schema nests metadata and profiles; entries written by 1.2
+are not migrated.
+
+The whole library can be exported to one JSON document and imported on another machine. The file
+contains recipes and metadata, not game files or prefixes; import is additive and never overwrites:
+
+```bash
+rl library export --output ~/rook-library.json
+rl library import --from rook --file ~/rook-library.json --yes
+```
+
+Local recipes can also be imported without modifying the source launcher:
 
 ```bash
 rl library import --from lutris

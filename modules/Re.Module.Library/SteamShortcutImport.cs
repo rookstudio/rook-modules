@@ -47,7 +47,7 @@ internal static class SteamShortcutImport
             IOException or UnauthorizedAccessException)
         {
             candidates.Add(new LibraryImportCandidate(
-                new LocalGame("steam-shortcuts-unreadable", "Steam shortcuts", string.Empty),
+                new LocalGame("steam-shortcuts-unreadable", "Steam shortcuts", Profiles: []),
                 $"Steam userdata is unreadable: {exception.Message}"));
             return candidates;
         }
@@ -79,9 +79,9 @@ internal static class SteamShortcutImport
                 var suffix = 2;
                 while (!ids.Add(id))
                     id = $"{baseId}-{suffix++}";
-                var game = new LocalGame(
-                    id,
-                    shortcut.Name.Trim(),
+                var profile = new LocalLaunchProfile(
+                    "default",
+                    "Default",
                     LibraryText.NormalizeProgram(shortcut.Executable),
                     LibraryRunner.Native,
                     null,
@@ -91,7 +91,18 @@ internal static class SteamShortcutImport
                         ? null
                         : shortcut.Arguments.Trim(),
                     null,
-                    NormalizeLogo(shortcut.Icon));
+                    IsDefault: true);
+                var game = new LocalGame(
+                    id,
+                    shortcut.Name.Trim(),
+                    Metadata: new LocalGameMetadata(
+                        Source: Source,
+                        SourceId: shortcut.AppId == 0
+                            ? null
+                            : shortcut.AppId.ToString(CultureInfo.InvariantCulture)),
+                    Artwork: new LocalGameArtwork(Logo: NormalizeLogo(shortcut.Icon)),
+                    Profiles: [profile],
+                    AddedAt: DateTimeOffset.UtcNow);
                 candidates.Add(new LibraryImportCandidate(
                     game,
                     "Steam shortcut; Steam normally applies its own compatibility settings. "
@@ -112,7 +123,7 @@ internal static class SteamShortcutImport
         if (id.Length > 64)
             id = id[..64].TrimEnd('-');
         return new LibraryImportCandidate(
-            new LocalGame(id, "Steam shortcuts", string.Empty),
+            new LocalGame(id, "Steam shortcuts", Profiles: []),
             $"Could not read {path}: {exception.Message}");
     }
 

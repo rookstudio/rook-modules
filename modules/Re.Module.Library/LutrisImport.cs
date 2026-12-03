@@ -68,9 +68,9 @@ internal static class LutrisImport
             var id = UniqueId(row, used);
             var name = string.IsNullOrWhiteSpace(row.Name) ? id : row.Name.Trim();
             var environment = config.Environment.Count == 0 ? null : config.Environment;
-            var game = new LocalGame(
-                id,
-                name,
+            var profile = new LocalLaunchProfile(
+                "default",
+                "Default",
                 LibraryText.NormalizeProgram(executable),
                 runner,
                 null,
@@ -78,7 +78,17 @@ internal static class LutrisImport
                 NormalizeDirectory(config.Prefix),
                 Trimmed(config.Arguments),
                 environment,
-                NormalizeLogo(config.Icon) ?? FindIcon(row.Slug, dataRoot));
+                IsDefault: true);
+            var game = new LocalGame(
+                id,
+                name,
+                Metadata: new LocalGameMetadata(
+                    Source: Source,
+                    SourceId: row.Id.ToString(CultureInfo.InvariantCulture)),
+                Artwork: new LocalGameArtwork(
+                    Logo: NormalizeLogo(config.Icon) ?? FindIcon(row.Slug, dataRoot)),
+                Profiles: [profile],
+                AddedAt: DateTimeOffset.UtcNow);
             candidates.Add(new LibraryImportCandidate(
                 game, $"Lutris runner: {runner}; arguments and environment copied when present."));
         }
@@ -272,7 +282,7 @@ internal static class LutrisImport
             new LocalGame(
                 $"lutris-{row.Id.ToString(CultureInfo.InvariantCulture)}",
                 string.IsNullOrWhiteSpace(row.Name) ? $"Lutris {row.Id}" : row.Name,
-                string.Empty),
+                Profiles: []),
             detail);
 
     private static string? NormalizeDirectory(string? value) =>

@@ -98,6 +98,24 @@ internal static class LibraryText
         return arguments;
     }
 
+    /// <summary>Splits a comma-separated catalogue list, trimming entries and dropping duplicates
+    /// while preserving first-seen order. An empty or blank value is an empty list.</summary>
+    internal static IReadOnlyList<string> List(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return [];
+        var values = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in text.Split(
+            ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (seen.Add(entry))
+                values.Add(entry);
+        }
+
+        return values;
+    }
+
     /// <summary>Parses <c>KEY=VALUE;KEY2=VALUE</c>. Semicolons separate assignments; the first
     /// equals sign separates the name from a value that may contain more equals signs.</summary>
     internal static IReadOnlyDictionary<string, string> EnvironmentAssignments(string? text)

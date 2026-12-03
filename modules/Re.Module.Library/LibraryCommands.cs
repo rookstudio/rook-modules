@@ -5,20 +5,21 @@ using Re.Product;
 namespace Re.Module.Library;
 
 /// <summary>Local library use cases exposed to <c>rl library</c>. The module never assumes a
-/// store; every entry names its own runner and executable.</summary>
+/// store; every entry names its own launch profiles and executable.</summary>
 public interface ILibraryOperations : IProductOperations;
 
-/// <summary>Adds one local game recipe.</summary>
+/// <summary>Adds one local game recipe and its first launch profile.</summary>
 [Command("re.product/library.add", Summary = "Add a local game",
     PayloadType = "LocalGameStatus",
     Description =
-        "Stores a local launch recipe. The executable is started directly by default; --runner "
-        + "names an external runner such as wine, proton, retroarch or a wrapper, and the game "
-        + "executable is passed to it as an argument. Nothing is downloaded or installed.",
+        "Stores a local launch recipe and its default profile. The executable is started directly "
+        + "by default; --runner names an external runner such as wine, proton, retroarch or a "
+        + "wrapper, and the game executable is passed to it as an argument. Nothing is downloaded "
+        + "or installed.",
     Examples = new[]
     {
         "rl library add factorio --name Factorio --executable ~/Games/factorio/bin/x64/factorio",
-        "rl library add skyrim --name Skyrim --runner wine --prefix ~/.wine/skyrim --executable ~/Games/skyrim/TESV.exe",
+        "rl library add skyrim --name Skyrim --runner wine --prefix ~/.wine/skyrim --executable TESV.exe",
     })]
 public sealed class LibraryAddCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryAddInput>(service, "library.add");
@@ -49,19 +50,53 @@ public sealed record LibraryAddInput(
         "Environment assignments separated by semicolons, such as 'DXVK_HUD=fps;MANGOHUD=1'.")]
     string? Environment = null,
     [property: Option("--logo", help:
-        "Local image used as the game's fetch-page logo; missing or invalid images fall back to letters.")]
-    string? Logo = null);
+        "Local image used as the game's logo; missing or invalid images fall back to letters.")]
+    string? Logo = null,
+    [property: Option("--cover", help: "Local cover image.")]
+    string? Cover = null,
+    [property: Option("--banner", help: "Local banner image.")]
+    string? Banner = null,
+    [property: Option("--hero", help: "Local hero image.")]
+    string? Hero = null,
+    [property: Option("--icon", help: "Local square icon.")]
+    string? Icon = null,
+    [property: Option("--sort-name", help: "Name used for sorting; defaults to the display name.")]
+    string? SortName = null,
+    [property: Option("--year", help: "Release year.")]
+    int? Year = null,
+    [property: Option("--developer", help: "Developer name.")]
+    string? Developer = null,
+    [property: Option("--publisher", help: "Publisher name.")]
+    string? Publisher = null,
+    [property: Option("--platform", help: "Platform, such as Linux, Windows or SNES.")]
+    string? Platform = null,
+    [property: Option("--genre", help: "Comma-separated genres.")]
+    string? Genres = null,
+    [property: Option("--description", help: "Short description.")]
+    string? Description = null,
+    [property: Option("--category", help: "Comma-separated categories.")]
+    string? Categories = null,
+    [property: Option("--tag", help: "Comma-separated tags.")]
+    string? Tags = null,
+    [property: Option("--notes", help: "Free-form notes.")]
+    string? Notes = null,
+    [property: Flag("--favorite", help: "Mark the game as a favorite.")]
+    bool Favorite = false,
+    [property: Flag("--hidden", help: "Hide the game from the default listing.")]
+    bool Hidden = false);
 
-/// <summary>Updates one local recipe without deleting it.</summary>
+/// <summary>Updates one local game without deleting it.</summary>
 [Command("re.product/library.set", Summary = "Update a local game",
     PayloadType = "LocalGameStatus",
     Description =
         "Updates only the options you pass. --clear removes optional fields; use a comma-separated "
-        + "list such as 'env,logo,prefix'. Use 'native' for --runner to return to a direct start.",
+        + "list such as 'env,logo,prefix'. Launch options change the default profile; use "
+        + "'rl library profile set' for a named profile.",
     Examples = new[]
     {
         "rl library set factorio --name 'Factorio 2' --logo ~/Pictures/factorio.png",
-        "rl library set skyrim --clear args,env",
+        "rl library set factorio --favorite --year 2020 --developer Wube",
+        "rl library set factorio --clear args,env",
     })]
 public sealed class LibrarySetCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibrarySetInput>(service, "library.set");
@@ -70,6 +105,7 @@ public sealed class LibrarySetCommand(ILibraryOperations service)
 public sealed record LibrarySetInput(
     [property: Argument("id", help: "Local game id.")] string Id,
     [property: Option("--name", help: "New display name.")] string? Name = null,
+    [property: Option("--sort-name", help: "New sort name.")] string? SortName = null,
     [property: Option("--executable", help: "New executable path or command name.")]
     string? Executable = null,
     [property: Option("--runner", help: "New runner; use 'native' for a direct start.")]
@@ -82,41 +118,92 @@ public sealed record LibrarySetInput(
     [property: Option("--args", help: "New quoted game arguments.")] string? Arguments = null,
     [property: Option("--env", help: "New environment assignments.")] string? Environment = null,
     [property: Option("--logo", help: "New local logo image.")] string? Logo = null,
+    [property: Option("--cover", help: "New local cover image.")] string? Cover = null,
+    [property: Option("--banner", help: "New local banner image.")] string? Banner = null,
+    [property: Option("--hero", help: "New local hero image.")] string? Hero = null,
+    [property: Option("--icon", help: "New local square icon.")] string? Icon = null,
+    [property: Option("--year", help: "New release year.")] int? Year = null,
+    [property: Option("--developer", help: "New developer.")] string? Developer = null,
+    [property: Option("--publisher", help: "New publisher.")] string? Publisher = null,
+    [property: Option("--platform", help: "New platform.")] string? Platform = null,
+    [property: Option("--genre", help: "New comma-separated genres.")] string? Genres = null,
+    [property: Option("--description", help: "New description.")] string? Description = null,
+    [property: Option("--category", help: "New comma-separated categories.")]
+    string? Categories = null,
+    [property: Option("--tag", help: "New comma-separated tags.")] string? Tags = null,
+    [property: Option("--notes", help: "New notes.")] string? Notes = null,
+    [property: Flag("--favorite", help: "Mark as favorite.")] bool Favorite = false,
+    [property: Flag("--no-favorite", help: "Clear the favorite mark.")] bool NoFavorite = false,
+    [property: Flag("--hidden", help: "Hide from the default listing.")] bool Hidden = false,
+    [property: Flag("--no-hidden", help: "Show in the default listing.")] bool NoHidden = false,
     [property: Option("--clear", help:
-        "Comma-separated optional fields to clear: runner-args, workdir, prefix, args, env, logo.")]
+        "Comma-separated optional fields to clear: sort-name, year, developer, publisher, platform, "
+        + "genre, description, categories, tags, notes, logo, cover, banner, hero, icon, runner-args, "
+        + "workdir, prefix, args or env.")]
     string? Clear = null);
 
-/// <summary>Lists every local game.</summary>
+/// <summary>Lists local games with optional filters.</summary>
 [Command("re.product/library.list", Summary = "List local games",
     PayloadType = "LocalGameList", Execution = CommandExecution.ReadOnly,
-    Examples = new[] { "rl library list" })]
+    Description =
+        "Lists non-hidden games by default. Filters are case-insensitive; categories, tags and "
+        + "genres accept one value. Hidden games are excluded unless --include-hidden is passed.",
+    Examples = new[]
+    {
+        "rl library list",
+        "rl library list --query factorio --category sim --favorite --sort last-played",
+        "rl library list --include-hidden --json",
+    })]
 public sealed class LibraryListCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryListInput>(service, "library.list");
 
 /// <summary>Input for the local listing.</summary>
-public sealed record LibraryListInput();
+public sealed record LibraryListInput(
+    [property: Option("--query", help: "Case-insensitive text over id, name and description.")]
+    string? Query = null,
+    [property: Option("--category", help: "Only games in this category.")]
+    string? Category = null,
+    [property: Option("--tag", help: "Only games with this tag.")] string? Tag = null,
+    [property: Option("--genre", help: "Only games with this genre.")] string? Genre = null,
+    [property: Option("--platform", help: "Only this platform.")] string? Platform = null,
+    [property: Option("--runner", help: "Only games whose default profile uses this runner.")]
+    string? Runner = null,
+    [property: Flag("--favorite", help: "Only favorites.")] bool Favorite = false,
+    [property: Flag("--hidden", help: "Only hidden games.")] bool Hidden = false,
+    [property: Flag("--include-hidden", help: "Include hidden games in the result.")]
+    bool IncludeHidden = false,
+    [property: Option("--sort", help: "name, added, last-played, playtime or year; default name.")]
+    string? Sort = null,
+    [property: Flag("--descending", help: "Reverse the selected sort.")] bool Descending = false,
+    [property: Option("--limit", help: "Maximum rows to return.")] int? Limit = null);
 
-/// <summary>Shows one local game's recipe and readiness.</summary>
+/// <summary>Shows one local game's metadata, profiles and readiness.</summary>
 [Command("re.product/library.status", Summary = "Show a local game",
     PayloadType = "LocalGameStatus", Execution = CommandExecution.ReadOnly,
-    Examples = new[] { "rl library status factorio" })]
+    Examples = new[]
+    {
+        "rl library status factorio",
+        "rl library status factorio --profile modded",
+    })]
 public sealed class LibraryStatusCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryStatusInput>(service, "library.status");
 
 /// <summary>Input for one local status.</summary>
 public sealed record LibraryStatusInput(
-    [property: Argument("id", help: "Local game id.")] string Id);
+    [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null);
 
 /// <summary>Starts one local game through its configured recipe.</summary>
 [Command("re.product/library.play", Summary = "Play a local game",
     PayloadType = "LocalGameActionResult", Execution = CommandExecution.ExternalHandoff,
     Description =
-        "Starts the configured executable or runner and returns its process id. The launcher does "
-        + "not adopt the game's exit, update it, or track playtime.",
+        "Starts the selected profile and returns its process id. The launcher does not adopt the "
+        + "game's exit, update it, or track playtime yet.",
     Examples = new[]
     {
-        "rl library play factorio --allow-launch",
-        "rl library play skyrim --allow-launch --args '-windowed'",
+        "rl library play factorio",
+        "rl library play factorio --profile modded --allow-launch",
     })]
 public sealed class LibraryPlayCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryPlayInput>(service, "library.play");
@@ -124,6 +211,8 @@ public sealed class LibraryPlayCommand(ILibraryOperations service)
 /// <summary>Input for a local launch.</summary>
 public sealed record LibraryPlayInput(
     [property: Argument("id", help: "Local game id.")] string Id,
+    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    string? Profile = null,
     [property: Flag("--allow-launch", help:
         "Actually start the process; without it the command only describes the request.",
         Effect = ParamEffect.Process)]
@@ -131,27 +220,137 @@ public sealed record LibraryPlayInput(
     [property: Option("--args", help: "Extra quoted game arguments.")]
     string? Arguments = null);
 
-/// <summary>Imports local recipes from another launcher.</summary>
+/// <summary>Adds a named launch profile to a game.</summary>
+[Command("re.product/library.profile.add", Summary = "Add a launch profile",
+    PayloadType = "LocalGameStatus",
+    Description = "Adds an alternate executable, runner, prefix or argument set to one game.",
+    Examples = new[]
+    {
+        "rl library profile add factorio modded --name Modded --executable bin/x64/factorio --args '-m mods'",
+    })]
+public sealed class LibraryProfileAddCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryProfileAddInput>(service, "library.profile.add");
+
+/// <summary>Input for adding a launch profile.</summary>
+public sealed record LibraryProfileAddInput(
+    [property: Argument("id", help: "Local game id.")] string GameId,
+    [property: Argument("profile", help: "New profile id, such as modded.")] string ProfileId,
+    [property: Option("--name", required: true, help: "Human name for the profile.")]
+    string Name,
+    [property: Option("--executable", required: true, help: "Game executable for this profile.")]
+    string Executable,
+    [property: Option("--runner", help: "Runner command or path; omit for native.")]
+    string? Runner = null,
+    [property: Option("--runner-args", help: "Runner arguments before the executable.")]
+    string? RunnerArguments = null,
+    [property: Option("--workdir", help: "Working directory.")] string? WorkingDirectory = null,
+    [property: Option("--prefix", help: "Wine prefix.")] string? Prefix = null,
+    [property: Option("--args", help: "Game arguments.")] string? Arguments = null,
+    [property: Option("--env", help: "Semicolon-separated environment assignments.")]
+    string? Environment = null,
+    [property: Flag("--default", help: "Make this the default profile.")] bool Default = false);
+
+/// <summary>Updates a named launch profile.</summary>
+[Command("re.product/library.profile.set", Summary = "Update a launch profile",
+    PayloadType = "LocalGameStatus",
+    Description = "Updates only the profile options you pass; --clear removes optional fields.",
+    Examples = new[]
+    {
+        "rl library profile set factorio modded --args '-m mods'",
+        "rl library profile set factorio modded --clear prefix,env",
+    })]
+public sealed class LibraryProfileSetCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryProfileSetInput>(service, "library.profile.set");
+
+/// <summary>Input for updating a launch profile.</summary>
+public sealed record LibraryProfileSetInput(
+    [property: Argument("id", help: "Local game id.")] string GameId,
+    [property: Argument("profile", help: "Profile id.")] string ProfileId,
+    [property: Option("--name", help: "New profile name.")] string? Name = null,
+    [property: Option("--executable", help: "New executable.")] string? Executable = null,
+    [property: Option("--runner", help: "New runner; use 'native' for a direct start.")]
+    string? Runner = null,
+    [property: Option("--runner-args", help: "New runner arguments.")]
+    string? RunnerArguments = null,
+    [property: Option("--workdir", help: "New working directory.")] string? WorkingDirectory = null,
+    [property: Option("--prefix", help: "New Wine prefix.")] string? Prefix = null,
+    [property: Option("--args", help: "New game arguments.")] string? Arguments = null,
+    [property: Option("--env", help: "New environment assignments.")] string? Environment = null,
+    [property: Option("--clear", help:
+        "Comma-separated optional fields to clear: runner-args, workdir, prefix, args or env.")]
+    string? Clear = null);
+
+/// <summary>Removes one named launch profile.</summary>
+[Command("re.product/library.profile.remove", Summary = "Remove a launch profile",
+    PayloadType = "LocalGameStatus", Execution = CommandExecution.Standard,
+    Description = "Removes only the profile; the game and its files stay.",
+    Examples = new[] { "rl library profile remove factorio modded --yes" })]
+public sealed class LibraryProfileRemoveCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryProfileRemoveInput>(
+        service, "library.profile.remove");
+
+/// <summary>Input for removing a launch profile.</summary>
+public sealed record LibraryProfileRemoveInput(
+    [property: Argument("id", help: "Local game id.")] string GameId,
+    [property: Argument("profile", help: "Profile id.")] string ProfileId,
+    [property: Flag("--yes", help: "Confirm deleting the profile.",
+        Effect = ParamEffect.Delete)]
+    bool Yes = false);
+
+/// <summary>Makes one launch profile the default.</summary>
+[Command("re.product/library.profile.use", Summary = "Select the default launch profile",
+    PayloadType = "LocalGameStatus", Execution = CommandExecution.Standard,
+    Examples = new[] { "rl library profile use factorio modded" })]
+public sealed class LibraryProfileUseCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryProfileUseInput>(
+        service, "library.profile.use");
+
+/// <summary>Input for selecting the default profile.</summary>
+public sealed record LibraryProfileUseInput(
+    [property: Argument("id", help: "Local game id.")] string GameId,
+    [property: Argument("profile", help: "Profile id to make default.")] string ProfileId);
+
+/// <summary>Exports the library as a portable JSON document.</summary>
+[Command("re.product/library.export", Summary = "Export the local library",
+    PayloadType = "LibraryExport", Execution = CommandExecution.Standard,
+    Description =
+        "Writes recipes, metadata, artwork paths and play stats to one JSON file. Game files and "
+        + "prefixes are not included. An existing file needs --yes.",
+    Examples = new[] { "rl library export --output ~/rook-library.json" })]
+public sealed class LibraryExportCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryExportInput>(service, "library.export");
+
+/// <summary>Input for exporting the library.</summary>
+public sealed record LibraryExportInput(
+    [property: Option("--output", required: true, help: "Destination JSON file.")]
+    string Output,
+    [property: Flag("--yes", help: "Overwrite an existing file.",
+        Effect = ParamEffect.Write)]
+    bool Yes = false);
+
+/// <summary>Imports local recipes from another launcher or a Rook export.</summary>
 [Command("re.product/library.import", Summary = "Import local games",
     PayloadType = "LibraryImportResult", Execution = CommandExecution.Standard,
     Description =
         "Finds local recipes without changing the source launcher. Lutris imports installed games "
-        + "from pga.db and per-game YAML; Steam imports non-Steam shortcuts. Real Steam apps "
-        + "already have steam:<id> cards and are not duplicated. Import is additive: an existing "
-        + "library id is skipped. Pass --yes to write; without it the command only previews.",
+        + "from pga.db and per-game YAML; Steam imports non-Steam shortcuts; rook imports a file "
+        + "written by 'rl library export'. Import is additive: an existing library id is skipped. "
+        + "Pass --yes to write; without it the command only previews.",
     Examples = new[]
     {
         "rl library import --from lutris",
-        "rl library import --from lutris --yes",
         "rl library import --from steam --yes",
+        "rl library import --from rook --file ~/rook-library.json --yes",
     })]
 public sealed class LibraryImportCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryImportInput>(service, "library.import");
 
 /// <summary>Input for importing local recipes.</summary>
 public sealed record LibraryImportInput(
-    [property: Option("--from", required: true, help: "Source: lutris or steam.")]
+    [property: Option("--from", required: true, help: "Source: lutris, steam or rook.")]
     string From,
+    [property: Option("--file", help: "Source JSON file; required for --from rook.")]
+    string? File = null,
     [property: Flag("--yes", help: "Write the imported recipes; without it only preview.",
         Effect = ParamEffect.Write)]
     bool Yes = false);
@@ -174,13 +373,19 @@ public sealed record LibraryRemoveInput(
 /// <summary>Adds the local library commands to a plugin.</summary>
 public static class LibraryCommandRegistration
 {
-    /// <summary>Registers add, list, status, set, import, play and remove.</summary>
+    /// <summary>Registers the game, profile, import/export and launch surface.</summary>
     public static void AddLibraryCommands(this IPluginBuilder builder)
     {
         builder.AddCommand<LibraryAddCommand, LibraryAddInput, ProductCommandResult>();
         builder.AddCommand<LibraryListCommand, LibraryListInput, ProductCommandResult>();
         builder.AddCommand<LibraryStatusCommand, LibraryStatusInput, ProductCommandResult>();
         builder.AddCommand<LibrarySetCommand, LibrarySetInput, ProductCommandResult>();
+        builder.AddCommand<LibraryProfileAddCommand, LibraryProfileAddInput, ProductCommandResult>();
+        builder.AddCommand<LibraryProfileSetCommand, LibraryProfileSetInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryProfileRemoveCommand, LibraryProfileRemoveInput, ProductCommandResult>();
+        builder.AddCommand<LibraryProfileUseCommand, LibraryProfileUseInput, ProductCommandResult>();
+        builder.AddCommand<LibraryExportCommand, LibraryExportInput, ProductCommandResult>();
         builder.AddCommand<LibraryImportCommand, LibraryImportInput, ProductCommandResult>();
         builder.AddCommand<LibraryPlayCommand, LibraryPlayInput, ProductCommandResult>();
         builder.AddCommand<LibraryRemoveCommand, LibraryRemoveInput, ProductCommandResult>();

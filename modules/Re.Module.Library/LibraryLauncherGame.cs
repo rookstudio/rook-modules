@@ -49,16 +49,41 @@ internal sealed class LibraryLauncherGame(
             };
         }
 
-        var readiness = LibraryRunner.Inspect(game);
+        var profile = game.DefaultProfile;
+        if (profile is null)
+        {
+            return new LauncherGameState(
+                Id,
+                game.Name,
+                Ready: false,
+                "The library entry has no launch profile.",
+                Next: $"rl library status {id}",
+                Steps: [new LauncherStepView("Recipe", false, $"rl library status {id}")],
+                SelectedAccountId: null,
+                SelectedInstanceId: null,
+                Instances: [])
+            {
+                Capabilities = GameCapabilities,
+                InstallState = LauncherGameInstallState.FilesCorrupt,
+                InstallDetail = "no launch profile",
+            };
+        }
+
+        var readiness = LibraryRunner.Inspect(profile);
         var next = readiness.Ready
-            ? $"rl library play {id} --allow-launch"
-            : $"rl library status {id}";
+            ? LibraryPresentation.PlayCommand(game, profile)
+            : LibraryPresentation.StatusCommand(game, profile);
         var steps = new List<LauncherStepView>(3)
         {
             new("Recipe", true, null),
-            new("Files", readiness.Ready, readiness.Ready ? null : $"rl library status {id}"),
+            new("Files", readiness.Ready, readiness.Ready
+                ? null
+                : LibraryPresentation.StatusCommand(game, profile)),
             new("Ready to play", readiness.Ready, readiness.Ready ? null : next),
         };
+        var artwork = game.ArtworkOrEmpty;
+        var image = new[] { artwork.Logo, artwork.Cover, artwork.Banner, artwork.Hero, artwork.Icon }
+            .FirstOrDefault(path => path is { Length: > 0 } && File.Exists(path));
         return new LauncherGameState(
             Id,
             game.Name,
@@ -74,11 +99,10 @@ internal sealed class LibraryLauncherGame(
             InstallState = readiness.Ready
                 ? LauncherGameInstallState.Installed
                 : LauncherGameInstallState.NotInstalled,
-            InstallDetail = $"{game.Runner} · {DisplayNameOf(game.Executable)}",
+            InstallDetail = $"{LibraryPresentation.DisplayRunner(profile.Runner)} · "
+                + DisplayNameOf(profile.Executable),
             InstallEvidence = new LauncherGameInstallEvidence("local", null, null),
-            Image = game.LogoPath is { Length: > 0 } logo && File.Exists(logo)
-                ? new ImageRef(ImageRole.Emblem, logo)
-                : null,
+            Image = image is null ? null : new ImageRef(ImageRole.Emblem, image),
         };
     }
 

@@ -26,59 +26,63 @@ internal static class LibraryRunner
 {
     internal const string Native = "native";
 
-    internal static LocalReadiness Inspect(LocalGame game)
+    internal static LocalReadiness Inspect(LocalLaunchProfile profile)
     {
-        var runner = string.IsNullOrWhiteSpace(game.Runner) ? Native : game.Runner;
+        ArgumentNullException.ThrowIfNull(profile);
+        var runner = string.IsNullOrWhiteSpace(profile.Runner) ? Native : profile.Runner;
         var native = runner.Equals(Native, StringComparison.OrdinalIgnoreCase);
         // A non-native runner receives the game file as an argument. Wine/Proton game files are
         // Windows PE files and are normally not executable Unix files, so only the runner itself
         // needs the execute bit; the game file only has to exist.
         var executableFound = native
-            ? ProgramExists(game.Executable)
-            : FileOrPathExists(game.Executable);
+            ? ProgramExists(profile.Executable)
+            : FileOrPathExists(profile.Executable);
         var runnerFound = native || ProgramExists(runner);
-        var workingDirectoryFound = string.IsNullOrWhiteSpace(game.WorkingDirectory)
-            || Directory.Exists(game.WorkingDirectory);
-        var prefixFound = string.IsNullOrWhiteSpace(game.Prefix)
-            || Directory.Exists(game.Prefix);
+        var workingDirectoryFound = string.IsNullOrWhiteSpace(profile.WorkingDirectory)
+            || Directory.Exists(profile.WorkingDirectory);
+        var prefixFound = string.IsNullOrWhiteSpace(profile.Prefix)
+            || Directory.Exists(profile.Prefix);
         var ready = executableFound && runnerFound && workingDirectoryFound;
         var summary = !executableFound
-            ? $"Executable not found: {game.Executable}"
+            ? $"Executable not found: {profile.Executable}"
             : !runnerFound
                 ? $"Runner not found: {runner}"
                 : !workingDirectoryFound
-                    ? $"Working directory not found: {game.WorkingDirectory}"
-                    : runner.Equals(Native, StringComparison.OrdinalIgnoreCase)
+                    ? $"Working directory not found: {profile.WorkingDirectory}"
+                    : native
                         ? "Ready; starts the executable directly."
                         : $"Ready; starts through {runner}.";
         return new LocalReadiness(
             executableFound, runnerFound, workingDirectoryFound, prefixFound, ready, summary);
     }
 
-    internal static LocalLaunchSpec Build(LocalGame game, IReadOnlyList<string> extraArguments)
+    internal static LocalLaunchSpec Build(
+        LocalLaunchProfile profile,
+        IReadOnlyList<string> extraArguments)
     {
+        ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(extraArguments);
-        var runner = string.IsNullOrWhiteSpace(game.Runner) ? Native : game.Runner;
-        var gameArguments = LibraryText.Split(game.Arguments);
+        var runner = string.IsNullOrWhiteSpace(profile.Runner) ? Native : profile.Runner;
+        var gameArguments = LibraryText.Split(profile.Arguments);
         var arguments = new List<string>();
-        var program = game.Executable;
+        var program = profile.Executable;
         if (!runner.Equals(Native, StringComparison.OrdinalIgnoreCase))
         {
             program = runner;
-            arguments.AddRange(LibraryText.Split(game.RunnerArguments));
-            arguments.Add(game.Executable);
+            arguments.AddRange(LibraryText.Split(profile.RunnerArguments));
+            arguments.Add(profile.Executable);
         }
 
         arguments.AddRange(gameArguments);
         arguments.AddRange(extraArguments);
 
         var environment = new Dictionary<string, string>(
-            game.EnvironmentOrEmpty, StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(game.Prefix))
-            environment["WINEPREFIX"] = game.Prefix;
-        var workingDirectory = string.IsNullOrWhiteSpace(game.WorkingDirectory)
-            ? DirectoryOf(game.Executable)
-            : game.WorkingDirectory;
+            profile.EnvironmentOrEmpty, StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(profile.Prefix))
+            environment["WINEPREFIX"] = profile.Prefix;
+        var workingDirectory = string.IsNullOrWhiteSpace(profile.WorkingDirectory)
+            ? DirectoryOf(profile.Executable)
+            : profile.WorkingDirectory;
         return new LocalLaunchSpec(
             program,
             arguments,

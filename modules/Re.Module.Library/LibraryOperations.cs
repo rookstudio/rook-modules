@@ -1,0 +1,1344 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Re.Abi;
+using Re.Module.Sdk;
+using Re.Product;
+using Re.Vocab.Core;
+
+namespace Re.Module.Library;
+
+/// <summary>Executes the local library use cases. Every write is explicit; the module stores
+/// recipes and presentation metadata, not game files or downloaded installers.</summary>
+internal sealed class LibraryOperations(LibraryRepository repository, ModuleOptions options)
+    : ILibraryOperations
+{
+    private const string RookSource = "rook";
+    private const int ExportSchemaVersion = 2;
+
+    private static readonly JsonSerializerOptions ExportJson = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public async Task<ProductCommandResult> ExecuteAsync(
+        string operation,
+        object input,
+        IExecutionContext context,
+        CancellationToken ct)
+    {
+        try
+        {
+            return (operation, input) switch
+            {
+                ("library.add", LibraryAddInput value) => await AddAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.list", LibraryListInput value) => await ListAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.status", LibraryStatusInput value) => await StatusAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.set", LibrarySetInput value) => await SetAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.profile.add", LibraryProfileAddInput value) =>
+                    await ProfileAddAsync(value, ct).ConfigureAwait(false),
+                ("library.profile.set", LibraryProfileSetInput value) =>
+                    await ProfileSetAsync(value, ct).ConfigureAwait(false),
+                ("library.profile.remove", LibraryProfileRemoveInput value) =>
+                    await ProfileRemoveAsync(value, ct).ConfigureAwait(false),
+                ("library.profile.use", LibraryProfileUseInput value) =>
+                    await ProfileUseAsync(value, ct).ConfigureAwait(false),
+                ("library.export", LibraryExportInput value) => await ExportAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.import", LibraryImportInput value) => await ImportAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.play", LibraryPlayInput value) => await PlayAsync(value, ct)
+                    .ConfigureAwait(false),
+                ("library.remove", LibraryRemoveInput value) => await RemoveAsync(value, ct)
+                    .ConfigureAwait(false),
+                _ => ProductCommandResult.Failure(
+                    $"Local library operation '{operation}' is not available in this build."),
+            };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProductCommandResult.Failure(exception.Message);
+        }
+    }
+
+    private async Task<ProductCommandResult> AddAsync(
+        LibraryAddInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        if (!IsValidId(id))
+            return InvalidId();
+
+        var name = input.Name.Trim();
+        if (name.Length == 0)
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, "A display name is required.");
+
+        if (!TryYear(input.Year, out var yearError))
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, yearError);
+
+        if (!TryProfile(
+                "default",
+                "Default",
+                input.Executable,
+                input.Runner,
+                input.RunnerArguments,
+                input.WorkingDirectory,
+                input.Prefix,
+                input.Arguments,
+                input.Environment,
+                isDefault: true,
+                out var profile,
+                out var profileError))
+        {
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, profileError);
+        }
+
+        var metadata = new LocalGameMetadata(
+            input.Year,
+            Optional(input.Developer),
+            Optional(input.Publisher),
+            Optional(input.Platform),
+            Optional(input.Description),
+            ListOrNull(input.Genres),
+            RookSource,
+            null);
+        var artwork = new LocalGameArtwork(
+            PathOrNull(input.Logo),
+            PathOrNull(input.Cover),
+            PathOrNull(input.Banner),
+            PathOrNull(input.Hero),
+            PathOrNull(input.Icon));
+        var game = new LocalGame(
+            id,
+            name,
+            Optional(input.SortName),
+            metadata,
+            artwork,
+            [profile],
+            ListOrNull(input.Categories),
+            ListOrNull(input.Tags),
+            input.Favorite,
+            input.Hidden,
+            Optional(input.Notes),
+            DateTimeOffset.UtcNow);
+        if (!await repository.TryAddAsync(game, ct).ConfigureAwait(false))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Duplicate,
+                $"A local game with id '{id}' already exists. Remove it before adding another.");
+        }
+
+        return StatusResult(game, profile);
+    }
+
+    private async Task<ProductCommandResult> SetAsync(
+        LibrarySetInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(id);
+
+        HashSet<string> clear;
+        try
+        {
+            clear = ParseClear(input.Clear);
+        }
+        catch (ArgumentException exception)
+        {
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
+        }
+
+        if (Conflicts(input, clear))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "A field cannot be set and cleared in the same command.");
+        }
+
+        if (input.Favorite && input.NoFavorite || input.Hidden && input.NoHidden)
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "A flag and its negative cannot be passed together.");
+
+        if (!TryYear(input.Year, out var yearError))
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, yearError);
+
+        if (input.Executable is not null
+            && string.IsNullOrWhiteSpace(input.Executable))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "An executable cannot be blank.");
+        }
+
+        if (input.Environment is not null)
+        {
+            try
+            {
+                LibraryText.EnvironmentAssignments(input.Environment);
+            }
+            catch (ArgumentException exception)
+            {
+                return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
+            }
+        }
+
+        var name = input.Name is null ? game.Name : input.Name.Trim();
+        if (name.Length == 0)
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, "A display name is required.");
+
+        if (game.DefaultProfile is null)
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ProfileInvalid, "This entry has no launch profile; add one first.");
+
+        LocalGame? updated = null;
+        var result = await repository.UpdateAsync(
+            id,
+            current =>
+            {
+                updated = ApplySet(current, input, clear, name);
+                return updated;
+            },
+            ct).ConfigureAwait(false);
+        if (result is null || updated is null)
+            return NotFound(id);
+        return StatusResult(updated, updated.DefaultProfile);
+    }
+
+    private static LocalGame ApplySet(
+        LocalGame game,
+        LibrarySetInput input,
+        HashSet<string> clear,
+        string name)
+    {
+        var profile = game.DefaultProfile!;
+        var metadata = game.MetadataOrEmpty;
+        var artwork = game.ArtworkOrEmpty;
+        var nextMetadata = new LocalGameMetadata(
+            clear.Contains("year") ? null : input.Year ?? metadata.Year,
+            clear.Contains("developer") ? null : Text(input.Developer, metadata.Developer),
+            clear.Contains("publisher") ? null : Text(input.Publisher, metadata.Publisher),
+            clear.Contains("platform") ? null : Text(input.Platform, metadata.Platform),
+            clear.Contains("description") ? null : Text(input.Description, metadata.Description),
+            clear.Contains("genre")
+                ? null
+                : input.Genres is null
+                    ? metadata.Genres
+                    : ListOrNull(input.Genres),
+            metadata.Source,
+            metadata.SourceId);
+        var nextArtwork = new LocalGameArtwork(
+            clear.Contains("logo") ? null : PathText(input.Logo, artwork.Logo),
+            clear.Contains("cover") ? null : PathText(input.Cover, artwork.Cover),
+            clear.Contains("banner") ? null : PathText(input.Banner, artwork.Banner),
+            clear.Contains("hero") ? null : PathText(input.Hero, artwork.Hero),
+            clear.Contains("icon") ? null : PathText(input.Icon, artwork.Icon));
+        var nextProfile = profile with
+        {
+            Executable = input.Executable is null
+                ? profile.Executable
+                : LibraryText.NormalizeProgram(input.Executable),
+            Runner = input.Runner is null ? profile.Runner : NormalizeRunner(input.Runner),
+            RunnerArguments = clear.Contains("runner-args")
+                ? null
+                : input.RunnerArguments is null
+                    ? profile.RunnerArguments
+                    : Optional(input.RunnerArguments),
+            WorkingDirectory = clear.Contains("workdir")
+                ? null
+                : input.WorkingDirectory is null
+                    ? profile.WorkingDirectory
+                    : DirectoryPath(input.WorkingDirectory),
+            Prefix = clear.Contains("prefix")
+                ? null
+                : input.Prefix is null
+                    ? profile.Prefix
+                    : DirectoryPath(input.Prefix),
+            Arguments = clear.Contains("args")
+                ? null
+                : input.Arguments is null
+                    ? profile.Arguments
+                    : Optional(input.Arguments),
+            Environment = clear.Contains("env")
+                ? null
+                : input.Environment is null
+                    ? profile.Environment
+                    : LibraryText.EnvironmentAssignments(input.Environment),
+        };
+        var profiles = game.ProfileList
+            .Select(item => item.Id.Equals(profile.Id, StringComparison.Ordinal)
+                ? nextProfile
+                : item)
+            .ToArray();
+        return game with
+        {
+            Name = name,
+            SortName = clear.Contains("sort-name")
+                ? null
+                : input.SortName is null
+                    ? game.SortName
+                    : Optional(input.SortName),
+            Metadata = nextMetadata,
+            Artwork = nextArtwork,
+            Profiles = profiles,
+            Categories = clear.Contains("categories")
+                ? null
+                : input.Categories is null
+                    ? game.Categories
+                    : ListOrNull(input.Categories),
+            Tags = clear.Contains("tags")
+                ? null
+                : input.Tags is null
+                    ? game.Tags
+                    : ListOrNull(input.Tags),
+            Favorite = input.Favorite || (!input.NoFavorite && game.Favorite),
+            Hidden = input.Hidden || (!input.NoHidden && game.Hidden),
+            Notes = clear.Contains("notes")
+                ? null
+                : input.Notes is null
+                    ? game.Notes
+                    : Optional(input.Notes),
+        };
+    }
+
+    private async Task<ProductCommandResult> ListAsync(
+        LibraryListInput input,
+        CancellationToken ct)
+    {
+        if (input.Limit is <= 0)
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "--limit must be greater than zero.");
+        if (input.Sort is { Length: > 0 } sort
+            && sort.Trim().ToLowerInvariant() is not ("name" or "added" or "last-played"
+                or "playtime" or "year"))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid,
+                "Unknown --sort. Use name, added, last-played, playtime or year.");
+        }
+
+        var all = await repository.ListAsync(ct).ConfigureAwait(false);
+        var filtered = all
+            .Where(game => Matches(game, input))
+            .ToArray();
+        var sorted = Sort(filtered, input.Sort, input.Descending).ToArray();
+        var limited = input.Limit is { } limit ? sorted.Take(limit).ToArray() : sorted;
+        var views = limited.Select(LibraryPresentation.ViewOf).ToArray();
+        var fields = LibraryPresentation.ListFields(views, filtered.Length);
+        return new RichProductResult(
+            true,
+            fields,
+            LibraryPresentation.ListView(views),
+            new LocalGameList(views, filtered.Length));
+    }
+
+    private async Task<ProductCommandResult> StatusAsync(
+        LibraryStatusInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(id);
+        var selected = game.FindProfile(input.Profile);
+        if (selected is null)
+            return ProfileNotFound(input.Profile ?? "");
+        return StatusResult(game, selected);
+    }
+
+    private async Task<ProductCommandResult> ProfileAddAsync(
+        LibraryProfileAddInput input,
+        CancellationToken ct)
+    {
+        var gameId = input.GameId.Trim();
+        var game = await repository.GetAsync(gameId, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(gameId);
+
+        var profileId = input.ProfileId.Trim();
+        if (!IsValidId(profileId))
+            return InvalidProfileId();
+        if (game.ProfileList.Any(profile =>
+                profile.Id.Equals(profileId, StringComparison.Ordinal)))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ProfileDuplicate,
+                $"Profile '{profileId}' already exists on '{gameId}'.");
+        }
+
+        if (!TryProfile(
+                profileId,
+                input.Name,
+                input.Executable,
+                input.Runner,
+                input.RunnerArguments,
+                input.WorkingDirectory,
+                input.Prefix,
+                input.Arguments,
+                input.Environment,
+                input.Default || game.ProfileList.Count == 0,
+                out var profile,
+                out var profileError))
+        {
+            return ProductCommandResult.Refusal(LocalGameErrors.ProfileInvalid, profileError);
+        }
+
+        LocalGame? updated = null;
+        var result = await repository.UpdateAsync(
+            gameId,
+            current =>
+            {
+                var profiles = current.ProfileList
+                    .Select(item => input.Default ? item with { IsDefault = false } : item)
+                    .Append(profile)
+                    .ToArray();
+                updated = current with { Profiles = profiles };
+                return updated;
+            },
+            ct).ConfigureAwait(false);
+        if (result is null || updated is null)
+            return NotFound(gameId);
+        return StatusResult(updated, profile);
+    }
+
+    private async Task<ProductCommandResult> ProfileSetAsync(
+        LibraryProfileSetInput input,
+        CancellationToken ct)
+    {
+        var gameId = input.GameId.Trim();
+        var profileId = input.ProfileId.Trim();
+        var game = await repository.GetAsync(gameId, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(gameId);
+        if (game.FindProfile(profileId) is null)
+            return ProfileNotFound(profileId);
+
+        HashSet<string> clear;
+        try
+        {
+            clear = ParseProfileClear(input.Clear);
+        }
+        catch (ArgumentException exception)
+        {
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
+        }
+
+        if (ProfileConflicts(input, clear))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "A field cannot be set and cleared in the same command.");
+        }
+
+        if (input.Name is not null && input.Name.Trim().Length == 0)
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, "A profile name is required.");
+        if (input.Executable is not null && string.IsNullOrWhiteSpace(input.Executable))
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "An executable cannot be blank.");
+        if (input.Environment is not null)
+        {
+            try
+            {
+                LibraryText.EnvironmentAssignments(input.Environment);
+            }
+            catch (ArgumentException exception)
+            {
+                return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
+            }
+        }
+
+        LocalGame? updated = null;
+        var result = await repository.UpdateAsync(
+            gameId,
+            current =>
+            {
+                var profiles = current.ProfileList.Select(profile =>
+                {
+                    if (!profile.Id.Equals(profileId, StringComparison.Ordinal))
+                        return profile;
+                    return profile with
+                    {
+                        Name = input.Name is null ? profile.Name : input.Name.Trim(),
+                        Executable = input.Executable is null
+                            ? profile.Executable
+                            : LibraryText.NormalizeProgram(input.Executable),
+                        Runner = input.Runner is null
+                            ? profile.Runner
+                            : NormalizeRunner(input.Runner),
+                        RunnerArguments = clear.Contains("runner-args")
+                            ? null
+                            : Text(input.RunnerArguments, profile.RunnerArguments),
+                        WorkingDirectory = clear.Contains("workdir")
+                            ? null
+                            : input.WorkingDirectory is null
+                                ? profile.WorkingDirectory
+                                : DirectoryPath(input.WorkingDirectory),
+                        Prefix = clear.Contains("prefix")
+                            ? null
+                            : input.Prefix is null
+                                ? profile.Prefix
+                                : DirectoryPath(input.Prefix),
+                        Arguments = clear.Contains("args")
+                            ? null
+                            : Text(input.Arguments, profile.Arguments),
+                        Environment = clear.Contains("env")
+                            ? null
+                            : input.Environment is null
+                                ? profile.Environment
+                                : LibraryText.EnvironmentAssignments(input.Environment),
+                    };
+                }).ToArray();
+                updated = current with { Profiles = profiles };
+                return updated;
+            },
+            ct).ConfigureAwait(false);
+        if (result is null || updated is null)
+            return NotFound(gameId);
+        return StatusResult(updated, updated.FindProfile(profileId));
+    }
+
+    private async Task<ProductCommandResult> ProfileRemoveAsync(
+        LibraryProfileRemoveInput input,
+        CancellationToken ct)
+    {
+        var gameId = input.GameId.Trim();
+        var profileId = input.ProfileId.Trim();
+        var game = await repository.GetAsync(gameId, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(gameId);
+        var profile = game.FindProfile(profileId);
+        if (profile is null)
+            return ProfileNotFound(profileId);
+        if (!input.Yes)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.RemoveConfirmation,
+                $"Re-run with --yes to remove profile '{profileId}' from '{gameId}'.");
+        }
+
+        if (game.ProfileList.Count <= 1)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ProfileLast,
+                "A game must keep at least one launch profile. Remove the game instead.");
+        }
+
+        LocalGame? updated = null;
+        var result = await repository.UpdateAsync(
+            gameId,
+            current =>
+            {
+                var remaining = current.ProfileList
+                    .Where(item => !item.Id.Equals(profileId, StringComparison.Ordinal))
+                    .ToArray();
+                if (profile.IsDefault && remaining.Length > 0
+                    && remaining.All(item => !item.IsDefault))
+                {
+                    remaining[0] = remaining[0] with { IsDefault = true };
+                }
+
+                updated = current with { Profiles = remaining };
+                return updated;
+            },
+            ct).ConfigureAwait(false);
+        if (result is null || updated is null)
+            return NotFound(gameId);
+        return StatusResult(updated, updated.DefaultProfile);
+    }
+
+    private async Task<ProductCommandResult> ProfileUseAsync(
+        LibraryProfileUseInput input,
+        CancellationToken ct)
+    {
+        var gameId = input.GameId.Trim();
+        var profileId = input.ProfileId.Trim();
+        var game = await repository.GetAsync(gameId, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(gameId);
+        if (game.FindProfile(profileId) is null)
+            return ProfileNotFound(profileId);
+        LocalGame? updated = null;
+        var result = await repository.UpdateAsync(
+            gameId,
+            current =>
+            {
+                updated = current with
+                {
+                    Profiles = current.ProfileList
+                        .Select(profile => profile with
+                        {
+                            IsDefault = profile.Id.Equals(profileId, StringComparison.Ordinal),
+                        })
+                        .ToArray(),
+                };
+                return updated;
+            },
+            ct).ConfigureAwait(false);
+        if (result is null || updated is null)
+            return NotFound(gameId);
+        return StatusResult(updated, updated.FindProfile(profileId));
+    }
+
+    private async Task<ProductCommandResult> ExportAsync(
+        LibraryExportInput input,
+        CancellationToken ct)
+    {
+        var path = Path.GetFullPath(LibraryText.ExpandPath(input.Output));
+        if (File.Exists(path) && !input.Yes)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ExportConfirmation,
+                $"'{path}' already exists. Re-run with --yes to overwrite it.");
+        }
+
+        var games = await repository.ListAsync(ct).ConfigureAwait(false);
+        var document = new LibraryExport(ExportSchemaVersion, games);
+        var directory = Path.GetDirectoryName(path);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
+            var temporary = path + ".tmp-" + Guid.NewGuid().ToString("n");
+            try
+            {
+                await File.WriteAllTextAsync(
+                    temporary,
+                    JsonSerializer.Serialize(document, ExportJson),
+                    ct).ConfigureAwait(false);
+                File.Move(temporary, path, overwrite: input.Yes);
+            }
+            finally
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+            }
+        }
+        catch (Exception exception) when (exception is
+            IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return ProductCommandResult.Failure($"Could not write '{path}': {exception.Message}");
+        }
+
+        var fields = new List<ResultField>
+        {
+            new("Action", "export"),
+            new("Games", games.Count.ToString(CultureInfo.InvariantCulture)),
+            new("File", path),
+            new("Next", $"rl library import --from rook --file {LibraryText.Quote(path)} --yes"),
+        };
+        return new RichProductResult(
+            true, fields, ProductPresentation.Panel("Local library exported", fields), document);
+    }
+
+    private async Task<ProductCommandResult> ImportAsync(
+        LibraryImportInput input,
+        CancellationToken ct)
+    {
+        var source = input.From.Trim().ToLowerInvariant();
+        if (source is not (LutrisImport.Source or SteamShortcutImport.Source or RookSource))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ImportSourceInvalid,
+                "Use --from lutris, --from steam or --from rook.");
+        }
+
+        IReadOnlyList<LibraryImportCandidate> candidates;
+        string? detail = null;
+        try
+        {
+            if (source == RookSource)
+            {
+                if (string.IsNullOrWhiteSpace(input.File))
+                {
+                    return ProductCommandResult.Refusal(
+                        LocalGameErrors.ImportSourceMissing,
+                        "--from rook needs --file with a document written by 'rl library export'.");
+                }
+
+                candidates = ReadRookExport(input.File);
+            }
+            else
+            {
+                candidates = source == LutrisImport.Source
+                    ? LutrisImport.Discover(options)
+                    : SteamShortcutImport.Discover(options);
+            }
+        }
+        catch (LibraryImportException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ImportFailed, exception.Message);
+        }
+
+        var existing = (await repository.ListAsync(ct).ConfigureAwait(false))
+            .Select(game => game.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var entries = new List<LibraryImportEntry>(candidates.Count);
+        var imported = 0;
+        var skipped = 0;
+        foreach (var candidate in candidates)
+        {
+            var game = candidate.Game;
+            if (!IsImportable(game))
+            {
+                skipped++;
+                entries.Add(new LibraryImportEntry(
+                    game.Id, game.Name, source, "skipped",
+                    candidate.Detail ?? "The recipe is missing a valid id, name or launch profile."));
+                continue;
+            }
+
+            if (!existing.Add(game.Id))
+            {
+                skipped++;
+                entries.Add(new LibraryImportEntry(
+                    game.Id, game.Name, source, "skipped",
+                    "An entry with this id already exists; import never overwrites."));
+                continue;
+            }
+
+            if (!input.Yes)
+            {
+                entries.Add(new LibraryImportEntry(
+                    game.Id, game.Name, source, "preview",
+                    ImportDetail(game, candidate.Detail)));
+                continue;
+            }
+
+            try
+            {
+                if (!await repository.TryAddAsync(game, ct).ConfigureAwait(false))
+                {
+                    skipped++;
+                    entries.Add(new LibraryImportEntry(
+                        game.Id, game.Name, source, "skipped",
+                        "An entry with this id already exists; import never overwrites."));
+                    continue;
+                }
+
+                imported++;
+                entries.Add(new LibraryImportEntry(
+                    game.Id, game.Name, source, "imported",
+                    ImportDetail(game, candidate.Detail)));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                skipped++;
+                entries.Add(new LibraryImportEntry(
+                    game.Id, game.Name, source, "failed", exception.Message));
+            }
+        }
+
+        var rows = entries
+            .Select(entry => new[]
+            {
+                ProductPresentation.Cell(entry.Id, Emphasis.Muted),
+                ProductPresentation.Cell(entry.Name),
+                ProductPresentation.Cell(
+                    entry.Status,
+                    entry.Status is "failed" or "skipped"
+                        ? Emphasis.Warning
+                        : entry.Status == "imported"
+                            ? Emphasis.Positive
+                            : Emphasis.Muted),
+                ProductPresentation.Cell(entry.Detail ?? "—", Emphasis.Muted),
+            })
+            .ToArray();
+        var table = new TableSection(
+            ["Id", "Game", "Status", "Detail"], rows)
+        {
+            Title = input.Yes ? "Imported local games" : "Import preview",
+        };
+        var fields = new List<ResultField>
+        {
+            new("Source", source),
+            new("Found", candidates.Count.ToString(CultureInfo.InvariantCulture)),
+        };
+        if (input.Yes)
+        {
+            fields.Add(new ResultField("Imported", imported.ToString(CultureInfo.InvariantCulture)));
+            fields.Add(new ResultField("Skipped", skipped.ToString(CultureInfo.InvariantCulture)));
+            fields.Add(new ResultField("Next", "rl library list"));
+        }
+        else
+        {
+            var ready = entries.Count(entry => entry.Status == "preview");
+            fields.Add(new ResultField("Ready", ready.ToString(CultureInfo.InvariantCulture)));
+            fields.Add(new ResultField("Skipped", skipped.ToString(CultureInfo.InvariantCulture)));
+            fields.Add(new ResultField(
+                "Consent", "Re-run with --yes to write these recipes. The source is not modified."));
+            fields.Add(new ResultField("Next", source == RookSource
+                ? $"rl library import --from rook --file {LibraryText.Quote(input.File!)} --yes"
+                : $"rl library import --from {source} --yes"));
+        }
+
+        detail ??= source == SteamShortcutImport.Source && candidates.Count == 0
+            ? "No non-Steam shortcuts were found. Installed Steam apps already have steam:<id> cards."
+            : source == RookSource && candidates.Count == 0
+                ? "The export contains no games."
+                : null;
+        if (detail is not null)
+            fields.Add(new ResultField("Detail", detail));
+        return new RichProductResult(
+            true,
+            fields,
+            new PresentationView(
+            [
+                new FieldsSection(
+                    fields.Select(field => PresentedField.Of(field.Label, field.Value))
+                        .ToArray())
+                {
+                    Title = "Import",
+                },
+                table,
+            ]),
+            new LibraryImportResult(source, candidates.Count, imported, skipped, entries, detail));
+    }
+
+    private async Task<ProductCommandResult> PlayAsync(
+        LibraryPlayInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
+        if (game is null)
+            return NotFound(id);
+        var profile = game.FindProfile(input.Profile);
+        if (profile is null)
+            return ProfileNotFound(input.Profile ?? "");
+
+        var readiness = LibraryRunner.Inspect(profile);
+        if (!readiness.Ready)
+        {
+            return ProductCommandResult.Refusal(
+                LibraryPresentation.MissingCode(readiness),
+                readiness.Summary + " Run '" + LibraryPresentation.StatusCommand(game, profile)
+                + "' for the recipe.");
+        }
+
+        IReadOnlyList<string> extra;
+        try
+        {
+            extra = LibraryText.Split(input.Arguments);
+        }
+        catch (ArgumentException exception)
+        {
+            return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
+        }
+
+        var spec = LibraryRunner.Build(profile, extra);
+        var status = LibraryPresentation.StatusOf(game, profile);
+        if (!input.AllowLaunch)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Action", "play"),
+                new("Profile", profile.Id),
+                new("Command", spec.Display),
+                new("Consent", "Re-run with --allow-launch to start the process."),
+                new("Next", LibraryPresentation.PlayCommand(game, profile)),
+            };
+            return new RichProductResult(
+                true, previewFields, ProductPanel("Local launch preview", previewFields),
+                new LocalGameActionResult(
+                    false, true, "play", game.Id, profile.Id, null, spec.Display, null, null,
+                    null, LibraryPresentation.PlayCommand(game, profile), status));
+        }
+
+        string? processId;
+        try
+        {
+            using var process = Process.Start(LibraryRunner.StartInfo(spec));
+            if (process is null)
+            {
+                return LaunchFailure(game.Id, profile, spec,
+                    "The operating system did not start the process.");
+            }
+
+            processId = process.Id.ToString(CultureInfo.InvariantCulture);
+        }
+        catch (Exception exception) when (exception is
+            System.ComponentModel.Win32Exception
+            or InvalidOperationException
+            or IOException)
+        {
+            return LaunchFailure(game.Id, profile, spec, exception.Message);
+        }
+
+        var launched = DateTimeOffset.UtcNow;
+        var warning = await SaveLaunchAsync(game.Id, launched, ct).ConfigureAwait(false);
+        var launchedGame = game with
+        {
+            LastLaunchedAt = launched,
+            LaunchCount = game.LaunchCount + 1,
+        };
+        var launchedStatus = LibraryPresentation.StatusOf(launchedGame, profile);
+        var resultFields = new List<ResultField>
+        {
+            new("Action", "play"),
+            new("Profile", profile.Id),
+            new("Process id", processId),
+            new("Command", spec.Display),
+            new("Process", "started; the launcher does not adopt its exit or track playtime yet."),
+            new("Next", LibraryPresentation.StatusCommand(launchedGame, profile)),
+        };
+        if (warning is not null)
+            resultFields.Add(new ResultField("Warning", warning));
+        return new RichProductResult(
+            true,
+            resultFields,
+            ProductPanel("Local game started", resultFields),
+            new LocalGameActionResult(
+                true, false, "play", game.Id, profile.Id, processId, spec.Display, null, null,
+                warning, LibraryPresentation.StatusCommand(launchedGame, profile), launchedStatus));
+    }
+
+    private async Task<ProductCommandResult> RemoveAsync(
+        LibraryRemoveInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        if (!input.Yes)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.RemoveConfirmation,
+                $"Re-run with --yes to delete the local recipe '{id}'. Game files are untouched.");
+        }
+
+        if (!await repository.DeleteAsync(id, ct).ConfigureAwait(false))
+            return NotFound(id);
+        var fields = new List<ResultField>
+        {
+            new("Action", "remove"),
+            new("Id", id),
+            new("Files", "the game directory and its files were not touched."),
+            new("Next", "rl library list"),
+        };
+        return new RichProductResult(
+            true, fields, ProductPanel("Local recipe removed", fields),
+            new LocalGameActionResult(
+                true, false, "remove", id, null, null, null, null, null, null,
+                "rl library list", null));
+    }
+
+    private static ProductCommandResult StatusResult(
+        LocalGame game,
+        LocalLaunchProfile? profile)
+    {
+        var status = LibraryPresentation.StatusOf(game, profile);
+        return new FetchProductResult(
+            true,
+            LibraryPresentation.StatusFields(status),
+            LibraryPresentation.StatusView(status),
+            status);
+    }
+
+    private static ProductCommandResult LaunchFailure(
+        string id,
+        LocalLaunchProfile profile,
+        LocalLaunchSpec spec,
+        string error)
+    {
+        var fields = new List<ResultField>
+        {
+            new("Action", "play"),
+            new("Profile", profile.Id),
+            new("Command", spec.Display),
+            new("Error code", LocalGameErrors.LaunchFailed),
+            new("Error", error),
+        };
+        return new RichProductResult(
+            false, fields, ProductPanel("Local launch refused", fields),
+            new LocalGameActionResult(
+                false, false, "play", id, profile.Id, null, spec.Display,
+                LocalGameErrors.LaunchFailed, error, null, null, null));
+    }
+
+    private static ProductCommandResult NotFound(string id) =>
+        ProductCommandResult.Refusal(
+            LocalGameErrors.NotFound,
+            $"No local game has id '{id}'. Run 'rl library list'.");
+
+    private static ProductCommandResult ProfileNotFound(string id) =>
+        ProductCommandResult.Refusal(
+            LocalGameErrors.ProfileNotFound,
+            $"No launch profile has id '{id}'.");
+
+    private static ProductCommandResult InvalidId() =>
+        ProductCommandResult.Refusal(
+            LocalGameErrors.IdInvalid,
+            "Use an id of 1-64 characters: ASCII letters, digits, '.', '_' or '-'.");
+
+    private static ProductCommandResult InvalidProfileId() =>
+        ProductCommandResult.Refusal(
+            LocalGameErrors.ProfileInvalid,
+            "Use a profile id of 1-64 characters: ASCII letters, digits, '.', '_' or '-'.");
+
+    private async Task<string?> SaveLaunchAsync(
+        string id,
+        DateTimeOffset launched,
+        CancellationToken ct)
+    {
+        try
+        {
+            var updated = await repository.UpdateAsync(
+                id,
+                game => game with
+                {
+                    LastLaunchedAt = launched,
+                    LaunchCount = game.LaunchCount + 1,
+                },
+                ct).ConfigureAwait(false);
+            return updated is null
+                ? "The recipe was removed while the game was starting; launch state was not saved."
+                : null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The game is already running; a bookkeeping failure is a warning, not a refusal.
+            return $"Launch state was not saved: {exception.Message}";
+        }
+    }
+
+    private static bool Matches(LocalGame game, LibraryListInput input)
+    {
+        if (input.Hidden)
+        {
+            if (!game.Hidden)
+                return false;
+        }
+        else if (!input.IncludeHidden && game.Hidden)
+        {
+            return false;
+        }
+
+        if (input.Favorite && !game.Favorite)
+            return false;
+        var metadata = game.MetadataOrEmpty;
+        if (input.Category is { Length: > 0 } category
+            && !Contains(game.Categories, category))
+            return false;
+        if (input.Tag is { Length: > 0 } tag && !Contains(game.Tags, tag))
+            return false;
+        if (input.Genre is { Length: > 0 } genre && !Contains(metadata.Genres, genre))
+            return false;
+        if (input.Platform is { Length: > 0 } platform
+            && !EqualsText(metadata.Platform, platform))
+            return false;
+        if (input.Runner is { Length: > 0 } runner
+            && !EqualsText(
+                LibraryPresentation.DisplayRunner(game.DefaultProfile?.Runner), runner))
+            return false;
+        if (input.Query is { Length: > 0 } query)
+        {
+            var haystack = string.Join(
+                '\n',
+                new[]
+                {
+                    game.Id, game.Name, game.SortName, metadata.Description,
+                    metadata.Developer, metadata.Publisher, game.Notes,
+                }.Concat(game.Categories ?? []).Concat(game.Tags ?? []));
+            if (!haystack.Contains(query, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static IEnumerable<LocalGame> Sort(
+        IEnumerable<LocalGame> games,
+        string? sort,
+        bool descending)
+    {
+        var key = string.IsNullOrWhiteSpace(sort) ? "name" : sort.Trim().ToLowerInvariant();
+        IOrderedEnumerable<LocalGame> ordered = key switch
+        {
+            "name" => games
+                .OrderBy(game => game.SortKey, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(game => game.Name, StringComparer.OrdinalIgnoreCase),
+            "added" => games
+                .OrderBy(game => game.AddedAt ?? DateTimeOffset.MinValue)
+                .ThenBy(game => game.Name, StringComparer.OrdinalIgnoreCase),
+            "last-played" => games
+                .OrderBy(game => game.LastLaunchedAt ?? DateTimeOffset.MinValue)
+                .ThenBy(game => game.Name, StringComparer.OrdinalIgnoreCase),
+            "playtime" => games
+                .OrderBy(game => game.PlaytimeSeconds)
+                .ThenBy(game => game.Name, StringComparer.OrdinalIgnoreCase),
+            "year" => games
+                .OrderBy(game => game.MetadataOrEmpty.Year ?? int.MinValue)
+                .ThenBy(game => game.Name, StringComparer.OrdinalIgnoreCase),
+            _ => throw new ArgumentException(
+                "Unknown sort. Use name, added, last-played, playtime or year."),
+        };
+        return descending ? ordered.Reverse() : ordered;
+    }
+
+    private static bool TryProfile(
+        string id,
+        string name,
+        string executable,
+        string? runner,
+        string? runnerArguments,
+        string? workingDirectory,
+        string? prefix,
+        string? arguments,
+        string? environment,
+        bool isDefault,
+        out LocalLaunchProfile profile,
+        out string error)
+    {
+        profile = null!;
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(executable))
+        {
+            error = "An executable is required.";
+            return false;
+        }
+
+        var program = LibraryText.NormalizeProgram(executable);
+        if (program.Length == 0)
+        {
+            error = "An executable is required.";
+            return false;
+        }
+
+        var profileName = string.IsNullOrWhiteSpace(name) ? "Default" : name.Trim();
+        if (profileName.Length == 0)
+        {
+            error = "A profile name is required.";
+            return false;
+        }
+
+        IReadOnlyDictionary<string, string> assignments;
+        try
+        {
+            assignments = LibraryText.EnvironmentAssignments(environment);
+        }
+        catch (ArgumentException exception)
+        {
+            error = exception.Message;
+            return false;
+        }
+
+        profile = new LocalLaunchProfile(
+            id,
+            profileName,
+            program,
+            NormalizeRunner(runner),
+            Optional(runnerArguments),
+            DirectoryPath(workingDirectory),
+            DirectoryPath(prefix),
+            Optional(arguments),
+            assignments.Count == 0 ? null : assignments,
+            isDefault);
+        return true;
+    }
+
+    private static bool TryYear(int? year, out string error)
+    {
+        error = string.Empty;
+        if (year is null)
+            return true;
+        if (year is < 1 or > 9999)
+        {
+            error = "--year must be between 1 and 9999.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static HashSet<string> ParseClear(string? value)
+    {
+        var clear = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(value))
+            return clear;
+        foreach (var field in value.Split(
+            ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (field is not ("sort-name" or "year" or "developer" or "publisher"
+                or "platform" or "genre" or "description" or "categories" or "tags"
+                or "notes" or "logo" or "cover" or "banner" or "hero" or "icon"
+                or "runner-args" or "workdir" or "prefix" or "args" or "env"))
+            {
+                throw new ArgumentException(
+                    $"Unknown clear field '{field}'. Use sort-name, year, developer, publisher, "
+                    + "platform, genre, description, categories, tags, notes, logo, cover, banner, "
+                    + "hero, icon, runner-args, workdir, prefix, args or env.",
+                    nameof(value));
+            }
+
+            clear.Add(field);
+        }
+
+        return clear;
+    }
+
+    private static HashSet<string> ParseProfileClear(string? value)
+    {
+        var clear = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(value))
+            return clear;
+        foreach (var field in value.Split(
+            ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (field is not ("runner-args" or "workdir" or "prefix" or "args" or "env"))
+            {
+                throw new ArgumentException(
+                    $"Unknown profile clear field '{field}'. Use runner-args, workdir, prefix, "
+                    + "args or env.",
+                    nameof(value));
+            }
+
+            clear.Add(field);
+        }
+
+        return clear;
+    }
+
+    private static bool Conflicts(LibrarySetInput input, HashSet<string> clear)
+    {
+        return clear.Contains("sort-name") && input.SortName is not null
+            || clear.Contains("year") && input.Year is not null
+            || clear.Contains("developer") && input.Developer is not null
+            || clear.Contains("publisher") && input.Publisher is not null
+            || clear.Contains("platform") && input.Platform is not null
+            || clear.Contains("genre") && input.Genres is not null
+            || clear.Contains("description") && input.Description is not null
+            || clear.Contains("categories") && input.Categories is not null
+            || clear.Contains("tags") && input.Tags is not null
+            || clear.Contains("notes") && input.Notes is not null
+            || clear.Contains("logo") && input.Logo is not null
+            || clear.Contains("cover") && input.Cover is not null
+            || clear.Contains("banner") && input.Banner is not null
+            || clear.Contains("hero") && input.Hero is not null
+            || clear.Contains("icon") && input.Icon is not null
+            || clear.Contains("runner-args") && input.RunnerArguments is not null
+            || clear.Contains("workdir") && input.WorkingDirectory is not null
+            || clear.Contains("prefix") && input.Prefix is not null
+            || clear.Contains("args") && input.Arguments is not null
+            || clear.Contains("env") && input.Environment is not null;
+    }
+
+    private static bool ProfileConflicts(
+        LibraryProfileSetInput input,
+        HashSet<string> clear)
+    {
+        return clear.Contains("runner-args") && input.RunnerArguments is not null
+            || clear.Contains("workdir") && input.WorkingDirectory is not null
+            || clear.Contains("prefix") && input.Prefix is not null
+            || clear.Contains("args") && input.Arguments is not null
+            || clear.Contains("env") && input.Environment is not null;
+    }
+
+    private static IReadOnlyList<LibraryImportCandidate> ReadRookExport(string file)
+    {
+        var path = Path.GetFullPath(LibraryText.ExpandPath(file));
+        if (!File.Exists(path))
+        {
+            throw new LibraryImportException(
+                LocalGameErrors.ImportSourceMissing,
+                $"Rook library export not found at {path}.");
+        }
+
+        try
+        {
+            var document = JsonSerializer.Deserialize<LibraryExport>(
+                File.ReadAllText(path), ExportJson);
+            if (document is null || document.SchemaVersion != ExportSchemaVersion)
+            {
+                throw new LibraryImportException(
+                    LocalGameErrors.ExportInvalid,
+                    $"'{path}' is not a schema-{ExportSchemaVersion} Rook library export.");
+            }
+
+            return document.Games
+                .Select(game => new LibraryImportCandidate(game, "Rook library export"))
+                .ToArray();
+        }
+        catch (LibraryImportException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is
+            IOException or UnauthorizedAccessException or JsonException)
+        {
+            throw new LibraryImportException(
+                LocalGameErrors.ExportInvalid,
+                $"Could not read '{path}': {exception.Message}");
+        }
+    }
+
+    private static bool IsImportable(LocalGame game) =>
+        IsValidId(game.Id)
+        && !string.IsNullOrWhiteSpace(game.Name)
+        && game.DefaultProfile is { } profile
+        && IsValidId(profile.Id)
+        && !string.IsNullOrWhiteSpace(profile.Executable);
+
+    private static string ImportDetail(LocalGame game, string? detail)
+    {
+        var profile = game.DefaultProfile;
+        var command = profile is null ? null : LibraryRunner.Build(profile, []).Display;
+        return command is null
+            ? detail ?? "—"
+            : $"{detail ?? "—"}; command: {command}";
+    }
+
+    private static bool IsValidId(string value)
+    {
+        if (value.Length is 0 or > 64 || !char.IsAsciiLetterOrDigit(value[0]))
+            return false;
+        return value.All(character =>
+            char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '-');
+    }
+
+    private static string NormalizeRunner(string? runner) =>
+        string.IsNullOrWhiteSpace(runner)
+            || runner.Trim().Equals(LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)
+                ? LibraryRunner.Native
+                : LibraryText.NormalizeProgram(runner.Trim());
+
+    private static string? Optional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? Text(string? value, string? fallback) =>
+        value is null ? fallback : Optional(value);
+
+    private static string? PathText(string? value, string? fallback) =>
+        value is null ? fallback : PathOrNull(value);
+
+    private static string? PathOrNull(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? null
+            : Path.GetFullPath(LibraryText.ExpandPath(value));
+
+    private static string? DirectoryPath(string? value) => PathOrNull(value);
+
+    private static IReadOnlyList<string>? ListOrNull(string? value)
+    {
+        var values = LibraryText.List(value);
+        return values.Count == 0 ? null : values;
+    }
+
+    private static bool Contains(IReadOnlyList<string>? values, string needle) =>
+        values is not null
+        && values.Any(value => value.Equals(needle.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private static bool EqualsText(string? value, string needle) =>
+        string.Equals(value?.Trim(), needle.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static PresentationView ProductPanel(
+        string title,
+        IReadOnlyList<ResultField> fields) =>
+        ProductPresentation.Panel(title, fields);
+}
