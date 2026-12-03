@@ -52,6 +52,10 @@ public sealed class LibraryModuleTests
                 "re.product/library.prefix.winetricks",
                 "re.product/library.prefix.winecfg",
                 "re.product/library.prefix.regedit",
+                "re.product/library.install.plan",
+                "re.product/library.install.run",
+                "re.product/library.install.status",
+                "re.product/library.install.repair",
                 "re.product/library.component.list",
                 "re.product/library.component.install",
                 "re.product/library.component.remove",
@@ -1706,6 +1710,367 @@ public sealed class LibraryModuleTests
         stop.Succeeded.Should().BeFalse();
         (stop.StandardOutput + stop.StandardError).Should()
             .Contain(LocalGameErrors.SessionNotRunning);
+    }
+
+    [Fact]
+    public async Task InstallerPlansRunsAndAddsAGame()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        var source = Path.Combine(root, "source", "bin");
+        Directory.CreateDirectory(source);
+        var script = Path.Combine(source, "game.sh");
+        var output = Path.Combine(root, "ran.txt");
+        await File.WriteAllTextAsync(script, "#!/bin/sh\nprintf ran > \"$OUT\"\n");
+        var archive = Path.Combine(root, "payload.zip");
+        ZipFile.CreateFromDirectory(Path.Combine(root, "source"), archive);
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var install = Path.Combine(root, "install");
+        var recipePath = Path.Combine(root, "recipe.json");
+        var recipe = new
+        {
+            schemaVersion = 1,
+            id = "installer-test",
+            name = "Installer Test",
+            game = new
+            {
+                id = "installed",
+                name = "Installed",
+                executable = "bin/game.sh",
+                runner = "native",
+                runnerKind = "native",
+            },
+            stages = new object[]
+            {
+                new
+                {
+                    name = "fetch",
+                    consent = "Download and unpack",
+                    steps = new object[]
+                    {
+                        new
+                        {
+                            type = "download",
+                            url = new Uri(archive).AbsoluteUri,
+                            hash,
+                            hashAlgorithm = "sha256",
+                            to = "payload.zip",
+                            bytes = new FileInfo(archive).Length,
+                        },
+                        new { type = "extract", archive = "payload.zip", to = "." },
+                        new { type = "chmodx", path = "bin/game.sh" },
+                    },
+                },
+                new
+                {
+                    name = "configure",
+                    irreversible = false,
+                    steps = new object[]
+                    {
+                        new { type = "write_file", path = "config.ini", content = "key=value\n" },
+                        new
+                        {
+                            type = "write_json",
+                            path = "state.json",
+                            content = "{\"version\":1}",
+                        },
+                        new { type = "copy", from = "bin/game.sh", to = "bin/copy.sh" },
+                        new { type = "move", from = "bin/copy.sh", to = "bin/moved.sh" },
+                        new
+                        {
+                            type = "execute",
+                            program = "bin/game.sh",
+                            args = new[] { "--ok" },
+                            workDir = ".",
+                            environment = new Dictionary<string, string> { ["OUT"] = output },
+                        },
+                    },
+                },
+            },
+        };
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(recipe));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var plan = Payload((await host.RunAsync(
+            "--json", "library", "install", "plan", recipePath,
+            "--install-dir", install)).StandardOutput);
+        plan.GetProperty("recipeId").GetString().Should().Be("installer-test");
+        plan.GetProperty("stages").GetArrayLength().Should().Be(2);
+        plan.GetProperty("networkBytes").GetInt64().Should().Be(new FileInfo(archive).Length);
+        Directory.Exists(install).Should().BeFalse();
+
+        var preview = Payload((await host.RunAsync(
+            "--json", "library", "install", "run", recipePath,
+            "--install-dir", install)).StandardOutput);
+        preview.GetProperty("preview").GetBoolean().Should().BeTrue();
+        Directory.Exists(install).Should().BeFalse();
+
+        var run = await host.RunAsync(
+            "--json", "library", "install", "run", recipePath,
+            "--install-dir", install, "--yes");
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var result = Payload(run.StandardOutput);
+        result.GetProperty("accepted").GetBoolean().Should().BeTrue();
+        result.GetProperty("status").GetString().Should().Be("succeeded");
+        result.GetProperty("gameId").GetString().Should().Be("installed");
+        (await File.ReadAllTextAsync(Path.Combine(install, "config.ini"))).Should()
+            .Be("key=value\n");
+        (await File.ReadAllTextAsync(Path.Combine(install, "state.json"))).Should()
+            .Contain("\"version\": 1");
+        File.Exists(Path.Combine(install, "bin", "moved.sh")).Should().BeTrue();
+        File.Exists(Path.Combine(install, "bin", "copy.sh")).Should().BeFalse();
+        (await File.ReadAllTextAsync(output)).Should().Be("ran");
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "install", "status", "installer-test")).StandardOutput);
+        status.GetProperty("status").GetString().Should().Be("succeeded");
+        var games = Payload((await host.RunAsync(
+            "--json", "library", "status", "installed")).StandardOutput);
+        games.GetProperty("executable").GetString().Should()
+            .Be(Path.Combine(install, "bin", "game.sh"));
+    }
+
+    [Fact]
+    public async Task InstallerRefusesAnUnownedRootAndChecksumMismatch()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        var archive = Path.Combine(root, "payload.zip");
+        Directory.CreateDirectory(root);
+        await using (var zip = new ZipArchive(
+            File.Create(archive), ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("bin/game");
+            await using var writer = new StreamWriter(entry.Open());
+            await writer.WriteAsync("#!/bin/sh\nexit 0\n");
+        }
+
+        var install = Path.Combine(root, "install");
+        Directory.CreateDirectory(install);
+        await File.WriteAllTextAsync(Path.Combine(install, "user-file"), "owned");
+        var recipePath = Path.Combine(root, "recipe.json");
+        var recipe = new
+        {
+            schemaVersion = 1,
+            id = "installer-root",
+            name = "Installer Root",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "fetch",
+                    steps = new object[]
+                    {
+                        new
+                        {
+                            type = "download",
+                            url = new Uri(archive).AbsoluteUri,
+                            hash = new string('0', 64),
+                            hashAlgorithm = "sha256",
+                            to = "payload.zip",
+                            bytes = 1,
+                        },
+                    },
+                },
+            },
+        };
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(recipe));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var refused = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", install, "--yes");
+        refused.Succeeded.Should().BeFalse();
+        (refused.StandardOutput + refused.StandardError).Should()
+            .Contain(InstallerErrors.RootNotOwned);
+        (await File.ReadAllTextAsync(Path.Combine(install, "user-file"))).Should().Be("owned");
+
+        var empty = Path.Combine(root, "empty");
+        var checksum = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", empty, "--yes");
+        checksum.Succeeded.Should().BeFalse();
+        (checksum.StandardOutput + checksum.StandardError).Should()
+            .Contain(InstallerErrors.ChecksumMismatch);
+        var state = Payload((await host.RunAsync(
+            "--json", "library", "install", "status", "installer-root")).StandardOutput);
+        state.GetProperty("status").GetString().Should().Be("failed");
+    }
+
+    [Fact]
+    public void InstallerRecipeRejectsAPathThatEscapesTheRoot()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var recipePath = Path.Combine(root, "escape.json");
+        File.WriteAllText(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "escape",
+            name = "Escape",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "bad",
+                    steps = new object[]
+                    {
+                        new { type = "write_file", path = "../outside", content = "no" },
+                    },
+                },
+            },
+        }));
+
+        var action = () => LibraryInstallerRecipe.Load(recipePath);
+
+        action.Should().Throw<InstallerException>()
+            .Which.Code.Should().Be(InstallerErrors.PathEscape);
+    }
+
+    [Fact]
+    public async Task InstallerRepairResumesAtTheFailedStep()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var install = Path.Combine(root, "install");
+        var marker = Path.Combine(root, "allow");
+        var output = Path.Combine(root, "repaired.txt");
+        var recipePath = Path.Combine(root, "recipe.json");
+        var recipe = new
+        {
+            schemaVersion = 1,
+            id = "installer-repair",
+            name = "Installer Repair",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "script",
+                    steps = new object[]
+                    {
+                        new
+                        {
+                            type = "write_file",
+                            path = "bin/fail.sh",
+                            content = "#!/bin/sh\n[ -f \"$ALLOW\" ] || exit 7\nprintf repaired > \"$OUT\"\n",
+                        },
+                        new { type = "chmodx", path = "bin/fail.sh" },
+                    },
+                },
+                new
+                {
+                    name = "irreversible",
+                    irreversible = true,
+                    consent = "Run the installer script",
+                    steps = new object[]
+                    {
+                        new
+                        {
+                            type = "execute",
+                            program = "bin/fail.sh",
+                            workDir = ".",
+                            environment = new Dictionary<string, string>
+                            {
+                                ["ALLOW"] = marker,
+                                ["OUT"] = output,
+                            },
+                        },
+                    },
+                },
+            },
+        };
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(recipe));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var failed = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", install, "--yes");
+        failed.Succeeded.Should().BeFalse();
+        (failed.StandardOutput + failed.StandardError).Should()
+            .Contain(InstallerErrors.ExecuteFailed);
+        var state = Payload((await host.RunAsync(
+            "--json", "library", "install", "status", "installer-repair")).StandardOutput);
+        state.GetProperty("status").GetString().Should().Be("failed");
+        state.GetProperty("stageIndex").GetInt32().Should().Be(1);
+        state.GetProperty("stepIndex").GetInt32().Should().Be(0);
+
+        await File.WriteAllTextAsync(marker, "allowed");
+        var repaired = await host.RunAsync(
+            "--json", "library", "install", "repair", "installer-repair", "--yes");
+        repaired.Succeeded.Should().BeTrue(
+            repaired.StandardOutput + repaired.StandardError);
+        var payload = Payload(repaired.StandardOutput);
+        payload.GetProperty("status").GetString().Should().Be("succeeded");
+        payload.GetProperty("stepsCompleted").GetInt32().Should().Be(3);
+        (await File.ReadAllTextAsync(output)).Should().Be("repaired");
+    }
+
+    [Fact]
+    public async Task YamlInstallerRecipeLoadsAndPlans()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var recipePath = Path.Combine(root, "recipe.yaml");
+        await File.WriteAllTextAsync(recipePath,
+            """
+            schemaVersion: 1
+            id: yaml-test
+            name: YAML Test
+            stages:
+              - name: Configure
+                consent: Write configuration
+                steps:
+                  - type: write_file
+                    path: game/config.ini
+                    content: |
+                      mode=test
+                  - type: write_json
+                    path: game/state.json
+                    content: '{"ready":true}'
+            """);
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var plan = Payload((await host.RunAsync(
+            "--json", "library", "install", "plan", recipePath,
+            "--install-dir", Path.Combine(root, "install"))).StandardOutput);
+        plan.GetProperty("recipeId").GetString().Should().Be("yaml-test");
+        plan.GetProperty("stages")[0].GetProperty("steps").GetInt32().Should().Be(2);
+
+        var run = await host.RunAsync(
+            "--json", "library", "install", "run", recipePath,
+            "--install-dir", Path.Combine(root, "install"), "--yes");
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        (await File.ReadAllTextAsync(Path.Combine(root, "install", "game", "config.ini")))
+            .Should().Be("mode=test\n");
     }
 
     private static async Task<string> WaitForTextAsync(string path, string text)

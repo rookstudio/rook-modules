@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
@@ -18,7 +18,9 @@
     "RL_COMPONENTS_ROOT",
     "RL_COMPONENTS_CACHE",
     "RL_COMPONENTS_CATALOG",
-    "RL_WINETRICKS"
+    "RL_WINETRICKS",
+    "RL_LIBRARY_ROOT",
+    "RL_INSTALLER_CACHE"
   ],
   "capabilities": [
     "library:local",
@@ -40,7 +42,9 @@
     "library:prefix-tools",
     "library:winetricks",
     "library:sessions",
-    "library:playtime"
+    "library:playtime",
+    "library:installer",
+    "library:install-state"
   ],
   "distribution": "registry"
 }

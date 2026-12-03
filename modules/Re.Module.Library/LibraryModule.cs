@@ -29,12 +29,14 @@ public sealed class LibraryModule : ILauncherModule
         var repository = new LibraryRepository(store);
         var managedRunners = new ManagedRunnerRepository(store);
         var managedComponents = new ManagedComponentRepository(store);
+        var installRecords = new LibraryInstallRepository(store);
         var sessions = new LibrarySessionRepository(store);
         var supervisor = new LibrarySessionSupervisor(repository, sessions);
         var daemon = builder.Services.Find<DaemonGateway>();
         var options = builder.Services.Find<ModuleOptions>()
             ?? new ModuleOptions(
                 false, null, new Dictionary<string, string>(StringComparer.Ordinal));
+        var installer = new LibraryInstaller(repository, installRecords, options);
 
         // Cards are read once at module load, like every other launcher contribution. A new or
         // removed recipe is visible to one-shot commands immediately and to a running daemon after
@@ -45,7 +47,8 @@ public sealed class LibraryModule : ILauncherModule
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(
-                repository, managedRunners, managedComponents, sessions, daemon, options)));
+                repository, managedRunners, managedComponents, installer, sessions, daemon,
+                options)));
         builder.AddDoctorProbe(new LibraryDoctorProbe(repository, options));
         builder.AddDaemonHandler("library.play", supervisor.ResolveAsync);
     }

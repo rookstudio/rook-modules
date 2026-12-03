@@ -204,6 +204,26 @@ running. Entries are stored in the shared product database and appear as `librar
 `rl status` and `rl overview`. The 1.3 schema nests metadata and profiles; entries written by 1.2
 are not migrated.
 
+A local installer recipe describes typed effects rather than a shell script. The engine supports
+JSON and a small YAML subset, verifies every download, refuses paths outside the install root, and
+journals each step so a failed run can be repaired:
+
+```bash
+rl library install plan ~/Recipes/example.yaml
+rl library install run ~/Recipes/example.yaml --install-dir ~/Games/Example --yes
+rl library install status example
+rl library install repair example --yes
+```
+
+Supported steps are `download` (URL plus SHA-256/SHA-512), `extract` (ZIP/tar), `copy`, `move`,
+`chmodx`, `execute` (an executable inside the root, argv without a shell), `write_file`,
+`write_json` and `wine` (a Wine command against the recipe prefix). A recipe can declare a `game`
+block; a successful run adds that launch profile to the library if the id is still free. The
+install root must be empty or carry the recipe's `.rook/install.json` journal. Downloads cached
+under `RL_INSTALLER_CACHE`; `RL_LIBRARY_ROOT` selects the default root. Planning never creates
+files or downloads. YAML support is deliberately limited to indentation maps/lists, scalars, inline
+JSON and literal/folded blocks; anchors, aliases, tags and multi-document streams are refused.
+
 The whole library can be exported to one JSON document and imported on another machine. The file
 contains recipes and metadata, not game files or prefixes; import is additive and never overwrites:
 
