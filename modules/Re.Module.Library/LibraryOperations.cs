@@ -54,6 +54,10 @@ internal sealed class LibraryOperations(
                     await ProfileUseAsync(value, ct).ConfigureAwait(false),
                 ("library.runner.list", LibraryRunnerListInput) =>
                     await RunnerListAsync(ct).ConfigureAwait(false),
+                ("library.runner.catalog", LibraryRunnerCatalogInput) =>
+                    await RunnerCatalogAsync(ct).ConfigureAwait(false),
+                ("library.runner.update", LibraryRunnerUpdateInput value) =>
+                    await RunnerUpdateAsync(value, ct).ConfigureAwait(false),
                 ("library.runner.install", LibraryRunnerInstallInput value) =>
                     await RunnerInstallAsync(value, ct).ConfigureAwait(false),
                 ("library.runner.remove", LibraryRunnerRemoveInput value) =>
@@ -794,21 +798,240 @@ internal sealed class LibraryOperations(
         return StatusResult(updated, updated.FindProfile(profileId));
     }
 
+    private Task<ProductCommandResult> RunnerCatalogAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        RunnerCatalog catalog;
+        try
+        {
+            catalog = RunnerCatalogLoader.Load(options);
+        }
+        catch (ManagedRunnerException exception)
+        {
+            return Task.FromResult(ProductCommandResult.Refusal(
+                exception.Code, exception.Message));
+        }
+
+        var rows = catalog.Entries.Select(entry => new[]
+        {
+            ProductPresentation.Cell(entry.Id, Emphasis.Muted),
+            ProductPresentation.Cell(entry.Kind, Emphasis.Info),
+            ProductPresentation.Cell(entry.Version),
+            ProductPresentation.Cell($"{entry.HashAlgorithm} {entry.Hash[..12]}…", Emphasis.Muted),
+            ProductPresentation.Cell(entry.Bytes.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
+        }).ToArray();
+        var fields = new List<ResultField>
+        {
+            new("Offers", catalog.Entries.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Wine", catalog.Entries.Count(entry => entry.Kind == LibraryRunnerKinds.Wine)
+                .ToString(CultureInfo.InvariantCulture)),
+            new("Proton", catalog.Entries.Count(entry => entry.Kind == LibraryRunnerKinds.Proton)
+                .ToString(CultureInfo.InvariantCulture)),
+        };
+        return Task.FromResult<ProductCommandResult>(new RichProductResult(
+            true,
+            fields,
+            new PresentationView(
+            [
+                new FieldsSection(
+                    fields.Select(field => PresentedField.Of(field.Label, field.Value))
+                        .ToArray())
+                {
+                    Title = "Runner catalog",
+                },
+                new TableSection(
+                    ["Id", "Kind", "Version", "Checksum", "Bytes"], rows)
+                {
+                    Title = "Pinned offers",
+                },
+            ]),
+            catalog));
+    }
+
+    private async Task<ProductCommandResult> RunnerUpdateAsync(
+        LibraryRunnerUpdateInput input,
+        CancellationToken ct)
+    {
+        if (input.All == (input.Id is not null))
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.Invalid, "Pass exactly one of --all or --id.");
+        }
+
+        RunnerCatalog catalog;
+        try
+        {
+            catalog = RunnerCatalogLoader.Load(options);
+        }
+        catch (ManagedRunnerException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
+        }
+
+        var installed = await managedRunners.ListAsync(ct).ConfigureAwait(false);
+        var selected = input.All
+            ? installed
+            : installed.Where(runner =>
+                runner.Id.Equals(input.Id!.Trim(), StringComparison.Ordinal)).ToArray();
+        if (!input.All && selected.Count == 0)
+        {
+            return ProductCommandResult.Refusal(
+                ManagedRunnerErrors.NotFound, $"No managed runner has id '{input.Id}'.");
+        }
+
+        var entries = new List<RunnerUpdateEntry>();
+        foreach (var runner in selected)
+        {
+            var offer = catalog.Entries.FirstOrDefault(entry =>
+                entry.Id.Equals(runner.Id, StringComparison.Ordinal));
+            if (offer is null)
+            {
+                entries.Add(new RunnerUpdateEntry(
+                    runner.Id, runner.Version, null, "no-offer",
+                    "The pinned catalog has no entry with this id."));
+                continue;
+            }
+
+            if (offer.Version.Equals(runner.Version, StringComparison.Ordinal)
+                && offer.HashAlgorithm.Equals(runner.HashAlgorithm, StringComparison.Ordinal)
+                && offer.Hash.Equals(runner.Hash, StringComparison.Ordinal))
+            {
+                entries.Add(new RunnerUpdateEntry(
+                    runner.Id, runner.Version, offer.Version, "up-to-date", null));
+                continue;
+            }
+
+            if (input.Check || !input.Yes)
+            {
+                entries.Add(new RunnerUpdateEntry(
+                    runner.Id, runner.Version, offer.Version, "available",
+                    "Re-run with --yes to apply this update."));
+                continue;
+            }
+
+            var (updated, error) = await InstallManagedAsync(
+                offer.Id,
+                offer.Kind,
+                offer.Version,
+                offer.Url,
+                offer.Hash,
+                offer.HashAlgorithm,
+                replace: true,
+                ct).ConfigureAwait(false);
+            entries.Add(error is null && updated is not null
+                ? new RunnerUpdateEntry(runner.Id, runner.Version, offer.Version, "updated", null)
+                : new RunnerUpdateEntry(
+                    runner.Id, runner.Version, offer.Version, "failed",
+                    error is null
+                        ? null
+                        : error.Fields
+                            .Where(field => field.Label == "Error")
+                            .Select(field => field.Value)
+                            .FirstOrDefault()));
+        }
+
+        var rows = entries.Select(entry => new[]
+        {
+            ProductPresentation.Cell(entry.Id, Emphasis.Muted),
+            ProductPresentation.Cell(entry.InstalledVersion ?? "—", Emphasis.Muted),
+            ProductPresentation.Cell(entry.AvailableVersion ?? "—"),
+            ProductPresentation.Cell(
+                entry.Status,
+                entry.Status is "failed" or "no-offer"
+                    ? Emphasis.Warning
+                    : entry.Status == "updated"
+                        ? Emphasis.Positive
+                        : Emphasis.Muted),
+            ProductPresentation.Cell(entry.Detail ?? "—", Emphasis.Muted),
+        }).ToArray();
+        var fields = new List<ResultField>
+        {
+            new("Mode", input.Check ? "check" : input.Yes ? "apply" : "preview"),
+            new("Runners", entries.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Updates", entries.Count(entry => entry.Status == "available")
+                .ToString(CultureInfo.InvariantCulture)),
+        };
+        if (entries.Any(entry => entry.Status == "available") && !input.Check && !input.Yes)
+            fields.Add(new ResultField("Next", "rl library runner update --all --yes"));
+        return new RichProductResult(
+            true,
+            fields,
+            new PresentationView(
+            [
+                new FieldsSection(
+                    fields.Select(field => PresentedField.Of(field.Label, field.Value))
+                        .ToArray())
+                {
+                    Title = "Runner updates",
+                },
+                new TableSection(
+                    ["Id", "Installed", "Available", "Status", "Detail"], rows)
+                {
+                    Title = "Update check",
+                },
+            ]),
+            new RunnerUpdateResult(input.Check, entries));
+    }
+
     private async Task<ProductCommandResult> RunnerInstallAsync(
         LibraryRunnerInstallInput input,
         CancellationToken ct)
     {
         var id = input.Id.Trim();
-        var kind = input.Kind.Trim().ToLowerInvariant();
+        RunnerCatalogEntry? offer = null;
+        if (string.IsNullOrWhiteSpace(input.Url))
+        {
+            try
+            {
+                offer = RunnerCatalogLoader.Find(options, id);
+            }
+            catch (ManagedRunnerException exception)
+            {
+                return ProductCommandResult.Refusal(exception.Code, exception.Message);
+            }
+
+            if (offer is null)
+            {
+                return ProductCommandResult.Refusal(
+                    ManagedRunnerErrors.CatalogEntryNotFound,
+                    $"'{id}' is not in the pinned catalog. Pass --url and a checksum for a custom runner.");
+            }
+        }
+
+        var kind = offer?.Kind ?? input.Kind?.Trim().ToLowerInvariant();
         if (kind is not (LibraryRunnerKinds.Wine or LibraryRunnerKinds.Proton))
         {
             return ProductCommandResult.Refusal(
                 ManagedRunnerErrors.Invalid, "Managed runner kind must be wine or proton.");
         }
 
+        if (offer is null)
+        {
+            if (input.Sha256 is not null && input.Sha512 is not null)
+            {
+                return ProductCommandResult.Refusal(
+                    ManagedRunnerErrors.Invalid, "Pass only one of --sha256 or --sha512.");
+            }
+
+            if (input.Sha256 is null && input.Sha512 is null)
+            {
+                return ProductCommandResult.Refusal(
+                    ManagedRunnerErrors.Invalid,
+                    "A custom runner needs --url and --sha256 or --sha512.");
+            }
+        }
+
+        var url = offer?.Url ?? input.Url!;
+        var hash = offer?.Hash ?? input.Sha512 ?? input.Sha256!;
+        var algorithm = offer?.HashAlgorithm
+            ?? (input.Sha512 is not null ? "sha512" : "sha256");
+        var version = offer?.Version ?? input.Version;
         var runnersRoot = ManagedRunnerPaths.Root(options);
         var cacheRoot = ManagedRunnerPaths.Cache(options);
         var destination = Path.Combine(runnersRoot, id);
+        var next = offer is not null
+            ? $"rl library runner install {id} --yes"
+            : RunnerInstallCommand(id, kind, url, hash, algorithm, version, input.Replace);
         if (!input.Yes)
         {
             var previewFields = new List<ResultField>
@@ -816,70 +1039,32 @@ internal sealed class LibraryOperations(
                 new("Action", "runner.install"),
                 new("Id", id),
                 new("Kind", kind),
-                new("Url", input.Url),
-                new("SHA-256", input.Sha256),
+                new("Url", url),
+                new("Checksum", $"{algorithm} {hash}"),
                 new("Destination", destination),
                 new("Consent", "Re-run with --yes to download and install this runner."),
-                new("Next", RunnerInstallCommand(input)),
+                new("Next", next),
             };
             return new RichProductResult(
                 true, previewFields, ProductPanel("Managed runner preview", previewFields),
                 new ManagedRunnerActionResult(
-                    false, true, "runner.install", id, destination, null, null, null,
-                    RunnerInstallCommand(input)));
+                    false, true, "runner.install", id, destination, null, null, null, next));
         }
 
-        var existing = await managedRunners.GetAsync(id, ct).ConfigureAwait(false);
-        if (existing is not null && !input.Replace)
-        {
-            return ProductCommandResult.Refusal(
-                ManagedRunnerErrors.Duplicate,
-                $"Runner '{id}' is already installed. Pass --replace to reinstall it.");
-        }
-
-        ManagedRunner managed;
-        try
-        {
-            managed = await ManagedRunnerInstaller.InstallAsync(
-                id,
-                kind,
-                input.Version,
-                input.Url,
-                input.Sha256,
-                runnersRoot,
-                cacheRoot,
-                input.Replace,
-                ct).ConfigureAwait(false);
-        }
-        catch (ManagedRunnerException exception)
-        {
-            return ProductCommandResult.Refusal(exception.Code, exception.Message);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return ProductCommandResult.Refusal(
-                ManagedRunnerErrors.InstallFailed, exception.Message);
-        }
-
-        if (existing is not null)
-            await managedRunners.DeleteAsync(id, ct).ConfigureAwait(false);
-        if (!await managedRunners.TryAddAsync(managed, ct).ConfigureAwait(false))
-        {
-            ManagedRunnerInstaller.Remove(managed, runnersRoot);
-            return ProductCommandResult.Refusal(
-                ManagedRunnerErrors.InstallFailed,
-                $"Runner '{id}' was extracted but its record could not be written.");
-        }
+        var (managed, error) = await InstallManagedAsync(
+            id, kind, version, url, hash, algorithm, input.Replace, ct).ConfigureAwait(false);
+        if (error is not null)
+            return error;
 
         var fields = new List<ResultField>
         {
             new("Action", "runner.install"),
-            new("Id", managed.Id),
+            new("Id", managed!.Id),
             new("Kind", managed.Kind),
             new("Version", managed.Version),
             new("Root", managed.Root),
             new("Executable", managed.Executable),
-            new("SHA-256", managed.Sha256),
+            new("Checksum", $"{managed.HashAlgorithm} {managed.Hash}"),
             new("Next", $"rl library profile set <game> <profile> --runner-id {managed.Id}"),
         };
         return new RichProductResult(
@@ -888,6 +1073,79 @@ internal sealed class LibraryOperations(
                 true, false, "runner.install", managed.Id, managed.Root, managed.Executable,
                 null, null, $"rl library profile set <game> <profile> --runner-id {managed.Id}"));
     }
+
+    private async Task<(ManagedRunner? Runner, ProductCommandResult? Error)> InstallManagedAsync(
+        string id,
+        string kind,
+        string? version,
+        string url,
+        string hash,
+        string algorithm,
+        bool replace,
+        CancellationToken ct)
+    {
+        var runnersRoot = ManagedRunnerPaths.Root(options);
+        var cacheRoot = ManagedRunnerPaths.Cache(options);
+        var existing = await managedRunners.GetAsync(id, ct).ConfigureAwait(false);
+        if (existing is not null && !replace)
+        {
+            return (null, ProductCommandResult.Refusal(
+                ManagedRunnerErrors.Duplicate,
+                $"Runner '{id}' is already installed. Pass --replace to reinstall it."));
+        }
+
+        ManagedRunner managed;
+        try
+        {
+            managed = await ManagedRunnerInstaller.InstallAsync(
+                id,
+                kind,
+                version,
+                url,
+                hash,
+                algorithm,
+                runnersRoot,
+                cacheRoot,
+                replace,
+                ct).ConfigureAwait(false);
+        }
+        catch (ManagedRunnerException exception)
+        {
+            return (null, ProductCommandResult.Refusal(exception.Code, exception.Message));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return (null, ProductCommandResult.Refusal(
+                ManagedRunnerErrors.InstallFailed, exception.Message));
+        }
+
+        if (existing is not null)
+            await managedRunners.DeleteAsync(id, ct).ConfigureAwait(false);
+        if (!await managedRunners.TryAddAsync(managed, ct).ConfigureAwait(false))
+        {
+            ManagedRunnerInstaller.Remove(managed, runnersRoot);
+            return (null, ProductCommandResult.Refusal(
+                ManagedRunnerErrors.InstallFailed,
+                $"Runner '{id}' was extracted but its record could not be written."));
+        }
+
+        return (managed, null);
+    }
+
+    private static string RunnerInstallCommand(
+        string id,
+        string kind,
+        string url,
+        string hash,
+        string algorithm,
+        string? version,
+        bool replace) =>
+        "rl library runner install " + id + " --kind " + kind
+        + " --url " + LibraryText.Quote(url)
+        + (algorithm == "sha512" ? " --sha512 " : " --sha256 ") + hash
+        + (version is null ? "" : " --runner-version " + LibraryText.Quote(version))
+        + (replace ? " --replace" : "")
+        + " --yes";
 
     private async Task<ProductCommandResult> RunnerRemoveAsync(
         LibraryRunnerRemoveInput input,
@@ -948,13 +1206,6 @@ internal sealed class LibraryOperations(
                 true, false, "runner.remove", id, runner.Root, null, null, null,
                 "rl library runner list"));
     }
-
-    private static string RunnerInstallCommand(LibraryRunnerInstallInput input) =>
-        "rl library runner install " + input.Id + " --kind " + input.Kind
-        + " --url " + LibraryText.Quote(input.Url)
-        + " --sha256 " + input.Sha256
-        + (input.Replace ? " --replace" : "")
-        + " --yes";
 
     private async Task<ProductCommandResult> RunnerListAsync(CancellationToken ct)
     {

@@ -54,7 +54,8 @@ internal static class ManagedRunnerInstaller
         string kind,
         string? version,
         string url,
-        string sha256,
+        string checksum,
+        string checksumAlgorithm,
         string runnersRoot,
         string cacheRoot,
         bool replace,
@@ -71,7 +72,8 @@ internal static class ManagedRunnerInstaller
                 "Managed runners currently support kind wine or proton.");
         }
 
-        var expected = NormalizeHash(sha256);
+        var algorithm = NormalizeAlgorithm(checksumAlgorithm);
+        var expected = NormalizeHash(checksum, algorithm);
         var destination = Path.Combine(runnersRoot, id);
         if (Directory.Exists(destination) && !replace)
         {
@@ -82,7 +84,8 @@ internal static class ManagedRunnerInstaller
 
         Directory.CreateDirectory(runnersRoot);
         Directory.CreateDirectory(cacheRoot);
-        var archive = await DownloadAsync(url, cacheRoot, expected, ct).ConfigureAwait(false);
+        var archive = await DownloadAsync(url, cacheRoot, expected, algorithm, ct)
+            .ConfigureAwait(false);
         var staging = Path.Combine(runnersRoot, ".staging-" + id + "-" + Guid.NewGuid().ToString("n"));
         try
         {
@@ -110,6 +113,7 @@ internal static class ManagedRunnerInstaller
                 executable,
                 url,
                 expected,
+                algorithm,
                 new FileInfo(archive).Length,
                 DateTimeOffset.UtcNow);
         }
@@ -159,6 +163,7 @@ internal static class ManagedRunnerInstaller
         string url,
         string cacheRoot,
         string expected,
+        string algorithm,
         CancellationToken ct)
     {
         Uri uri;
@@ -178,10 +183,10 @@ internal static class ManagedRunnerInstaller
                 ManagedRunnerErrors.Invalid, "Runner URLs must use https, http or file.");
         }
 
-        var cached = Path.Combine(cacheRoot, expected + ".archive");
+        var cached = Path.Combine(cacheRoot, algorithm + "-" + expected + ".archive");
         if (File.Exists(cached))
         {
-            var actual = await Sha256Async(cached, ct).ConfigureAwait(false);
+            var actual = await HashAsync(cached, algorithm, ct).ConfigureAwait(false);
             if (actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
                 return cached;
             File.Delete(cached);
@@ -207,12 +212,12 @@ internal static class ManagedRunnerInstaller
                 await source.CopyToAsync(target, ct).ConfigureAwait(false);
             }
 
-            var actual = await Sha256Async(temporary, ct).ConfigureAwait(false);
+            var actual = await HashAsync(temporary, algorithm, ct).ConfigureAwait(false);
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ManagedRunnerException(
                     ManagedRunnerErrors.ChecksumMismatch,
-                    $"Archive SHA-256 is {actual}, expected {expected}.");
+                    $"Archive {algorithm.ToUpperInvariant()} is {actual}, expected {expected}.");
             }
 
             File.Move(temporary, cached, overwrite: true);
@@ -282,20 +287,36 @@ internal static class ManagedRunnerInstaller
         }
     }
 
-    private static async Task<string> Sha256Async(string path, CancellationToken ct)
+    private static async Task<string> HashAsync(
+        string path,
+        string algorithm,
+        CancellationToken ct)
     {
         await using var stream = File.OpenRead(path);
-        var hash = await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
+        var hash = algorithm == "sha512"
+            ? await SHA512.HashDataAsync(stream, ct).ConfigureAwait(false)
+            : await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
         return Convert.ToHexStringLower(hash);
     }
 
-    private static string NormalizeHash(string value)
+    private static string NormalizeAlgorithm(string value) =>
+        value.Trim().ToLowerInvariant() switch
+        {
+            "sha256" => "sha256",
+            "sha512" => "sha512",
+            _ => throw new ManagedRunnerException(
+                ManagedRunnerErrors.Invalid, "Checksum algorithm must be sha256 or sha512."),
+        };
+
+    private static string NormalizeHash(string value, string algorithm)
     {
         var hash = value.Trim().ToLowerInvariant();
-        if (hash.Length != 64 || !hash.All(char.IsAsciiHexDigit))
+        var length = algorithm == "sha512" ? 128 : 64;
+        if (hash.Length != length || !hash.All(char.IsAsciiHexDigit))
         {
             throw new ManagedRunnerException(
-                ManagedRunnerErrors.Invalid, "SHA-256 must be 64 hexadecimal characters.");
+                ManagedRunnerErrors.Invalid,
+                $"{algorithm.ToUpperInvariant()} must be {length} hexadecimal characters.");
         }
 
         return hash;

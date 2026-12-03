@@ -42,6 +42,8 @@ public sealed class LibraryModuleTests
                 "re.product/library.profile.remove",
                 "re.product/library.profile.use",
                 "re.product/library.runner.list",
+                "re.product/library.runner.catalog",
+                "re.product/library.runner.update",
                 "re.product/library.runner.install",
                 "re.product/library.runner.remove",
                 "re.product/library.prefix.init",
@@ -979,7 +981,7 @@ public sealed class LibraryModuleTests
         }
 
         var sha = Convert.ToHexStringLower(
-            SHA256.HashData(await File.ReadAllBytesAsync(tarGz)));
+            SHA512.HashData(await File.ReadAllBytesAsync(tarGz)));
         var runners = Path.Combine(root, "runners");
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -995,10 +997,119 @@ public sealed class LibraryModuleTests
 
         var install = await host.RunAsync(
             "--json", "library", "runner", "install", "tar-wine", "--kind", "wine",
-            "--url", new Uri(tarGz).AbsoluteUri, "--sha256", sha, "--yes");
+            "--url", new Uri(tarGz).AbsoluteUri, "--sha512", sha, "--yes");
         install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
         var executable = Payload(install.StandardOutput).GetProperty("executable").GetString()!;
         File.Exists(executable).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CatalogInstallsByIdAndUpdatesInstalledRunners()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var archiveSource = Path.Combine(root, "archive", "wine");
+        var wine = Path.Combine(archiveSource, "bin", "wine");
+        Directory.CreateDirectory(Path.GetDirectoryName(wine)!);
+        await File.WriteAllTextAsync(wine, "#!/bin/sh\nexit 0\n");
+        var archive = Path.Combine(root, "wine.zip");
+        ZipFile.CreateFromDirectory(Path.Combine(root, "archive"), archive);
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var catalogPath = Path.Combine(root, "catalog.json");
+        var runners = Path.Combine(root, "runners");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_ROOT"] = runners,
+            ["RL_RUNNERS_CACHE"] = Path.Combine(root, "cache"),
+            ["RL_RUNNERS_CATALOG"] = catalogPath,
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+        };
+
+        static string Catalog(string version, string url, string hash) =>
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "catalog-wine",
+                        kind = "wine",
+                        version,
+                        url,
+                        hash,
+                        hashAlgorithm = "sha256",
+                        bytes = 1,
+                    },
+                },
+            });
+
+        var url = new Uri(archive).AbsoluteUri;
+        await File.WriteAllTextAsync(catalogPath, Catalog("1.0", url, hash));
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var catalog = Payload((await host.RunAsync(
+            "--json", "library", "runner", "catalog")).StandardOutput);
+        catalog.GetProperty("entries").GetArrayLength().Should().Be(1);
+        catalog.GetProperty("entries")[0].GetProperty("id").GetString().Should()
+            .Be("catalog-wine");
+
+        var install = await host.RunAsync(
+            "--json", "library", "runner", "install", "catalog-wine", "--yes");
+        install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
+
+        var upToDate = Payload((await host.RunAsync(
+            "--json", "library", "runner", "update", "--all", "--check")).StandardOutput);
+        upToDate.GetProperty("entries")[0].GetProperty("status").GetString().Should()
+            .Be("up-to-date");
+
+        await File.WriteAllTextAsync(catalogPath, Catalog("2.0", url, hash));
+        var available = Payload((await host.RunAsync(
+            "--json", "library", "runner", "update", "--all", "--check")).StandardOutput);
+        available.GetProperty("entries")[0].GetProperty("status").GetString().Should()
+            .Be("available");
+
+        var update = await host.RunAsync(
+            "--json", "library", "runner", "update", "--all", "--yes");
+        update.Succeeded.Should().BeTrue(update.StandardOutput + update.StandardError);
+        var updated = Payload(update.StandardOutput);
+        updated.GetProperty("entries")[0].GetProperty("status").GetString().Should()
+            .Be("updated");
+
+        var list = Payload((await host.RunAsync(
+            "--json", "library", "runner", "list")).StandardOutput);
+        list.GetProperty("runners").EnumerateArray().Should().Contain(runner =>
+            runner.GetProperty("id").GetString() == "catalog-wine"
+            && runner.GetProperty("version").GetString() == "2.0");
+    }
+
+    [Fact]
+    public async Task EmbeddedCatalogContainsPinnedWineAndProtonOffers()
+    {
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_CATALOG"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var catalog = Payload((await host.RunAsync(
+            "--json", "library", "runner", "catalog")).StandardOutput);
+        var entries = catalog.GetProperty("entries").EnumerateArray().ToArray();
+        entries.Should().Contain(entry =>
+            entry.GetProperty("id").GetString() == "wine-ge-8-26"
+            && entry.GetProperty("kind").GetString() == "wine"
+            && entry.GetProperty("hashAlgorithm").GetString() == "sha512");
+        entries.Should().Contain(entry =>
+            entry.GetProperty("id").GetString() == "proton-ge-11-16"
+            && entry.GetProperty("kind").GetString() == "proton");
     }
 
     private static void CreateLutrisDatabase(string path, string configPath)

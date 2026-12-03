@@ -368,17 +368,56 @@ public sealed class LibraryRunnerListCommand(ILibraryOperations service)
 /// <summary>Input for runner discovery.</summary>
 public sealed record LibraryRunnerListInput();
 
+/// <summary>Lists the pinned runner catalog.</summary>
+[Command("re.product/library.runner.catalog", Summary = "List runner catalog",
+    PayloadType = "RunnerCatalog", Execution = CommandExecution.ReadOnly,
+    Description = "Shows the Wine-GE/Proton-GE offers pinned to this module build.",
+    Examples = new[] { "rl library runner catalog", "rl library runner catalog --json" })]
+public sealed class LibraryRunnerCatalogCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryRunnerCatalogInput>(
+        service, "library.runner.catalog");
+
+/// <summary>Input for the runner catalog.</summary>
+public sealed record LibraryRunnerCatalogInput();
+
+/// <summary>Checks or applies catalog updates for managed runners.</summary>
+[Command("re.product/library.runner.update", Summary = "Update managed runners",
+    PayloadType = "RunnerUpdateResult", Execution = CommandExecution.Standard,
+    Description =
+        "Compares installed managed runners with the pinned catalog. --check reports only; "
+        + "--all updates every matching runner, --id one runner. Applying needs --yes.",
+    Examples = new[]
+    {
+        "rl library runner update --all --check",
+        "rl library runner update --id proton-ge-11-16 --yes",
+    })]
+public sealed class LibraryRunnerUpdateCommand(ILibraryOperations service)
+    : ProductCommand<ILibraryOperations, LibraryRunnerUpdateInput>(
+        service, "library.runner.update");
+
+/// <summary>Input for a runner update check or apply.</summary>
+public sealed record LibraryRunnerUpdateInput(
+    [property: Option("--id", help: "Managed runner id to update.")]
+    string? Id = null,
+    [property: Flag("--all", help: "Update every installed managed runner.")]
+    bool All = false,
+    [property: Flag("--check", help: "Only report; never download or write.")]
+    bool Check = false,
+    [property: Flag("--yes", help: "Apply the update.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
+
 /// <summary>Downloads and installs a managed Wine or Proton runner.</summary>
 [Command("re.product/library.runner.install", Summary = "Install a managed runner",
     PayloadType = "ManagedRunnerActionResult", Execution = CommandExecution.Standard,
     Description =
-        "Downloads one archive, verifies its SHA-256, extracts it under the managed runner root "
-        + "and records the executable. Without --yes the command only previews. Use --replace to "
-        + "reinstall an existing id.",
+        "Installs a pinned catalog entry by id, or a custom archive with --url plus exactly one "
+        + "of --sha256/--sha512. The archive is extracted under the managed runner root and the "
+        + "record is written only after the executable is found. Without --yes only previews.",
     Examples = new[]
     {
-        "rl library runner install wine-ge-8-26 --kind wine --url https://example/wine.tar.xz --sha256 <64 hex>",
-        "rl library runner install proton-ge-9-1 --kind proton --url https://example/proton.tar.xz --sha256 <64 hex> --yes",
+        "rl library runner install wine-ge-8-26 --yes",
+        "rl library runner install custom-wine --kind wine --url https://example/wine.tar.xz --sha256 <64 hex> --yes",
     })]
 public sealed class LibraryRunnerInstallCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryRunnerInstallInput>(
@@ -386,14 +425,16 @@ public sealed class LibraryRunnerInstallCommand(ILibraryOperations service)
 
 /// <summary>Input for installing a managed runner.</summary>
 public sealed record LibraryRunnerInstallInput(
-    [property: Argument("id", help: "Stable runner id, such as wine-ge-8-26.")]
+    [property: Argument("id", help: "Catalog id or a custom managed runner id.")]
     string Id,
-    [property: Option("--kind", required: true, help: "wine or proton.")]
-    string Kind,
-    [property: Option("--url", required: true, help: "Archive URL; https, http or file.")]
-    string Url,
-    [property: Option("--sha256", required: true, help: "Archive SHA-256 (64 hex).")]
-    string Sha256,
+    [property: Option("--kind", help: "wine or proton; required for a custom URL.")]
+    string? Kind = null,
+    [property: Option("--url", help: "Archive URL; omit to use the pinned catalog entry.")]
+    string? Url = null,
+    [property: Option("--sha256", help: "Archive SHA-256 (64 hex) for a custom URL.")]
+    string? Sha256 = null,
+    [property: Option("--sha512", help: "Archive SHA-512 (128 hex) for a custom URL.")]
+    string? Sha512 = null,
     [property: Option("--runner-version", help: "Version label; defaults to the archive root name.")]
     string? Version = null,
     [property: Flag("--replace", help: "Reinstall an existing managed id.")]
@@ -521,6 +562,10 @@ public static class LibraryCommandRegistration
         builder.AddCommand<LibraryProfileUseCommand, LibraryProfileUseInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryRunnerListCommand, LibraryRunnerListInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryRunnerCatalogCommand, LibraryRunnerCatalogInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryRunnerUpdateCommand, LibraryRunnerUpdateInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryRunnerInstallCommand, LibraryRunnerInstallInput, ProductCommandResult>();
         builder.AddCommand<

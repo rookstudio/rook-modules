@@ -103,24 +103,34 @@ waits for it; only wine profiles are supported, because Proton owns its own pref
 `rl library runner list` is read-only discovery: it reports system Wine, Steam Proton, Lutris Wine
 and common emulators/wrappers found on `PATH` or in those install roots. It never starts a runner.
 
-A runner archive can be installed under the managed runner root. The command requires an explicit
-SHA-256 and refuses to write without `--yes`; archives are extracted into a staging directory and
-the record is written only after the executable is found. ZIP and tar (including `.tar.xz` through
-the system tar) are supported:
+The module ships a pinned Wine-GE/Proton-GE catalog. Installing by catalog id needs no URL or
+checksum; a custom archive still requires an explicit SHA-256 or SHA-512 and refuses to write
+without `--yes`. Archives are extracted into a staging directory and the record is written only
+after the executable is found. ZIP and tar (including `.tar.xz` through the system tar) are
+supported:
 
 ```bash
-rl library runner install wine-ge-8-26 --kind wine \
-  --url https://example.invalid/wine-ge-8-26.tar.xz \
-  --sha256 <64 hex> --yes
+rl library runner catalog
+rl library runner install wine-ge-8-26 --yes
 rl library runner list
 rl library profile set factorio default --runner-id wine-ge-8-26
+rl library runner update --all --check
+rl library runner update --all --yes
 rl library runner remove wine-ge-8-26 --yes
 ```
 
+A custom runner remains possible:
+
+```bash
+rl library runner install custom-wine --kind wine \
+  --url https://example.invalid/wine.tar.xz --sha256 <64 hex> --yes
+```
+
 Managed runners live under `$XDG_DATA_HOME/rook/runners` (override with `RL_RUNNERS_ROOT`); archives
-are cached under `$XDG_CACHE_HOME/rook/runners` (`RL_RUNNERS_CACHE`). A profile that references a
-managed runner is refused on removal unless `--force` is passed. There is no built-in version
-catalogue yet: the caller supplies the archive URL and checksum.
+are cached under `$XDG_CACHE_HOME/rook/runners` (`RL_RUNNERS_CACHE`). A local catalog override can be
+pointed at with `RL_RUNNERS_CATALOG`; the default catalog is embedded in the module. A profile that
+references a managed runner is refused on removal unless `--force` is passed. Update compares the
+installed version and checksum with the catalog; `--check` never writes.
 
 A game owns one or more named launch profiles. The first profile is the default; `profile add`,
 `profile set`, `profile remove` and `profile use` manage the rest. `list` hides hidden games unless

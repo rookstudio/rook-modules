@@ -11,7 +11,8 @@ public sealed record ManagedRunner(
     string Root,
     string Executable,
     string SourceUrl,
-    string Sha256,
+    string Hash,
+    string HashAlgorithm,
     long Bytes,
     DateTimeOffset InstalledAt)
 {
@@ -45,6 +46,7 @@ public static class ManagedRunnerErrors
     public const string ArchiveInvalid = "runner.archive-invalid";
     public const string ExecutableMissing = "runner.executable-missing";
     public const string InstallFailed = "runner.install-failed";
+    public const string CatalogEntryNotFound = "runner.catalog-missing";
     public const string RemoveConfirmation = "runner.remove-confirmation";
     public const string InUse = "runner.in-use";
     public const string RemoveFailed = "runner.remove-failed";

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "wine-ge-8-26",
+      "kind": "wine",
+      "version": "GE-Proton8-26",
+      "url": "https://github.com/GloriousEggroll/wine-ge-custom/releases/download/GE-Proton8-26/wine-lutris-GE-Proton8-26-x86_64.tar.xz",
+      "hash": "3abd578ed45a16096843936e0258799450e6a5751bc67afaf8c58cd245c40e62794a89af25ae482d74d5ca2b7527d17ff77232781c6d9cf97bc02976c2f960bd",
+      "hashAlgorithm": "sha512",
+      "bytes": 233577252
+    },
+    {
+      "id": "proton-ge-11-16",
+      "kind": "proton",
+      "version": "GE-Proton11-16",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-16/GE-Proton11-16-x86_64.tar.gz",
+      "hash": "ea6d7c8b0f9f1bda56d89887674491cdf23f197b23be6c559e932469c47216dd321ca2bc7d12d4f63bc985e2e9b390464749bbb421b7d30026fa4b8fda264822",
+      "hashAlgorithm": "sha512",
+      "bytes": 598727793
+    }
+  ]
+}
