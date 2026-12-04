@@ -1,3 +1,4 @@
+using Re.GameKit;
 using System.Diagnostics;
 using System.IO.Compression;
 using Re.Module.Sdk;
@@ -250,10 +251,19 @@ internal static class ArchiveExtractor
         string destination,
         CancellationToken ct)
     {
-        if (IsZip(archive))
+        if (IsZip(archive) || IsGzip(archive))
         {
-            ExtractZip(archive, destination);
-            return;
+            try
+            {
+                await Archives.ExtractAsync(archive, destination, ct: ct).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception exception) when (exception is PathSafetyException
+                or ArchiveLimitException)
+            {
+                throw new ManagedRunnerException(
+                    ManagedRunnerErrors.ArchiveInvalid, exception.Message);
+            }
         }
 
         var entries = await TarAsync(["-tf", archive], ct).ConfigureAwait(false);
@@ -273,6 +283,13 @@ internal static class ArchiveExtractor
             return false;
         return magic[0] == 0x50 && magic[1] == 0x4b
             && magic[2] is 0x03 or 0x05 or 0x07 && magic[3] is 0x04 or 0x06 or 0x08;
+    }
+
+    private static bool IsGzip(string archive)
+    {
+        using var stream = File.OpenRead(archive);
+        Span<byte> magic = stackalloc byte[2];
+        return stream.Read(magic) == 2 && magic[0] == 0x1F && magic[1] == 0x8B;
     }
 
     private static void ExtractZip(string archive, string destination)
