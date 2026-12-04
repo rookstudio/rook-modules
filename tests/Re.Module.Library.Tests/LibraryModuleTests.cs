@@ -694,6 +694,10 @@ public sealed class LibraryModuleTests
         var steamApps = Path.Combine(steam, "steamapps");
         var common = Path.Combine(steamApps, "common", "Steam Game");
         Directory.CreateDirectory(common);
+        // The importer needs a launch executable. CI has no system Steam, so the fixture supplies
+        // the client wrapper it would otherwise discover at /usr/bin/steam.
+        await File.WriteAllTextAsync(
+            Path.Combine(steam, "steam.sh"), "#!/bin/sh\nexit 0\n");
         await File.WriteAllTextAsync(
             Path.Combine(steamApps, "appmanifest_42.acf"),
             """
