@@ -345,7 +345,7 @@ rl module registry verify --registry registries/steam/registry.json
 A user installs the provider explicitly:
 
 ```bash
-rl module install /path/to/accounts.microsoft-1.0.0.tar.gz
+rl module install /path/to/accounts.microsoft-2.0.0.tar.gz
 # or, with a local/community registry:
 rl module registry install accounts.microsoft --registry <registry-url>
 # the default source serves the official entry:
