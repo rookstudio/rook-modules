@@ -721,7 +721,9 @@ public sealed class LibraryModuleTests
         var imported = await host.RunAsync(
             "--json", "library", "import", "--from", "steam-apps", "--yes");
         imported.Succeeded.Should().BeTrue(imported.StandardOutput + imported.StandardError);
-        Payload(imported.StandardOutput).GetProperty("imported").GetInt32().Should().Be(1);
+        var importedPayload = Payload(imported.StandardOutput);
+        importedPayload.GetProperty("imported").GetInt32().Should().Be(
+            1, imported.StandardOutput + imported.StandardError);
 
         var status = Payload((await host.RunAsync(
             "--json", "library", "status", "steam-42")).StandardOutput);
