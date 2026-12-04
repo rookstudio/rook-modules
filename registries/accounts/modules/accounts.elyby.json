@@ -17,5 +17,5 @@
   "license": "MIT",
   "homepage": "https://github.com/rookstudio/rook-modules/tree/main/modules/Re.Module.Accounts.ElyBy",
   "source": "https://github.com/rookstudio/rook-modules/tree/main/src/Re.Accounts.ElyBy",
-  "minHostApi": 1
+  "minHostApi": 2
 }

@@ -323,6 +323,11 @@ Packages are written to `artifacts/modules/`; generated registries live at
 Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
 unsigned packages are accepted only under permissive trust.
 
+Every module here builds against module contract 2 (`Re.Module.Contracts` / `Re.Module.Sdk`
+`2.0.0`) and declares `"minHostApi": 2`. A contract-1 binary is refused at admission (its PE
+reference is checked before load), so a release on this line requires rebuilding the module
+against contract 2.
+
 The `Modules` workflow builds and tests every provider on push. A `modules-v*` tag runs the
 `Modules Release` workflow, which packages signed archives and attaches them to a GitHub release;
 it requires the `MODULE_SIGNING_KEY` repository secret. The central registry is still published

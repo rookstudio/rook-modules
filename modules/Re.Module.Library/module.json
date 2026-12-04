@@ -5,7 +5,7 @@
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
-  "minHostApi": 1,
+  "minHostApi": 2,
   "settings": [
     "RL_LUTRIS_DATA",
     "RL_LUTRIS_CONFIG",

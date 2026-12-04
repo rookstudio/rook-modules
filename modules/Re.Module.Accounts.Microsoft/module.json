@@ -5,7 +5,7 @@
   "id": "accounts.microsoft",
   "assembly": "Re.Module.Accounts.Microsoft.dll",
   "entry": "Re.Module.Accounts.Microsoft.MicrosoftAccountsModule",
-  "minHostApi": 1,
+  "minHostApi": 2,
   "after": [
     "accounts"
   ],

@@ -43,7 +43,7 @@ public sealed class SteamModule : ILauncherModule
         // same local facts the status page reads and keep Steam as the external store that owns
         // install, updates and launch.
         foreach (var app in catalog.Games)
-            builder.AddLauncherGame(new SteamLauncherGame(catalog, app.AppId));
+            builder.AddGame(new SteamGameStatus(catalog, app.AppId));
 
         builder.AddPlugin(SteamProductPlugin.Id, new SteamProductPlugin(catalog));
         builder.AddDoctorProbe(new SteamDoctorProbe(catalog));

@@ -8,11 +8,11 @@ namespace Re.Module.Steam;
 /// <summary>One installed Steam app as a home-screen game. Steam owns install, updates and launch;
 /// the card reports that external-store relationship instead of pretending the launcher supervises
 /// them. The id is stable across launches: <c>steam:&lt;appid&gt;</c>.</summary>
-internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILauncherGame
+internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId) : IGameStatus
 {
     internal const string IdPrefix = "steam:";
 
-    private static readonly LauncherGameCapabilities GameCapabilities = new()
+    private static readonly GameCapabilities DeclaredCapabilities = new()
     {
         ContributesInstances = false,
         UsesAccounts = false,
@@ -30,7 +30,7 @@ internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILau
         catalog.FindApp(appId)?.Name ?? $"Steam app {appId.ToString(CultureInfo.InvariantCulture)}";
 
     /// <inheritdoc />
-    public Task<LauncherGameState> InspectGameAsync(CancellationToken ct = default)
+    public Task<GameStatus> InspectAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         var status = catalog.Status(appId, catalog.FindApp(appId));
@@ -44,7 +44,7 @@ internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILau
         var ready = steamAvailable
             && SteamInstallState.IsLaunchable(status.InstallState)
             && compatible;
-        var steps = new List<LauncherStepView>(3)
+        var steps = new List<ReadinessStep>(3)
         {
             new("Steam available", steamAvailable,
                 steamAvailable ? null : "Install Steam, then run: rl steam list"),
@@ -59,18 +59,15 @@ internal sealed class SteamLauncherGame(SteamCatalog catalog, uint appId) : ILau
                     : $"rl steam status {appId.ToString(CultureInfo.InvariantCulture)}"),
         };
 
-        return Task.FromResult(new LauncherGameState(
+        return Task.FromResult(new GameStatus(
             Id,
             DisplayName,
             ready,
             Summary(catalog, status),
-            Next(catalog, status, ready),
             steps,
-            SelectedAccountId: null,
-            SelectedInstanceId: null,
-            Instances: [])
+            Next(catalog, status, ready))
         {
-            Capabilities = GameCapabilities,
+            Capabilities = DeclaredCapabilities,
             InstallState = InstallState(status),
             InstallDetail = Detail(status),
             InstallEvidence = new LauncherGameInstallEvidence(

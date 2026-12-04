@@ -5,16 +5,17 @@ using Re.Vocab.Core;
 namespace Re.Module.Library;
 
 /// <summary>One local game as a home-screen card. The launcher owns the recipe and supervises a
-/// daemon-owned process when the daemon is available; install and update stay external.</summary>
-internal sealed class LibraryLauncherGame(
+/// daemon-owned process when the daemon is available; install and update stay external. The game's
+/// named launch profiles stay game-owned, so the card contributes no platform instances.</summary>
+internal sealed class LibraryGameStatus(
     LibraryRepository repository,
     DaemonGateway? daemon,
     string id,
-    string displayName) : ILauncherGame
+    string displayName) : IGameStatus
 {
     internal const string IdPrefix = "library:";
 
-    private static readonly LauncherGameCapabilities GameCapabilities = new()
+    private static readonly GameCapabilities DeclaredCapabilities = new()
     {
         ContributesInstances = false,
         UsesAccounts = false,
@@ -30,23 +31,20 @@ internal sealed class LibraryLauncherGame(
     public string DisplayName => displayName;
 
     /// <inheritdoc />
-    public async Task<LauncherGameState> InspectGameAsync(CancellationToken ct = default)
+    public async Task<GameStatus> InspectAsync(CancellationToken ct = default)
     {
         var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
         if (game is null)
         {
-            return new LauncherGameState(
+            return new GameStatus(
                 Id,
                 DisplayName,
-                Ready: false,
+                false,
                 "The library entry was removed; restart the launcher to refresh the card.",
-                Next: null,
-                Steps: [],
-                SelectedAccountId: null,
-                SelectedInstanceId: null,
-                Instances: [])
+                [],
+                null)
             {
-                Capabilities = GameCapabilities,
+                Capabilities = DeclaredCapabilities,
                 InstallState = LauncherGameInstallState.Unavailable,
             };
         }
@@ -54,18 +52,15 @@ internal sealed class LibraryLauncherGame(
         var profile = game.DefaultProfile;
         if (profile is null)
         {
-            return new LauncherGameState(
+            return new GameStatus(
                 Id,
                 game.Name,
-                Ready: false,
+                false,
                 "The library entry has no launch profile.",
-                Next: $"rl library status {id}",
-                Steps: [new LauncherStepView("Recipe", false, $"rl library status {id}")],
-                SelectedAccountId: null,
-                SelectedInstanceId: null,
-                Instances: [])
+                [new ReadinessStep("Recipe", false, $"rl library status {id}")],
+                $"rl library status {id}")
             {
-                Capabilities = GameCapabilities,
+                Capabilities = DeclaredCapabilities,
                 InstallState = LauncherGameInstallState.FilesCorrupt,
                 InstallDetail = "no launch profile",
             };
@@ -78,7 +73,7 @@ internal sealed class LibraryLauncherGame(
                 ? LibraryPresentation.PlayCommand(game, profile)
                 : "rl daemon start"
             : LibraryPresentation.StatusCommand(game, profile);
-        var steps = new List<LauncherStepView>(4)
+        var steps = new List<ReadinessStep>(4)
         {
             new("Recipe", true, null),
             new("Files", readiness.Ready, readiness.Ready
@@ -87,28 +82,25 @@ internal sealed class LibraryLauncherGame(
         };
         if (readiness.Ready && daemon is not null)
         {
-            steps.Add(new LauncherStepView(
+            steps.Add(new ReadinessStep(
                 "Daemon", daemonReady, daemonReady ? null : "rl daemon start"));
         }
-        steps.Add(new LauncherStepView("Ready to play", readiness.Ready,
+        steps.Add(new ReadinessStep("Ready to play", readiness.Ready,
             readiness.Ready ? null : next));
         var artwork = game.ArtworkOrEmpty;
         var image = new[] { artwork.Logo, artwork.Cover, artwork.Banner, artwork.Hero, artwork.Icon }
             .FirstOrDefault(path => path is { Length: > 0 } && File.Exists(path));
-        return new LauncherGameState(
+        return new GameStatus(
             Id,
             game.Name,
             readiness.Ready,
             readiness.Ready && !daemonReady
                 ? readiness.Summary + " Start the daemon for supervised play."
                 : readiness.Summary,
-            next,
             steps,
-            SelectedAccountId: null,
-            SelectedInstanceId: null,
-            Instances: [])
+            next)
         {
-            Capabilities = GameCapabilities,
+            Capabilities = DeclaredCapabilities,
             InstallState = readiness.Ready
                 ? LauncherGameInstallState.Installed
                 : LauncherGameInstallState.NotInstalled,

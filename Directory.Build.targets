@@ -6,4 +6,9 @@
     <RepositoryUrl>https://github.com/rookstudio/rook-modules</RepositoryUrl>
     <NoWarn Condition="'$(IsPackable)' == 'false'">$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(ModuleProject)' == 'true' and '$(ModuleVersion)' != ''">
+    <!-- Imported after the project body, so ModuleProject is visible here. The shared props file
+         cannot scope Version: it evaluates before the module project declares the marker. -->
+    <Version>$(ModuleVersion)</Version>
+  </PropertyGroup>
 </Project>

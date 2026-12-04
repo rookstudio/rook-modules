@@ -1,5 +1,9 @@
 <Project>
   <PropertyGroup>
+    <!-- Packaging passes the module manifest version as ModuleVersion, not the global Version
+         property: a global Version would also re-version every referenced shared assembly and make
+         two packages carry different copies of the same shared DLL. -->
+    <Version Condition="'$(ModuleProject)' == 'true' and '$(ModuleVersion)' != ''">$(ModuleVersion)</Version>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -8,7 +12,7 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Version>1.0.0</Version>
+    <Version Condition="'$(ModuleVersion)' == ''">1.0.0</Version>
     <PackageVersion>1.0.0</PackageVersion>
 
     <!-- The launcher, its SDK and the Ely.by auth library are separate repositories. Override

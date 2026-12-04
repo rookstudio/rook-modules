@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <ModuleProject>true</ModuleProject>
     <AssemblyName>Re.Module.Steam</AssemblyName>
     <RootNamespace>Re.Module.Steam</RootNamespace>
     <Version>1.2.2</Version>

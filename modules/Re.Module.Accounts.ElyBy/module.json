@@ -5,7 +5,7 @@
   "id": "accounts.elyby",
   "assembly": "Re.Module.Accounts.ElyBy.dll",
   "entry": "Re.Module.Accounts.ElyBy.ElyByAccountsModule",
-  "minHostApi": 1,
+  "minHostApi": 2,
   "after": [
     "accounts"
   ],

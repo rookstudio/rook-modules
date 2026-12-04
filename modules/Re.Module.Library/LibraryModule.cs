@@ -42,7 +42,7 @@ public sealed class LibraryModule : ILauncherModule
         // removed recipe is visible to one-shot commands immediately and to a running daemon after
         // its module set reloads.
         foreach (var game in repository.ListAsync().GetAwaiter().GetResult())
-            builder.AddLauncherGame(new LibraryLauncherGame(repository, daemon, game.Id, game.Name));
+            builder.AddGame(new LibraryGameStatus(repository, daemon, game.Id, game.Name));
 
         var artworkCache = new LibraryArtworkCache(options);
         builder.AddPlugin(

@@ -1,6 +1,7 @@
 artifacts/
 registries/*/registry.json
 registries/*/packages/
+libs/_release/
 
 # Build output
 **/bin/

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <ModuleProject>true</ModuleProject>
     <AssemblyName>Re.Module.Accounts.Microsoft</AssemblyName>
     <RootNamespace>Re.Module.Accounts.Microsoft</RootNamespace>
     <IsPackable>false</IsPackable>

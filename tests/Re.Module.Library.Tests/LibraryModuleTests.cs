@@ -196,7 +196,7 @@ public sealed class LibraryModuleTests
         var game = host.Games.Should().ContainSingle().Subject;
         game.Id.Should().Be("library:demo");
         game.DisplayName.Should().Be("Demo");
-        var state = await game.InspectGameAsync();
+        var state = await game.InspectAsync();
         state.Ready.Should().BeTrue();
         state.InstallState.Should().Be(LauncherGameInstallState.Installed);
         state.Capabilities.ManagesLaunch.Should().BeTrue();

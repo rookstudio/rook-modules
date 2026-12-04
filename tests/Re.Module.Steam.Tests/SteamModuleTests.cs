@@ -112,7 +112,7 @@ public sealed class SteamModuleTests : IDisposable
         host.Games.Select(game => game.Id).Should().BeEquivalentTo(
             ["steam:105600", "steam:1281930"]);
         var terraria = host.Games.Single(game => game.Id == "steam:105600");
-        var state = await terraria.InspectGameAsync();
+        var state = await terraria.InspectAsync();
 
         state.DisplayName.Should().Be("Terraria");
         state.Ready.Should().BeTrue();
@@ -151,7 +151,7 @@ public sealed class SteamModuleTests : IDisposable
         await using var host = await StartAsync(steamRoot);
 
         var terraria = host.Games.Single(game => game.Id == "steam:105600");
-        var card = await terraria.InspectGameAsync();
+        var card = await terraria.InspectAsync();
         card.Ready.Should().BeTrue();
         card.InstallState.Should().Be(LauncherGameInstallState.UpdatePending);
         card.Next.Should().Be("rl steam play 105600 --allow-launch");
@@ -175,7 +175,7 @@ public sealed class SteamModuleTests : IDisposable
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria", stateFlags: 32);
         await using var host = await StartAsync(steamRoot);
 
-        var card = await host.Games.Single().InspectGameAsync();
+        var card = await host.Games.Single().InspectAsync();
         card.Ready.Should().BeFalse();
         card.InstallState.Should().Be(LauncherGameInstallState.FilesCorrupt);
         card.Next.Should().Be("rl steam install 105600 --allow-launch");
@@ -196,7 +196,7 @@ public sealed class SteamModuleTests : IDisposable
         File.WriteAllText(logo, "not a real image");
         await using var host = await StartAsync(steamRoot);
 
-        var state = await host.Games.Single().InspectGameAsync();
+        var state = await host.Games.Single().InspectAsync();
 
         state.Image.Should().NotBeNull();
         state.Image!.Source.Should().Be(logo);
@@ -210,7 +210,7 @@ public sealed class SteamModuleTests : IDisposable
         WriteCompat(steamRoot, 105600, "GE-Proton", installed: false);
         await using var host = await StartAsync(steamRoot);
 
-        var state = await host.Games.Single().InspectGameAsync();
+        var state = await host.Games.Single().InspectAsync();
 
         state.Ready.Should().BeFalse();
         state.Summary.Should().Contain("GE-Proton").And.Contain("not installed");
@@ -258,7 +258,7 @@ public sealed class SteamModuleTests : IDisposable
             steamRoot, "steamapps", "common", "SteamLinuxRuntime_sniper"));
         WriteCompat(steamRoot, 105600, "steamlinuxruntime_sniper", installed: false);
         await using var host = await StartAsync(steamRoot);
-        var state = await host.Games.Single().InspectGameAsync();
+        var state = await host.Games.Single().InspectAsync();
         state.Ready.Should().BeTrue();
         state.Summary.Should().NotContain("not installed");
 
@@ -290,7 +290,7 @@ public sealed class SteamModuleTests : IDisposable
                 Configuration = flatpakOptions.Configuration,
                 Settings = ["RL_STEAM_ROOT", "RELIB_STEAM_ROOT", "RL_STEAM_HOME"],
             });
-        var flatpakState = await flatpakHost.Games.Single().InspectGameAsync();
+        var flatpakState = await flatpakHost.Games.Single().InspectAsync();
         flatpakState.Ready.Should().BeTrue();
         flatpakState.Summary.Should().NotContain("not installed");
     }
