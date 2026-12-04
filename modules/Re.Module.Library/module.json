@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",

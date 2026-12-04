@@ -1,3 +1,4 @@
+using Re.GameKit;
 using Re.Module.Sdk;
 using System.Globalization;
 using Re.Product;
@@ -161,17 +162,17 @@ internal static class LibraryPresentation
                 ? "none"
                 : string.Join(", ", status.Profiles.Select(profile => profile.Id))),
             new("Runner", status.Runner),
-            new("Executable", HomePath(status.Executable)),
-            new("Working dir", HomePath(status.WorkingDirectory) ?? "executable folder"),
+            new("Executable", DisplayText.Home(status.Executable)),
+            new("Working dir", DisplayText.Home(status.WorkingDirectory) ?? "executable folder"),
             new("Prefix", status.Prefix is null
                 ? "none"
-                : $"{HomePath(status.Prefix)} ({(status.PrefixFound ? "exists" : "not created")})"),
+                : $"{DisplayText.Home(status.Prefix)} ({(status.PrefixFound ? "exists" : "not created")})"),
             new("Logo", status.LogoPath is null
                 ? "none"
-                : $"{HomePath(status.LogoPath)} ({(status.LogoFound ? "found" : "missing")})"),
+                : $"{DisplayText.Home(status.LogoPath)} ({(status.LogoFound ? "found" : "missing")})"),
             new("Cover", status.CoverPath is null
                 ? "none"
-                : $"{HomePath(status.CoverPath)} ({(status.CoverFound ? "found" : "missing")})"),
+                : $"{DisplayText.Home(status.CoverPath)} ({(status.CoverFound ? "found" : "missing")})"),
             new("Arguments", status.Arguments ?? "none"),
             new("Environment", Join(status.EnvironmentKeys)),
             new("Ready", status.Ready ? "yes" : "no"),
@@ -244,15 +245,15 @@ internal static class LibraryPresentation
                 "Files",
                 [
                     ProductPresentation.Fact(
-                        FetchIcon.Path, "Executable", HomePath(status.Executable),
+                        FetchIcon.Path, "Executable", DisplayText.Home(status.Executable),
                         status.ExecutableFound ? Emphasis.Neutral : Emphasis.Negative),
                     ProductPresentation.Fact(
                         FetchIcon.Data, "Work dir",
-                        HomePath(status.WorkingDirectory) ?? "executable folder",
+                        DisplayText.Home(status.WorkingDirectory) ?? "executable folder",
                         status.WorkingDirectoryFound ? Emphasis.Neutral : Emphasis.Negative),
                     ProductPresentation.Fact(
                         FetchIcon.Data, "Prefix",
-                        status.Prefix is null ? "none" : HomePath(status.Prefix),
+                        status.Prefix is null ? "none" : DisplayText.Home(status.Prefix),
                         status.Prefix is null || status.PrefixFound
                             ? Emphasis.Muted
                             : Emphasis.Warning),
@@ -343,32 +344,7 @@ internal static class LibraryPresentation
                 ? LocalGameErrors.RunnerMissing
                 : LocalGameErrors.WorkingDirectoryMissing;
 
-    internal static string? HomePath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return path;
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (string.IsNullOrWhiteSpace(home))
-            return path;
-        home = Path.TrimEndingDirectorySeparator(home);
-        if (path.Equals(home, StringComparison.Ordinal))
-            return "~";
-        var prefix = home + Path.DirectorySeparatorChar;
-        return path.StartsWith(prefix, StringComparison.Ordinal)
-            ? "~" + path[home.Length..]
-            : path;
-    }
-
-    internal static string Playtime(long seconds)
-    {
-        if (seconds <= 0)
-            return "never";
-        var duration = TimeSpan.FromSeconds(seconds);
-        if (duration.TotalHours >= 1)
-            return $"{(int)duration.TotalHours}h {duration.Minutes:00}m";
-        return $"{duration.Minutes}m";
-    }
-
+    internal static string Playtime(long seconds) => DisplayText.PlaytimeOrNever(seconds);
     internal static string DisplayRunner(string? runner) =>
         string.IsNullOrWhiteSpace(runner)
             || runner.Equals(LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)

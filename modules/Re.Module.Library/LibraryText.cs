@@ -1,3 +1,4 @@
+using Re.GameKit;
 using System.Text;
 
 namespace Re.Module.Library;
@@ -34,70 +35,8 @@ internal static class LibraryText
             : path;
     }
 
-    /// <summary>Splits a quoted command-line fragment. Quotes group spaces; backslash escapes the
-    /// next character outside single quotes.</summary>
-    internal static IReadOnlyList<string> Split(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return [];
-
-        var arguments = new List<string>();
-        var current = new StringBuilder();
-        var quote = '\0';
-        var escaped = false;
-        for (var index = 0; index < text.Length; index++)
-        {
-            var character = text[index];
-            if (escaped)
-            {
-                current.Append(character);
-                escaped = false;
-                continue;
-            }
-
-            if (character == '\\' && quote != '\'' && index + 1 < text.Length
-                && (text[index + 1] is '"' or '\'' or '\\'
-                    || char.IsWhiteSpace(text[index + 1])))
-            {
-                escaped = true;
-                continue;
-            }
-
-            if (quote != '\0')
-            {
-                if (character == quote)
-                    quote = '\0';
-                else
-                    current.Append(character);
-                continue;
-            }
-
-            if (character is '"' or '\'')
-            {
-                quote = character;
-                continue;
-            }
-
-            if (char.IsWhiteSpace(character))
-            {
-                if (current.Length > 0)
-                {
-                    arguments.Add(current.ToString());
-                    current.Clear();
-                }
-                continue;
-            }
-
-            current.Append(character);
-        }
-
-        if (escaped)
-            current.Append('\\');
-        if (current.Length > 0)
-            arguments.Add(current.ToString());
-        return arguments;
-    }
-
+    /// <summary>Splits a quoted command-line fragment via the shared game-kit policy.</summary>
+    internal static IReadOnlyList<string> Split(string? text) => CommandLine.Split(text);
     /// <summary>Splits a comma-separated catalogue list, trimming entries and dropping duplicates
     /// while preserving first-seen order. An empty or blank value is an empty list.</summary>
     internal static IReadOnlyList<string> List(string? text)

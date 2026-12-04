@@ -1,4 +1,5 @@
 using System.Globalization;
+using Re.GameKit;
 using Re.Abi;
 using Re.Module.Sdk;
 using Re.Product;
@@ -190,11 +191,11 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
     {
         var fields = new List<ResultField>
         {
-            new("Steam root", catalog.Root is { Length: > 0 } root ? HomePath(root) : "not found"),
+            new("Steam root", catalog.Root is { Length: > 0 } root ? DisplayText.Home(root) : "not found"),
             new("Discovery", catalog.Discovery.Detail),
             new("Libraries", catalog.Discovery.Libraries.Count == 0
                 ? "none"
-                : string.Join(", ", catalog.Discovery.Libraries.Select(HomePath))),
+                : string.Join(", ", catalog.Discovery.Libraries.Select(DisplayText.Home))),
             new("Searched", catalog.Discovery.Searched.Count.ToString(CultureInfo.InvariantCulture)),
             new("Client", ClientText(catalog.ClientState)),
             new("Account", AccountText(catalog.Session)),
@@ -222,11 +223,11 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             new("App id", status.AppId.ToString(CultureInfo.InvariantCulture)),
             new("Installed", status.Installed ? "yes" : "no"),
             new("Install state", status.InstallState),
-            new("Install dir", HomePath(status.InstallDirectory) ?? "—"),
-            new("Library", HomePath(status.LibraryRoot) ?? "—"),
+            new("Install dir", DisplayText.Home(status.InstallDirectory) ?? "—"),
+            new("Library", DisplayText.Home(status.LibraryRoot) ?? "—"),
             new("Build", status.BuildId ?? "—"),
             new("Updated", status.UpdatedAt?.ToString("u", CultureInfo.InvariantCulture) ?? "—"),
-            new("Steam", status.SteamFound ? HomePath(status.SteamRoot) ?? "found" : "not found"),
+            new("Steam", status.SteamFound ? DisplayText.Home(status.SteamRoot) ?? "found" : "not found"),
             new("Steam client", status.Client.Detail),
             new("Steam account", status.Session.Detail),
             new("Ownership", status.Ownership.Detail),
@@ -238,7 +239,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                 ? version
                 : status.PrefixExists ? "created" : "not created"),
             new("Artwork", status.Artwork is { } artwork
-                ? $"{artwork.Kind}: {HomePath(artwork.Path)}"
+                ? $"{artwork.Kind}: {DisplayText.Home(artwork.Path)}"
                 : "none cached"),
             new("Next", status.Next),
         };
@@ -258,7 +259,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                     ProductPresentation.Fact(
                         FetchIcon.Steam,
                         "Root",
-                        status.SteamFound ? HomePath(status.SteamRoot) ?? "found" : "not found",
+                        status.SteamFound ? DisplayText.Home(status.SteamRoot) ?? "found" : "not found",
                         status.SteamFound ? Emphasis.Neutral : Emphasis.Negative),
                     ProductPresentation.Fact(
                         FetchIcon.State,
@@ -280,7 +281,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                         FetchIcon.Data, "Install state", status.InstallState,
                         InstallTone(status.InstallState)),
                     ProductPresentation.Fact(
-                        FetchIcon.Path, "Game dir", HomePath(status.InstallDirectory) ?? "—"),
+                        FetchIcon.Path, "Game dir", DisplayText.Home(status.InstallDirectory) ?? "—"),
                     ProductPresentation.Fact(
                         FetchIcon.Version, "Build", status.BuildId ?? "—",
                         status.BuildId is null ? Emphasis.Muted : Emphasis.Neutral),
@@ -386,22 +387,6 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             : launch.CompatToolInstalled == false
                 ? Emphasis.Negative
                 : Emphasis.Positive;
-
-    private static string? HomePath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return path;
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (string.IsNullOrWhiteSpace(home))
-            return path;
-        home = Path.TrimEndingDirectorySeparator(home);
-        if (path.Equals(home, StringComparison.Ordinal))
-            return "~";
-        var prefix = home + Path.DirectorySeparatorChar;
-        return path.StartsWith(prefix, StringComparison.Ordinal)
-            ? "~" + path[home.Length..]
-            : path;
-    }
 
     private static Emphasis InstallTone(string state) => state switch
     {

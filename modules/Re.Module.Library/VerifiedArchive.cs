@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using Re.GameKit;
 
 namespace Re.Module.Library;
 
@@ -16,8 +16,9 @@ internal static class ArchiveFailureCodes
     internal const string ChecksumMismatch = "archive.checksum-mismatch";
 }
 
-/// <summary>Downloads an archive once into a content-addressed cache and verifies it before use.
-/// Both managed runners and prefix components share this path; neither trusts the transport.</summary>
+/// <summary>Compatibility facade over the shared verified-content fetcher. Library callers keep
+/// their stable error codes; the transport, cache verification and checksum policy live in
+/// <see cref="ContentFetcher"/>.</summary>
 internal static class VerifiedArchive
 {
     private static readonly HttpClient Http = CreateHttpClient();
@@ -62,108 +63,41 @@ internal static class VerifiedArchive
         string algorithm,
         CancellationToken ct)
     {
-        Uri uri;
         try
         {
-            uri = new Uri(url, UriKind.Absolute);
+            var content = await new ContentFetcher(Http).FetchAsync(
+                new ContentRequest(
+                    new Uri(url, UriKind.Absolute),
+                    cacheRoot,
+                    NormalizeHash(expected, NormalizeAlgorithm(algorithm)),
+                    NormalizeAlgorithm(algorithm),
+                    CacheExtension: ".archive",
+                    AllowFileUri: true),
+                ct: ct).ConfigureAwait(false);
+            return content.Path;
         }
-        catch (UriFormatException)
+        catch (ContentException exception)
         {
             throw new ArchiveFailure(
-                ArchiveFailureCodes.Invalid, $"'{url}' is not an absolute URL.");
+                exception.Code switch
+                {
+                    "content.checksum-mismatch" => ArchiveFailureCodes.ChecksumMismatch,
+                    _ => ArchiveFailureCodes.DownloadFailed,
+                },
+                exception.Message);
         }
-
-        if (uri.Scheme is not ("https" or "http" or "file"))
+        catch (Exception exception) when (exception is UriFormatException
+            or HttpRequestException or IOException or UnauthorizedAccessException)
         {
-            throw new ArchiveFailure(
-                ArchiveFailureCodes.Invalid, "Archive URLs must use https, http or file.");
-        }
-
-        Directory.CreateDirectory(cacheRoot);
-        var cached = Path.Combine(cacheRoot, algorithm + "-" + expected + ".archive");
-        if (File.Exists(cached))
-        {
-            var actual = await HashAsync(cached, algorithm, ct).ConfigureAwait(false);
-            if (actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-                return cached;
-            File.Delete(cached);
-        }
-
-        var temporary = cached + ".part-" + Guid.NewGuid().ToString("n");
-        try
-        {
-            if (uri.IsFile)
-            {
-                await using var source = File.OpenRead(uri.LocalPath);
-                await using var target = File.Create(temporary);
-                await source.CopyToAsync(target, ct).ConfigureAwait(false);
-            }
-            else
-            {
-                using var response = await Http.GetAsync(
-                    uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync(ct)
-                    .ConfigureAwait(false);
-                await using var target = File.Create(temporary);
-                await source.CopyToAsync(target, ct).ConfigureAwait(false);
-            }
-
-            var actual = await HashAsync(temporary, algorithm, ct).ConfigureAwait(false);
-            if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArchiveFailure(
-                    ArchiveFailureCodes.ChecksumMismatch,
-                    $"Archive {algorithm.ToUpperInvariant()} is {actual}, expected {expected}.");
-            }
-
-            File.Move(temporary, cached, overwrite: true);
-            return cached;
-        }
-        catch (ArchiveFailure)
-        {
-            TryDelete(temporary);
-            throw;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            TryDelete(temporary);
-            throw;
-        }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException or HttpRequestException
-            or TaskCanceledException)
-        {
-            TryDelete(temporary);
             throw new ArchiveFailure(
                 ArchiveFailureCodes.DownloadFailed,
                 $"Could not download '{url}': {exception.Message}");
         }
     }
 
-    internal static async Task<string> HashAsync(
+    internal static Task<string> HashAsync(
         string path,
         string algorithm,
-        CancellationToken ct)
-    {
-        await using var stream = File.OpenRead(path);
-        var hash = algorithm == "sha512"
-            ? await SHA512.HashDataAsync(stream, ct).ConfigureAwait(false)
-            : await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false);
-        return Convert.ToHexStringLower(hash);
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
-        {
-            // Cleanup is best effort; the original failure is the useful diagnostic.
-        }
-    }
+        CancellationToken ct) =>
+        ContentFetcher.HashAsync(path, NormalizeAlgorithm(algorithm), ct);
 }

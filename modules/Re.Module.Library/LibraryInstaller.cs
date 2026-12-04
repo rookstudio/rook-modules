@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using Re.GameKit;
 using System.Globalization;
 using System.Text.Json;
 using Re.Module.Sdk;
@@ -395,32 +395,28 @@ internal sealed class LibraryInstaller(
         if (!File.Exists(program))
             throw new InstallerException(
                 InstallerErrors.ExecuteFailed, $"Executable not found: {program}");
-        var start = new ProcessStartInfo(program)
-        {
-            UseShellExecute = false,
-            WorkingDirectory = step.WorkDir is null ? Path.GetDirectoryName(program)! : Resolve(root, step.WorkDir),
-        };
-        foreach (var argument in step.Args ?? [])
-            start.ArgumentList.Add(argument);
-        foreach (var (key, value) in step.Environment ?? [])
-            start.Environment[key] = value;
-        using var process = Process.Start(start)
-            ?? throw new InstallerException(
-                InstallerErrors.ExecuteFailed, $"Could not start {program}.");
+        ToolResult result;
         try
         {
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+            result = await new ToolRunner().RunAsync(
+                new ToolRequest(
+                    program,
+                    step.Args ?? [],
+                    step.WorkDir is null
+                        ? Path.GetDirectoryName(program)!
+                        : Resolve(root, step.WorkDir),
+                    step.Environment,
+                    KillTree: true),
+                ct).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (ToolException exception)
         {
-            TryKill(process);
-            throw;
+            throw new InstallerException(InstallerErrors.ExecuteFailed, exception.Message);
         }
-
-        if (process.ExitCode != 0)
+        if (result.ExitCode != 0)
             throw new InstallerException(
                 InstallerErrors.ExecuteFailed,
-                $"{Path.GetFileName(program)} exited with code {process.ExitCode}.");
+                $"{Path.GetFileName(program)} exited with code {result.ExitCode}.");
     }
 
     private async Task WineAsync(
@@ -433,41 +429,35 @@ internal sealed class LibraryInstaller(
         var program = recipe.Game?.Runner;
         if (string.IsNullOrWhiteSpace(program))
             program = "wine";
-        var start = new ProcessStartInfo(program)
-        {
-            UseShellExecute = false,
-        };
-        start.ArgumentList.Add(step.Command!);
-        foreach (var argument in step.Args ?? [])
-            start.ArgumentList.Add(argument);
+        var arguments = new List<string> { step.Command! };
+        arguments.AddRange(step.Args ?? []);
+        var environment = new Dictionary<string, string>(
+            step.Environment ?? new Dictionary<string, string>(),
+            StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(prefix))
         {
             var resolved = Resolve(root, prefix);
             Directory.CreateDirectory(resolved);
-            start.Environment["WINEPREFIX"] = resolved;
+            environment["WINEPREFIX"] = resolved;
         }
-
         if (recipe.Game?.WineArch is { } arch)
-            start.Environment["WINEARCH"] = arch;
-        foreach (var (key, value) in step.Environment ?? [])
-            start.Environment[key] = value;
-        using var process = Process.Start(start)
-            ?? throw new InstallerException(
-                InstallerErrors.WineFailed, $"Could not start {program}.");
+            environment["WINEARCH"] = arch;
+
+        ToolResult result;
         try
         {
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+            result = await new ToolRunner().RunAsync(
+                new ToolRequest(program, arguments, Environment: environment, KillTree: true),
+                ct).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (ToolException exception)
         {
-            TryKill(process);
-            throw;
+            throw new InstallerException(InstallerErrors.WineFailed, exception.Message);
         }
-
-        if (process.ExitCode != 0)
+        if (result.ExitCode != 0)
             throw new InstallerException(
                 InstallerErrors.WineFailed,
-                $"{program} {step.Command} exited with code {process.ExitCode}.");
+                $"{program} {step.Command} exited with code {result.ExitCode}.");
     }
 
     private async Task<string?> AddGameAsync(
@@ -658,21 +648,6 @@ internal sealed class LibraryInstaller(
             path,
             mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute
                 | UnixFileMode.OtherExecute);
-    }
-
-    private static void TryKill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-        }
-        catch (Exception exception) when (exception is
-            InvalidOperationException or System.ComponentModel.Win32Exception
-            or NotSupportedException or AggregateException)
-        {
-            // The wait observes the exit; no second effect is needed.
-        }
     }
 
     private static string Xdg(string name, string fallback)
