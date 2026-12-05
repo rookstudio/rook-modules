@@ -15,7 +15,7 @@
     <Version Condition="'$(ModuleVersion)' == ''">1.0.0</Version>
     <PackageVersion>1.0.0</PackageVersion>
 
-    <!-- The launcher, its SDK and the Ely.by auth library are separate repositories. Override
+    <!-- The launcher, its SDK and ReLib are separate repositories. Override
          these on a machine or in CI; defaults match the local Rook workspace. -->
     <RookRoot Condition="'$(RookRoot)' == ''">$(MSBuildThisFileDirectory)..\rook</RookRoot>
     <CoreRoot Condition="'$(CoreRoot)' == ''">$(MSBuildThisFileDirectory)..\rook-core</CoreRoot>
