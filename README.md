@@ -297,12 +297,12 @@ The workspace expects sibling checkouts:
 ```text
 ../rook
 ../rook-core
-../libs/ReLib.Auth.Microsoft
-../libs/ReLib.Auth.ElyBy
+../libs/ReLib
 ```
 
-Override `RookRoot`, `CoreRoot`, `ReLibAuthMicrosoftRoot` and `ReLibAuthElyByRoot` for another
-layout.
+Both auth providers now build from the `libs/ReLib` monorepo. Override `RookRoot`, `CoreRoot`,
+`ReLibAuthMicrosoftRoot` and `ReLibAuthElyByRoot` for another layout; the two ReLib roots default to
+the same checkout.
 
 ```bash
 dotnet build modules/Re.Module.Accounts.Microsoft
@@ -336,11 +336,15 @@ separately so a package release cannot move the public index as a side effect.
 Verify a local package before publishing:
 
 ```bash
-rl module verify artifacts/modules/publish/modules/accounts.microsoft
-rl module verify artifacts/modules/publish/modules/steam
+rl module verify artifacts/modules/accounts.microsoft-2.0.0.tar.gz
+rl module verify artifacts/modules/steam-2.0.1.tar.gz
 rl module registry verify --registry registries/accounts/registry.json
 rl module registry verify --registry registries/steam/registry.json
 ```
+
+`package-module.sh` removes its `artifacts/modules/publish/` staging tree after archiving, so
+verify the archives it leaves in `artifacts/modules/` (named `<module-id>-<version>.tar.gz`) and
+the copies under `registries/<registry>/packages/`, not the staging directories.
 
 A user installs the provider explicitly:
 

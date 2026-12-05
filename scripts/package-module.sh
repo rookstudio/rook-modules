@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# Build the optional official account-provider modules. The base launcher is a sibling checkout;
-# these modules are never part of the base artifact. Third-party providers can use the same
-# package/registry shape from their own repository.
+# Build the official modules. The base launcher is a sibling checkout; these modules are never part
+# of the base artifact. Third-party providers can use the same package/registry shape from their
+# own repository.
+#
+# Usage: scripts/package-module.sh [--portable] [--rid RID] [module-id ...]
+#
+# No module ids packages all four; naming ids packages only those. The project list, versions and
+# registry homes are read from modules/*/module.json and registries/*/modules/*.json, never from a
+# hardcoded table, so adding a module here does not require editing this script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,6 +16,7 @@ portable=false
 if [ "${RL_MODULE_PORTABLE:-0}" = 1 ]; then
   portable=true
 fi
+requested=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --portable)
@@ -30,18 +37,20 @@ while [ $# -gt 0 ]; do
       exit 2
       ;;
     *)
-      printf 'package-module: unexpected argument %s\n' "$1" >&2
-      exit 2
+      requested+=("$1")
+      shift
       ;;
   esac
 done
 [ -n "$rid" ] || { printf 'package-module: RID cannot be empty\n' >&2; exit 2; }
 
+command -v jq >/dev/null || {
+  printf 'package-module: jq is required to read module manifests\n' >&2
+  exit 1
+}
+
 out="artifacts/modules"
 stage="$(pwd)/artifacts/modules/publish"
-rm -rf "$out"
-mkdir -p "$stage/modules" "registries/accounts/packages" "registries/steam/packages" \
-  "registries/library/packages"
 
 # The launcher supplies platform assemblies to every module. Publish into a staging tree and let
 # the launcher's provenance helper remove those shared copies; the package then contains only the
@@ -52,30 +61,114 @@ rook_root=${RookRoot:-../rook}
   exit 1
 }
 
-command -v jq >/dev/null || {
-  printf 'package-module: jq is required to read module versions\n' >&2
-  exit 1
+# Parallel indexed arrays rather than an associative map: the module ids are few, and the lookup
+# keeps this script readable without relying on hashed-array ordering.
+module_ids=()
+module_projects=()
+module_versions=()
+module_registries=()
+module_entries=()
+
+index_of() {
+  local wanted=$1 i
+  for i in "${!module_ids[@]}"; do
+    if [ "${module_ids[$i]}" = "$wanted" ]; then
+      printf '%s\n' "$i"
+      return 0
+    fi
+  done
+  return 1
 }
-version_of() {
-  local version
-  version=$(jq -r '.version // empty' "modules/$1/module.json")
-  [ -n "$version" ] || {
-    printf 'package-module: modules/%s/module.json has no version\n' "$1" >&2
+
+# One pass over the module projects: read the id from the manifest, then locate the single child
+# registry entry that resolves it. A missing or duplicated entry is a packaging error: the archive
+# would be produced but no registry could point at it.
+for project in modules/*/Re.Module.*.csproj; do
+  [ -f "$project" ] || continue
+  manifest="$(dirname "$project")/module.json"
+  [ -f "$manifest" ] || {
+    printf 'package-module: %s has no module.json\n' "$project" >&2
     exit 1
   }
-  printf '%s\n' "$version"
+  id=$(jq -r '.id // empty' "$manifest")
+  version=$(jq -r '.version // empty' "$manifest")
+  [ -n "$id" ] || { printf 'package-module: %s has no id\n' "$manifest" >&2; exit 1; }
+  [ -n "$version" ] || {
+    printf 'package-module: %s has no version\n' "$manifest" >&2
+    exit 1
+  }
+
+  entry=
+  for candidate in registries/*/modules/"$id".json; do
+    [ -f "$candidate" ] || continue
+    [ -z "$entry" ] || {
+      printf 'package-module: %s has more than one registry entry (%s, %s)\n' \
+        "$id" "$entry" "$candidate" >&2
+      exit 1
+    }
+    entry=$candidate
+  done
+  [ -n "$entry" ] || {
+    printf 'package-module: %s has no registry source entry under registries/*/modules\n' \
+      "$id" >&2
+    exit 1
+  }
+  registry=${entry#registries/}
+  registry=${registry%%/*}
+
+  module_ids+=("$id")
+  module_projects+=("$project")
+  module_versions+=("$version")
+  module_registries+=("$registry")
+  module_entries+=("$entry")
+done
+[ ${#module_ids[@]} -gt 0 ] || {
+  printf 'package-module: no module projects found under modules/\n' >&2
+  exit 1
+}
+
+ids=()
+if [ ${#requested[@]} -eq 0 ]; then
+  ids=("${module_ids[@]}")
+else
+  for id in "${requested[@]}"; do
+    index_of "$id" >/dev/null || {
+      printf 'package-module: unknown module id %s (known: %s)\n' \
+        "$id" "$(printf '%s ' "${module_ids[@]}")" >&2
+      exit 1
+    }
+    ids+=("$id")
+  done
+fi
+
+unique=()
+for id in "${ids[@]}"; do
+  duplicate=false
+  for seen in "${unique[@]}"; do
+    if [ "$seen" = "$id" ]; then
+      duplicate=true
+    fi
+  done
+  [ "$duplicate" = true ] || unique+=("$id")
+done
+ids=()
+while IFS= read -r id; do
+  ids+=("$id")
+done < <(printf '%s\n' "${unique[@]}" | sort)
+[ ${#ids[@]} -gt 0 ] || {
+  printf 'package-module: no modules selected\n' >&2
+  exit 1
 }
 
 # The package archive and the registry source entry must describe the same release. Fail before
 # building rather than publishing an archive the registry cannot resolve.
 assert_registry_entry() {
-  local registry=$1 id=$2 version=$3
-  local entry="registries/$registry/modules/$id.json"
-  [ -f "$entry" ] || {
-    printf 'package-module: %s has no registry source entry at %s\n' "$id" "$entry" >&2
+  local id=$1 version=$2 i entry entry_version entry_url
+  i=$(index_of "$id") || {
+    printf 'package-module: unknown module id %s\n' "$id" >&2
     exit 1
   }
-  local entry_version entry_url
+  entry=${module_entries[$i]}
   entry_version=$(jq -r '.version // empty' "$entry")
   entry_url=$(jq -r '.package.url // empty' "$entry")
   [ "$entry_version" = "$version" ] || {
@@ -93,19 +186,19 @@ assert_registry_entry() {
   esac
 }
 
-microsoft_version=$(version_of Re.Module.Accounts.Microsoft)
-elyby_version=$(version_of Re.Module.Accounts.ElyBy)
-steam_version=$(version_of Re.Module.Steam)
-library_version=$(version_of Re.Module.Library)
-assert_registry_entry accounts accounts.microsoft "$microsoft_version"
-assert_registry_entry accounts accounts.elyby "$elyby_version"
-assert_registry_entry steam steam "$steam_version"
-assert_registry_entry library library "$library_version"
+rm -rf "$out"
+mkdir -p "$stage/modules"
+for id in "${ids[@]}"; do
+  i=$(index_of "$id")
+  assert_registry_entry "$id" "${module_versions[$i]}"
+  mkdir -p "registries/${module_registries[$i]}/packages"
+done
 
 pack() {
-  local id="$1"
-  local project="$2"
-  local version="$3"
+  local id="$1" i project version
+  i=$(index_of "$id")
+  project=${module_projects[$i]}
+  version=${module_versions[$i]}
   local publish_args=(
     --configuration Release
     --self-contained false
@@ -122,20 +215,23 @@ pack() {
   find "$stage/modules/$id" -type f \( -name '*.pdb' -o -name '*.xml' \) -delete
 }
 
-pack accounts.microsoft modules/Re.Module.Accounts.Microsoft/Re.Module.Accounts.Microsoft.csproj "$microsoft_version"
-pack accounts.elyby modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj "$elyby_version"
-pack steam modules/Re.Module.Steam/Re.Module.Steam.csproj "$steam_version"
-pack library modules/Re.Module.Library/Re.Module.Library.csproj "$library_version"
+for id in "${ids[@]}"; do
+  pack "$id"
+done
 
 "$rook_root/scripts/check-module-provenance.sh" --strip "$stage"
 if [ -n "${RL_MODULE_SIGNING_KEY:-}" ]; then
-  "$rook_root/scripts/sign-module.sh" "$stage/modules/accounts.microsoft" "$RL_MODULE_SIGNING_KEY"
-  "$rook_root/scripts/sign-module.sh" "$stage/modules/accounts.elyby" "$RL_MODULE_SIGNING_KEY"
-  "$rook_root/scripts/sign-module.sh" "$stage/modules/steam" "$RL_MODULE_SIGNING_KEY"
-  "$rook_root/scripts/sign-module.sh" "$stage/modules/library" "$RL_MODULE_SIGNING_KEY"
+  [ -x "$rook_root/scripts/sign-module.sh" ] || {
+    printf 'package-module: signing helper not found under %s\n' "$rook_root" >&2
+    exit 1
+  }
+  for id in "${ids[@]}"; do
+    "$rook_root/scripts/sign-module.sh" "$stage/modules/$id" "$RL_MODULE_SIGNING_KEY"
+  done
 else
   printf 'package-module: modules are unsigned (set RL_MODULE_SIGNING_KEY to sign)\n' >&2
 fi
+
 package() {
   local id=$1 version=$2
   local archive="$out/$id-$version.tar.gz"
@@ -146,19 +242,14 @@ package() {
     exit 1
   }
 }
-package accounts.microsoft "$microsoft_version"
-package accounts.elyby "$elyby_version"
-package steam "$steam_version"
-package library "$library_version"
-cp "$out/accounts.microsoft-$microsoft_version.tar.gz" "registries/accounts/packages/"
-cp "$out/accounts.elyby-$elyby_version.tar.gz" "registries/accounts/packages/"
-cp "$out/steam-$steam_version.tar.gz" "registries/steam/packages/"
-cp "$out/library-$library_version.tar.gz" "registries/library/packages/"
-for copied in \
-  "registries/accounts/packages/accounts.microsoft-$microsoft_version.tar.gz" \
-  "registries/accounts/packages/accounts.elyby-$elyby_version.tar.gz" \
-  "registries/steam/packages/steam-$steam_version.tar.gz" \
-  "registries/library/packages/library-$library_version.tar.gz"; do
+
+for id in "${ids[@]}"; do
+  i=$(index_of "$id")
+  version=${module_versions[$i]}
+  registry=${module_registries[$i]}
+  package "$id" "$version"
+  copied="registries/$registry/packages/$id-$version.tar.gz"
+  cp "$out/$id-$version.tar.gz" "registries/$registry/packages/"
   [ -s "$copied" ] || {
     printf 'package-module: copy %s is missing\n' "$copied" >&2
     exit 1

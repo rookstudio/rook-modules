@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/modules/" />
+  <Folder Name="/modules/accounts.elyby/">
+    <Project Path="modules/Re.Module.Accounts.ElyBy/Re.Module.Accounts.ElyBy.csproj" />
+  </Folder>
+  <Folder Name="/modules/accounts.microsoft/">
+    <Project Path="modules/Re.Module.Accounts.Microsoft/Re.Module.Accounts.Microsoft.csproj" />
+  </Folder>
+  <Folder Name="/modules/library/">
+    <Project Path="modules/Re.Module.Library/Re.Module.Library.csproj" />
+  </Folder>
+  <Folder Name="/modules/steam/">
+    <Project Path="modules/Re.Module.Steam/Re.Module.Steam.csproj" />
+  </Folder>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Re.Accounts.ElyBy/">
+    <Project Path="src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj" />
+  </Folder>
+  <Folder Name="/src/Re.Accounts.Microsoft/">
+    <Project Path="src/Re.Accounts.Microsoft/Re.Accounts.Microsoft.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Re.Module.Library.Tests/Re.Module.Library.Tests.csproj" />
+    <Project Path="tests/Re.Module.Steam.Tests/Re.Module.Steam.Tests.csproj" />
+  </Folder>
+</Solution>
