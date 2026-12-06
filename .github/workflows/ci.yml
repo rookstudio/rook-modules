@@ -45,19 +45,11 @@ jobs:
         with:
           repository: rookstudio/ReLib
           path: libs/relib
-          ref: 2688a5e5953ad34891b9c8042cdcb28a5f3ee164
+          ref: 60a0c668195881670925d8438fa2d15c0a1296ce
 
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-
-      - name: Stage the ReLib auth contracts package
-        run: |
-          mkdir -p libs/_release/local-feed
-          dotnet pack libs/relib/src/ReLib.Auth.Abstractions/ReLib.Auth.Abstractions.csproj \
-            -c Release -o libs/_release/local-feed \
-            -p:PackageVersion=0.1.0-preview.1 \
-            -p:MinVerVersionOverride=0.1.0-preview.1 --nologo
 
       - name: Run gate
         run: ./gate.sh
