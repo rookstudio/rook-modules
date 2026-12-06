@@ -39,9 +39,10 @@ The local library is published under the `Local game library` child registry:
 rl module registry install library
 ```
 
-The netplay provider's source entry and package are prepared under
-`registries/netplay`; the central registry still needs the corresponding child entry and signed
-index before `rl module registry install netplay` resolves by default. Once installed:
+The netplay provider's source entry and package are prepared under `registries/netplay` and staged
+in `rook-registry`; a signed root-index release is still required before
+`rl module registry install netplay` resolves by default. The Windows sidecar is cross-built and
+Wine-smoke-tested; a native Windows game run remains open. Once installed:
 
 ```bash
 rl party host --game minecraft --yes             # discovers the LAN world
@@ -49,9 +50,15 @@ rl party join RLPARTY1:... --launch --yes        # starts the selected instance
 ```
 
 `rl party host` prints the code and stays in the foreground; `join --launch` starts the selected
-instance at the local proxy address. Without `--launch`, `join` prints the address to enter
-manually. The package carries the `rook-net` sidecar under `net/`; build it with
-`scripts/build-net.sh` before packaging.
+instance at the local proxy address. Host discovery reads Minecraft's LAN beacon and, when
+multicast cannot loop back, status-pings local TCP listeners for the integrated server. Without
+`--launch`, `join` prints the address to enter manually.
+
+The package carries both `net/rook-net` and `net/rook-net.exe` under `net/`. Build the native Linux
+binary with `scripts/build-net.sh` and the Windows x64 binary with
+`cargo xwin build --release --locked --manifest-path net/Cargo.toml --target x86_64-pc-windows-msvc`
+before packaging. `scripts/package-module.sh` rejects a netplay archive without both unless
+`RL_NET_ALLOW_LINUX_ONLY=1` is set for a deliberate development build.
 
 The Steam module adds a command root and one home-screen card per installed game, so `rl status`
 and `rl overview` list Steam titles like any other game:
@@ -320,32 +327,33 @@ Both auth providers now build from the `libs/ReLib` monorepo. Override `RookRoot
 the same checkout.
 
 ```bash
-dotnet build modules/Re.Module.Accounts.Microsoft
-dotnet build modules/Re.Module.Accounts.ElyBy
-dotnet build modules/Re.Module.Steam
-dotnet build modules/Re.Module.Library
-dotnet test tests/Re.Module.Steam.Tests
-dotnet test tests/Re.Module.Library.Tests
+./gate.sh
+# A release package also needs both netplay sidecars:
+./scripts/build-net.sh --locked
+cargo xwin build --release --locked --manifest-path net/Cargo.toml \
+  --target x86_64-pc-windows-msvc
 ./scripts/package-module.sh
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
 ./scripts/build-registry.py --dir registries/steam --name 'Rook Steam games'
 ./scripts/build-registry.py --dir registries/library --name 'Rook local game library'
+./scripts/build-registry.py --dir registries/netplay --name 'Rook netplay'
 ```
 
 Packages are written to `artifacts/modules/`; generated registries live at
-`registries/accounts/registry.json`, `registries/steam/registry.json` and
-`registries/library/registry.json`. Publish each registry and its `packages/` directory together.
+`registries/accounts/registry.json`, `registries/steam/registry.json`,
+`registries/library/registry.json` and `registries/netplay/registry.json`. Publish each registry and its `packages/` directory together.
 Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
 unsigned packages are accepted only under permissive trust.
 
 Every module here builds against module contract 2 (`Re.Module.Contracts` / `Re.Module.Sdk`
-`2.0.0`) and declares `"minHostApi": 2`. A contract-1 binary is refused at admission (its PE
+`2.1.0`) and declares `"minHostApi": 2`. A contract-1 binary is refused at admission (its PE
 reference is checked before load), so a release on this line requires rebuilding the module
 against contract 2.
 
-The `Modules` workflow builds and tests every provider on push. A `modules-v*` tag runs the
-`Modules Release` workflow, which packages signed archives and attaches them to a GitHub release;
-it requires the `MODULE_SIGNING_KEY` repository secret. The central registry is still published
+The `Modules` workflow builds and tests every provider, runs the four sidecar unit tests, builds both
+netplay sidecars and packages every archive on push. A `modules-v*` tag runs the `Modules Release`
+workflow, which packages signed archives and attaches them to a GitHub release; it requires the
+`MODULE_SIGNING_KEY` repository secret. The central registry is still published
 separately so a package release cannot move the public index as a side effect.
 
 Verify a local package before publishing:

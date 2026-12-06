@@ -33,18 +33,21 @@ carries one JSON event per line; logs and errors go to stderr.
 ## Build
 
 ```bash
-cargo build --release
+cd rook-modules/net
+
+# Native Linux/macOS binary.
+../scripts/build-net.sh --locked
+
+# Windows x64 binary, cross-built from Linux; the module packages it as net/rook-net.exe.
+cargo xwin build --release --locked --target x86_64-pc-windows-msvc
 ```
 
-On Windows build the MSVC target and place `rook-net.exe` at `net/target/release/rook-net.exe`
-where the module target expects it:
-
-```powershell
-cargo build --release --target x86_64-pc-windows-msvc
-copy target\x86_64-pc-windows-msvc\release\rook-net.exe target\release\
-```
+The module's MSBuild target copies both `net/target/release/rook-net` and
+`net/target/x86_64-pc-windows-msvc/release/rook-net.exe` into `net/` on build and publish. The
+official package therefore carries both binaries; `scripts/package-module.sh` refuses a netplay
+archive without the Windows binary unless `RL_NET_ALLOW_LINUX_ONLY=1` is set for a deliberate
+development build.
 
 The C# module looks for the binary in `<module>/net/`, beside the module assembly, in the
-launcher's `net/` or base directory, or at `ROOK_NET`. `scripts/build-net.sh` builds the release
-binary; the module's MSBuild target copies it into `net/` on build and publish. Development can
-still use `ROOK_NET=/path/to/rook/net/target/release/rook-net`.
+launcher's `net/` or base directory, or at `ROOK_NET`. Development can still use
+`ROOK_NET=/path/to/rook/net/target/release/rook-net`.

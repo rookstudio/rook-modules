@@ -27,13 +27,13 @@ jobs:
         with:
           repository: rookstudio/rook
           path: rook
-          ref: 926ec3a75b80b5a5004d53d881b572ef48edf292
+          ref: a4b3fa716bd72ff7a841aa61e803a4756c89bfea
 
       - uses: actions/checkout@v4
         with:
           repository: rookstudio/rook-core
           path: rook-core
-          ref: 37f4dc85ca714cdb938c689eb85c8501532de042
+          ref: ec332b37c6f6245ff229e28527195ee4600e9bcc
 
       - uses: actions/checkout@v4
         with:
@@ -45,14 +45,27 @@ jobs:
         with:
           repository: rookstudio/ReLib
           path: libs/relib
-          ref: bee3338a0e4a51641a8befeb0761e013f9d4af4a
+          ref: ffc525e7ebe80ab8c390d01815bbcdf4a9e8035e
 
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install cargo-xwin
+        run: cargo install cargo-xwin --version 0.24.2 --locked
+
       - name: Run gate
         run: ./gate.sh
+
+      - name: Build netplay sidecars
+        run: |
+          ./scripts/build-net.sh --locked
+          cargo xwin build --release --locked --manifest-path net/Cargo.toml \
+            --target x86_64-pc-windows-msvc
 
       - name: Package module archives
         run: ./scripts/package-module.sh

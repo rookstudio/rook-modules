@@ -16,10 +16,10 @@ export MSBUILDDISABLENODEREUSE=1
 
 cd "$(dirname "$0")"
 
-# 84 tests: 18 in Re.Module.Steam.Tests, 54 in Re.Module.Library.Tests and 12 in
+# 90 tests: 18 in Re.Module.Steam.Tests, 54 in Re.Module.Library.Tests and 18 in
 # Re.Module.Netplay.Tests. Raise this with new coverage; lower it only when tests were removed
 # deliberately, in a commit that says why.
-MIN_TESTS=84
+MIN_TESTS=90
 SOLUTION=rook-modules.slnx
 
 fail() { printf '\n\033[31mGATE FAILED\033[0m — %s\n' "$1" >&2; exit 1; }
@@ -73,6 +73,10 @@ done
 [ "$passed_total" -ge "$MIN_TESTS" ] || fail \
     "only $passed_total tests passed, floor is $MIN_TESTS. Restore the tests, or lower the floor
     deliberately in a commit that says why."
+
+step 'netplay sidecar tests'
+command -v cargo >/dev/null || fail 'cargo is required to test the netplay sidecar'
+cargo test --manifest-path net/Cargo.toml --release --locked --quiet || fail 'netplay sidecar tests'
 
 step 'module manifests match their registry entries'
 checked=0

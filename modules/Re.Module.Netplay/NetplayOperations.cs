@@ -8,7 +8,7 @@ namespace Re.Module.Netplay;
 /// <summary>Maps the `party` command inputs to one foreground sidecar session. It owns ticket
 /// validation, consent, lifetime bounds and the result shape; the sidecar owns the tunnel.</summary>
 internal sealed class NetplayOperations(
-    RookNetProcess process,
+    IRookNetProcess process,
     NetplayGameRegistry games,
     INetplayConsole console) : IPartyOperations
 {
@@ -75,6 +75,13 @@ internal sealed class NetplayOperations(
                     "Open the world to LAN in the game, then retry; or pass the port shown in "
                     + "the game chat explicitly."));
             }
+            if (endpoint.Port is < 1 or > 65535)
+            {
+                return ProductCommandResult.Failed(new ProductError(
+                    "netplay.invalid-host-port",
+                    $"The '{input.Game}' adapter reported an invalid game port ({endpoint.Port}).",
+                    "Pass the port shown in the game chat explicitly."));
+            }
             port = endpoint.Port;
         }
 
@@ -96,6 +103,7 @@ internal sealed class NetplayOperations(
             return ProductCommandResult.Failure(exception.Message);
         }
 
+        await using var sessionLease = session;
         var invite = new PartyInvite(
             Version: 1,
             SessionId: sessionId,
@@ -131,6 +139,10 @@ internal sealed class NetplayOperations(
         if (input.LocalPort is < 0 or > 65535)
             return ProductCommandResult.Refusal(
                 "netplay.invalid-local-port", "The local port must be between 0 and 65535.");
+        if (input.Instance is not null && !input.Launch)
+            return ProductCommandResult.Refusal(
+                "netplay.instance-without-launch",
+                "--instance only selects a client to launch; add --launch or omit --instance.");
         if (!input.Yes)
             return ProductCommandResult.Failed(new ProductError(
                 "netplay.consent-required",
@@ -173,7 +185,16 @@ internal sealed class NetplayOperations(
             return ProductCommandResult.Failure(exception.Message);
         }
 
-        var address = $"127.0.0.1:{ready.LocalPort}";
+        await using var sessionLease = session;
+        if (ready.LocalPort is not (>= 1 and <= 65535))
+        {
+            return ProductCommandResult.Failed(new ProductError(
+                "netplay.invalid-local-port",
+                $"rook-net reported an invalid local proxy port ({ready.LocalPort?.ToString() ?? "none"}).",
+                "Retry with --local-port 0 to let the sidecar choose another port."));
+        }
+        var localPort = ready.LocalPort.Value;
+        var address = $"127.0.0.1:{localPort}";
         console.WriteLine($"Local server: {address}");
         console.WriteLine(
             $"Game: {invite.GameId}; transport: iroh; expires {invite.ExpiresAt:u}");
@@ -186,7 +207,7 @@ internal sealed class NetplayOperations(
                 launched = await game!.LaunchJoinAsync(
                     input.Instance,
                     "127.0.0.1",
-                    ready.LocalPort!.Value,
+                    localPort,
                     context,
                     ct).ConfigureAwait(false);
             }
@@ -212,7 +233,7 @@ internal sealed class NetplayOperations(
             session, ct,
             [
                 new ResultField("Address", address),
-                new ResultField("LocalPort", ready.LocalPort!.Value.ToString(
+                new ResultField("LocalPort", localPort.ToString(
                     System.Globalization.CultureInfo.InvariantCulture)),
                 new ResultField("Game", invite.GameId),
                 new ResultField("Transport", "iroh"),

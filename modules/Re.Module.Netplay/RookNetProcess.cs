@@ -68,15 +68,33 @@ internal sealed class RookNetBinary(IPlatformEnvironment environment)
 /// <summary>The first event a sidecar prints: the host ticket or the guest's local proxy port.</summary>
 internal sealed record SidecarReady(string? EndpointTicket, string? EndpointId, int? LocalPort);
 
+/// <summary>The narrow sidecar seam used by the command surface. Tests replace it to exercise
+/// cancellation and invalid-adapter paths without starting a real tunnel.</summary>
+internal interface IRookNetProcess
+{
+    Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
+        int port,
+        string token,
+        TimeSpan lifetime,
+        CancellationToken ct);
+
+    Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
+        string endpointTicket,
+        string token,
+        ushort localPort,
+        TimeSpan lifetime,
+        CancellationToken ct);
+}
+
 /// <summary>Starts and observes the sidecar through the host-owned process-session seam. The
 /// sidecar is a module-owned long-lived process, not a kernel game launch.</summary>
 internal sealed class RookNetProcess(
     IProcessSessions sessions,
-    RookNetBinary binary)
+    RookNetBinary binary) : IRookNetProcess
 {
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(20);
 
-    internal async Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
+    public async Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
         int port,
         string token,
         TimeSpan lifetime,
@@ -87,16 +105,22 @@ internal sealed class RookNetProcess(
                 "--ttl", Seconds(lifetime)],
             token,
             ct).ConfigureAwait(false);
-        var ready = await WaitAsync(process, "hosting", ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(ready.EndpointTicket))
+        try
         {
-            await process.StopAsync(CancellationToken.None).ConfigureAwait(false);
-            throw new InvalidOperationException("rook-net did not report a host ticket.");
+            var ready = await WaitAsync(process, "hosting", ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(ready.EndpointTicket))
+                throw new InvalidOperationException("rook-net did not report a host ticket.");
+            return (process, ready);
         }
-        return (process, ready);
+        catch
+        {
+            // Cancellation while we are waiting for the ready line must not orphan the listener.
+            await StopQuietlyAsync(process).ConfigureAwait(false);
+            throw;
+        }
     }
 
-    internal async Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
+    public async Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
         string endpointTicket,
         string token,
         ushort localPort,
@@ -109,13 +133,18 @@ internal sealed class RookNetProcess(
                 "--ttl", Seconds(lifetime)],
             token,
             ct).ConfigureAwait(false);
-        var ready = await WaitAsync(process, "joined", ct).ConfigureAwait(false);
-        if (ready.LocalPort is null)
+        try
         {
-            await process.StopAsync(CancellationToken.None).ConfigureAwait(false);
-            throw new InvalidOperationException("rook-net did not report a local proxy port.");
+            var ready = await WaitAsync(process, "joined", ct).ConfigureAwait(false);
+            if (ready.LocalPort is null)
+                throw new InvalidOperationException("rook-net did not report a local proxy port.");
+            return (process, ready);
         }
-        return (process, ready);
+        catch
+        {
+            await StopQuietlyAsync(process).ConfigureAwait(false);
+            throw;
+        }
     }
 
     private Task<IProcessSession> StartAsync(
@@ -160,9 +189,20 @@ internal sealed class RookNetProcess(
             }
             await Task.Delay(100, ct).ConfigureAwait(false);
         }
-        await process.StopAsync(CancellationToken.None).ConfigureAwait(false);
         throw new TimeoutException(
             $"rook-net did not report '{expected}' within {ReadyTimeout.TotalSeconds:0} seconds.");
+    }
+
+    private static async Task StopQuietlyAsync(IProcessSession process)
+    {
+        try
+        {
+            await process.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Preserve the startup failure that brought us here; cleanup is best-effort.
+        }
     }
 
     private static bool TryReadEvent(string output, string expected, out SidecarReady ready)

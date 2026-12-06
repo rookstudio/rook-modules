@@ -26,10 +26,12 @@
          scripts/build-net.sh; a missing binary is a clear runtime error, never a silent fallback. -->
     <RookNetConfiguration Condition="'$(RookNetConfiguration)' == ''">release</RookNetConfiguration>
     <RookNetSidecarRoot>$(MSBuildThisFileDirectory)../../net/target/$(RookNetConfiguration)/</RookNetSidecarRoot>
+    <RookNetWindowsSidecarRoot>$(MSBuildThisFileDirectory)../../net/target/x86_64-pc-windows-msvc/$(RookNetConfiguration)/</RookNetWindowsSidecarRoot>
   </PropertyGroup>
   <ItemGroup>
     <RookNetSidecar Include="$(RookNetSidecarRoot)rook-net" Condition="Exists('$(RookNetSidecarRoot)rook-net')" />
     <RookNetSidecar Include="$(RookNetSidecarRoot)rook-net.exe" Condition="Exists('$(RookNetSidecarRoot)rook-net.exe')" />
+    <RookNetSidecar Include="$(RookNetWindowsSidecarRoot)rook-net.exe" Condition="Exists('$(RookNetWindowsSidecarRoot)rook-net.exe')" />
   </ItemGroup>
   <Target Name="CopyRookNetSidecar" AfterTargets="Build" Condition="'@(RookNetSidecar)' != ''">
     <Copy SourceFiles="@(RookNetSidecar)" DestinationFolder="$(OutDir)net" SkipUnchangedFiles="true" />
