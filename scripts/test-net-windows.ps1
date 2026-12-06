@@ -14,6 +14,7 @@ $joinErr = Join-Path $temp 'join.err'
 $hostProcess = $null
 $joinProcess = $null
 $echoJob = $null
+$udpEchoJob = $null
 
 function Read-SidecarEvent {
     param([string]$Path, [string]$Name, $Process)
@@ -46,6 +47,10 @@ try {
     $gamePort = ([Net.IPEndPoint]$probe.LocalEndpoint).Port
     $probe.Stop()
 
+    $udpProbe = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 0))
+    $udpGamePort = ([Net.IPEndPoint]$udpProbe.Client.LocalEndPoint).Port
+    $udpProbe.Dispose()
+
     $echoJob = Start-Job -ScriptBlock {
         param([int]$Port)
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
@@ -67,6 +72,22 @@ try {
         }
     } -ArgumentList $gamePort
 
+    $udpEchoJob = Start-Job -ScriptBlock {
+        param([int]$Port)
+        $server = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, $Port))
+        try {
+            while ($true) {
+                $remote = [Net.IPEndPoint]::new([Net.IPAddress]::Any, 0)
+                $payload = $server.Receive([ref]$remote)
+                $reply = [Text.Encoding]::ASCII.GetBytes('udp:' + [Text.Encoding]::ASCII.GetString($payload))
+                $server.Send($reply, $reply.Length, $remote) | Out-Null
+            }
+        }
+        finally {
+            $server.Dispose()
+        }
+    } -ArgumentList $udpGamePort
+
     # Wait for the job to own the port before starting the tunnel.
     $deadline = (Get-Date).AddSeconds(15)
     do {
@@ -79,13 +100,13 @@ try {
 
     $env:ROOK_NET_TOKEN = $token
     $hostProcess = Start-Process -FilePath $binary `
-        -ArgumentList @('host', '--port', "$gamePort", '--ttl', '60') `
+        -ArgumentList @('host', '--port', "$gamePort", '--udp-port', "$udpGamePort", '--ttl', '60') `
         -RedirectStandardOutput $hostOut -RedirectStandardError $hostErr `
         -NoNewWindow -PassThru
     $hosting = Read-SidecarEvent -Path $hostOut -Name 'hosting' -Process $hostProcess
 
     $joinProcess = Start-Process -FilePath $binary `
-        -ArgumentList @('join', '--ticket', $hosting.ticket, '--local-port', '0', '--ttl', '60') `
+        -ArgumentList @('join', '--ticket', $hosting.ticket, '--local-port', '0', '--udp-local-port', '0', '--ttl', '60') `
         -RedirectStandardOutput $joinOut -RedirectStandardError $joinErr `
         -NoNewWindow -PassThru
     $joined = Read-SidecarEvent -Path $joinOut -Name 'joined' -Process $joinProcess
@@ -104,7 +125,27 @@ try {
     if ($text -ne 'windows-native-netplay') {
         throw "unexpected tunnel reply '$text'"
     }
-    Write-Host "rook-net Windows smoke OK: $text"
+    if (-not $joined.udpLocalPort) {
+        throw 'join did not report a local UDP proxy port'
+    }
+
+    $udp = [Net.Sockets.UdpClient]::new()
+    try {
+        $udp.Client.ReceiveTimeout = 5000
+        $udp.Connect([Net.IPAddress]::Loopback, [int]$joined.udpLocalPort)
+        $udpPayload = [Text.Encoding]::ASCII.GetBytes('windows-native-udp')
+        $udp.Send($udpPayload, $udpPayload.Length) | Out-Null
+        $udpRemote = [Net.IPEndPoint]::new([Net.IPAddress]::Any, 0)
+        $udpReply = $udp.Receive([ref]$udpRemote)
+        $udpText = [Text.Encoding]::ASCII.GetString($udpReply)
+    }
+    finally {
+        $udp.Dispose()
+    }
+    if ($udpText -ne 'udp:windows-native-udp') {
+        throw "unexpected UDP tunnel reply '$udpText'"
+    }
+    Write-Host "rook-net Windows smoke OK: $text / $udpText"
 }
 finally {
     if ($joinProcess -and -not $joinProcess.HasExited) { Stop-Process -Id $joinProcess.Id -Force }
@@ -112,6 +153,10 @@ finally {
     if ($echoJob) {
         Stop-Job $echoJob -ErrorAction SilentlyContinue
         Remove-Job $echoJob -Force -ErrorAction SilentlyContinue
+    }
+    if ($udpEchoJob) {
+        Stop-Job $udpEchoJob -ErrorAction SilentlyContinue
+        Remove-Job $udpEchoJob -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue
     Remove-Item Env:ROOK_NET_TOKEN -ErrorAction SilentlyContinue
