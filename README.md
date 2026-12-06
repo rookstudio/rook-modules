@@ -345,7 +345,7 @@ Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifes
 unsigned packages are accepted only under permissive trust.
 
 Every module here builds against module contract 2 (`Re.Module.Contracts` / `Re.Module.Sdk`
-`2.1.0`) and declares `"minHostApi": 2`. A contract-1 binary is refused at admission (its PE
+`1.0.0`) and declares `"minHostApi": 2`. A contract-1 binary is refused at admission (its PE
 reference is checked before load), so a release on this line requires rebuilding the module
 against contract 2.
 
