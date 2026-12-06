@@ -1,0 +1,74 @@
+name: Windows native
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sidecar:
+    name: Build and test on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      RookRoot: ${{ github.workspace }}\rook
+      CoreRoot: ${{ github.workspace }}\rook-core
+      RespectRoot: ${{ github.workspace }}\respect
+      ReLibAuthMicrosoftRoot: ${{ github.workspace }}\libs\relib
+      ReLibAuthElyByRoot: ${{ github.workspace }}\libs\relib
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook
+          path: rook
+          ref: a4b3fa716bd72ff7a841aa61e803a4756c89bfea
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook-core
+          path: rook-core
+          ref: ec332b37c6f6245ff229e28527195ee4600e9bcc
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Hoxiee/Respect.CommandLine
+          path: respect
+          ref: 80bf762ad5779bee6ad58103f90b7a7b398f5988
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/ReLib
+          path: libs/relib
+          ref: ffc525e7ebe80ab8c390d01815bbcdf4a9e8035e
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the native sidecar
+        run: cargo build --release --locked --manifest-path net/Cargo.toml
+
+      - name: Run module tests
+        run: dotnet test tests/Re.Module.Netplay.Tests/Re.Module.Netplay.Tests.csproj --configuration Release --nologo
+
+      - name: Publish the module with its .exe
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'netplay-publish'
+          dotnet publish modules/Re.Module.Netplay/Re.Module.Netplay.csproj `
+            --configuration Release --runtime win-x64 --self-contained false `
+            -p:DebugType=None -p:DebugSymbols=false --output $out --nologo
+          if (-not (Test-Path (Join-Path $out 'net\rook-net.exe'))) {
+            throw 'published netplay module has no net/rook-net.exe'
+          }
+
+      - name: Native host/join smoke test
+        shell: pwsh
+        run: ./scripts/test-net-windows.ps1
