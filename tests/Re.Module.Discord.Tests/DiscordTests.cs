@@ -126,7 +126,7 @@ public sealed class DiscordActivityFactoryTests
 public sealed class DiscordSettingsStoreTests
 {
     [Fact]
-    public async Task EnvironmentClientId_EnablesPresence()
+    public async Task EnvironmentClientId_IsReportedAsTheEffectiveId()
     {
         var options = TestOptions.Create(
             ("RL_DISCORD_CLIENT_ID", "123456789012345678"));
@@ -134,7 +134,7 @@ public sealed class DiscordSettingsStoreTests
 
         var settings = await store.ReadAsync(default);
 
-        settings.Enabled.Should().BeTrue();
+        settings.Enabled.Should().BeFalse();
         settings.ClientId.Should().Be("123456789012345678");
     }
 
@@ -176,7 +176,7 @@ public sealed class DiscordSettingsStoreTests
 
         var settings = await store.ReadAsync(default);
 
-        settings.ClientId.Should().BeNull();
+        settings.ClientId.Should().Be(DiscordDefaults.ClientId);
         settings.Enabled.Should().BeFalse();
     }
 
@@ -188,7 +188,8 @@ public sealed class DiscordSettingsStoreTests
         await store.WriteAsync(true, "123456789012345678", default);
         var settings = await store.ReadAsync(default);
 
-        settings.Should().Be(new DiscordSettings(true, "123456789012345678"));
+        settings.Should().Be(new DiscordSettings(
+            true, "123456789012345678", DiscordGameModes.Auto));
     }
 }
 
@@ -331,23 +332,138 @@ public sealed class DiscordPresenceServiceTests
     }
 
     [Fact]
-    public async Task Enable_WithoutAnIdOrEnvironment_ExplainsHowToConfigure()
+    public async Task Enable_WithoutAnId_UsesTheBuiltInApplicationId()
     {
         var (service, _, _) = CreateService(current: null);
 
         var result = await service.EnableAsync(null, default);
 
-        result.Succeeded.Should().BeFalse();
-        result.Error!.Code.Should().Be("discord.client-id-required");
-        result.Error.Next.Should().Be("rl discord enable <application-id>");
+        result.Succeeded.Should().BeTrue();
+        result.Fields.Should().Contain(field =>
+            field.Label == "Client id" && field.Value == DiscordDefaults.ClientId);
     }
+
+
+    [Fact]
+    public async Task AutoMode_SkipsANativeGameActivity()
+    {
+        var (service, ipc, store) = CreateService(
+            current: TestSessions.Running(nativeRichPresence: true),
+            clientId: "123456789012345678");
+
+        await service.TickAsync(default);
+
+        ipc.Activities.Should().BeEmpty();
+        var state = await new DiscordStateStore(store).ReadAsync(default);
+        state!.GameId.Should().Be("eco:example");
+        state.GameMode.Should().Be(DiscordGameModes.Auto);
+    }
+
+    [Fact]
+    public async Task RookOverride_PublishesANativeGame()
+    {
+        var (service, ipc, _) = CreateService(
+            current: TestSessions.Running(nativeRichPresence: true),
+            clientId: "123456789012345678",
+            gameMode: DiscordGameModes.Rook);
+
+        await service.TickAsync(default);
+
+        ipc.Activities.Should().ContainSingle(activity => activity != null);
+        ipc.Activities[0]!.Details.Should().Be("Playing Example");
+    }
+
+    [Fact]
+    public async Task NativeOverride_SkipsAGameWithoutTheFlag()
+    {
+        var (service, ipc, _) = CreateService(
+            current: TestSessions.Running(),
+            clientId: "123456789012345678",
+            gameMode: DiscordGameModes.Native);
+
+        await service.TickAsync(default);
+
+        ipc.Activities.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SwitchingFromIdleToANativeGame_ClearsTheRookActivity()
+    {
+        var (service, ipc, _) = CreateService(
+            current: null,
+            clientId: "123456789012345678");
+        await service.TickAsync(default);
+        ipc.Activities.Should().ContainSingle(activity => activity != null);
+
+        ((FakePlayStats)serviceStats).Current = TestSessions.Running(nativeRichPresence: true);
+        await service.TickAsync(default);
+
+        ipc.Activities.Should().HaveCount(2);
+        ipc.Activities[^1].Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GameModeStore_RoundTripsOverrides()
+    {
+        var store = new DiscordGameModeStore(new InMemoryStore());
+
+        await store.WriteAsync("eco:example", DiscordGameModes.Native, default);
+        var modes = await store.ReadAsync(default);
+        modes["eco:example"].Should().Be(DiscordGameModes.Native);
+
+        await store.WriteAsync("eco:example", null, default);
+        (await store.ReadAsync(default)).Should().BeEmpty();
+    }
+
+
+    [Fact]
+    public async Task DefaultGameMode_ComesFromTheDeploymentSetting()
+    {
+        var options = TestOptions.Create(("RL_DISCORD_GAME_ACTIVITY", "native"));
+        var store = new DiscordSettingsStore(new InMemoryStore(), options);
+
+        var settings = await store.ReadAsync(default);
+
+        settings.DefaultGameMode.Should().Be(DiscordGameModes.Native);
+    }
+
+    [Fact]
+    public async Task InvalidGameMode_IsRefusedAndNotStored()
+    {
+        var (service, _, _) = CreateService(current: null);
+
+        var result = await service.SetGameModeAsync("eco:example", "sometimes", false, default);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Code.Should().Be("discord.game-mode-invalid");
+    }
+
+    [Fact]
+    public async Task GameModeCommands_ListAndClearOverrides()
+    {
+        var (service, _, _) = CreateService(current: null);
+        await service.SetGameModeAsync("eco:example", DiscordGameModes.Native, false, default);
+
+        var listed = await service.ListGameModesAsync(default);
+        listed.Fields.Should().Contain(field =>
+            field.Label == "eco:example" && field.Value == DiscordGameModes.Native);
+
+        var cleared = await service.SetGameModeAsync("eco:example", null, true, default);
+        cleared.Fields.Should().Contain(field =>
+            field.Label == "Mode" && field.Value == "default");
+        var after = await service.ListGameModesAsync(default);
+        after.Fields.Should().Contain(field =>
+            field.Label == "Overrides" && field.Value == "none");
+    }
+    private static object serviceStats = null!;
 
     private static (DiscordPresenceService Service, FakeDiscordIpc Ipc, InMemoryStore Store)
         CreateService(
             PlaySession? current,
             string? clientId = null,
             FakeDiscordIpc? ipc = null,
-            bool daemon = false)
+            bool daemon = false,
+            string? gameMode = null)
     {
         var store = new InMemoryStore();
         var environment = new FakeEnvironment();
@@ -362,10 +478,16 @@ public sealed class DiscordPresenceServiceTests
             settings.WriteAsync(true, clientId, default).GetAwaiter().GetResult();
         }
         var fakeIpc = ipc ?? new FakeDiscordIpc();
+        var gameModes = new DiscordGameModeStore(store);
+        if (gameMode is not null)
+            gameModes.WriteAsync("eco:example", gameMode, default).GetAwaiter().GetResult();
+        var stats = new FakePlayStats { Current = current };
+        serviceStats = stats;
         var service = new DiscordPresenceService(
             new DiscordSettingsStore(store, options),
+            gameModes,
             new DiscordStateStore(store),
-            new FakePlayStats { Current = current },
+            stats,
             options,
             environment,
             TimeProvider.System,
@@ -373,6 +495,7 @@ public sealed class DiscordPresenceServiceTests
         return (service, fakeIpc, store);
     }
 }
+
 
 public sealed class DiscordIpcClientTests
 {

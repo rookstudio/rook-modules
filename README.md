@@ -43,8 +43,9 @@ The local library is published under the `Local game library` child registry:
 rl module registry install library
 ```
 
-The `discord` module publishes the active game from the platform play ledger. It needs a public
-Discord application id (the application id is not a secret) and the launcher daemon:
+The `discord` module publishes the active game from the platform play ledger. It ships with Rook's
+public Discord application id and needs the launcher daemon; pass an id only to use another Discord
+application:
 
 ```bash
 # Development build: the staged archive is unsigned until the release key runs.
@@ -52,7 +53,7 @@ rl module install ./rook-modules/registries/discord/packages/discord-1.0.0.tar.g
 
 # After the signed central index is rebuilt with the Discord child registry:
 rl module registry install discord
-rl discord enable 123456789012345678   # Discord Developer Portal -> Application ID
+rl discord enable                       # built-in Rook application id
 rl discord status
 rl discord disable
 ```

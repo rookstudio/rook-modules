@@ -3,12 +3,45 @@ using Re.Module.Sdk;
 
 namespace Re.Module.Discord;
 
+internal static class DiscordDefaults
+{
+    /// <summary>The public Discord application id of Rook. It is not a secret, so a person does
+    /// not have to paste it before turning presence on.</summary>
+    internal const string ClientId = "1579237517352239224";
+
+    internal const string GameMode = DiscordGameModes.Auto;
+}
+
+internal static class DiscordGameModes
+{
+    internal const string Auto = "auto";
+    internal const string Rook = "rook";
+    internal const string Native = "native";
+
+    internal static bool TryNormalize(string? value, out string normalized)
+    {
+        normalized = value?.Trim().ToLowerInvariant() ?? Auto;
+        return normalized is Auto or Rook or Native;
+    }
+
+    internal static bool IsKnown(string? value) =>
+        TryNormalize(value, out _);
+}
+
 /// <summary>Persisted opt-in. The client id is a public Discord application id, not a secret; the
 /// component exists so a one-shot command can configure the daemon without relaunching it.</summary>
 [Component(DiscordSettingsRecord.Kind, 1)]
 internal sealed record DiscordSettingsRecord(bool Enabled, string? ClientId)
 {
     internal const string Kind = "discord.settings";
+}
+
+/// <summary>Per-game overrides for the game-activity policy. An absent entry means the global
+/// default; a present entry wins for that game id.</summary>
+[Component(DiscordGameModesRecord.Kind, 1)]
+internal sealed record DiscordGameModesRecord(Dictionary<string, string> Modes)
+{
+    internal const string Kind = "discord.games";
 }
 
 /// <summary>The last observation made by the daemon. A one-shot `rl discord status` reads this
@@ -22,12 +55,17 @@ internal sealed record DiscordStateRecord(
     string? Details,
     string? State,
     DateTimeOffset UpdatedAt,
-    string? Error)
+    string? Error,
+    string? GameId = null,
+    string? GameMode = null)
 {
     internal const string Kind = "discord.state";
 }
 
-internal sealed record DiscordSettings(bool Enabled, string? ClientId);
+internal sealed record DiscordSettings(
+    bool Enabled,
+    string? ClientId,
+    string DefaultGameMode);
 
 internal sealed class DiscordSettingsStore(IStore store, ModuleOptions options)
 {
@@ -36,8 +74,7 @@ internal sealed class DiscordSettingsStore(IStore store, ModuleOptions options)
     internal async Task<DiscordSettings> ReadAsync(CancellationToken ct)
     {
         var record = await store.GetAsync<DiscordSettingsRecord>(Entity, ct).ConfigureAwait(false);
-        var configured = record?.ClientId;
-        if (!TryNormalizeClientId(configured, out var storedId))
+        if (!TryNormalizeClientId(record?.ClientId, out var storedId))
             storedId = null;
 
         var environmentId = options.Setting("RL_DISCORD_CLIENT_ID")
@@ -45,20 +82,23 @@ internal sealed class DiscordSettingsStore(IStore store, ModuleOptions options)
         if (!TryNormalizeClientId(environmentId, out var envId))
             envId = null;
 
-        var clientId = storedId ?? envId;
-        var enabled = record?.Enabled ?? (clientId is not null);
+        var clientId = storedId ?? envId ?? DiscordDefaults.ClientId;
+        var enabled = record?.Enabled ?? false;
         if (TryParseEnabled(options.Setting("RL_DISCORD_ENABLED")) is { } overridden)
             enabled = overridden;
 
-        return new DiscordSettings(enabled && clientId is not null, clientId);
+        var gameMode = DiscordGameModes.TryNormalize(
+            options.Setting("RL_DISCORD_GAME_ACTIVITY"), out var normalizedMode)
+            ? normalizedMode
+            : DiscordDefaults.GameMode;
+
+        return new DiscordSettings(enabled, clientId, gameMode);
     }
 
     internal async Task WriteAsync(bool enabled, string? clientId, CancellationToken ct)
     {
         if (!TryNormalizeClientId(clientId, out var normalized))
             throw new ArgumentException("The Discord client id is not valid.", nameof(clientId));
-        if (enabled && normalized is null)
-            throw new ArgumentException("Enabling Discord presence needs a client id.", nameof(clientId));
         await store.SetAsync(Entity, new DiscordSettingsRecord(enabled, normalized), ct)
             .ConfigureAwait(false);
     }
@@ -85,6 +125,45 @@ internal sealed class DiscordSettingsStore(IStore store, ModuleOptions options)
             "0" or "false" or "no" or "off" => false,
             _ => null,
         };
+    }
+}
+
+internal sealed class DiscordGameModeStore(IStore store)
+{
+    private static readonly EntityRef Entity = new(DiscordGameModesRecord.Kind, "default");
+
+    internal async Task<Dictionary<string, string>> ReadAsync(CancellationToken ct)
+    {
+        var record = await store.GetAsync<DiscordGameModesRecord>(Entity, ct)
+            .ConfigureAwait(false);
+        var modes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (record is null)
+            return modes;
+        foreach (var (gameId, mode) in record.Modes)
+        {
+            if (!string.IsNullOrWhiteSpace(gameId)
+                && DiscordGameModes.TryNormalize(mode, out var normalized))
+            {
+                modes[gameId.Trim()] = normalized;
+            }
+        }
+
+        return modes;
+    }
+
+    internal async Task WriteAsync(string gameId, string? mode, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        gameId = gameId.Trim();
+        var modes = await ReadAsync(ct).ConfigureAwait(false);
+        if (mode is null)
+            modes.Remove(gameId);
+        else
+            modes[gameId] = DiscordGameModes.TryNormalize(mode, out var normalized)
+                ? normalized
+                : throw new ArgumentException("The Discord game mode is not known.", nameof(mode));
+        await store.SetAsync(Entity, new DiscordGameModesRecord(modes), ct)
+            .ConfigureAwait(false);
     }
 }
 

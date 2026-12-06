@@ -143,7 +143,8 @@ internal static class TestSessions
     internal static PlaySession Running(
         string gameName = "Example",
         string? instanceName = "Test World",
-        int? processId = 4242) =>
+        int? processId = 4242,
+        bool nativeRichPresence = false) =>
         new(
             "session-1",
             "eco:example",
@@ -163,7 +164,8 @@ internal static class TestSessions
             null,
             DateTimeOffset.UtcNow,
             null,
-            null);
+            null,
+            nativeRichPresence);
 }
 
 internal static class TestOptions

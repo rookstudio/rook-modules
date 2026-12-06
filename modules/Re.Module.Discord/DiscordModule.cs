@@ -32,9 +32,10 @@ public sealed class DiscordModule : ILauncherModule
                 false, null, new Dictionary<string, string>(StringComparer.Ordinal));
         var time = services.Find<TimeProvider>() ?? TimeProvider.System;
         var settings = new DiscordSettingsStore(store, options);
+        var gameModes = new DiscordGameModeStore(store);
         var states = new DiscordStateStore(store);
         var service = new DiscordPresenceService(
-            settings, states, services.Find<IPlayStats>(), options, environment, time);
+            settings, gameModes, states, services.Find<IPlayStats>(), options, environment, time);
         builder.AddPlugin(DiscordProductPlugin.Id, new DiscordProductPlugin(service));
     }
 }

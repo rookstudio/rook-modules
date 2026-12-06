@@ -15,6 +15,7 @@ internal sealed class DiscordProductPlugin(DiscordPresenceService service) : IPl
         ArgumentNullException.ThrowIfNull(builder);
         builder.Component<DiscordSettingsRecord>();
         builder.Component<DiscordStateRecord>();
+        builder.Component<DiscordGameModesRecord>();
         builder.Export<IDiscordOperations>(_ => service);
         builder.AddDiscordCommands();
     }

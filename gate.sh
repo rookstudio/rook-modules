@@ -16,10 +16,11 @@ export MSBUILDDISABLENODEREUSE=1
 
 cd "$(dirname "$0")"
 
-# 126 tests: 18 in Re.Module.Steam.Tests, 54 in Re.Module.Library.Tests, 18 in
-# Re.Module.Netplay.Tests and 22 in Re.Module.Discord.Tests. Raise this with new coverage; lower
-# it only when tests were removed deliberately, in a commit that says why.
-MIN_TESTS=120
+# 143 tests: 9 in Re.Module.Accounts.Tests, 37 in Re.Module.Discord.Tests, 54 in
+# Re.Module.Library.Tests, 25 in Re.Module.Netplay.Tests and 18 in Re.Module.Steam.Tests. Raise
+# this with new coverage; lower it only when tests were removed deliberately, in a commit that says
+# why.
+MIN_TESTS=140
 SOLUTION=rook-modules.slnx
 
 fail() { printf '\n\033[31mGATE FAILED\033[0m — %s\n' "$1" >&2; exit 1; }

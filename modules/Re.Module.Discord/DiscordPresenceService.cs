@@ -18,7 +18,9 @@ internal sealed record DiscordStatus(
     bool Connected,
     string? Activity,
     string Updated,
-    string? Error);
+    string? Error,
+    string? GameId,
+    string? GameMode);
 
 internal sealed class DiscordPresenceService : IDiscordOperations
 {
@@ -27,6 +29,7 @@ internal sealed class DiscordPresenceService : IDiscordOperations
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
 
     private readonly DiscordSettingsStore _settings;
+    private readonly DiscordGameModeStore _gameModes;
     private readonly DiscordStateStore _states;
     private readonly IPlayStats? _stats;
     private readonly ModuleOptions _options;
@@ -42,6 +45,7 @@ internal sealed class DiscordPresenceService : IDiscordOperations
 
     internal DiscordPresenceService(
         DiscordSettingsStore settings,
+        DiscordGameModeStore gameModes,
         DiscordStateStore states,
         IPlayStats? stats,
         ModuleOptions options,
@@ -50,6 +54,7 @@ internal sealed class DiscordPresenceService : IDiscordOperations
         Func<IDiscordIpc>? ipcFactory = null)
     {
         _settings = settings;
+        _gameModes = gameModes;
         _states = states;
         _stats = stats;
         _options = options;
@@ -156,7 +161,14 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             return;
         }
 
-        var activity = DiscordActivityFactory.Create(current, Environment.ProcessId);
+        var modes = await _gameModes.ReadAsync(ct).ConfigureAwait(false);
+        var mode = current is null
+            ? null
+            : ResolveMode(current.GameId, settings.DefaultGameMode, modes);
+        var publish = current is null || ShouldPublish(current, mode!);
+        var activity = current is null || publish
+            ? DiscordActivityFactory.Create(current, Environment.ProcessId)
+            : null;
         if (_lastActivity != activity)
         {
             try
@@ -169,7 +181,8 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                     await WriteStateAsync(
                         new DiscordStateRecord(
                             true, _ipc.IsConnected, settings.ClientId, _ipc.Endpoint,
-                            activity.Details, activity.State, now, Bound(error)),
+                            activity?.Details, activity?.State, now, Bound(error),
+                            current?.GameId, mode),
                         ct).ConfigureAwait(false);
                     return;
                 }
@@ -193,10 +206,12 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 _ipc.IsConnected,
                 settings.ClientId,
                 _ipc.Endpoint,
-                activity.Details,
-                activity.State,
+                activity?.Details,
+                activity?.State,
                 now,
-                _ipc.LastError is { Length: > 0 } pending ? Bound(pending) : null),
+                _ipc.LastError is { Length: > 0 } pending ? Bound(pending) : null,
+                current?.GameId,
+                mode),
             ct).ConfigureAwait(false);
     }
 
@@ -216,7 +231,8 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             : state.UpdatedAt.ToLocalTime().ToString(
                 "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         return new DiscordStatus(
-            settings, state, daemonRunning, connected, activity, updated, state?.Error);
+            settings, state, daemonRunning, connected, activity, updated, state?.Error,
+            state?.GameId, state?.GameMode);
     }
 
     internal async Task<ProductCommandResult> EnableAsync(
@@ -237,7 +253,7 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 "discord.client-id-required",
                 "Discord Rich Presence needs the public application id of a Discord "
                 + "application. Create one in the Discord Developer Portal and pass its id.",
-                "rl discord enable <application-id>"));
+                "rl discord enable"));
         }
 
         await _settings.WriteAsync(true, normalized, ct).ConfigureAwait(false);
@@ -263,9 +279,86 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             true,
             [
                 new ResultField("Enabled", "no"),
-                new ResultField("Next", "rl discord enable <application-id>"),
+                new ResultField("Next", "rl discord enable"),
             ]);
     }
+
+    internal async Task<ProductCommandResult> SetGameModeAsync(
+        string gameId, string? mode, bool clear, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(gameId))
+        {
+            return ProductCommandResult.Refusal(
+                "discord.game-id-required",
+                "Pass the stable game id, for example eco:example.");
+        }
+
+        gameId = gameId.Trim();
+        if (clear)
+        {
+            await _gameModes.WriteAsync(gameId, null, ct).ConfigureAwait(false);
+            return new ProductCommandResult(
+                true,
+                [
+                    new ResultField("Game", gameId),
+                    new ResultField("Mode", "default"),
+                    new ResultField("Next", "rl discord games"),
+                ]);
+        }
+
+        if (!DiscordGameModes.TryNormalize(mode, out var normalized))
+        {
+            return ProductCommandResult.Refusal(
+                "discord.game-mode-invalid",
+                "Use auto, rook, or native.");
+        }
+
+        await _gameModes.WriteAsync(gameId, normalized, ct).ConfigureAwait(false);
+        return new ProductCommandResult(
+            true,
+            [
+                new ResultField("Game", gameId),
+                new ResultField("Mode", normalized),
+                new ResultField("Next", "rl discord games"),
+            ]);
+    }
+
+    internal async Task<ProductCommandResult> ListGameModesAsync(CancellationToken ct)
+    {
+        var settings = await _settings.ReadAsync(ct).ConfigureAwait(false);
+        var modes = await _gameModes.ReadAsync(ct).ConfigureAwait(false);
+        var fields = new List<ResultField>
+        {
+            new("Default game mode", settings.DefaultGameMode),
+        };
+        if (modes.Count == 0)
+        {
+            fields.Add(new ResultField("Overrides", "none"));
+        }
+        else
+        {
+            foreach (var (gameId, mode) in modes
+                .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                fields.Add(new ResultField(gameId, mode));
+            }
+        }
+
+        return new ProductCommandResult(true, fields);
+    }
+
+    private static string ResolveMode(
+        string gameId,
+        string defaultMode,
+        IReadOnlyDictionary<string, string> overrides) =>
+        overrides.TryGetValue(gameId, out var mode) ? mode : defaultMode;
+
+    private static bool ShouldPublish(PlaySession session, string mode) => mode switch
+    {
+        DiscordGameModes.Rook => true,
+        DiscordGameModes.Native => false,
+        _ => !session.NativeRichPresence,
+    };
 
     /// <inheritdoc />
     public async Task<ProductCommandResult> ExecuteAsync(
@@ -278,6 +371,12 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             "discord.enable" => await EnableAsync(((DiscordEnableInput)input).ClientId, ct)
                 .ConfigureAwait(false),
             "discord.disable" => await DisableAsync(ct).ConfigureAwait(false),
+            "discord.game" => await SetGameModeAsync(
+                ((DiscordGameInput)input).GameId,
+                ((DiscordGameInput)input).Mode,
+                ((DiscordGameInput)input).Clear,
+                ct).ConfigureAwait(false),
+            "discord.games" => await ListGameModesAsync(ct).ConfigureAwait(false),
             _ => ProductCommandResult.Refusal(
                 "discord.unknown-operation", $"Unknown Discord operation '{operation}'."),
         };
@@ -293,8 +392,13 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             new("Daemon", status.DaemonRunning ? "running" : "not running"),
             new("Connected", status.Connected ? "yes" : "no"),
             new("Activity", status.Activity ?? "none"),
+            new("Default game mode", status.Settings.DefaultGameMode),
             new("Updated", status.Updated),
         };
+        if (status.GameId is { Length: > 0 })
+            fields.Add(new ResultField("Game", status.GameId));
+        if (status.GameMode is { Length: > 0 })
+            fields.Add(new ResultField("Game mode", status.GameMode));
         if (!string.IsNullOrWhiteSpace(status.State?.Endpoint))
             fields.Add(new ResultField("Endpoint", status.State.Endpoint));
         if (!string.IsNullOrWhiteSpace(status.Error))
@@ -308,9 +412,9 @@ internal sealed class DiscordPresenceService : IDiscordOperations
     private static string? NextAction(DiscordStatus status)
     {
         if (status.Settings.ClientId is null)
-            return "rl discord enable <application-id>";
+            return "rl discord enable";
         if (!status.Settings.Enabled)
-            return "rl discord enable " + status.Settings.ClientId;
+            return "rl discord enable";
         if (!status.DaemonRunning)
             return "rl daemon start";
         if (!status.Connected)

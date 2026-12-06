@@ -9,7 +9,8 @@
   "settings": [
     "RL_DISCORD_CLIENT_ID",
     "RELIB_DISCORD_CLIENT_ID",
-    "RL_DISCORD_ENABLED"
+    "RL_DISCORD_ENABLED",
+    "RL_DISCORD_GAME_ACTIVITY"
   ],
   "capabilities": [
     "discord:presence",
