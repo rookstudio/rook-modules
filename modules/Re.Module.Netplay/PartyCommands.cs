@@ -34,6 +34,17 @@ internal sealed record PartyHostInput(
     string Game = "generic",
     [property: Option("--ttl", help: "Session lifetime in seconds; defaults to 7200.")]
     int TtlSeconds = 7200,
+    [property: Option("--udp-port", help:
+        "Forward this local UDP port as well; omit when the game only uses TCP.")]
+    int UdpPort = 0,
+    [property: Flag("--udp", help: "Use the TCP port for UDP too.")]
+    bool Udp = false,
+    [property: Flag("--background", help:
+        "Submit the session to the daemon so it survives this CLI process.")]
+    bool Background = false,
+    [property: Option("--session-id", help:
+        "Internal session id used by a daemon-hosted background session.")]
+    string? SessionId = null,
     [property: Flag("--yes", help: "Consent to opening a network listener and starting the sidecar.",
         Effect = ParamEffect.Network | ParamEffect.Process)]
     bool Yes = false);
@@ -68,6 +79,15 @@ internal sealed record PartyJoinInput(
     [property: Option("--instance", help:
         "Game instance to launch with --launch; defaults to the game module's selected instance.")]
     string? Instance = null,
+    [property: Option("--udp-local-port", help:
+        "Local UDP port for the proxy; 0 picks a free port when the invite carries UDP.")]
+    int UdpLocalPort = 0,
+    [property: Flag("--background", help:
+        "Submit the session to the daemon so it survives this CLI process.")]
+    bool Background = false,
+    [property: Option("--session-id", help:
+        "Internal session id used by a daemon-hosted background session.")]
+    string? SessionId = null,
     [property: Flag("--launch", help:
         "Ask the game adapter to launch the client at the local proxy address.",
         Effect = ParamEffect.Process)]
@@ -76,6 +96,38 @@ internal sealed record PartyJoinInput(
         Effect = ParamEffect.Network | ParamEffect.Process)]
     bool Yes = false);
 
+
+/// <summary>Lists netplay sessions remembered by this profile.</summary>
+[Command("re.product/party.status", Summary = "Show netplay sessions",
+    Execution = CommandExecution.ReadOnly,
+    Description =
+        "Reads the local session records and asks the daemon which hosted operations are still "
+        + "alive. A record left by a crashed daemon is reported as stale, never as running.",
+    Examples = new[] { "rl party status" })]
+internal sealed class PartyStatusCommand(IPartyOperations service)
+    : ProductCommand<IPartyOperations, PartyStatusInput>(service, "party.status");
+
+/// <summary>No input for the session list.</summary>
+internal sealed record PartyStatusInput();
+
+/// <summary>Stops one or all daemon-hosted netplay sessions.</summary>
+[Command("re.product/party.leave", Summary = "Stop a netplay session",
+    Execution = CommandExecution.ExternalHandoff,
+    Description =
+        "Cancels the daemon operation for a session and removes its local record. Without an id, "
+        + "--all stops every remembered session. Foreground sessions are stopped with Ctrl+C.",
+    Examples = new[] { "rl party leave 0123456789abcdef", "rl party leave --all" })]
+internal sealed class PartyLeaveCommand(IPartyOperations service)
+    : ProductCommand<IPartyOperations, PartyLeaveInput>(service, "party.leave");
+
+/// <summary>Input for stopping sessions.</summary>
+internal sealed record PartyLeaveInput(
+    [property: Argument("session", required: false, help:
+        "Session id from 'rl party status'.")]
+    string? Session = null,
+    [property: Flag("--all", help: "Stop every remembered netplay session.")]
+    bool All = false);
+
 /// <summary>Registers the party commands.</summary>
 internal static class PartyCommandRegistration
 {
@@ -83,5 +135,7 @@ internal static class PartyCommandRegistration
     {
         builder.AddCommand<PartyHostCommand, PartyHostInput, ProductCommandResult>();
         builder.AddCommand<PartyJoinCommand, PartyJoinInput, ProductCommandResult>();
+        builder.AddCommand<PartyStatusCommand, PartyStatusInput, ProductCommandResult>();
+        builder.AddCommand<PartyLeaveCommand, PartyLeaveInput, ProductCommandResult>();
     }
 }

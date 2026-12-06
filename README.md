@@ -6,7 +6,8 @@ currently owns the account providers, the generic Steam surface and the local ga
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
-- `netplay` — host or join one TCP game port through an iroh tunnel and an `RLPARTY1` invite.
+- `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
+  daemon-owned sessions and a `RLPARTY1` invite.
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
   recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
   read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
@@ -44,14 +45,21 @@ signed official index. The Windows sidecar is cross-built and exercised by nativ
 native Windows game-client run remains open. Install it with:
 
 ```bash
-rl party host --game minecraft --yes             # discovers the LAN world
-rl party join RLPARTY1:... --launch --yes        # starts the selected instance
+rl party host --game minecraft --yes                         # discovers the LAN world
+rl party host 7777 --udp-port 7777 --yes --background        # daemon owns the session
+rl party join RLPARTY1:... --launch --yes                    # starts the selected instance
+rl party join RLPARTY1:... --udp-local-port 0 --yes --background
+rl party status                                              # records + daemon status
+rl party leave SESSION                                       # cancel and remove the record
 ```
 
-`rl party host` prints the code and stays in the foreground; `join --launch` starts the selected
-instance at the local proxy address. Host discovery reads Minecraft's LAN beacon and, when
-multicast cannot loop back, status-pings local TCP listeners for the integrated server. Without
-`--launch`, `join` prints the address to enter manually.
+Without `--background`, `rl party host` prints the code and stays in the foreground; `join
+--launch` starts the selected instance at the local proxy address. `--background` submits an
+ordinary daemon command session, so the CLI or desktop can exit while the tunnel remains alive;
+status and leave use the same daemon operation and a private local session record. Host discovery
+reads Minecraft's LAN beacon and, when multicast cannot loop back, status-pings local TCP listeners
+for the integrated server. Without `--launch`, `join` prints the address to enter manually. UDP is
+carried as framed flows beside TCP; a game that uses both can pass both ports.
 
 The package carries both `net/rook-net` and `net/rook-net.exe` under `net/`. Build the native Linux
 binary with `scripts/build-net.sh` and the Windows x64 binary with

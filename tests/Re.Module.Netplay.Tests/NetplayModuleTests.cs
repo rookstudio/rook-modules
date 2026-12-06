@@ -15,7 +15,9 @@ public sealed class NetplayModuleTests
 
         host.Commands.Select(command => command.Id.Value).Should().BeEquivalentTo(
             "re.product/party.host",
-            "re.product/party.join");
+            "re.product/party.join",
+            "re.product/party.status",
+            "re.product/party.leave");
     }
 
 

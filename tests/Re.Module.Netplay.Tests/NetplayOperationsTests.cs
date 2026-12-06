@@ -38,7 +38,7 @@ public sealed class NetplayOperationsTests
         var game = new FakeGame("fake", discoveredPort: 54321);
         var process = new FakeSidecar();
         var session = new FakeSession();
-        process.HostResult = (_, _, _, _) => Task.FromResult(
+        process.HostResult = (_, _, _, _, _) => Task.FromResult(
             ((IProcessSession)session, new SidecarReady("endpoint" + new string('a', 128), "id", null)));
         var operations = Operations(process, game);
 
@@ -60,7 +60,7 @@ public sealed class NetplayOperationsTests
         var game = new FakeGame("fake", discoveredPort: null);
         var process = new FakeSidecar
         {
-            JoinResult = (_, _, _, _, _) => Task.FromResult(
+            JoinResult = (_, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)new FakeSession(), new SidecarReady(null, null, 0))),
         };
         var operations = Operations(process, game);
@@ -97,7 +97,7 @@ public sealed class NetplayOperationsTests
         var session = new FakeSession();
         var process = new FakeSidecar
         {
-            JoinResult = (_, _, _, _, _) => Task.FromResult(
+            JoinResult = (_, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)session, new SidecarReady(null, null, 54321))),
         };
         var game = new FakeGame("fake", null)
@@ -129,7 +129,7 @@ public sealed class NetplayOperationsTests
             var sidecar = new RookNetProcess(
                 new FakeSessions(session),
                 new RookNetBinary(new FakeEnvironment(binaryPath)));
-            var host = sidecar.HostAsync(25565, "token", TimeSpan.FromMinutes(1), cts.Token);
+            var host = sidecar.HostAsync(25565, null, "token", TimeSpan.FromMinutes(1), cts.Token);
             cts.CancelAfter(TimeSpan.FromMilliseconds(50));
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host);
@@ -184,36 +184,46 @@ public sealed class NetplayOperationsTests
 
         public int? LastHostPort { get; private set; }
 
-        public Func<int, string, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> HostResult
+        public Func<int?, int?, string, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> HostResult
         {
             get;
             set;
-        } = (_, _, _, _) => throw new InvalidOperationException("No host result configured.");
+        } = (_, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
 
-        public Func<string, string, ushort, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> JoinResult
+        public Func<string, string, ushort, int?, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> JoinResult
         {
             get;
             set;
-        } = (_, _, _, _, _) => throw new InvalidOperationException("No join result configured.");
+        } = (_, _, _, _, _, _) => throw new InvalidOperationException("No join result configured.");
+
+        public int? LastUdpPort { get; private set; }
+
+        public int? LastUdpLocalPort { get; private set; }
 
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
-            int port,
+            int? tcpPort,
+            int? udpPort,
             string token,
             TimeSpan lifetime,
             CancellationToken ct)
         {
             HostCalls++;
-            LastHostPort = port;
-            return HostResult(port, token, lifetime, ct);
+            LastHostPort = tcpPort;
+            LastUdpPort = udpPort;
+            return HostResult(tcpPort, udpPort, token, lifetime, ct);
         }
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
             string endpointTicket,
             string token,
             ushort localPort,
+            int? udpLocalPort,
             TimeSpan lifetime,
-            CancellationToken ct) =>
-            JoinResult(endpointTicket, token, localPort, lifetime, ct);
+            CancellationToken ct)
+        {
+            LastUdpLocalPort = udpLocalPort;
+            return JoinResult(endpointTicket, token, localPort, udpLocalPort, lifetime, ct);
+        }
     }
 
     private sealed class FakeSession : IProcessSession

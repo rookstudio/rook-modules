@@ -1,7 +1,7 @@
 # rook-net
 
-The netplay sidecar. It owns the iroh endpoint and the TCP tunnel; the launcher module owns
-sessions, tickets and the game adapters.
+The netplay sidecar. It owns the iroh endpoint and the TCP/UDP tunnel; the launcher module owns
+sessions, tickets, daemon submission and the game adapters.
 
 ## Protocol
 
@@ -9,26 +9,43 @@ One iroh connection per session. The guest opens the first bidirectional stream 
 stream:
 
 ```text
-ROOKNET1 <token>\n
+ROOKNET1 <token>\n     raw TCP flows only
+ROOKNET2 <token>\n     typed TCP and UDP flows, as well as UDP
 ```
 
-The host answers `OK\n` and then accepts one bidirectional stream per forwarded TCP connection.
-Each stream is a raw byte pipe to the host's game port.
+The host answers `OK\n` for v1 or `OK2\n` for v2. A v1 connection accepts raw byte streams, one per
+forwarded TCP connection. A v2 connection prefixes each flow stream with one type byte:
+
+- `T` followed by a raw TCP byte pipe to the host game's TCP port;
+- `U` followed by UDP datagrams framed as a big-endian `u16` length and that many bytes. The host
+  forwards each datagram from a dedicated loopback UDP socket, so game replies return on the same
+  stream. The guest maps local UDP source addresses to streams and sends replies back to that
+  source.
+
+TCP-only sessions use `ROOKNET1` and remain compatible with an older sidecar. UDP requires a v2
+host. The control token and the session TTL are the same for both versions.
 
 ## Usage
 
 ```bash
-ROOK_NET_TOKEN=<secret> rook-net host --port 25565 [--ttl 7200]
-# stdout: {"event":"hosting","ticket":"endpoint...","endpointId":"..."}
+ROOK_NET_TOKEN=<secret> rook-net host --port 25565 [--udp-port 25565] [--ttl 7200]
+# stdout: {"event":"hosting","ticket":"endpoint...","endpointId":"...","tcpPort":25565,"udpPort":25565}
 
-ROOK_NET_TOKEN=<secret> rook-net join --ticket <endpoint-ticket> [--local-port 0] [--ttl 7200]
-# stdout: {"event":"joined","localPort":54321}
+ROOK_NET_TOKEN=<secret> rook-net join --ticket <endpoint-ticket> \
+  [--local-port 0] [--udp-local-port 0] [--ttl 7200]
+# stdout: {"event":"joined","localPort":54321,"udpLocalPort":54322}
 ```
+
+At least one of `--port`/`--udp-port` is required on host. `--udp-local-port` is optional on join;
+when present, the sidecar binds UDP and uses v2. A requested local UDP port of `0` first tries the
+chosen TCP proxy port and falls back to another ephemeral port, so a game that uses both protocols
+can usually share one address.
 
 The ticket is an iroh `EndpointTicket`. The token is a per-session capability; the launcher puts
 both in the `RLPARTY1` invite code. The launcher passes the token through `ROOK_NET_TOKEN` rather
 than argv so it does not appear in a process listing; `--token` remains for a manual run. stdout
-carries one JSON event per line; logs and errors go to stderr.
+carries one JSON event per line; logs and errors go to stderr. The sidecar exits when its parent
+process dies, the TTL expires, Ctrl+C is pressed, or the host connection closes.
 
 ## Build
 

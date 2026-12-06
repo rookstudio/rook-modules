@@ -16,7 +16,9 @@ internal sealed record PartyInvite(
     string Token,
     DateTimeOffset ExpiresAt,
     string Transport = "iroh",
-    string? HostName = null);
+    string? HostName = null,
+    int? UdpPort = null,
+    string Protocol = "tcp");
 
 /// <summary>The `RLPARTY1:` envelope: base64url(gzip(JSON)). It is deliberately small and
 /// bounded; a code is pasted into a chat, not stored as a profile.</summary>
@@ -132,7 +134,7 @@ internal static class PartyCodec
     internal static bool Validate(PartyInvite invite, DateTimeOffset now, out string error)
     {
         error = string.Empty;
-        if (invite.Version != 1)
+        if (invite.Version is not (1 or 2))
         {
             error = $"unsupported invite version {invite.Version}";
             return false;
@@ -152,6 +154,27 @@ internal static class PartyCodec
         {
             error = "the invite has no valid game port";
             return false;
+        }
+        if (invite.Version == 1
+            && (!string.Equals(invite.Protocol, "tcp", StringComparison.Ordinal)
+                || invite.UdpPort is not null))
+        {
+            error = "a version 1 invite carries only TCP";
+            return false;
+        }
+        if (invite.Version == 2)
+        {
+            if (invite.Protocol is not ("tcp" or "udp" or "tcp+udp"))
+            {
+                error = $"unsupported invite protocol '{invite.Protocol}'";
+                return false;
+            }
+            if (invite.Protocol.Contains("udp", StringComparison.Ordinal)
+                && invite.UdpPort is not (>= 1 and <= 65535))
+            {
+                error = "the invite has no valid UDP port";
+                return false;
+            }
         }
         if (string.IsNullOrWhiteSpace(invite.EndpointTicket)
             || !invite.EndpointTicket.StartsWith("endpoint", StringComparison.Ordinal)

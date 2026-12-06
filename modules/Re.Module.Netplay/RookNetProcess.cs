@@ -66,14 +66,19 @@ internal sealed class RookNetBinary(IPlatformEnvironment environment)
 }
 
 /// <summary>The first event a sidecar prints: the host ticket or the guest's local proxy port.</summary>
-internal sealed record SidecarReady(string? EndpointTicket, string? EndpointId, int? LocalPort);
+internal sealed record SidecarReady(
+    string? EndpointTicket,
+    string? EndpointId,
+    int? LocalPort,
+    int? UdpLocalPort = null);
 
 /// <summary>The narrow sidecar seam used by the command surface. Tests replace it to exercise
 /// cancellation and invalid-adapter paths without starting a real tunnel.</summary>
 internal interface IRookNetProcess
 {
     Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
-        int port,
+        int? tcpPort,
+        int? udpPort,
         string token,
         TimeSpan lifetime,
         CancellationToken ct);
@@ -82,6 +87,7 @@ internal interface IRookNetProcess
         string endpointTicket,
         string token,
         ushort localPort,
+        int? udpLocalPort,
         TimeSpan lifetime,
         CancellationToken ct);
 }
@@ -95,16 +101,26 @@ internal sealed class RookNetProcess(
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(20);
 
     public async Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
-        int port,
+        int? tcpPort,
+        int? udpPort,
         string token,
         TimeSpan lifetime,
         CancellationToken ct)
     {
-        var process = await StartAsync(
-            ["host", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                "--ttl", Seconds(lifetime)],
-            token,
-            ct).ConfigureAwait(false);
+        var arguments = new List<string> { "host" };
+        if (tcpPort is { } tcp)
+        {
+            arguments.Add("--port");
+            arguments.Add(tcp.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        if (udpPort is { } udp)
+        {
+            arguments.Add("--udp-port");
+            arguments.Add(udp.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        arguments.Add("--ttl");
+        arguments.Add(Seconds(lifetime));
+        var process = await StartAsync(arguments, token, ct).ConfigureAwait(false);
         try
         {
             var ready = await WaitAsync(process, "hosting", ct).ConfigureAwait(false);
@@ -124,15 +140,22 @@ internal sealed class RookNetProcess(
         string endpointTicket,
         string token,
         ushort localPort,
+        int? udpLocalPort,
         TimeSpan lifetime,
         CancellationToken ct)
     {
-        var process = await StartAsync(
-            ["join", "--ticket", endpointTicket,
-                "--local-port", localPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                "--ttl", Seconds(lifetime)],
-            token,
-            ct).ConfigureAwait(false);
+        var arguments = new List<string>
+        {
+            "join", "--ticket", endpointTicket,
+            "--local-port", localPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "--ttl", Seconds(lifetime),
+        };
+        if (udpLocalPort is { } udp)
+        {
+            arguments.Add("--udp-local-port");
+            arguments.Add(udp.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        var process = await StartAsync(arguments, token, ct).ConfigureAwait(false);
         try
         {
             var ready = await WaitAsync(process, "joined", ct).ConfigureAwait(false);
@@ -227,6 +250,10 @@ internal sealed class RookNetProcess(
                     root.TryGetProperty("endpointId", out var endpoint) ? endpoint.GetString() : null,
                     root.TryGetProperty("localPort", out var port) && port.TryGetInt32(out var value)
                         ? value
+                        : null,
+                    root.TryGetProperty("udpLocalPort", out var udpPort)
+                        && udpPort.TryGetInt32(out var udpValue)
+                        ? udpValue
                         : null);
                 return true;
             }

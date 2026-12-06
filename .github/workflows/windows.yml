@@ -26,7 +26,7 @@ jobs:
         with:
           repository: rookstudio/rook
           path: rook
-          ref: 7a7cf3e5f643162f771cf942b5a247605a82f71a
+          ref: ff7d065090928f0d73fc71cb47c337235df95118
 
       - uses: actions/checkout@v4
         with:
