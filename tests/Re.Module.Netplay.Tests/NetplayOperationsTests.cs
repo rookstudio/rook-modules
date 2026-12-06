@@ -120,16 +120,26 @@ public sealed class NetplayOperationsTests
     public async Task CancelledSidecarStart_StopsTheProcess()
     {
         using var cts = new CancellationTokenSource();
-        var session = new FakeSession();
-        var sidecar = new RookNetProcess(
-            new FakeSessions(session),
-            new RookNetBinary(new FakeEnvironment()));
-        var host = sidecar.HostAsync(25565, "token", TimeSpan.FromMinutes(1), cts.Token);
-        cts.CancelAfter(TimeSpan.FromMilliseconds(50));
+        var binaryPath = Path.Combine(
+            Path.GetTempPath(), "rook-net-test-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(binaryPath, string.Empty);
+        try
+        {
+            var session = new FakeSession();
+            var sidecar = new RookNetProcess(
+                new FakeSessions(session),
+                new RookNetBinary(new FakeEnvironment(binaryPath)));
+            var host = sidecar.HostAsync(25565, "token", TimeSpan.FromMinutes(1), cts.Token);
+            cts.CancelAfter(TimeSpan.FromMilliseconds(50));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host);
 
-        session.StopCalls.Should().BeGreaterThan(0);
+            session.StopCalls.Should().BeGreaterThan(0);
+        }
+        finally
+        {
+            File.Delete(binaryPath);
+        }
     }
 
     private static NetplayOperations Operations(FakeSidecar process, FakeGame game)
@@ -249,9 +259,9 @@ public sealed class NetplayOperationsTests
         public IProcessSession? Find(string id) => id == session.Id ? session : null;
     }
 
-    private sealed class FakeEnvironment : IPlatformEnvironment
+    private sealed class FakeEnvironment(string binaryPath) : IPlatformEnvironment
     {
-        public string? GetEnvironmentVariable(string name) => name == "ROOK_NET" ? "/bin/true" : null;
+        public string? GetEnvironmentVariable(string name) => name == "ROOK_NET" ? binaryPath : null;
 
         public string GetFolderPath(Environment.SpecialFolder folder) => Path.GetTempPath();
 
