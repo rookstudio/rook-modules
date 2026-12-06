@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Net.Http.Json;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Re.Accounts;
@@ -67,21 +66,34 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
         {
             return FromSession(await authentication);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException exception)
+        {
+            throw new AccountProviderException(
+                "timeout",
+                "Ely.by sign-in timed out. Start a new device-code login.",
+                exception);
         }
         catch (HttpRequestException exception)
         {
             throw new AccountProviderException(
-                "unreachable", "The Ely.by authentication service could not be reached.", exception);
+                "unreachable",
+                $"The Ely.by authentication service could not be reached: {exception.Message}",
+                exception);
         }
         catch (AuthenticationException exception)
         {
             throw new AccountProviderException(
                 "authentication-failed",
-                "Ely.by sign-in did not complete. Start a new device-code login.",
+                $"Ely.by sign-in did not complete: {exception.Message}",
                 exception);
+        }
+        catch (AccountProviderException)
+        {
+            throw;
         }
         catch (Exception exception)
         {
@@ -108,9 +120,22 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
         {
             var oauth = await RefreshElyByTokenAsync(current.RefreshToken, ct);
             var profile = await FetchProfileAsync(oauth.AccessToken, ct);
-            var profileId = profile.Uuid
-                ?? profile.Id.ToString(CultureInfo.InvariantCulture);
-            var username = profile.Username ?? "Unknown";
+            // A refresh must not invent an identity. The old fallback used the numeric account id
+            // as a UUID and "Unknown" as a name, which then failed every Minecraft UUID consumer.
+            var profileId = profile.Uuid?.Trim();
+            if (string.IsNullOrWhiteSpace(profileId))
+            {
+                throw new AccountProviderException(
+                    "refresh-incomplete",
+                    "Ely.by returned no UUID for the refreshed profile. Sign in again.");
+            }
+            var username = profile.Username?.Trim();
+            if (string.IsNullOrWhiteSpace(username))
+            {
+                throw new AccountProviderException(
+                    "refresh-incomplete",
+                    "Ely.by returned no username for the refreshed profile. Sign in again.");
+            }
 
             return new AccountLoginResult(
                 new AccountDraft(
@@ -137,10 +162,27 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
         {
             throw;
         }
+        catch (OperationCanceledException exception)
+        {
+            throw new AccountProviderException(
+                "timeout", "The Ely.by refresh did not finish in time.", exception);
+        }
+        catch (AccountProviderException)
+        {
+            throw;
+        }
         catch (HttpRequestException exception)
         {
             throw new AccountProviderException(
-                "unreachable", "The Ely.by authentication service could not be reached.", exception);
+                "unreachable",
+                $"The Ely.by authentication service could not be reached: {exception.Message}",
+                exception);
+        }
+        catch (AuthenticationException exception)
+        {
+            throw new AccountProviderException(
+                "refresh-failed", $"The Ely.by account could not be refreshed: {exception.Message}",
+                exception);
         }
         catch (Exception exception)
         {
@@ -179,9 +221,28 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
             ["scope"] = Scope,
         });
         using var response = await http.PostAsync(TokenEndpoint, content, ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<OAuthTokenResponse>(JsonOptions, ct)
-            ?? throw new JsonException("The token response was empty.");
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = OAuthError(body);
+            throw new AccountProviderException(
+                response.StatusCode == HttpStatusCode.TooManyRequests
+                    ? "rate-limited"
+                    : "refresh-rejected",
+                $"Ely.by rejected the refresh token: HTTP {(int)response.StatusCode}"
+                + (detail is null ? "." : $" ({detail})."));
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<OAuthTokenResponse>(body, JsonOptions)
+                ?? throw new JsonException("The token response was empty.");
+        }
+        catch (JsonException exception)
+        {
+            throw new AccountProviderException(
+                "refresh-failed", "Ely.by returned an unreadable token response.", exception);
+        }
     }
 
     private async Task<ElyByProfileResponse> FetchProfileAsync(
@@ -191,9 +252,43 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
         using var request = new HttpRequestMessage(HttpMethod.Get, ProfileEndpoint);
         request.Headers.Authorization = new("Bearer", accessToken);
         using var response = await http.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ElyByProfileResponse>(JsonOptions, ct)
-            ?? throw new JsonException("The profile response was empty.");
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new AccountProviderException(
+                "profile-unavailable",
+                $"Ely.by profile request failed: HTTP {(int)response.StatusCode}.");
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<ElyByProfileResponse>(body, JsonOptions)
+                ?? throw new JsonException("The profile response was empty.");
+        }
+        catch (JsonException exception)
+        {
+            throw new AccountProviderException(
+                "refresh-failed", "Ely.by returned an unreadable profile response.", exception);
+        }
+    }
+
+    private static string? OAuthError(string body)
+    {
+        try
+        {
+            var error = JsonSerializer.Deserialize<OAuthErrorResponse>(body, JsonOptions);
+            if (!string.IsNullOrWhiteSpace(error?.Error))
+            {
+                return string.IsNullOrWhiteSpace(error.ErrorDescription)
+                    ? error.Error
+                    : $"{error.Error}: {error.ErrorDescription}";
+            }
+        }
+        catch (JsonException)
+        {
+            // A non-JSON error body is not echoed: it may contain transport details or secrets.
+        }
+        return null;
     }
 
     private static async Task ObserveFailureAsync(Task authentication)
@@ -218,6 +313,15 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
 
         [JsonPropertyName("expires_in")]
         public int? ExpiresIn { get; init; }
+    }
+
+    private sealed record OAuthErrorResponse
+    {
+        [JsonPropertyName("error")]
+        public string? Error { get; init; }
+
+        [JsonPropertyName("error_description")]
+        public string? ErrorDescription { get; init; }
     }
 
     private sealed record ElyByProfileResponse

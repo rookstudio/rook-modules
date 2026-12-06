@@ -26,5 +26,6 @@
     <Project Path="tests/Re.Module.Library.Tests/Re.Module.Library.Tests.csproj" />
     <Project Path="tests/Re.Module.Steam.Tests/Re.Module.Steam.Tests.csproj" />
     <Project Path="tests/Re.Module.Netplay.Tests/Re.Module.Netplay.Tests.csproj" />
+    <Project Path="tests/Re.Module.Accounts.Tests/Re.Module.Accounts.Tests.csproj" />
   </Folder>
 </Solution>

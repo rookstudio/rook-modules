@@ -1,0 +1,144 @@
+using FluentAssertions;
+using Re.Abi;
+using Re.Accounts;
+using Re.Module.Accounts;
+using Re.Module.Sdk;
+using Re.Module.Testing;
+using Re.Product;
+
+namespace Re.Module.Accounts.Tests;
+
+/// <summary>Account login must be an interactive, long-running operation. Starting a provider
+/// flow on a headless surface would reach the network and then fail at the missing prompt.</summary>
+public sealed class AccountModuleTests
+{
+    [Fact]
+    public async Task LoginIsDeclaredLongRunning()
+    {
+        await using var host = await AccountHost.StartAsync(interactive: true);
+
+        host.Commands.Single(command => command.Route == "re.accounts/account.login")
+            .Declaration.Execution.Should().Be(CommandExecution.LongRunning);
+    }
+
+    [Fact]
+    public async Task HeadlessProviderLoginRefusesBeforeTheProviderIsCalled()
+    {
+        var provider = new FakeAccountProvider();
+        await using var host = await AccountHost.StartAsync(interactive: false, provider);
+
+        var run = await host.RunAsync("--json", "account", "login", "fake");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain("account.interactive-required");
+        provider.LoginCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task OfflineLoginStillWorksWithoutAPrompt()
+    {
+        await using var host = await AccountHost.StartAsync(interactive: false);
+
+        var run = await host.RunAsync("--json", "account", "login", "offline", "--name", "Steve");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        (await host.Services.Require<AccountRepository>().GetAsync("offline:steve"))
+            .Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ProviderTimeoutBecomesAFailurePayloadInsteadOfAnInterrupt()
+    {
+        var provider = new FakeAccountProvider
+        {
+            OnLogin = _ => Task.FromException<AccountLoginResult>(
+                new TaskCanceledException("provider timeout", new TimeoutException())),
+        };
+        await using var host = await AccountHost.StartAsync(interactive: true, provider);
+
+        var run = await host.RunAsync("--json", "account", "login", "fake");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain("account.timeout");
+        provider.LoginCalls.Should().Be(1);
+    }
+}
+
+internal sealed class AccountHost : IAsyncDisposable
+{
+    private AccountHost(ModuleTestHost host, FakeAccountProvider provider)
+    {
+        Host = host;
+        Provider = provider;
+    }
+
+    public ModuleTestHost Host { get; }
+
+    public FakeAccountProvider Provider { get; }
+
+    public IReadOnlyList<ModuleCommand> Commands => Host.Commands;
+
+    public ModuleServices Services => Host.Services;
+
+    public static async Task<AccountHost> StartAsync(
+        bool interactive,
+        FakeAccountProvider? provider = null)
+    {
+        provider ??= new FakeAccountProvider();
+        var accounts = new TestAccounts();
+        accounts.Providers.Register(provider);
+        var services = new ModuleServices();
+        services.Provide<IStore>(accounts.Store);
+        accounts.ProvideTo(services);
+
+        var prompt = new TestPrompt { IsInteractive = interactive };
+        var host = await ModuleTestHost.StartAsync(
+            new AccountsModule(),
+            new ModuleTestHostOptions
+            {
+                Services = services,
+                Prompt = prompt,
+                MachineReadable = true,
+            });
+        return new AccountHost(host, provider);
+    }
+
+    public Task<ModuleRun> RunAsync(params string[] args) => Host.RunAsync(args);
+
+    public ValueTask DisposeAsync() => Host.DisposeAsync();
+}
+
+internal sealed class FakeAccountProvider : IAccountProvider
+{
+    public string Id => "fake";
+
+    public string DisplayName => "Fake";
+
+    public IReadOnlyCollection<string> Capabilities => ["minecraft:java"];
+
+    public int LoginCalls { get; private set; }
+
+    public Func<CancellationToken, Task<AccountLoginResult>>? OnLogin { get; init; }
+
+    public Func<Account, AccountCredential, CancellationToken, Task<AccountLoginResult>>?
+        OnRefresh { get; init; }
+
+    public Task<AccountLoginResult> LoginAsync(
+        AccountLoginRequest request,
+        CancellationToken ct = default)
+    {
+        LoginCalls++;
+        return OnLogin?.Invoke(ct) ?? Task.FromResult(Result());
+    }
+
+    public Task<AccountLoginResult> RefreshAsync(
+        Account account,
+        AccountCredential current,
+        CancellationToken ct = default) =>
+        OnRefresh?.Invoke(account, current, ct) ?? Task.FromResult(Result());
+
+    private static AccountLoginResult Result() =>
+        new(
+            new AccountDraft("fake:one", "Fake User", "fake-profile"),
+            new AccountCredential { AccessToken = "access", RefreshToken = "refresh" });
+}

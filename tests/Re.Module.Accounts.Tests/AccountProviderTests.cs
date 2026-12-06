@@ -1,0 +1,140 @@
+using System.Net;
+using System.Text;
+using FluentAssertions;
+using Re.Accounts;
+using Re.Accounts.ElyBy;
+using Re.Accounts.Microsoft;
+using Re.Module.Testing;
+
+namespace Re.Module.Accounts.Tests;
+
+public sealed class AccountProviderTests
+{
+    [Fact]
+    public async Task ElyByRefreshKeepsHttpStatusAndOAuthErrorDetail()
+    {
+        var handler = new TestHttpHandler();
+        handler.Map(
+            request => request.Method == HttpMethod.Post
+                && request.RequestUri == new Uri("https://account.ely.by/api/oauth2/v1/token"),
+            _ => Json(
+                HttpStatusCode.Unauthorized,
+                """{"error":"invalid_grant","error_description":"refresh token expired"}"""));
+        var provider = new ElyByAccountProvider(handler.CreateClient(), "client");
+
+        var exception = await FluentActions.Awaiting(() => provider.RefreshAsync(
+                Account(),
+                new AccountCredential { AccessToken = "old", RefreshToken = "refresh" }))
+            .Should().ThrowAsync<AccountProviderException>();
+
+        exception.Which.Code.Should().Be("refresh-rejected");
+        exception.Which.Message.Should().Contain("401")
+            .And.Contain("invalid_grant")
+            .And.Contain("refresh token expired");
+    }
+
+    [Fact]
+    public async Task ElyByRefreshRejectsAProfileWithoutAUuid()
+    {
+        var handler = new TestHttpHandler();
+        handler.Map(
+            request => request.Method == HttpMethod.Post
+                && request.RequestUri == new Uri("https://account.ely.by/api/oauth2/v1/token"),
+            _ => Json(
+                HttpStatusCode.OK,
+                """{"access_token":"access","refresh_token":"refresh","expires_in":3600}"""));
+        handler.Map(
+            request => request.Method == HttpMethod.Get
+                && request.RequestUri == new Uri("https://account.ely.by/api/account/v1/info"),
+            _ => Json(
+                HttpStatusCode.OK,
+                """{"id":42,"username":"Steve","uuid":null}"""));
+        var provider = new ElyByAccountProvider(handler.CreateClient(), "client");
+
+        var exception = await FluentActions.Awaiting(() => provider.RefreshAsync(
+                Account(),
+                new AccountCredential { AccessToken = "old", RefreshToken = "refresh" }))
+            .Should().ThrowAsync<AccountProviderException>();
+
+        exception.Which.Code.Should().Be("refresh-incomplete");
+        exception.Which.Message.Should().Contain("UUID");
+    }
+
+    [Fact]
+    public async Task MicrosoftRefreshReportsRateLimitAndOAuthDescription()
+    {
+        var handler = new TestHttpHandler();
+        handler.Map(
+            request => request.Method == HttpMethod.Post
+                && request.RequestUri == new Uri(
+                    "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"),
+            _ => Json(
+                HttpStatusCode.TooManyRequests,
+                """{"error":"temporarily_unavailable","error_description":"try later"}"""));
+        var provider = new MicrosoftAccountProvider(handler.CreateClient(), "client");
+
+        var exception = await FluentActions.Awaiting(() => provider.RefreshAsync(
+                Account(provider: AccountProviders.Microsoft),
+                new AccountCredential { AccessToken = "old", RefreshToken = "refresh" }))
+            .Should().ThrowAsync<AccountProviderException>();
+
+        exception.Which.Code.Should().Be("rate-limited");
+        exception.Which.Message.Should().Contain("429")
+            .And.Contain("temporarily_unavailable")
+            .And.Contain("try later");
+    }
+
+    [Fact]
+    public async Task RefreshRefusesAProviderProfileThatChangedIdentity()
+    {
+        var accounts = new TestAccounts();
+        var provider = new FakeAccountProvider
+        {
+            OnRefresh = (_, _, _) => Task.FromResult(
+                new AccountLoginResult(
+                    new AccountDraft("fake:one", "Fake User", "different-profile"),
+                    new AccountCredential { AccessToken = "new", RefreshToken = "new-refresh" })),
+        };
+        accounts.Providers.Register(provider);
+        var handle = await accounts.Vault.StoreAsync(
+            AccountCredentialCodec.Serialize(new AccountCredential
+            {
+                AccessToken = "old",
+                RefreshToken = "old-refresh",
+            }));
+        var account = new Account
+        {
+            Id = "fake:one",
+            Provider = "fake",
+            Username = "Fake User",
+            ProfileId = "original-profile",
+            CredentialHandle = handle.Value,
+        };
+        await accounts.Repository.SaveAsync(account);
+
+        var exception = await FluentActions.Awaiting(
+                () => accounts.Service.RefreshAsync(account))
+            .Should().ThrowAsync<AccountProviderException>();
+
+        exception.Which.Code.Should().Be("identity-mismatch");
+        var stored = await accounts.Repository.GetAsync(account.Id);
+        stored.Should().NotBeNull();
+        stored!.ProfileId.Should().Be("original-profile");
+        stored.CredentialHandle.Should().Be(handle.Value);
+    }
+
+    private static Account Account(string provider = AccountProviders.ElyBy) => new()
+    {
+        Id = $"{provider}:one",
+        Provider = provider,
+        Username = "Old Name",
+        ProfileId = Guid.NewGuid().ToString(),
+        CredentialHandle = "handle",
+    };
+
+    private static HttpResponseMessage Json(HttpStatusCode status, string json) =>
+        new(status)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+}

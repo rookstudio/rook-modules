@@ -1,4 +1,4 @@
-using System.Net.Http.Json;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Re.Accounts;
@@ -68,21 +68,34 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
         {
             return FromSession(await authentication);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException exception)
+        {
+            throw new AccountProviderException(
+                "timeout",
+                "Microsoft sign-in timed out. Start a new device-code login.",
+                exception);
         }
         catch (HttpRequestException exception)
         {
             throw new AccountProviderException(
-                "unreachable", "The Microsoft authentication service could not be reached.", exception);
+                "unreachable",
+                $"The Microsoft authentication service could not be reached: {exception.Message}",
+                exception);
         }
         catch (AuthenticationException exception)
         {
             throw new AccountProviderException(
                 "authentication-failed",
-                "Microsoft sign-in did not complete. Start a new device-code login.",
+                $"Microsoft sign-in did not complete: {exception.Message}",
                 exception);
+        }
+        catch (AccountProviderException)
+        {
+            throw;
         }
         catch (Exception exception)
         {
@@ -113,6 +126,18 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
             var xsts = await exchanger.AuthorizeWithXstsAsync(xbox.Token, ct);
             var minecraft = await exchanger.LoginWithXboxAsync(xsts, ct);
             var profile = await exchanger.GetProfileAsync(minecraft.AccessToken, ct);
+            if (string.IsNullOrWhiteSpace(profile.Id))
+            {
+                throw new AccountProviderException(
+                    "refresh-incomplete",
+                    "Microsoft returned no profile id for the refreshed account. Sign in again.");
+            }
+            if (string.IsNullOrWhiteSpace(profile.Name))
+            {
+                throw new AccountProviderException(
+                    "refresh-incomplete",
+                    "Microsoft returned no username for the refreshed account. Sign in again.");
+            }
 
             return new AccountLoginResult(
                 new AccountDraft(
@@ -137,10 +162,28 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
         {
             throw;
         }
+        catch (OperationCanceledException exception)
+        {
+            throw new AccountProviderException(
+                "timeout", "The Microsoft refresh did not finish in time.", exception);
+        }
+        catch (AccountProviderException)
+        {
+            throw;
+        }
         catch (HttpRequestException exception)
         {
             throw new AccountProviderException(
-                "unreachable", "The Microsoft authentication service could not be reached.", exception);
+                "unreachable",
+                $"The Microsoft authentication service could not be reached: {exception.Message}",
+                exception);
+        }
+        catch (AuthenticationException exception)
+        {
+            throw new AccountProviderException(
+                "refresh-failed",
+                $"The Microsoft account could not be refreshed: {exception.Message}",
+                exception);
         }
         catch (Exception exception)
         {
@@ -179,9 +222,47 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
             ["scope"] = "XboxLive.signin offline_access",
         });
         using var response = await http.PostAsync(TokenEndpoint, content, ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<OAuthTokenResponse>(JsonOptions, ct)
-            ?? throw new JsonException("The token response was empty.");
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var detail = OAuthError(body);
+            throw new AccountProviderException(
+                response.StatusCode == HttpStatusCode.TooManyRequests
+                    ? "rate-limited"
+                    : "refresh-rejected",
+                $"Microsoft rejected the refresh token: HTTP {(int)response.StatusCode}"
+                + (detail is null ? "." : $" ({detail})."));
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<OAuthTokenResponse>(body, JsonOptions)
+                ?? throw new JsonException("The token response was empty.");
+        }
+        catch (JsonException exception)
+        {
+            throw new AccountProviderException(
+                "refresh-failed", "Microsoft returned an unreadable token response.", exception);
+        }
+    }
+
+    private static string? OAuthError(string body)
+    {
+        try
+        {
+            var error = JsonSerializer.Deserialize<OAuthErrorResponse>(body, JsonOptions);
+            if (!string.IsNullOrWhiteSpace(error?.Error))
+            {
+                return string.IsNullOrWhiteSpace(error.ErrorDescription)
+                    ? error.Error
+                    : $"{error.Error}: {error.ErrorDescription}";
+            }
+        }
+        catch (JsonException)
+        {
+            // A non-JSON error body is not echoed: it may contain transport details or secrets.
+        }
+        return null;
     }
 
     private static async Task ObserveFailureAsync(Task authentication)
@@ -203,5 +284,14 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
 
         [JsonPropertyName("refresh_token")]
         public string? RefreshToken { get; init; }
+    }
+
+    private sealed record OAuthErrorResponse
+    {
+        [JsonPropertyName("error")]
+        public string? Error { get; init; }
+
+        [JsonPropertyName("error_description")]
+        public string? ErrorDescription { get; init; }
     }
 }
