@@ -18,6 +18,38 @@ public sealed class NetplayModuleTests
             "re.product/party.join");
     }
 
+
+    [Fact]
+    public async Task Host_WithoutPortAndAdapter_RefusesClearly()
+    {
+        await using var host = await ModuleTestHost.StartAsync(new NetplayModule());
+
+        var run = await host.RunAsync("party", "host", "--game", "unknown", "--yes");
+
+        run.Succeeded.Should().BeFalse();
+        run.StandardOutput.Should().Contain("No netplay adapter");
+    }
+
+    [Fact]
+    public async Task Join_WithLaunchAndNoAdapter_RefusesBeforeStartingTheSidecar()
+    {
+        await using var host = await ModuleTestHost.StartAsync(new NetplayModule());
+        var code = PartyCodec.Encode(new PartyInvite(
+            Version: 1,
+            SessionId: "0123456789abcdef",
+            GameId: "unknown",
+            Port: 25565,
+            EndpointTicket: "endpoint" + new string('a', 128),
+            Token: "token-token-token-token-token",
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Transport: "iroh"));
+
+        var run = await host.RunAsync("party", "join", code, "--launch", "--yes");
+
+        run.Succeeded.Should().BeFalse();
+        run.StandardOutput.Should().Contain("No netplay adapter");
+    }
+
     [Fact]
     public async Task Host_WithoutConsent_RefusesBeforeStartingTheSidecar()
     {

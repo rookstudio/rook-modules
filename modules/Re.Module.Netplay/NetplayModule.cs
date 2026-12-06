@@ -30,6 +30,9 @@ public sealed class NetplayModule : ILauncherModule
         var process = new RookNetProcess(sessions, new RookNetBinary(environment));
         builder.AddPlugin(
             NetplayProductPlugin.Id,
-            new NetplayProductPlugin(new NetplayOperations(process, console)));
+            new NetplayProductPlugin(new NetplayOperations(
+                process,
+                services.Require<NetplayGameRegistry>(),
+                console)));
     }
 }

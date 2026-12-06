@@ -44,12 +44,13 @@ The netplay provider's source entry and package are prepared under
 index before `rl module registry install netplay` resolves by default. Once installed:
 
 ```bash
-rl party host 25565 --game example-game --yes   # in one terminal
-rl party join RLPARTY1:... --yes                 # in another
+rl party host --game minecraft --yes             # discovers the LAN world
+rl party join RLPARTY1:... --launch --yes        # starts the selected instance
 ```
 
-`rl party host` prints the code and stays in the foreground; `join` prints a local address to enter
-in the game. The package carries the `rook-net` sidecar under `net/`; build it with
+`rl party host` prints the code and stays in the foreground; `join --launch` starts the selected
+instance at the local proxy address. Without `--launch`, `join` prints the address to enter
+manually. The package carries the `rook-net` sidecar under `net/`; build it with
 `scripts/build-net.sh` before packaging.
 
 The Steam module adds a command root and one home-screen card per installed game, so `rl status`
