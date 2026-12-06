@@ -6,6 +6,7 @@ currently owns the account providers, the generic Steam surface and the local ga
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
+- `netplay` — host or join one TCP game port through an iroh tunnel and an `RLPARTY1` invite.
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
   recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
   read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
@@ -37,6 +38,19 @@ The local library is published under the `Local game library` child registry:
 ```bash
 rl module registry install library
 ```
+
+The netplay provider's source entry and package are prepared under
+`registries/netplay`; the central registry still needs the corresponding child entry and signed
+index before `rl module registry install netplay` resolves by default. Once installed:
+
+```bash
+rl party host 25565 --game example-game --yes   # in one terminal
+rl party join RLPARTY1:... --yes                 # in another
+```
+
+`rl party host` prints the code and stays in the foreground; `join` prints a local address to enter
+in the game. The package carries the `rook-net` sidecar under `net/`; build it with
+`scripts/build-net.sh` before packaging.
 
 The Steam module adds a command root and one home-screen card per installed game, so `rl status`
 and `rl overview` list Steam titles like any other game:

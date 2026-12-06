@@ -6,3 +6,6 @@ libs/_release/
 # Build output
 **/bin/
 **/obj/
+
+# Rust sidecar build output
+net/target/

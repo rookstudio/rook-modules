@@ -1,0 +1,277 @@
+use std::future::Future;
+use std::io::Write;
+use std::time::Duration;
+
+use anyhow::{anyhow, bail, Context, Result};
+use iroh::{
+    endpoint::{presets, Connection},
+    Endpoint,
+};
+use iroh_tickets::{endpoint::EndpointTicket, Ticket};
+use serde_json::json;
+use tokio::io::AsyncWriteExt;
+use tokio::net::{TcpListener, TcpStream};
+
+const ALPN: &[u8] = b"rook/net/1";
+const CONTROL_PREFIX: &str = "ROOKNET1";
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("host") => host(Options::parse(&args[1..])?).await,
+        Some("join") => join(Options::parse(&args[1..])?).await,
+        Some("--help" | "-h") | None => {
+            usage();
+            Ok(())
+        }
+        Some(other) => bail!("unknown command '{other}' (expected host or join)"),
+    }
+}
+
+fn usage() {
+    eprintln!(
+        "rook-net host --port <game-port> [--ttl <seconds>]\n\
+         rook-net join --ticket <endpoint-ticket> [--local-port <port>] [--ttl <seconds>]\n\
+         The session token is read from ROOK_NET_TOKEN (or --token for a manual run)."
+    );
+}
+
+#[derive(Debug, Default)]
+struct Options {
+    port: Option<u16>,
+    token: Option<String>,
+    ticket: Option<String>,
+    local_port: u16,
+    ttl: Option<Duration>,
+}
+
+impl Options {
+    fn parse(args: &[String]) -> Result<Self> {
+        let mut options = Options::default();
+        let mut index = 0;
+        while index < args.len() {
+            let flag = args[index].as_str();
+            let value = args
+                .get(index + 1)
+                .ok_or_else(|| anyhow!("{flag} needs a value"))?;
+            match flag {
+                "--port" => options.port = Some(value.parse()?),
+                "--token" => options.token = Some(value.clone()),
+                "--ticket" => options.ticket = Some(value.clone()),
+                "--local-port" => options.local_port = value.parse()?,
+                "--ttl" => {
+                    let seconds: u64 = value.parse()?;
+                    options.ttl = (seconds > 0).then(|| Duration::from_secs(seconds));
+                }
+                other => bail!("unknown option '{other}'"),
+            }
+            index += 2;
+        }
+        Ok(options)
+    }
+
+    fn token(&self) -> Result<String> {
+        self.token
+            .clone()
+            .or_else(|| std::env::var("ROOK_NET_TOKEN").ok())
+            .filter(|token| !token.is_empty())
+            .ok_or_else(|| anyhow!("ROOK_NET_TOKEN (or --token) is required"))
+    }
+}
+
+async fn host(options: Options) -> Result<()> {
+    let port = options.port.ok_or_else(|| anyhow!("--port is required"))?;
+    let token = options.token()?;
+
+    let endpoint = Endpoint::builder(presets::N0)
+        .alpns(vec![ALPN.to_vec()])
+        .bind()
+        .await
+        .context("bind iroh endpoint")?;
+    endpoint.online().await;
+
+    let ticket = EndpointTicket::new(endpoint.addr()).encode_string();
+    print_event(json!({
+        "event": "hosting",
+        "ticket": ticket,
+        "endpointId": endpoint.id().to_string(),
+    }))?;
+
+    let accept = async {
+        while let Some(incoming) = endpoint.accept().await {
+            let token = token.clone();
+            tokio::spawn(async move {
+                match incoming.await {
+                    Ok(connection) => {
+                        if let Err(error) = serve(connection, port, token).await {
+                            eprintln!("rook-net: guest closed: {error:#}");
+                        }
+                    }
+                    Err(error) => eprintln!("rook-net: accept failed: {error:#}"),
+                }
+            });
+        }
+    };
+
+    wait_or_ttl(accept, options.ttl).await;
+    endpoint.close().await;
+    print_event(json!({"event": "stopped"}))?;
+    Ok(())
+}
+
+async fn join(options: Options) -> Result<()> {
+    let token = options.token()?;
+    let ticket = options
+        .ticket
+        .as_deref()
+        .ok_or_else(|| anyhow!("--ticket is required"))?;
+    let ticket: EndpointTicket = ticket.parse().context("parse endpoint ticket")?;
+
+    let endpoint = Endpoint::bind(presets::N0)
+        .await
+        .context("bind iroh endpoint")?;
+    let connection = endpoint
+        .connect(ticket.endpoint_addr().clone(), ALPN)
+        .await
+        .context("connect to host")?;
+
+    let (mut send, mut recv) = connection.open_bi().await?;
+    send.write_all(format!("{CONTROL_PREFIX} {token}\n").as_bytes())
+        .await?;
+    send.finish()?;
+    let mut answer = [0u8; 3];
+    recv.read_exact(&mut answer).await?;
+    if &answer != b"OK\n" {
+        bail!("host rejected the session token");
+    }
+
+    let listener = TcpListener::bind(("127.0.0.1", options.local_port))
+        .await
+        .context("bind local proxy")?;
+    let local_port = listener.local_addr()?.port();
+    print_event(json!({"event": "joined", "localPort": local_port}))?;
+
+    let accept = async {
+        loop {
+            match listener.accept().await {
+                Ok((tcp, _)) => {
+                    let connection = connection.clone();
+                    tokio::spawn(async move {
+                        if let Err(error) = forward(tcp, connection).await {
+                            eprintln!("rook-net: proxy failed: {error:#}");
+                        }
+                    });
+                }
+                Err(error) => {
+                    eprintln!("rook-net: local accept failed: {error:#}");
+                    break;
+                }
+            }
+        }
+    };
+
+    wait_or_ttl(accept, options.ttl).await;
+    connection.close(0u32.into(), b"rook-net done");
+    endpoint.close().await;
+    print_event(json!({"event": "stopped"}))?;
+    Ok(())
+}
+
+async fn wait_or_ttl<F>(work: F, ttl: Option<Duration>)
+where
+    F: Future<Output = ()>,
+{
+    tokio::select! {
+        _ = work => {}
+        _ = tokio::signal::ctrl_c() => {}
+        _ = async {
+            if let Some(ttl) = ttl {
+                tokio::time::sleep(ttl).await;
+            } else {
+                std::future::pending::<()>().await;
+            }
+        } => {}
+    }
+}
+
+async fn serve(connection: Connection, port: u16, token: String) -> Result<()> {
+    let (mut send, mut recv) = connection.accept_bi().await?;
+    let control = recv.read_to_end(512).await?;
+    let line = String::from_utf8_lossy(&control);
+    let accepted = line
+        .trim_end()
+        .strip_prefix(CONTROL_PREFIX)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .is_some_and(|candidate| candidate == token);
+    if !accepted {
+        send.write_all(b"NO\n").await?;
+        send.finish()?;
+        bail!("token mismatch");
+    }
+    send.write_all(b"OK\n").await?;
+    send.finish()?;
+
+    loop {
+        let (send, recv) = match connection.accept_bi().await {
+            Ok(stream) => stream,
+            Err(_) => break,
+        };
+        tokio::spawn(async move {
+            if let Err(error) = pipe_to_game(send, recv, port).await {
+                eprintln!("rook-net: stream closed: {error:#}");
+            }
+        });
+    }
+    Ok(())
+}
+
+async fn pipe_to_game(
+    mut send: iroh::endpoint::SendStream,
+    mut recv: iroh::endpoint::RecvStream,
+    port: u16,
+) -> Result<()> {
+    let tcp = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .with_context(|| format!("connect to 127.0.0.1:{port}"))?;
+    let (mut tcp_read, mut tcp_write) = tcp.into_split();
+    let up = tokio::spawn(async move {
+        let result = tokio::io::copy(&mut tcp_read, &mut send).await;
+        let _ = send.finish();
+        result
+    });
+    let down = tokio::spawn(async move {
+        let result = tokio::io::copy(&mut recv, &mut tcp_write).await;
+        let _ = tcp_write.shutdown().await;
+        result
+    });
+    let (up, down) = tokio::join!(up, down);
+    up??;
+    down??;
+    Ok(())
+}
+
+async fn forward(tcp: TcpStream, connection: Connection) -> Result<()> {
+    let (mut send, mut recv) = connection.open_bi().await?;
+    let (mut tcp_read, mut tcp_write) = tcp.into_split();
+    let up = tokio::spawn(async move {
+        let result = tokio::io::copy(&mut tcp_read, &mut send).await;
+        let _ = send.finish();
+        result
+    });
+    let down = tokio::spawn(async move {
+        let result = tokio::io::copy(&mut recv, &mut tcp_write).await;
+        let _ = tcp_write.shutdown().await;
+        result
+    });
+    let (up, down) = tokio::join!(up, down);
+    up??;
+    down??;
+    Ok(())
+}
+
+fn print_event(value: serde_json::Value) -> Result<()> {
+    println!("{value}");
+    std::io::stdout().flush()?;
+    Ok(())
+}

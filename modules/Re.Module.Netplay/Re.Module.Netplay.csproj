@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ModuleProject>true</ModuleProject>
+    <AssemblyName>Re.Module.Netplay</AssemblyName>
+    <RootNamespace>Re.Module.Netplay</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Re.Module.Netplay.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Re.Product" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Application\Re.Application.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Vocab.Core\Re.Vocab.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- A development build of the sidecar is copied when present. Packaging builds it with
+         scripts/build-net.sh; a missing binary is a clear runtime error, never a silent fallback. -->
+    <RookNetConfiguration Condition="'$(RookNetConfiguration)' == ''">release</RookNetConfiguration>
+    <RookNetSidecarRoot>$(MSBuildThisFileDirectory)../../net/target/$(RookNetConfiguration)/</RookNetSidecarRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <RookNetSidecar Include="$(RookNetSidecarRoot)rook-net" Condition="Exists('$(RookNetSidecarRoot)rook-net')" />
+    <RookNetSidecar Include="$(RookNetSidecarRoot)rook-net.exe" Condition="Exists('$(RookNetSidecarRoot)rook-net.exe')" />
+  </ItemGroup>
+  <Target Name="CopyRookNetSidecar" AfterTargets="Build" Condition="'@(RookNetSidecar)' != ''">
+    <Copy SourceFiles="@(RookNetSidecar)" DestinationFolder="$(OutDir)net" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyRookNetSidecarToPublish" AfterTargets="Publish" Condition="'@(RookNetSidecar)' != ''">
+    <Copy SourceFiles="@(RookNetSidecar)" DestinationFolder="$(PublishDir)net" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

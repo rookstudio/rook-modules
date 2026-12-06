@@ -1,0 +1,13 @@
+[package]
+name = "rook-net"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Rook netplay sidecar: a userspace TCP tunnel over iroh"
+
+[dependencies]
+anyhow = "1"
+iroh = "1.6"
+iroh-tickets = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }

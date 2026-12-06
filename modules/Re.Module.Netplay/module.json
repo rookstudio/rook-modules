@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "distribution": "registry",
+  "version": "2.0.0",
+  "id": "netplay",
+  "assembly": "Re.Module.Netplay.dll",
+  "entry": "Re.Module.Netplay.NetplayModule",
+  "minHostApi": 2,
+  "capabilities": [
+    "netplay:host",
+    "netplay:join"
+  ]
+}

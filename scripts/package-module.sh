@@ -213,6 +213,12 @@ pack() {
   fi
   dotnet publish "$project" "${publish_args[@]}"
   find "$stage/modules/$id" -type f \( -name '*.pdb' -o -name '*.xml' \) -delete
+  if [ "$id" = netplay ] \
+      && [ ! -f "$stage/modules/$id/net/rook-net" ] \
+      && [ ! -f "$stage/modules/$id/net/rook-net.exe" ]; then
+    printf 'package-module: %s has no rook-net sidecar; run scripts/build-net.sh first\n' "$id" >&2
+    exit 1
+  fi
 }
 
 for id in "${ids[@]}"; do

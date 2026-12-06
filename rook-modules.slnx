@@ -12,6 +12,9 @@
   <Folder Name="/modules/steam/">
     <Project Path="modules/Re.Module.Steam/Re.Module.Steam.csproj" />
   </Folder>
+  <Folder Name="/modules/netplay/">
+    <Project Path="modules/Re.Module.Netplay/Re.Module.Netplay.csproj" />
+  </Folder>
   <Folder Name="/src/" />
   <Folder Name="/src/Re.Accounts.ElyBy/">
     <Project Path="src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj" />
@@ -22,5 +25,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Re.Module.Library.Tests/Re.Module.Library.Tests.csproj" />
     <Project Path="tests/Re.Module.Steam.Tests/Re.Module.Steam.Tests.csproj" />
+    <Project Path="tests/Re.Module.Netplay.Tests/Re.Module.Netplay.Tests.csproj" />
   </Folder>
 </Solution>
