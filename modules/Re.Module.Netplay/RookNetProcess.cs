@@ -159,6 +159,8 @@ internal sealed class RookNetProcess(
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["ROOK_NET_TOKEN"] = token,
+                    ["ROOK_NET_PARENT_PID"] = Environment.ProcessId.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture),
                 })
             {
                 Censor = new Dictionary<string, string>(StringComparer.Ordinal)

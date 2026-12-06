@@ -214,19 +214,30 @@ pack() {
   dotnet publish "$project" "${publish_args[@]}"
   find "$stage/modules/$id" -type f \( -name '*.pdb' -o -name '*.xml' \) -delete
   if [ "$id" = netplay ]; then
-    [ -f "$stage/modules/$id/net/rook-net" ] || {
-      printf 'package-module: %s has no Linux rook-net sidecar; run scripts/build-net.sh first\n' \
-        "$id" >&2
-      exit 1
-    }
-    if [ ! -f "$stage/modules/$id/net/rook-net.exe" ] \
-        && [ "${RL_NET_ALLOW_LINUX_ONLY:-0}" != 1 ]; then
-      printf 'package-module: %s has no Windows rook-net.exe sidecar; build the MSVC target\n' \
-        "$id" >&2
-      printf '  or set RL_NET_ALLOW_LINUX_ONLY=1 for a deliberately Linux-only development package\n' \
-        >&2
-      exit 1
-    fi
+    case "$rid" in
+      win-*)
+        [ -f "$stage/modules/$id/net/rook-net.exe" ] || {
+          printf 'package-module: %s has no Windows rook-net.exe sidecar; build the MSVC target\n' \
+            "$id" >&2
+          exit 1
+        }
+        ;;
+      *)
+        [ -f "$stage/modules/$id/net/rook-net" ] || {
+          printf 'package-module: %s has no Linux rook-net sidecar; run scripts/build-net.sh first\n' \
+            "$id" >&2
+          exit 1
+        }
+        if [ ! -f "$stage/modules/$id/net/rook-net.exe" ] \
+            && [ "${RL_NET_ALLOW_LINUX_ONLY:-0}" != 1 ]; then
+          printf 'package-module: %s has no Windows rook-net.exe sidecar; build the MSVC target\n' \
+            "$id" >&2
+          printf '  or set RL_NET_ALLOW_LINUX_ONLY=1 for a deliberately Linux-only development package\n' \
+            >&2
+          exit 1
+        fi
+        ;;
+    esac
   fi
 }
 

@@ -129,9 +129,10 @@ async fn host(options: Options) -> Result<()> {
                 }
             });
         }
+        Ok(())
     };
 
-    wait_or_ttl(accept, options.ttl).await;
+    wait_or_ttl(accept, options.ttl).await?;
     endpoint.close().await;
     print_event(json!({"event": "stopped"}))?;
     Ok(())
@@ -188,34 +189,86 @@ async fn join(options: Options) -> Result<()> {
                     });
                 }
                 Err(error) => {
-                    eprintln!("rook-net: local accept failed: {error:#}");
-                    break;
+                    return Err(anyhow!("local accept failed: {error}"));
                 }
             }
         }
     };
+    let session = async {
+        tokio::select! {
+            result = accept => result,
+            _ = connection.closed() => {
+                eprintln!("rook-net: host closed the tunnel");
+                Ok(())
+            }
+        }
+    };
 
-    wait_or_ttl(accept, options.ttl).await;
+    let result = wait_or_ttl(session, options.ttl).await;
     connection.close(0u32.into(), b"rook-net done");
     endpoint.close().await;
     print_event(json!({"event": "stopped"}))?;
-    Ok(())
+    result
 }
 
-async fn wait_or_ttl<F>(work: F, ttl: Option<Duration>)
+async fn wait_or_ttl<F>(work: F, ttl: Option<Duration>) -> Result<()>
 where
-    F: Future<Output = ()>,
+    F: Future<Output = Result<()>>,
 {
     tokio::select! {
-        _ = work => {}
-        _ = tokio::signal::ctrl_c() => {}
+        result = work => result,
+        _ = tokio::signal::ctrl_c() => Ok(()),
         _ = async {
             if let Some(ttl) = ttl {
                 tokio::time::sleep(ttl).await;
             } else {
                 std::future::pending::<()>().await;
             }
-        } => {}
+        } => Ok(()),
+        _ = wait_for_parent_exit() => {
+            eprintln!("rook-net: launcher process exited");
+            Ok(())
+        }
+    }
+}
+
+async fn wait_for_parent_exit() {
+    let Some(pid) = std::env::var("ROOK_NET_PARENT_PID")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+    else {
+        std::future::pending::<()>().await;
+        return;
+    };
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if !parent_alive(pid) {
+            return;
+        }
+    }
+}
+
+#[cfg(unix)]
+fn parent_alive(pid: u32) -> bool {
+    unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+}
+
+#[cfg(windows)]
+fn parent_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let mut exit_code = 0u32;
+        let ok = GetExitCodeProcess(handle, &mut exit_code);
+        CloseHandle(handle);
+        ok != 0 && exit_code == STILL_ACTIVE as u32
     }
 }
 

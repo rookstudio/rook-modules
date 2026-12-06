@@ -58,13 +58,21 @@ internal sealed class NetplayOperations(
 
             console.WriteLine($"Waiting for {input.Game} to open a LAN world...");
             NetplayHostEndpoint? endpoint;
-            try
+            using (var discovery = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                endpoint = await game.DiscoverHostAsync(ct).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                return ProductCommandResult.Failure(exception.Message);
+                discovery.CancelAfter(NetplayDiscoveryTimeout);
+                try
+                {
+                    endpoint = await game.DiscoverHostAsync(discovery.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    endpoint = null;
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    return ProductCommandResult.Failure(exception.Message);
+                }
             }
             if (endpoint is null)
             {

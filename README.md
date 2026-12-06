@@ -39,10 +39,9 @@ The local library is published under the `Local game library` child registry:
 rl module registry install library
 ```
 
-The netplay provider's source entry and package are prepared under `registries/netplay` and staged
-in `rook-registry`; a signed root-index release is still required before
-`rl module registry install netplay` resolves by default. The Windows sidecar is cross-built and
-Wine-smoke-tested; a native Windows game run remains open. Once installed:
+The netplay provider's source entry and package are staged in `rook-registry` and included in the
+signed official index. The Windows sidecar is cross-built and exercised by native Windows CI; a
+native Windows game-client run remains open. Install it with:
 
 ```bash
 rl party host --game minecraft --yes             # discovers the LAN world
