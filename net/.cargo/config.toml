@@ -1,0 +1,4 @@
+# Ship a self-contained Windows sidecar: no VCRUNTIME140.dll or UCRT DLL dependency.
+# The MSVC target defaults to the dynamic CRT, which a clean Windows host may not have.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

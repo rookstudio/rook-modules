@@ -39,6 +39,7 @@ cd rook-modules/net
 ../scripts/build-net.sh --locked
 
 # Windows x64 binary, cross-built from Linux; the module packages it as net/rook-net.exe.
+# .cargo/config.toml selects the static CRT, so the executable needs no VCRUNTIME140.dll.
 cargo xwin build --release --locked --target x86_64-pc-windows-msvc
 ```
 
