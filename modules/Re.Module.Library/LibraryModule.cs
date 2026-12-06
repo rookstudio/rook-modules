@@ -1,6 +1,7 @@
 using Re.Abi;
 using Re.Application.Operations;
 using Re.Module.Sdk;
+using Re.Product;
 
 [assembly: LauncherModuleContract(ModuleContract.Version)]
 
@@ -31,7 +32,8 @@ public sealed class LibraryModule : ILauncherModule
         var managedComponents = new ManagedComponentRepository(store);
         var installRecords = new LibraryInstallRepository(store);
         var sessions = new LibrarySessionRepository(store);
-        var supervisor = new LibrarySessionSupervisor(repository, sessions);
+        var supervisor = new LibrarySessionSupervisor(
+            repository, sessions, builder.Services.Find<IPlayTracker>());
         var daemon = builder.Services.Find<DaemonGateway>();
         var options = builder.Services.Find<ModuleOptions>()
             ?? new ModuleOptions(

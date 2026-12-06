@@ -1,13 +1,16 @@
 # Rook Modules
 
 Official non-game modules for Rook, published independently from the base launcher. This repository
-currently owns the account providers, the generic Steam surface and the local game library:
+currently owns the account providers, the generic Steam surface, the local game library, netplay
+and optional Discord Rich Presence:
 
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
   daemon-owned sessions and a `RLPARTY1` invite.
+- `discord` — publish the current platform play session to Discord Rich Presence through the
+  local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
   recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
   read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
@@ -39,6 +42,27 @@ The local library is published under the `Local game library` child registry:
 ```bash
 rl module registry install library
 ```
+
+The `discord` module publishes the active game from the platform play ledger. It needs a public
+Discord application id (the application id is not a secret) and the launcher daemon:
+
+```bash
+# Development build: the staged archive is unsigned until the release key runs.
+rl module install ./rook-modules/registries/discord/packages/discord-1.0.0.tar.gz --replace
+
+# After the signed central index is rebuilt with the Discord child registry:
+rl module registry install discord
+rl discord enable 123456789012345678   # Discord Developer Portal -> Application ID
+rl discord status
+rl discord disable
+```
+
+The module speaks Discord's local IPC directly. It sets `details`/`state`/`start` from the current
+session and publishes a neutral launcher activity when no game is running; disabling the module
+clears the activity. It does not request OAuth scopes, join secrets, party invites, assets or the
+Social SDK. The daemon is the publisher, so a one-shot CLI
+does not need to stay alive. `RL_DISCORD_CLIENT_ID` and `RL_DISCORD_ENABLED` are deployment
+overrides; the explicit `rl discord enable` opt-in is stored in the product store.
 
 The netplay provider's source entry and package are staged in `rook-registry` and included in the
 signed official index. The Windows sidecar is cross-built and exercised by native Windows CI; a

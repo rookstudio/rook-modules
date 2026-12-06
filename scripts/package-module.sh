@@ -5,7 +5,7 @@
 #
 # Usage: scripts/package-module.sh [--portable] [--rid RID] [module-id ...]
 #
-# No module ids packages all four; naming ids packages only those. The project list, versions and
+# No module ids packages every module; naming ids packages only those. The project list, versions and
 # registry homes are read from modules/*/module.json and registries/*/modules/*.json, never from a
 # hardcoded table, so adding a module here does not require editing this script.
 set -euo pipefail

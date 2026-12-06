@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Re.Application;
 using Re.Application.Operations;
+using Re.Product;
 
 namespace Re.Module.Library;
 
@@ -9,7 +10,8 @@ namespace Re.Module.Library;
 /// the per-game launch lock in every terminal path.</summary>
 internal sealed class LibrarySessionSupervisor(
     LibraryRepository repository,
-    LibrarySessionRepository sessions)
+    LibrarySessionRepository sessions,
+    IPlayTracker? playTracker = null)
 {
     internal async Task<SubmitResolution> ResolveAsync(
         DaemonRequest request,
@@ -37,12 +39,14 @@ internal sealed class LibrarySessionSupervisor(
         return SubmitResolution.Accept(new SubmitSpec(
             operationId,
             title,
-            (progress, token) => RunAsync(operationId, game.Id, profile, spec, progress, token)));
+            (progress, token) => RunAsync(
+                operationId, game.Id, game.Name, profile, spec, progress, token)));
     }
 
     private async Task<OperationTerminal> RunAsync(
         string operationId,
         string gameId,
+        string gameName,
         LocalLaunchProfile profile,
         LocalLaunchSpec spec,
         IProgress<OperationProgress> progress,
@@ -75,6 +79,7 @@ internal sealed class LibrarySessionSupervisor(
         int? exitCode = null;
         string? error = null;
         var state = LocalSessionStates.Failed;
+        PlaySession? play = null;
         try
         {
             process = Process.Start(LibraryRunner.StartInfo(spec));
@@ -82,7 +87,7 @@ internal sealed class LibrarySessionSupervisor(
             {
                 error = "The operating system did not start the game process.";
                 return await FinishAsync(
-                    session, state, exitCode, error, startedAt, started, ct)
+                    session, state, exitCode, error, startedAt, started, play, ct)
                     .ConfigureAwait(false);
             }
 
@@ -95,6 +100,9 @@ internal sealed class LibrarySessionSupervisor(
                 ProcessStartedAt = processStartedAt,
             };
             await sessions.UpdateAsync(operationId, _ => session, ct).ConfigureAwait(false);
+            play = await BeginPlayAsync(
+                operationId, gameId, gameName, profile, process, processStartedAt, startedAt, ct)
+                .ConfigureAwait(false);
             var launchWarning = await SaveLaunchStartAsync(
                 gameId, startedAt, ct).ConfigureAwait(false);
 
@@ -151,8 +159,43 @@ internal sealed class LibrarySessionSupervisor(
         }
 
         return await FinishAsync(
-            session, state, exitCode, error, startedAt, started, CancellationToken.None)
+            session, state, exitCode, error, startedAt, started, play, CancellationToken.None)
             .ConfigureAwait(false);
+    }
+
+    private async Task<PlaySession?> BeginPlayAsync(
+        string operationId,
+        string gameId,
+        string gameName,
+        LocalLaunchProfile profile,
+        Process process,
+        DateTimeOffset? processStartedAt,
+        DateTimeOffset startedAt,
+        CancellationToken ct)
+    {
+        if (playTracker is null)
+            return null;
+        try
+        {
+            return await playTracker.BeginAsync(
+                new PlaySessionStart(
+                    "library:" + gameId,
+                    gameName,
+                    SessionId: operationId,
+                    InstanceId: profile.Id,
+                    InstanceName: profile.Name,
+                    Source: PlaySessionSources.Library,
+                    Tracking: PlayTrackingModes.Supervised,
+                    ProcessId: process.Id,
+                    ProcessStartedAt: processStartedAt,
+                    StartedAt: startedAt),
+                ct).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // A play-time write never gates a launch the person already approved.
+            return null;
+        }
     }
 
     private async Task<OperationTerminal> FinishAsync(
@@ -162,6 +205,7 @@ internal sealed class LibrarySessionSupervisor(
         string? error,
         DateTimeOffset startedAt,
         bool started,
+        PlaySession? play,
         CancellationToken ct)
     {
         var endedAt = DateTimeOffset.UtcNow;
@@ -175,6 +219,32 @@ internal sealed class LibrarySessionSupervisor(
             Error = error,
         };
         await sessions.FinishAsync(final, ct).ConfigureAwait(false);
+        if (play is not null)
+        {
+            try
+            {
+                await playTracker!.FinishAsync(
+                    play.SessionId,
+                    new PlaySessionFinish(
+                        state switch
+                        {
+                            LocalSessionStates.Exited => PlaySessionStates.Exited,
+                            LocalSessionStates.Stopped => PlaySessionStates.Stopped,
+                            _ => PlaySessionStates.Failed,
+                        },
+                        EndedAt: endedAt,
+                        Duration: TimeSpan.FromSeconds(playtime),
+                        ExitCode: exitCode,
+                        Error: error,
+                        Started: started,
+                        Successful: state == LocalSessionStates.Exited),
+                    ct).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                error = error is null ? exception.Message : error + "; " + exception.Message;
+            }
+        }
 
         if (started)
         {
