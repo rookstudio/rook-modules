@@ -1,6 +1,6 @@
-# Native Windows smoke test for the rook-net sidecar. It starts a local TCP echo
-# server, hosts it through rook-net, joins through a second rook-net, and proves
-# that bytes traverse the real Windows QUIC sockets and the local proxy.
+# Native Windows smoke test for the rook-net sidecar. It starts local TCP and UDP
+# echo servers, hosts them through rook-net, joins through a second rook-net, and
+# proves that bytes and datagrams traverse the real Windows QUIC sockets.
 $ErrorActionPreference = 'Stop'
 
 $binary = (Resolve-Path (Join-Path $PSScriptRoot '..\net\target\release\rook-net.exe')).Path
@@ -75,10 +75,16 @@ try {
     $udpEchoJob = Start-Job -ScriptBlock {
         param([int]$Port)
         $server = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, $Port))
+        $server.Client.ReceiveTimeout = 1000
         try {
             while ($true) {
                 $remote = [Net.IPEndPoint]::new([Net.IPAddress]::Any, 0)
-                $payload = $server.Receive([ref]$remote)
+                try {
+                    $payload = $server.Receive([ref]$remote)
+                }
+                catch [System.Net.Sockets.SocketException] {
+                    continue
+                }
                 $reply = [Text.Encoding]::ASCII.GetBytes('udp:' + [Text.Encoding]::ASCII.GetString($payload))
                 $server.Send($reply, $reply.Length, $remote) | Out-Null
             }
