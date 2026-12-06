@@ -58,7 +58,7 @@ jobs:
         with:
           repository: rookstudio/ReLib
           path: libs/relib
-          ref: 60a0c668195881670925d8438fa2d15c0a1296ce
+          ref: 62d7c7ca975546be6df6c1fc6ab58bbd609b3464
 
       - uses: actions/setup-dotnet@v4
         with:
