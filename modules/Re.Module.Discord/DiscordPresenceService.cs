@@ -20,7 +20,10 @@ internal sealed record DiscordStatus(
     string Updated,
     string? Error,
     string? GameId,
-    string? GameMode);
+    string? GameMode,
+    bool JoinEnabled = false,
+    string? PendingJoin = null,
+    string? PendingJoinError = null);
 
 internal sealed class DiscordPresenceService : IDiscordOperations
 {
@@ -35,8 +38,11 @@ internal sealed class DiscordPresenceService : IDiscordOperations
     private readonly ModuleOptions _options;
     private readonly TimeProvider _time;
     private readonly Func<IDiscordIpc> _ipcFactory;
+    private readonly DiscordPendingJoinStore? _pendingJoins;
+    private readonly PartyInviteRegistry? _parties;
 
     private ILogger? _log;
+    private string? _lastGameId;
     private CancellationTokenSource? _loopCts;
     private Task? _loop;
     private IDiscordIpc? _ipc;
@@ -51,7 +57,9 @@ internal sealed class DiscordPresenceService : IDiscordOperations
         ModuleOptions options,
         IPlatformEnvironment environment,
         TimeProvider time,
-        Func<IDiscordIpc>? ipcFactory = null)
+        Func<IDiscordIpc>? ipcFactory = null,
+        DiscordPendingJoinStore? pendingJoins = null,
+        PartyInviteRegistry? parties = null)
     {
         _settings = settings;
         _gameModes = gameModes;
@@ -61,6 +69,8 @@ internal sealed class DiscordPresenceService : IDiscordOperations
         _time = time;
         _ipcFactory = ipcFactory
             ?? (() => new DiscordIpcClient(() => new DiscordPipeTransport(environment)));
+        _pendingJoins = pendingJoins;
+        _parties = parties;
     }
 
     internal bool IsDaemon => _options.IsDaemon;
@@ -129,6 +139,7 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             try
             {
                 await connecting.ConnectAsync(settings.ClientId, ct).ConfigureAwait(false);
+                connecting.JoinRequested += OnJoinRequested;
                 _ipc = connecting;
                 _connectedClientId = settings.ClientId;
             }
@@ -166,8 +177,19 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             ? null
             : ResolveMode(current.GameId, settings.DefaultGameMode, modes);
         var publish = current is null || ShouldPublish(current, mode!);
+        _lastGameId = current?.GameId;
+        ActivePartyInvite? invite = null;
+        if (current is not null && publish && settings.JoinEnabled && _parties is not null)
+        {
+            invite = await _parties.CurrentAsync(ct).ConfigureAwait(false);
+            if (invite is not null
+                && !string.Equals(invite.GameId, current.GameId, StringComparison.Ordinal))
+            {
+                invite = null;
+            }
+        }
         var activity = current is null || publish
-            ? DiscordActivityFactory.Create(current, Environment.ProcessId)
+            ? DiscordActivityFactory.Create(current, Environment.ProcessId, invite)
             : null;
         if (_lastActivity != activity)
         {
@@ -223,6 +245,9 @@ internal sealed class DiscordPresenceService : IDiscordOperations
         var daemonRunning = _options.IsDaemon
             || (state is { Enabled: true } && now - state.UpdatedAt < StateFreshness);
         var connected = daemonRunning && state?.Connected == true;
+        var pending = _pendingJoins is null
+            ? null
+            : await _pendingJoins.ReadAsync(ct).ConfigureAwait(false);
         var activity = state?.Details is { Length: > 0 } details
             ? string.IsNullOrWhiteSpace(state.State) ? details : details + " - " + state.State
             : null;
@@ -232,7 +257,10 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         return new DiscordStatus(
             settings, state, daemonRunning, connected, activity, updated, state?.Error,
-            state?.GameId, state?.GameMode);
+            state?.GameId, state?.GameMode,
+            settings.JoinEnabled,
+            pending?.Code,
+            pending?.Error);
     }
 
     internal async Task<ProductCommandResult> EnableAsync(
@@ -256,7 +284,8 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 "rl discord enable"));
         }
 
-        await _settings.WriteAsync(true, normalized, ct).ConfigureAwait(false);
+        await _settings.WriteAsync(true, normalized, current.JoinEnabled, ct)
+            .ConfigureAwait(false);
         return new ProductCommandResult(
             true,
             [
@@ -269,7 +298,8 @@ internal sealed class DiscordPresenceService : IDiscordOperations
     internal async Task<ProductCommandResult> DisableAsync(CancellationToken ct)
     {
         var current = await _settings.ReadAsync(ct).ConfigureAwait(false);
-        await _settings.WriteAsync(false, current.ClientId, ct).ConfigureAwait(false);
+        await _settings.WriteAsync(false, current.ClientId, current.JoinEnabled, ct)
+            .ConfigureAwait(false);
         await DisconnectAsync(clear: true, ct).ConfigureAwait(false);
         await WriteStateAsync(
             new DiscordStateRecord(
@@ -321,6 +351,85 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 new ResultField("Mode", normalized),
                 new ResultField("Next", "rl discord games"),
             ]);
+    }
+
+    internal async Task<ProductCommandResult> SetJoinEnabledAsync(
+        bool enabled, CancellationToken ct)
+    {
+        var current = await _settings.ReadAsync(ct).ConfigureAwait(false);
+        await _settings.WriteAsync(current.Enabled, current.ClientId, enabled, ct)
+            .ConfigureAwait(false);
+        return new ProductCommandResult(
+            true,
+            [
+                new ResultField("Join enabled", enabled ? "yes" : "no"),
+                new ResultField("Next", enabled
+                    ? "rl discord join"
+                    : "rl discord status"),
+            ]);
+    }
+
+    internal async Task<ProductCommandResult> JoinAsync(
+        DiscordJoinInput input, IExecutionContext context, CancellationToken ct)
+    {
+        if (input.Enable && input.Disable)
+        {
+            return ProductCommandResult.Refusal(
+                "discord.join-invalid", "Use --enable or --disable, not both.");
+        }
+        if (input.Enable)
+            return await SetJoinEnabledAsync(true, ct).ConfigureAwait(false);
+        if (input.Disable)
+            return await SetJoinEnabledAsync(false, ct).ConfigureAwait(false);
+
+        var settings = await _settings.ReadAsync(ct).ConfigureAwait(false);
+        if (!settings.Enabled || !settings.JoinEnabled)
+        {
+            return ProductCommandResult.Failed(new ProductError(
+                "discord.join-disabled",
+                "Discord join is off. Enable Rich Presence and the join opt-in first.",
+                "rl discord join --enable"));
+        }
+        var pending = _pendingJoins is null
+            ? null
+            : await _pendingJoins.ReadAsync(ct).ConfigureAwait(false);
+        var code = string.IsNullOrWhiteSpace(input.Code) ? pending?.Code : input.Code.Trim();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return ProductCommandResult.Refusal(
+                "discord.join-none",
+                pending?.Error is { Length: > 0 } error
+                    ? error
+                    : "Discord has not delivered a join invite. Click Join in a friend's "
+                        + "Discord activity, or pass the RLPARTY1 code explicitly.");
+        }
+        if (!code.StartsWith("RLPARTY1:", StringComparison.Ordinal))
+        {
+            return ProductCommandResult.Refusal(
+                "discord.join-invalid",
+                "A Discord join secret must be an RLPARTY1 invite. Refusing to start netplay "
+                + "with anything else.");
+        }
+        if (!input.Yes)
+        {
+            return ProductCommandResult.Failed(new ProductError(
+                "discord.join-consent",
+                "Joining starts the netplay sidecar and connects to the host. Re-run with --yes "
+                + "after checking the invite.",
+                "rl discord join --yes"));
+        }
+        if (_parties is null)
+        {
+            return ProductCommandResult.Refusal(
+                "discord.join-unavailable",
+                "No party provider is installed; install the netplay module.");
+        }
+
+        var result = await _parties.JoinAsync(
+            code, true, null, true, context, ct).ConfigureAwait(false);
+        if (result.Succeeded && _pendingJoins is not null)
+            await _pendingJoins.ClearAsync(ct).ConfigureAwait(false);
+        return result;
     }
 
     internal async Task<ProductCommandResult> ListGameModesAsync(CancellationToken ct)
@@ -377,6 +486,8 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 ((DiscordGameInput)input).Clear,
                 ct).ConfigureAwait(false),
             "discord.games" => await ListGameModesAsync(ct).ConfigureAwait(false),
+            "discord.join" => await JoinAsync(
+                ((DiscordJoinInput)input), context, ct).ConfigureAwait(false),
             _ => ProductCommandResult.Refusal(
                 "discord.unknown-operation", $"Unknown Discord operation '{operation}'."),
         };
@@ -393,8 +504,13 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             new("Connected", status.Connected ? "yes" : "no"),
             new("Activity", status.Activity ?? "none"),
             new("Default game mode", status.Settings.DefaultGameMode),
+            new("Join enabled", status.JoinEnabled ? "yes" : "no"),
             new("Updated", status.Updated),
         };
+        if (status.PendingJoin is { Length: > 0 } pending)
+            fields.Add(new ResultField("Pending join", pending));
+        if (status.PendingJoinError is { Length: > 0 } pendingError)
+            fields.Add(new ResultField("Pending join error", pendingError));
         if (status.GameId is { Length: > 0 })
             fields.Add(new ResultField("Game", status.GameId));
         if (status.GameMode is { Length: > 0 })
@@ -450,9 +566,42 @@ internal sealed class DiscordPresenceService : IDiscordOperations
         }
     }
 
+    private void OnJoinRequested(DiscordJoinRequest request)
+    {
+        if (_pendingJoins is null)
+            return;
+        _ = PersistJoinRequestAsync(request);
+    }
+
+    private async Task PersistJoinRequestAsync(DiscordJoinRequest request)
+    {
+        var code = request.Secret?.Trim();
+        var error = request.Request
+            ? "Discord delivered a join request without a secret; ask the host for the RLPARTY1 "
+                + "code and run 'rl discord join <code> --yes'."
+            : string.IsNullOrWhiteSpace(code)
+                ? "Discord delivered an empty join secret."
+                : code.StartsWith("RLPARTY1:", StringComparison.Ordinal)
+                    ? null
+                    : "Discord delivered a secret that is not an RLPARTY1 invite.";
+        try
+        {
+            await _pendingJoins!.WriteAsync(
+                new DiscordPendingJoinRecord(
+                    code, _lastGameId, _time.GetUtcNow(), error),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _log?.LogWarning(exception, "Discord join request could not be stored.");
+        }
+    }
+
     private async Task DisconnectAsync(bool clear, CancellationToken ct)
     {
         var ipc = _ipc;
+        if (ipc is not null)
+            ipc.JoinRequested -= OnJoinRequested;
         _ipc = null;
         _connectedClientId = null;
         _lastActivity = null;

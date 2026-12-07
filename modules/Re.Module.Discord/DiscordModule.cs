@@ -35,7 +35,15 @@ public sealed class DiscordModule : ILauncherModule
         var gameModes = new DiscordGameModeStore(store);
         var states = new DiscordStateStore(store);
         var service = new DiscordPresenceService(
-            settings, gameModes, states, services.Find<IPlayStats>(), options, environment, time);
+            settings,
+            gameModes,
+            states,
+            services.Find<IPlayStats>(),
+            options,
+            environment,
+            time,
+            pendingJoins: new DiscordPendingJoinStore(store),
+            parties: services.Find<PartyInviteRegistry>());
         builder.AddPlugin(DiscordProductPlugin.Id, new DiscordProductPlugin(service));
     }
 }

@@ -81,6 +81,34 @@ internal sealed class DiscordGamesCommand(IDiscordOperations service)
 
 internal sealed record DiscordGamesInput();
 
+/// <summary>Enables or disables Discord join delivery, or joins a pending/explicit RLPARTY1
+/// secret after confirmation. Discord never auto-joins: the command is the consent boundary.</summary>
+[Command("re.product/discord.join", Summary = "Join a Discord party invite",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Records the join opt-in, shows the pending RLPARTY1 invite Discord delivered, or joins it "
+        + "with --yes. A join request without a secret is never guessed; ask the host for the code.",
+    Examples = new[]
+    {
+        "rl discord join --enable",
+        "rl discord join",
+        "rl discord join --yes",
+        "rl discord join RLPARTY1:... --yes",
+    })]
+internal sealed class DiscordJoinCommand(IDiscordOperations service)
+    : ProductCommand<IDiscordOperations, DiscordJoinInput>(service, "discord.join");
+
+internal sealed record DiscordJoinInput(
+    [property: Option("--code", help: "Explicit RLPARTY1 invite instead of the pending one.")]
+    string? Code = null,
+    [property: Flag("--yes", help: "Confirm starting netplay and joining the host.",
+        Effect = ParamEffect.Network | ParamEffect.Process)]
+    bool Yes = false,
+    [property: Flag("--enable", help: "Publish the join secret in Discord presence.")]
+    bool Enable = false,
+    [property: Flag("--disable", help: "Stop publishing the join secret.")]
+    bool Disable = false);
+
 internal static class DiscordCommandRegistration
 {
     internal static void AddDiscordCommands(this IPluginBuilder builder)
@@ -90,5 +118,6 @@ internal static class DiscordCommandRegistration
         builder.AddCommand<DiscordDisableCommand, DiscordDisableInput, ProductCommandResult>();
         builder.AddCommand<DiscordGameCommand, DiscordGameInput, ProductCommandResult>();
         builder.AddCommand<DiscordGamesCommand, DiscordGamesInput, ProductCommandResult>();
+        builder.AddCommand<DiscordJoinCommand, DiscordJoinInput, ProductCommandResult>();
     }
 }

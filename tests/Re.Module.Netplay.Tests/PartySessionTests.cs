@@ -34,6 +34,34 @@ public sealed class PartySessionTests
     }
 
     [Fact]
+    public async Task InviteSource_PublishesOnlyAnUnexpiredRunningHostCode()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var source = new NetplayPartyInviteSource(store, TimeProvider.System);
+        var host = Record("0123456789abcdef");
+        store.Write(host);
+        store.Write(Record("fedcba9876543210") with
+        {
+            Role = "join",
+            Code = null,
+        });
+        store.Write(Record("aaaaaaaaaaaaaaaa") with
+        {
+            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+        });
+
+        var current = await source.CurrentAsync();
+
+        current.Should().NotBeNull();
+        current!.SessionId.Should().Be(host.SessionId);
+        current.GameId.Should().Be("fake");
+        current.Code.Should().Be("RLPARTY1:test");
+        store.Remove(host.SessionId);
+        (await source.CurrentAsync()).Should().BeNull();
+    }
+
+    [Fact]
     public void Store_RejectsAnUnsafeSessionId()
     {
         using var paths = new TempPaths();

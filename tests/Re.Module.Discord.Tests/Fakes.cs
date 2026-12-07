@@ -67,6 +67,8 @@ internal sealed class FakeDiscordIpc : IDiscordIpc
 
     public bool IsConnected { get; private set; }
 
+    public event Action<DiscordJoinRequest>? JoinRequested;
+
     public string? Endpoint => IsConnected ? "fake-discord-ipc" : null;
 
     public string? LastError { get; set; }
@@ -94,6 +96,8 @@ internal sealed class FakeDiscordIpc : IDiscordIpc
         Activities.Add(activity);
         return Task.CompletedTask;
     }
+
+    public void RaiseJoin(DiscordJoinRequest request) => JoinRequested?.Invoke(request);
 
     public ValueTask DisposeAsync()
     {

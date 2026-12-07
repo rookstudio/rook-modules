@@ -9,7 +9,11 @@ internal sealed record DiscordActivity(
     string Details,
     string? State,
     long? StartedAtUnix,
-    int ProcessId);
+    int ProcessId,
+    string? PartyId = null,
+    int? PartySize = null,
+    int? PartyMax = null,
+    string? JoinSecret = null);
 
 /// <summary>Maps a live play session to the generic activity fields. Game names come from the
 /// session; no game-specific branch lives here.</summary>
@@ -17,7 +21,10 @@ internal static class DiscordActivityFactory
 {
     internal const int MaximumFieldLength = 128;
 
-    internal static DiscordActivity Create(PlaySession? session, int fallbackProcessId)
+    internal static DiscordActivity Create(
+        PlaySession? session,
+        int fallbackProcessId,
+        ActivePartyInvite? invite = null)
     {
         if (session is null)
             return new("In Rook", "Browsing the library", null, fallbackProcessId);
@@ -26,11 +33,22 @@ internal static class DiscordActivityFactory
         var state = string.IsNullOrWhiteSpace(session.InstanceName)
             ? "In game"
             : Truncate("Instance: " + session.InstanceName);
+        var publish = invite is not null
+            && string.Equals(invite.GameId, session.GameId, StringComparison.Ordinal)
+            && invite.ExpiresAt > DateTimeOffset.UtcNow;
         return new(
             details,
             state,
             session.StartedAt.ToUnixTimeSeconds(),
-            fallbackProcessId);
+            fallbackProcessId,
+            publish ? invite!.SessionId : null,
+            publish && invite!.PartySize is > 0 && invite.PartyMax is > 0
+                ? invite.PartySize
+                : null,
+            publish && invite!.PartySize is > 0 && invite.PartyMax is > 0
+                ? invite.PartyMax
+                : null,
+            publish ? invite!.Code : null);
     }
 
     private static string Truncate(string value) =>

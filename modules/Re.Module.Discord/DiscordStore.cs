@@ -31,7 +31,10 @@ internal static class DiscordGameModes
 /// <summary>Persisted opt-in. The client id is a public Discord application id, not a secret; the
 /// component exists so a one-shot command can configure the daemon without relaunching it.</summary>
 [Component(DiscordSettingsRecord.Kind, 1)]
-internal sealed record DiscordSettingsRecord(bool Enabled, string? ClientId)
+internal sealed record DiscordSettingsRecord(
+    bool Enabled,
+    string? ClientId,
+    bool JoinEnabled = false)
 {
     internal const string Kind = "discord.settings";
 }
@@ -65,7 +68,20 @@ internal sealed record DiscordStateRecord(
 internal sealed record DiscordSettings(
     bool Enabled,
     string? ClientId,
-    string DefaultGameMode);
+    string DefaultGameMode,
+    bool JoinEnabled = false);
+
+/// <summary>A join invitation Discord delivered while the launcher was publishing presence. It is
+/// stored until a person explicitly accepts it; the presence loop never joins on its own.</summary>
+[Component(DiscordPendingJoinRecord.Kind, 1)]
+internal sealed record DiscordPendingJoinRecord(
+    string? Code,
+    string? GameId,
+    DateTimeOffset ReceivedAt,
+    string? Error)
+{
+    internal const string Kind = "discord.pending-join";
+}
 
 internal sealed class DiscordSettingsStore(IStore store, ModuleOptions options)
 {
@@ -91,15 +107,26 @@ internal sealed class DiscordSettingsStore(IStore store, ModuleOptions options)
             options.Setting("RL_DISCORD_GAME_ACTIVITY"), out var normalizedMode)
             ? normalizedMode
             : DiscordDefaults.GameMode;
+        var joinEnabled = TryParseEnabled(options.Setting("RL_DISCORD_JOIN"))
+            ?? record?.JoinEnabled
+            ?? false;
 
-        return new DiscordSettings(enabled, clientId, gameMode);
+        return new DiscordSettings(enabled, clientId, gameMode, joinEnabled);
     }
 
-    internal async Task WriteAsync(bool enabled, string? clientId, CancellationToken ct)
+    internal Task WriteAsync(bool enabled, string? clientId, CancellationToken ct) =>
+        WriteAsync(enabled, clientId, false, ct);
+
+    internal async Task WriteAsync(
+        bool enabled,
+        string? clientId,
+        bool joinEnabled,
+        CancellationToken ct)
     {
         if (!TryNormalizeClientId(clientId, out var normalized))
             throw new ArgumentException("The Discord client id is not valid.", nameof(clientId));
-        await store.SetAsync(Entity, new DiscordSettingsRecord(enabled, normalized), ct)
+        await store.SetAsync(
+                Entity, new DiscordSettingsRecord(enabled, normalized, joinEnabled), ct)
             .ConfigureAwait(false);
     }
 
@@ -165,6 +192,21 @@ internal sealed class DiscordGameModeStore(IStore store)
         await store.SetAsync(Entity, new DiscordGameModesRecord(modes), ct)
             .ConfigureAwait(false);
     }
+}
+
+internal sealed class DiscordPendingJoinStore(IStore store)
+{
+    private static readonly EntityRef Entity =
+        new(DiscordPendingJoinRecord.Kind, "default");
+
+    internal Task<DiscordPendingJoinRecord?> ReadAsync(CancellationToken ct) =>
+        store.GetAsync<DiscordPendingJoinRecord>(Entity, ct);
+
+    internal Task WriteAsync(DiscordPendingJoinRecord record, CancellationToken ct) =>
+        store.SetAsync(Entity, record, ct);
+
+    internal Task ClearAsync(CancellationToken ct) =>
+        store.DeleteAsync<DiscordPendingJoinRecord>(Entity, ct);
 }
 
 internal sealed class DiscordStateStore(IStore store)

@@ -6,8 +6,12 @@ using System.Text.Json.Nodes;
 
 namespace Re.Module.Discord;
 
-/// <summary>The one local Discord RPC operation this module owns: handshake and SET_ACTIVITY.
-/// Join secrets, OAuth and the Social SDK are deliberately outside this interface.</summary>
+/// <summary>One Discord join event. A direct ACTIVITY_JOIN carries a secret; a join request
+/// carries no secret and must be approved by a person before anything is joined.</summary>
+internal sealed record DiscordJoinRequest(string? Secret, bool Request);
+
+/// <summary>The local Discord RPC operations this module owns: handshake, SET_ACTIVITY and the
+/// join event stream. OAuth, friend graphs and the Social SDK stay outside this interface.</summary>
 internal interface IDiscordIpc : IAsyncDisposable
 {
     bool IsConnected { get; }
@@ -15,6 +19,8 @@ internal interface IDiscordIpc : IAsyncDisposable
     string? Endpoint { get; }
 
     string? LastError { get; }
+
+    event Action<DiscordJoinRequest>? JoinRequested;
 
     Task ConnectAsync(string clientId, CancellationToken ct);
 
@@ -33,6 +39,8 @@ internal sealed class DiscordIpcClient(Func<IDiscordTransport>? transportFactory
     private CancellationTokenSource? _readerCts;
     private Task? _reader;
     private string? _lastError;
+
+    public event Action<DiscordJoinRequest>? JoinRequested;
 
     public bool IsConnected => _transport is { IsConnected: true };
 
@@ -115,6 +123,15 @@ internal sealed class DiscordIpcClient(Func<IDiscordTransport>? transportFactory
                 body["state"] = activity.State;
             if (activity.StartedAtUnix is { } startedAt)
                 body["timestamps"] = new JsonObject { ["start"] = startedAt };
+            if (activity.PartyId is { Length: > 0 } partyId)
+            {
+                var party = new JsonObject { ["id"] = partyId };
+                if (activity.PartySize is { } size && activity.PartyMax is { } max)
+                    party["size"] = new JsonArray(size, max);
+                body["party"] = party;
+            }
+            if (activity.JoinSecret is { Length: > 0 } joinSecret)
+                body["secrets"] = new JsonObject { ["join"] = joinSecret };
             body["instance"] = true;
             arguments["activity"] = body;
         }
@@ -183,7 +200,7 @@ internal sealed class DiscordIpcClient(Func<IDiscordTransport>? transportFactory
                 }
                 else if (frame.Opcode == DiscordOpcodes.Frame)
                 {
-                    _lastError = ReadError(frame);
+                    ProcessFrame(frame);
                 }
             }
         }
@@ -211,26 +228,50 @@ internal sealed class DiscordIpcClient(Func<IDiscordTransport>? transportFactory
         }
     }
 
-    private static string? ReadError(DiscordFrame frame)
+    private void ProcessFrame(DiscordFrame frame)
     {
         try
         {
             using var document = JsonDocument.Parse(frame.Payload);
-            if (!document.RootElement.TryGetProperty("evt", out var eventName)
-                || !string.Equals(eventName.GetString(), "ERROR", StringComparison.Ordinal))
+            var root = document.RootElement;
+            if (!root.TryGetProperty("evt", out var eventName))
             {
-                return null;
+                _lastError = null;
+                return;
             }
-            return document.RootElement.TryGetProperty("data", out var data)
-                && data.TryGetProperty("message", out var text)
-                    ? text.GetString() ?? "Discord refused the Rich Presence request."
-                    : "Discord refused the Rich Presence request.";
+
+            var name = eventName.GetString();
+            if (string.Equals(name, "ERROR", StringComparison.Ordinal))
+            {
+                _lastError = root.TryGetProperty("data", out var error)
+                    && error.TryGetProperty("message", out var text)
+                        ? text.GetString() ?? "Discord refused the Rich Presence request."
+                        : "Discord refused the Rich Presence request.";
+                return;
+            }
+
+            if (string.Equals(name, "ACTIVITY_JOIN", StringComparison.Ordinal))
+            {
+                var secret = ReadSecret(root);
+                JoinRequested?.Invoke(new DiscordJoinRequest(secret, Request: false));
+                return;
+            }
+
+            if (string.Equals(name, "ACTIVITY_JOIN_REQUEST", StringComparison.Ordinal))
+                JoinRequested?.Invoke(new DiscordJoinRequest(null, Request: true));
         }
         catch (JsonException)
         {
-            return "Discord returned a malformed Rich Presence response.";
+            _lastError = "Discord returned a malformed Rich Presence response.";
         }
     }
+
+    private static string? ReadSecret(JsonElement root) =>
+        root.TryGetProperty("data", out var data)
+        && data.TryGetProperty("secret", out var secret)
+        && secret.ValueKind == JsonValueKind.String
+            ? secret.GetString()
+            : null;
 
     private async Task WriteFrameAsync(
         IDiscordTransport transport,

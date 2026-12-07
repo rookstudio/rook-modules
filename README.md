@@ -56,16 +56,22 @@ rl module install ./rook-modules/registries/discord/packages/discord-1.0.0.tar.g
 # After the signed central index is rebuilt with the Discord child registry:
 rl module registry install discord
 rl discord enable                       # built-in Rook application id
+rl discord join --enable                # publish a live netplay invite
 rl discord status
+rl discord join                         # show a pending invite
+rl discord join --yes                   # join after explicit consent
 rl discord disable
 ```
 
 The module speaks Discord's local IPC directly. It sets `details`/`state`/`start` from the current
 session and publishes a neutral launcher activity when no game is running; disabling the module
-clears the activity. It does not request OAuth scopes, join secrets, party invites, assets or the
-Social SDK. The daemon is the publisher, so a one-shot CLI
-does not need to stay alive. `RL_DISCORD_CLIENT_ID` and `RL_DISCORD_ENABLED` are deployment
-overrides; the explicit `rl discord enable` opt-in is stored in the product store.
+clears the activity. With `rl discord join --enable`, a live netplay host's `RLPARTY1` invite is
+published as the activity's join secret. Discord can deliver a join event, but Rook stores it and
+waits for `rl discord join --yes`; it never auto-joins. The module requests no OAuth scopes, uses no
+friend graph and does not use the Social SDK. The daemon is the publisher, so a one-shot CLI does
+not need to stay alive. `RL_DISCORD_CLIENT_ID`, `RL_DISCORD_ENABLED` and `RL_DISCORD_JOIN` are
+deployment overrides; explicit `rl discord enable`/`rl discord join --enable` opt-ins are stored in
+the product store.
 
 The netplay provider's source entry and package are staged in `rook-registry` and included in the
 signed official index. The Windows sidecar is cross-built and exercised by native Windows CI; a

@@ -16,6 +16,7 @@ internal sealed class DiscordProductPlugin(DiscordPresenceService service) : IPl
         builder.Component<DiscordSettingsRecord>();
         builder.Component<DiscordStateRecord>();
         builder.Component<DiscordGameModesRecord>();
+        builder.Component<DiscordPendingJoinRecord>();
         builder.Export<IDiscordOperations>(_ => service);
         builder.AddDiscordCommands();
     }

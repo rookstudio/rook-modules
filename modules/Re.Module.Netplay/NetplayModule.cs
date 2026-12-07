@@ -33,6 +33,7 @@ public sealed class NetplayModule : ILauncherModule
         var daemon = services.Find<DaemonGateway>() is { } gateway
             ? new NetplayDaemon(gateway)
             : null;
+        var sessionStore = paths is null ? null : new PartySessionStore(paths);
         // New daemons mark only interactive command sessions; older ones had just
         // RL_DAEMON_HOSTED plus the machine-stream flags. Keep accepting both so a 1.1 provider
         // package does not recurse inside an old daemon command child.
@@ -49,17 +50,26 @@ public sealed class NetplayModule : ILauncherModule
                     environment.GetEnvironmentVariable("RL_PROGRESS_STREAM"),
                     "1",
                     StringComparison.Ordinal));
-        builder.AddPlugin(
-            NetplayProductPlugin.Id,
-            new NetplayProductPlugin(new NetplayOperations(
-                process,
-                services.Require<NetplayGameRegistry>(),
-                console,
-                paths is null ? null : new PartySessionStore(paths),
-                daemon,
-                hosted,
-                sessions,
-                environment,
-                new NetplayControlClient())));
+        var operations = new NetplayOperations(
+            process,
+            services.Require<NetplayGameRegistry>(),
+            console,
+            sessionStore,
+            daemon,
+            hosted,
+            sessions,
+            environment,
+            new NetplayControlClient());
+        builder.AddPlugin(NetplayProductPlugin.Id, new NetplayProductPlugin(operations));
+        if (services.Find<PartyInviteRegistry>() is { } parties)
+        {
+            parties.AddJoiner(new NetplayPartyJoinService(operations));
+            if (sessionStore is not null)
+            {
+                parties.AddSource(new NetplayPartyInviteSource(
+                    sessionStore,
+                    services.Find<TimeProvider>() ?? TimeProvider.System));
+            }
+        }
     }
 }

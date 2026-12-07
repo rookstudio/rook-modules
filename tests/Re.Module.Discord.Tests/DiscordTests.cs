@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.Net.Sockets;
 using System.Text;
 using FluentAssertions;
+using Re.Abi;
+using Re.Platform;
 using Microsoft.Extensions.Logging.Abstractions;
 using Re.Module.Sdk;
 using Re.Product;
@@ -212,6 +214,88 @@ public sealed class DiscordPresenceServiceTests
         state.Details.Should().Be("Playing Example");
     }
 
+
+
+    [Fact]
+    public async Task JoinOptInPublishesPartyAndSecret()
+    {
+        var parties = new PartyInviteRegistry();
+        parties.AddSource(new FakePartySource(new ActivePartyInvite(
+            "session-1", "eco:example", "RLPARTY1:test", DateTimeOffset.UtcNow.AddHours(1),
+            PartySize: 1, PartyMax: 4)));
+        var (service, ipc, _) = CreateService(
+            current: TestSessions.Running(),
+            clientId: "123456789012345678",
+            parties: parties);
+
+        await service.SetJoinEnabledAsync(true, default);
+        await service.TickAsync(default);
+
+        var activity = ipc.Activities.Should().ContainSingle(value => value != null).Subject!;
+        activity.PartyId.Should().Be("session-1");
+        activity.PartySize.Should().Be(1);
+        activity.PartyMax.Should().Be(4);
+        activity.JoinSecret.Should().Be("RLPARTY1:test");
+    }
+
+    [Fact]
+    public async Task JoinSecretRequiresExplicitConsentAndUsesThePartyJoiner()
+    {
+        var parties = new PartyInviteRegistry();
+        var joiner = new FakePartyJoiner();
+        parties.AddJoiner(joiner);
+        var (service, ipc, store) = CreateService(
+            current: TestSessions.Running(),
+            clientId: "123456789012345678",
+            parties: parties);
+        await service.SetJoinEnabledAsync(true, default);
+        await service.TickAsync(default);
+
+        ipc.RaiseJoin(new DiscordJoinRequest("RLPARTY1:secret", Request: false));
+        DiscordPendingJoinRecord? pending = null;
+        for (var attempt = 0; attempt < 50 && pending is null; attempt++)
+        {
+            pending = await new DiscordPendingJoinStore(store).ReadAsync(default);
+            if (pending is null)
+                await Task.Delay(10);
+        }
+        pending!.Code.Should().Be("RLPARTY1:secret");
+
+        var refused = await service.JoinAsync(
+            new DiscordJoinInput(), TestContext(), default);
+        refused.Succeeded.Should().BeFalse();
+        refused.Error!.Code.Should().Be("discord.join-consent");
+        joiner.LastCode.Should().BeNull();
+
+        var joined = await service.JoinAsync(
+            new DiscordJoinInput(Yes: true), TestContext(), default);
+        joined.Succeeded.Should().BeTrue();
+        joiner.LastCode.Should().Be("RLPARTY1:secret");
+        (await new DiscordPendingJoinStore(store).ReadAsync(default)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task JoinRequestWithoutSecretIsNotGuessed()
+    {
+        var (service, ipc, store) = CreateService(
+            current: TestSessions.Running(),
+            clientId: "123456789012345678");
+        await service.SetJoinEnabledAsync(true, default);
+        await service.TickAsync(default);
+        ipc.RaiseJoin(new DiscordJoinRequest(null, Request: true));
+
+        DiscordPendingJoinRecord? pending = null;
+        for (var attempt = 0; attempt < 50 && pending is null; attempt++)
+        {
+            pending = await new DiscordPendingJoinStore(store).ReadAsync(default);
+            if (pending is null)
+                await Task.Delay(10);
+        }
+        pending!.Code.Should().BeNull();
+        pending.Error.Should().Contain("without a secret");
+        var result = await service.JoinAsync(new DiscordJoinInput(Yes: true), TestContext(), default);
+        result.Error!.Code.Should().Be("discord.join-none");
+    }
 
     [Fact]
     public async Task DaemonMode_StartsThePublisherLoop()
@@ -463,7 +547,8 @@ public sealed class DiscordPresenceServiceTests
             string? clientId = null,
             FakeDiscordIpc? ipc = null,
             bool daemon = false,
-            string? gameMode = null)
+            string? gameMode = null,
+            PartyInviteRegistry? parties = null)
     {
         var store = new InMemoryStore();
         var environment = new FakeEnvironment();
@@ -491,11 +576,56 @@ public sealed class DiscordPresenceServiceTests
             options,
             environment,
             TimeProvider.System,
-            () => fakeIpc);
+            () => fakeIpc,
+            new DiscordPendingJoinStore(store),
+            parties);
         return (service, fakeIpc, store);
     }
-}
 
+    private static IExecutionContext TestContext() => new NoContext();
+
+    private sealed class FakePartySource(ActivePartyInvite invite) : IPartyInviteSource
+    {
+        public string SourceId => "fake";
+
+        public Task<ActivePartyInvite?> CurrentAsync(CancellationToken ct = default) =>
+            Task.FromResult<ActivePartyInvite?>(invite);
+    }
+
+    private sealed class FakePartyJoiner : IPartyJoinService
+    {
+        public string SourceId => "fake";
+
+        public string? LastCode { get; private set; }
+
+        public Task<ProductCommandResult> JoinAsync(
+            string code,
+            bool launch,
+            string? instance,
+            bool confirmed,
+            IExecutionContext context,
+            CancellationToken ct = default)
+        {
+            LastCode = code;
+            return Task.FromResult(ProductCommandResult.Success("Joined", code));
+        }
+    }
+
+    private sealed class NoContext : IExecutionContext
+    {
+        public PluginId Caller => new("re.discord.tests");
+        public Microsoft.Extensions.Logging.ILogger Log =>
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        public IJobs Jobs { get; } = new Re.Testing.InMemoryJobs();
+        public IPrompt Prompt => throw new NotSupportedException();
+        public IServiceProvider Services { get; } = new NoServices();
+
+        private sealed class NoServices : IServiceProvider
+        {
+            public object? GetService(Type serviceType) => null;
+        }
+    }
+}
 
 public sealed class DiscordIpcClientTests
 {
@@ -531,6 +661,43 @@ public sealed class DiscordIpcClientTests
 
 
 
+
+    [Fact]
+    public async Task JoinSecretIsPublishedAndJoinEventsAreRouted()
+    {
+        var ready = DiscordFrameCodec.Encode(
+            DiscordOpcodes.Frame,
+            Encoding.UTF8.GetBytes("""{"cmd":"DISPATCH","evt":"READY"}"""));
+        var join = DiscordFrameCodec.Encode(
+            DiscordOpcodes.Frame,
+            Encoding.UTF8.GetBytes(
+                """{"cmd":"DISPATCH","evt":"ACTIVITY_JOIN","data":{"secret":"RLPARTY1:test"}}"""));
+        var transport = new MemoryTransport([.. ready, .. join]) { BlockOnEnd = true };
+        var client = new DiscordIpcClient(() => transport);
+        var received = new TaskCompletionSource<DiscordJoinRequest>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        client.JoinRequested += request => received.TrySetResult(request);
+
+        await client.ConnectAsync("123456789012345678", default);
+        await client.SetActivityAsync(
+            new DiscordActivity(
+                "Playing Example", "In game", 1700000000, 4242,
+                PartyId: "session-1", PartySize: 1, PartyMax: 4,
+                JoinSecret: "RLPARTY1:test"), default);
+        var request = await received.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await client.DisposeAsync();
+
+        request.Secret.Should().Be("RLPARTY1:test");
+        request.Request.Should().BeFalse();
+        var written = new MemoryTransport(transport.Written);
+        _ = await DiscordFrameCodec.ReadAsync(written, default);
+        var activity = await DiscordFrameCodec.ReadAsync(written, default);
+        var json = Encoding.UTF8.GetString(activity.Payload);
+        json.Should().Contain("\"party\"");
+        json.Should().Contain("\"size\":[1,4]");
+        json.Should().Contain("\"secrets\"");
+        json.Should().Contain("\"join\":\"RLPARTY1:test\"");
+    }
 
     [Fact]
     public async Task PipeTransport_ConnectsToTheDiscoveredUnixSocket()
