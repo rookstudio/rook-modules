@@ -59,6 +59,7 @@ public sealed class NetplayModule : ILauncherModule
                 daemon,
                 hosted,
                 sessions,
-                environment)));
+                environment,
+                new NetplayControlClient())));
     }
 }

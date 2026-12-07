@@ -13,7 +13,9 @@ ROOKNET1 <token>\n     raw TCP flows only
 ROOKNET2 <token>\n     typed TCP and UDP flows, as well as UDP
 ```
 
-The host answers `OK\n` for v1 or `OK2\n` for v2. A v1 connection accepts raw byte streams, one per
+The host answers `OK\n` for v1 or `OK2\n` for v2. A host with admission `prompt` writes
+`PENDING\n` first and keeps the stream open until it decides, then writes the final `OK`/`OK2` or
+`NO` answer and finishes. A v1 connection accepts raw byte streams, one per
 forwarded TCP connection. A v2 connection prefixes each flow stream with one type byte:
 
 - `T` followed by a raw TCP byte pipe to the host game's TCP port;
@@ -29,13 +31,15 @@ host. The control token and the session TTL are the same for both versions.
 
 ```bash
 ROOK_NET_TOKEN=<secret> rook-net host --port 25565 [--udp-port 25565] [--ttl 7200] \
-  [--relay <url>]... [--relay-token <token>] [--stats-interval 5]
+  [--relay <url>]... [--relay-token <token>] [--stats-interval 5] \
+  [--admission] [--control-token <token>]
 # stdout: {"event":"hosting","ticket":"endpoint...","endpointId":"...","tcpPort":25565,
-#          "udpPort":25565,"relayMode":"default","relays":[]}
+#          "udpPort":25565,"relayMode":"default","relays":[],
+#          "controlPort":54321,"admission":"open"}
 
 ROOK_NET_TOKEN=<secret> rook-net join --ticket <endpoint-ticket> \
   [--local-port 0] [--udp-local-port 0] [--ttl 7200] \
-  [--relay <url>]... [--relay-token <token>] [--stats-interval 5]
+  [--relay <url>]... [--relay-token <token>] [--stats-interval 5] [--no-reconnect]
 # stdout: {"event":"joined","localPort":54321,"udpLocalPort":54322,
 #          "relayMode":"default","relays":[]}
 ```
@@ -44,6 +48,82 @@ At least one of `--port`/`--udp-port` is required on host. `--udp-local-port` is
 when present, the sidecar binds UDP and uses v2. A requested local UDP port of `0` first tries the
 chosen TCP proxy port and falls back to another ephemeral port, so a game that uses both protocols
 can usually share one address.
+
+### Admission and control
+
+The control token comes from `--control-token` or `ROOK_NET_CONTROL_TOKEN`. Whenever a control
+token is present the host starts a loopback-only control listener and reports its port as
+`controlPort` in the `hosting` event; without a token `controlPort` is `null` and no control
+commands exist. The `admission` field is `"open"` by default and `"prompt"` with `--admission`.
+
+`--admission` requires a control token (otherwise nobody could answer the prompt) and is an error
+without one. With admission `open`, a guest is admitted immediately after a valid token. With
+`prompt`, the host holds the guest's control stream, writes `PENDING\n`, and emits:
+
+```json
+{"event":"admission-request","id":"<endpoint id>","guest":"<first 12 id chars>"}
+```
+
+The guest waits up to 120 seconds for `approve`/`deny`. A decision writes `OK\n`/`OK2\n` or
+`NO\n` and finishes the control stream; a timeout writes `NO\n`. Approve remembers the endpoint, so
+later reconnects are admitted automatically. Deny and kick remember the endpoint as refused; a
+refused endpoint receives `NO` on every reconnect until a later `approve`. The control `list`
+command drops prompts whose guest connection has already gone away.
+
+The control protocol is one loopback TCP connection per command. All lines are UTF-8 with `\n`
+terminators, capped at 4 KiB, with short read/write timeouts:
+
+```text
+ROOKCTL1 <control token>\n
+{"command":"list"}\n
+{"ok":true,...}\n
+```
+
+Commands and responses:
+
+```text
+{"command":"list"}
+  -> {"ok":true,"admission":"prompt"|"open","peers":[
+       {"id":"<full endpoint id>","guest":"<first 12>",
+        "state":"pending"|"approved"|"denied","connected":true|false}]}
+
+{"command":"approve","guest":"<full id or unique prefix>"}
+{"command":"deny","guest":"<full id or unique prefix>"}
+{"command":"kick","guest":"<full id or unique prefix>"}
+  -> {"ok":true,"id":"<full endpoint id>"} | {"ok":false,"error":"..."}
+```
+
+`deny` and `kick` are the same state change: the endpoint is refused and its live connection is
+closed, so a live forwarding session stops immediately. `approve` clears a refusal, resolves a
+pending prompt, and auto-admits future reconnects. A prefix must match exactly one peer; unknown or
+ambiguous prefixes return an error. The control token is never printed to stdout or included in any
+event, and the listener binds only `127.0.0.1`; the launcher passes the token via
+`ROOK_NET_CONTROL_TOKEN` so it stays out of process listings.
+
+### Reconnection
+
+The guest reconnects automatically (disable with `--no-reconnect`). When the host connection
+closes it emits:
+
+```json
+{"event":"reconnecting","attempt":1,"delayMs":1000}
+```
+
+and retries with exponential backoff of 1, 2, 4, 8, 16, then 30 seconds. Every attempt re-runs the
+same control handshake and control token; an endpoint the host approved before is admitted
+without another prompt. On success it emits:
+
+```json
+{"event":"reconnected","attempt":1}
+```
+
+A `NO` answer means the session was denied or ended: the guest emits
+`{"event":"reconnect-denied"}` and stops with an error instead of retrying. The guest also gives up
+after 10 minutes (or the session TTL, whichever comes first) with
+`{"event":"reconnect-failed","error":"..."}`. While no connection is current, local TCP accepts are
+dropped so the game can retry, and UDP flows bound to the old connection die; the next datagram
+from a source opens a fresh flow on the current connection. `--no-reconnect` restores the older
+behavior: the sidecar exits when the host connection closes.
 
 ### Relays
 
@@ -62,7 +142,7 @@ While a session is live the sidecar prints one `stats` line every `--stats-inter
 ```json
 {"event":"stats","role":"host","connections":2,"path":"mixed","rttMs":42,
  "relay":"https://relay.example/","sentBytes":1234,"receivedBytes":5678,
- "lostPackets":0,"updatedAt":1765000000000}
+ "lostPackets":0,"state":"connected","reconnects":0,"updatedAt":1765000000000}
 ```
 
 - `role` is `"host"` or `"join"`.
@@ -71,13 +151,16 @@ While a session is live the sidecar prints one `stats` line every `--stats-inter
 - `rttMs` is the maximum RTT of the selected paths in milliseconds (`0` without connections).
 - `relay` is the first selected relay path's URL, or `null`.
 - `sentBytes`/`receivedBytes`/`lostPackets` are summed over the live connections.
+- `state` is `"connected"` or `"reconnecting"`; the host always reports `connected`.
+- `reconnects` counts successful guest reconnections and stays `0` on the host.
 - `updatedAt` is the emission time in Unix epoch milliseconds.
 
 The ticket is an iroh `EndpointTicket`. The session token is a per-session capability; the launcher
 puts both in the `RLPARTY1` invite code. The launcher passes the token through `ROOK_NET_TOKEN`
 rather than argv so it does not appear in a process listing; `--token` remains for a manual run.
 stdout carries one JSON event per line; logs and errors go to stderr. The sidecar exits when its
-parent process dies, the TTL expires, Ctrl+C is pressed, or the host connection closes.
+parent process dies, the TTL expires, Ctrl+C is pressed, or the host connection ends and cannot be
+re-established (with `--no-reconnect`, a closed host connection ends the guest immediately).
 
 ## Build
 

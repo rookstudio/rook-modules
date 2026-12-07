@@ -71,7 +71,9 @@ internal sealed record SidecarReady(
     string? EndpointId,
     int? LocalPort,
     int? UdpLocalPort = null,
-    IReadOnlyList<string>? Relays = null);
+    IReadOnlyList<string>? Relays = null,
+    int? ControlPort = null,
+    bool Admission = false);
 
 /// <summary>The narrow sidecar seam used by the command surface. Tests replace it to exercise
 /// cancellation and invalid-adapter paths without starting a real tunnel.</summary>
@@ -82,6 +84,8 @@ internal interface IRookNetProcess
         int? udpPort,
         string token,
         IReadOnlyList<string> relays,
+        string controlToken,
+        bool admission,
         TimeSpan lifetime,
         bool watchParent,
         CancellationToken ct);
@@ -90,6 +94,7 @@ internal interface IRookNetProcess
         string endpointTicket,
         string token,
         IReadOnlyList<string> relays,
+        bool reconnect,
         ushort localPort,
         int? udpLocalPort,
         TimeSpan lifetime,
@@ -111,6 +116,8 @@ internal sealed class RookNetProcess(
         int? udpPort,
         string token,
         IReadOnlyList<string> relays,
+        string controlToken,
+        bool admission,
         TimeSpan lifetime,
         bool watchParent,
         CancellationToken ct)
@@ -129,7 +136,10 @@ internal sealed class RookNetProcess(
         arguments.Add("--ttl");
         arguments.Add(Seconds(lifetime));
         AddRelays(arguments, relays);
-        var process = await StartAsync(arguments, token, watchParent, ct).ConfigureAwait(false);
+        if (admission)
+            arguments.Add("--admission");
+        var process = await StartAsync(arguments, token, controlToken, watchParent, ct)
+            .ConfigureAwait(false);
         try
         {
             var ready = await WaitAsync(process, "hosting", ct).ConfigureAwait(false);
@@ -149,6 +159,7 @@ internal sealed class RookNetProcess(
         string endpointTicket,
         string token,
         IReadOnlyList<string> relays,
+        bool reconnect,
         ushort localPort,
         int? udpLocalPort,
         TimeSpan lifetime,
@@ -161,13 +172,16 @@ internal sealed class RookNetProcess(
             "--local-port", localPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--ttl", Seconds(lifetime),
         };
+        if (!reconnect)
+            arguments.Add("--no-reconnect");
         if (udpLocalPort is { } udp)
         {
             arguments.Add("--udp-local-port");
             arguments.Add(udp.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         AddRelays(arguments, relays);
-        var process = await StartAsync(arguments, token, watchParent, ct).ConfigureAwait(false);
+        var process = await StartAsync(arguments, token, null, watchParent, ct)
+            .ConfigureAwait(false);
         try
         {
             var ready = await WaitAsync(process, "joined", ct).ConfigureAwait(false);
@@ -185,6 +199,7 @@ internal sealed class RookNetProcess(
     private Task<IProcessSession> StartAsync(
         IReadOnlyList<string> arguments,
         string token,
+        string? controlToken,
         bool watchParent,
         CancellationToken ct)
     {
@@ -196,6 +211,13 @@ internal sealed class RookNetProcess(
         {
             [token] = "<netplay-token>",
         };
+        if (!string.IsNullOrEmpty(controlToken))
+        {
+            // The control token authenticates the loopback control socket. It is passed only in the
+            // child environment and censored from the captured log; it is never printed.
+            childEnvironment["ROOK_NET_CONTROL_TOKEN"] = controlToken;
+            censor[controlToken] = "<netplay-control-token>";
+        }
         var relayToken = environment.GetEnvironmentVariable("ROOK_NET_RELAY_TOKEN");
         if (!string.IsNullOrWhiteSpace(relayToken))
         {
@@ -295,7 +317,14 @@ internal sealed class RookNetProcess(
                         && udpPort.TryGetInt32(out var udpValue)
                         ? udpValue
                         : null,
-                    ReadRelays(root));
+                    ReadRelays(root),
+                    root.TryGetProperty("controlPort", out var controlPort)
+                        && controlPort.TryGetInt32(out var controlValue)
+                        ? controlValue
+                        : null,
+                    root.TryGetProperty("admission", out var admission)
+                        && admission.ValueKind == JsonValueKind.String
+                        && admission.GetString() == "prompt");
                 return true;
             }
             catch (JsonException)

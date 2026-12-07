@@ -22,7 +22,10 @@ internal sealed record PartySessionRecord(
     string Status,
     string? Error,
     string? ProcessSessionId = null,
-    int? ProcessId = null);
+    int? ProcessId = null,
+    bool Admission = false,
+    int? ControlPort = null,
+    string? ControlToken = null);
 
 /// <summary>Atomic per-session records under the user's data root. Invite codes are capabilities,
 /// so the directory is private on Unix and every write is a temp-file rename. A record is an

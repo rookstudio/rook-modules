@@ -8,7 +8,8 @@ and optional Discord Rich Presence:
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
-  daemon-owned sessions, custom relays, a `RLPARTY1` invite and live connection stats.
+  daemon-owned sessions, custom relays, a `RLPARTY1` invite, optional per-guest admission, guest
+  reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
@@ -71,12 +72,17 @@ native Windows game-client run remains open. Install it with:
 
 ```bash
 rl party host --game minecraft --yes                         # discovers the LAN world
+rl party host --game minecraft --admission --yes             # approve each guest
 rl party host 7777 --udp-port 7777 --yes --background        # daemon owns the session
 rl party host --game minecraft --relay https://relay.example --yes
 rl party join RLPARTY1:... --launch --yes                    # starts the selected instance
 rl party join RLPARTY1:... --udp-local-port 0 --yes --background
+rl party join RLPARTY1:... --no-reconnect --yes              # one attempt only
 rl party join RLPARTY1:... --relay https://relay.example --yes
 rl party status                                              # records + daemon status
+rl party approve SESSION GUEST                               # pending/denied endpoint
+rl party deny SESSION GUEST                                  # block and close
+rl party kick SESSION GUEST                                  # drop and keep blocked
 rl party leave SESSION                                       # cancel and remove the record
 ```
 
@@ -91,6 +97,23 @@ reads Minecraft's LAN beacon and, when multicast cannot loop back, status-pings 
 for the integrated server. Without `--launch`, `join` prints the address to enter manually. UDP is
 carried as framed flows beside TCP; a game that uses both can pass both ports.
 
+`--admission` asks the local operator to approve each new endpoint instead of admitting any holder
+of the code. The sidecar holds the guest as `pending`; `party status` lists it in the session's
+`peers`, and the host decides with `rl party approve|deny|kick SESSION GUEST` (a full endpoint id or
+a unique prefix). `deny` and `kick` add the endpoint to the session's denied set and close its live
+connection; the endpoint is refused on reconnect until `approve` clears the denial or the session
+ends. Admission needs a control token from `--control-token` or `ROOK_NET_CONTROL_TOKEN` (the
+launcher always sets the environment for a host); `--admission` without a token is an error.
+The host binds a loopback control socket and its ready event carries `controlPort` and `admission`.
+The token is never put in the invite, stdout events or `party status`.
+
+A guest reconnects after a dropped connection by default. It retries the same endpoint with
+exponential backoff (1, 2, 4, 8, 16, then 30 seconds), auto-admits an endpoint the host already
+approved, and emits `reconnecting` with the attempt and delay plus `reconnected` on success. A `NO`
+answer means the session is over: the sidecar emits `reconnect-denied` and stops. It gives up after
+ten minutes or the session TTL, whichever is sooner, with `reconnect-failed`; `--no-reconnect`
+restores the single-attempt behavior.
+
 Relays are configurable per session: `--relay <url>` accepts a comma-separated list in one flag,
 `ROOK_NET_RELAY` is the environment fallback, and `ROOK_NET_RELAY_TOKEN` authenticates a private
 relay. The invite carries the host's relay hints; a join prefers explicit `--relay` over
@@ -98,9 +121,13 @@ relay. The invite carries the host's relay hints; a join prefers explicit `--rel
 A `--background` session runs in the daemon, so export `ROOK_NET_RELAY_TOKEN` before starting the
 daemon; a foreground session reads it from the CLI environment.
 `party status` rows include the sampled `path`, `rttMs`, `sentBytes`, `receivedBytes`,
-`lostPackets`, `connections`, `relay` and `telemetryAt`; the sidecar samples live connections every
-five seconds into the durable session log, so the desktop can show a compact telemetry line per
-session.
+`lostPackets`, `connections`, `relay` and `telemetryAt`, plus `connectionState`
+(`connected`/`reconnecting`), `reconnects` and a `peers` array of `id`, `state`
+(`pending`/`approved`/`denied`) and `connected`; the sidecar samples live connections every five
+seconds into the durable session log, so the desktop can show a compact telemetry line and peer
+list per session. The desktop host card has an "Ask me to approve guests" switch and the join card
+a "Reconnect after a drop" switch; the peer list offers `Approve`/`Deny` for pending endpoints and
+`Kick` for approved or connected ones.
 
 The package carries both `net/rook-net` and `net/rook-net.exe` under `net/`. Build the native Linux
 binary with `scripts/build-net.sh` and the Windows x64 binary with

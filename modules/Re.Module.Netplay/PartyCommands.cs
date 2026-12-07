@@ -51,7 +51,11 @@ internal sealed record PartyHostInput(
     [property: Option("--relay", help:
         "Comma-separated custom iroh relay URLs (HTTPS). Overrides ROOK_NET_RELAY; "
         + "empty uses the public relays.")]
-    string? Relay = null);
+    string? Relay = null,
+    [property: Flag("--admission", help:
+        "Ask before admitting each guest; approve or deny with 'rl party approve"
+        + "'/'rl party deny'.")]
+    bool Admission = false);
 
 /// <summary>Joins one `RLPARTY1` invite with a local proxy port.</summary>
 [Command("re.product/party.join", Summary = "Join a game through an RLPARTY1 invite",
@@ -102,7 +106,10 @@ internal sealed record PartyJoinInput(
     [property: Option("--relay", help:
         "Comma-separated custom iroh relay URLs (HTTPS). Overrides ROOK_NET_RELAY; "
         + "empty uses the invite hints on join or the public relays.")]
-    string? Relay = null);
+    string? Relay = null,
+    [property: Flag("--no-reconnect", help:
+        "Do not reconnect automatically when the host connection drops.")]
+    bool NoReconnect = false);
 
 
 /// <summary>Lists netplay sessions remembered by this profile.</summary>
@@ -136,6 +143,45 @@ internal sealed record PartyLeaveInput(
     [property: Flag("--all", help: "Stop every remembered netplay session.")]
     bool All = false);
 
+/// <summary>Approves one pending guest on a host with --admission.</summary>
+[Command("re.product/party.approve", Summary = "Approve a pending guest",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Connects to the host session's loopback control socket and approves the guest. "
+        + "Name the guest by its full endpoint id or a unique prefix.",
+    Examples = new[] { "rl party approve 0123456789abcdef 3f5a1c2b9d8e" })]
+internal sealed class PartyApproveCommand(IPartyOperations service)
+    : ProductCommand<IPartyOperations, PartyPeerInput>(service, "party.approve");
+
+/// <summary>Denies one pending guest and refuses it on reconnect.</summary>
+[Command("re.product/party.deny", Summary = "Deny a guest",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Connects to the host session's loopback control socket, denies the guest, and closes its "
+        + "live connection. A denied guest is refused when it reconnects.",
+    Examples = new[] { "rl party deny 0123456789abcdef 3f5a1c2b9d8e" })]
+internal sealed class PartyDenyCommand(IPartyOperations service)
+    : ProductCommand<IPartyOperations, PartyPeerInput>(service, "party.deny");
+
+/// <summary>Kicks one connected guest.</summary>
+[Command("re.product/party.kick", Summary = "Kick a guest",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Connects to the host session's loopback control socket and closes the guest's live "
+        + "connection. A kicked guest is refused when it reconnects.",
+    Examples = new[] { "rl party kick 0123456789abcdef 3f5a1c2b9d8e" })]
+internal sealed class PartyKickCommand(IPartyOperations service)
+    : ProductCommand<IPartyOperations, PartyPeerInput>(service, "party.kick");
+
+/// <summary>Input for approving, denying, or kicking one guest.</summary>
+internal sealed record PartyPeerInput(
+    [property: Argument("session", position: 0, help:
+        "Host session id or operation id from 'rl party status'.")]
+    string Session,
+    [property: Argument("guest", position: 1, help:
+        "Guest endpoint id or a unique prefix.")]
+    string Guest);
+
 /// <summary>Registers the party commands.</summary>
 internal static class PartyCommandRegistration
 {
@@ -145,5 +191,8 @@ internal static class PartyCommandRegistration
         builder.AddCommand<PartyJoinCommand, PartyJoinInput, ProductCommandResult>();
         builder.AddCommand<PartyStatusCommand, PartyStatusInput, ProductCommandResult>();
         builder.AddCommand<PartyLeaveCommand, PartyLeaveInput, ProductCommandResult>();
+        builder.AddCommand<PartyApproveCommand, PartyPeerInput, ProductCommandResult>();
+        builder.AddCommand<PartyDenyCommand, PartyPeerInput, ProductCommandResult>();
+        builder.AddCommand<PartyKickCommand, PartyPeerInput, ProductCommandResult>();
     }
 }

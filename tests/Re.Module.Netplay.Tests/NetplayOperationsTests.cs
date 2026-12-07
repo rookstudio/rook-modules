@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -38,7 +39,7 @@ public sealed class NetplayOperationsTests
         var game = new FakeGame("fake", discoveredPort: 54321);
         var process = new FakeSidecar();
         var session = new FakeSession();
-        process.HostResult = (_, _, _, _, _, _) => Task.FromResult(
+        process.HostResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
             ((IProcessSession)session, new SidecarReady("endpoint" + new string('a', 128), "id", null)));
         var operations = Operations(process, game);
 
@@ -60,7 +61,7 @@ public sealed class NetplayOperationsTests
         var game = new FakeGame("fake", discoveredPort: null);
         var process = new FakeSidecar
         {
-            JoinResult = (_, _, _, _, _, _, _) => Task.FromResult(
+            JoinResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)new FakeSession(), new SidecarReady(null, null, 0))),
         };
         var operations = Operations(process, game);
@@ -97,7 +98,7 @@ public sealed class NetplayOperationsTests
         var session = new FakeSession();
         var process = new FakeSidecar
         {
-            JoinResult = (_, _, _, _, _, _, _) => Task.FromResult(
+            JoinResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)session, new SidecarReady(null, null, 54321))),
         };
         var game = new FakeGame("fake", null)
@@ -132,7 +133,7 @@ public sealed class NetplayOperationsTests
                 new RookNetBinary(environment),
                 environment);
             var host = sidecar.HostAsync(
-                25565, null, "token", [], TimeSpan.FromMinutes(1), true, cts.Token);
+                25565, null, "token", [], "control", false, TimeSpan.FromMinutes(1), true, cts.Token);
             cts.CancelAfter(TimeSpan.FromMilliseconds(50));
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host);
@@ -162,14 +163,14 @@ public sealed class NetplayOperationsTests
                 environment);
 
             var detached = await sidecar.HostAsync(
-                25565, null, "token", [], TimeSpan.FromMinutes(1), watchParent: false,
-                CancellationToken.None);
+                25565, null, "token", [], "control", false, TimeSpan.FromMinutes(1),
+                watchParent: false, CancellationToken.None);
             detached.Ready.EndpointTicket.Should().NotBeNull();
             sessions.LastSpec!.Environment.Should().NotContainKey("ROOK_NET_PARENT_PID");
 
             await sidecar.HostAsync(
-                25565, null, "token", [], TimeSpan.FromMinutes(1), watchParent: true,
-                CancellationToken.None);
+                25565, null, "token", [], "control", false, TimeSpan.FromMinutes(1),
+                watchParent: true, CancellationToken.None);
             sessions.LastSpec!.Environment.Should().ContainKey("ROOK_NET_PARENT_PID");
         }
         finally
@@ -183,7 +184,7 @@ public sealed class NetplayOperationsTests
     {
         var process = new FakeSidecar
         {
-            HostResult = (_, _, _, _, _, _) => Task.FromResult(
+            HostResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)new FakeSession(),
                     new SidecarReady("endpoint" + new string('a', 128), "id", null))),
         };
@@ -212,7 +213,7 @@ public sealed class NetplayOperationsTests
     {
         var process = new FakeSidecar
         {
-            JoinResult = (_, _, _, _, _, _, _) => Task.FromResult(
+            JoinResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)new FakeSession(), new SidecarReady(null, null, 54321))),
         };
         var operations = Operations(process, new FakeGame("fake", null));
@@ -235,7 +236,7 @@ public sealed class NetplayOperationsTests
     {
         var process = new FakeSidecar
         {
-            JoinResult = (_, _, _, _, _, _, _) => Task.FromResult(
+            JoinResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)new FakeSession(), new SidecarReady(null, null, 54321))),
         };
         var operations = Operations(process, new FakeGame("fake", null));
@@ -301,6 +302,8 @@ public sealed class NetplayOperationsTests
                 null,
                 "session-token",
                 ["https://relay.example.net/"],
+                "control-secret",
+                true,
                 TimeSpan.FromMinutes(1),
                 watchParent: false,
                 CancellationToken.None);
@@ -379,6 +382,294 @@ public sealed class NetplayOperationsTests
             .And.Contain("10240/20480 B");
     }
 
+    [Fact]
+    public async Task Host_ParsesControlPortAndAdmissionAndPassesTheControlToken()
+    {
+        var binaryPath = Path.Combine(
+            Path.GetTempPath(), "rook-net-test-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(binaryPath, string.Empty);
+        try
+        {
+            var session = new ReadySession(
+                "{\"event\":\"hosting\",\"ticket\":\"endpoint\",\"controlPort\":7878,"
+                + "\"admission\":\"prompt\"}");
+            var sessions = new CapturingSessions(session);
+            var environment = new FakeEnvironment(binaryPath);
+            var sidecar = new RookNetProcess(
+                sessions, new RookNetBinary(environment), environment);
+
+            var host = await sidecar.HostAsync(
+                25565, null, "session-token", [], "control-secret", true,
+                TimeSpan.FromMinutes(1), watchParent: false, CancellationToken.None);
+
+            host.Ready.ControlPort.Should().Be(7878);
+            host.Ready.Admission.Should().BeTrue();
+            var spec = sessions.LastSpec!;
+            spec.Arguments.Should().Contain("--admission");
+            spec.Environment["ROOK_NET_CONTROL_TOKEN"].Should().Be("control-secret");
+            spec.Censor.Should().ContainKey("control-secret")
+                .WhoseValue.Should().Be("<netplay-control-token>");
+        }
+        finally
+        {
+            File.Delete(binaryPath);
+        }
+    }
+
+    [Fact]
+    public async Task Join_NoReconnectAddsTheFlagAndReconnectDoesNot()
+    {
+        var binaryPath = Path.Combine(
+            Path.GetTempPath(), "rook-net-test-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(binaryPath, string.Empty);
+        try
+        {
+            var session = new ReadySession("{\"event\":\"joined\",\"localPort\":54321}");
+            var sessions = new CapturingSessions(session);
+            var environment = new FakeEnvironment(binaryPath);
+            var sidecar = new RookNetProcess(
+                sessions, new RookNetBinary(environment), environment);
+
+            await sidecar.JoinAsync(
+                "endpoint", "token", [], reconnect: false, 0, null,
+                TimeSpan.FromMinutes(1), watchParent: false, CancellationToken.None);
+            sessions.LastSpec!.Arguments.Should().Contain("--no-reconnect");
+
+            await sidecar.JoinAsync(
+                "endpoint", "token", [], reconnect: true, 0, null,
+                TimeSpan.FromMinutes(1), watchParent: false, CancellationToken.None);
+            sessions.LastSpec!.Arguments.Should().NotContain("--no-reconnect");
+        }
+        finally
+        {
+            File.Delete(binaryPath);
+        }
+    }
+
+    [Fact]
+    public async Task Join_NoReconnectReachesTheSidecar()
+    {
+        var process = new FakeSidecar
+        {
+            JoinResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)new FakeSession(),
+                    new SidecarReady(null, null, 54321))),
+        };
+        var operations = Operations(process, new FakeGame("fake", null));
+
+        var result = await operations.ExecuteAsync(
+            "party.join",
+            new PartyJoinInput(Code(), LocalPort: 0, NoReconnect: true, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue();
+        process.LastReconnect.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Status_ReturnsControlPeersAndNeverTheControlToken()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var session = new FakeSession
+        {
+            Output = "{\"event\":\"stats\",\"rttMs\":5,\"connections\":1,"
+                + "\"state\":\"reconnecting\",\"reconnects\":2}\n",
+        };
+        const string controlToken = "control-secret-token";
+        store.Write(new PartySessionRecord(
+            "0123456789abcdef",
+            "host",
+            "party:0123456789abcdef",
+            "fake",
+            Code: null,
+            Address: null,
+            Port: 25565,
+            UdpPort: null,
+            StartedAt: DateTimeOffset.UtcNow,
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Status: "running",
+            Error: null,
+            ProcessSessionId: session.Id,
+            ProcessId: 4242,
+            Admission: true,
+            ControlPort: 7788,
+            ControlToken: controlToken));
+        var control = new FakeControl
+        {
+            List = new NetplayControlList(
+                true, [new NetplayPeerView("abcdef123456", "pending", false)]),
+        };
+        var operations = new NetplayOperations(
+            new FakeSidecar(),
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            daemon: null,
+            daemonHosted: false,
+            processes: new FakeSessions(session),
+            environment: null,
+            control: control);
+
+        var result = await operations.ExecuteAsync(
+            "party.status", new PartyStatusInput(), new FakeContext(), CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue();
+        var view = result.Payload.Should().BeOfType<NetplaySessionsView>().Subject
+            .Sessions.Should().ContainSingle().Subject;
+        view.Peers.Should().ContainSingle();
+        view.Peers![0].Id.Should().Be("abcdef123456");
+        view.Peers![0].State.Should().Be("pending");
+        view.ConnectionState.Should().Be("reconnecting");
+        view.Reconnects.Should().Be(2);
+        control.Port.Should().Be(7788);
+        control.Token.Should().Be(controlToken);
+        JsonSerializer.Serialize(result.Payload).Should().NotContain(controlToken);
+    }
+
+    [Fact]
+    public async Task Status_UnreadableControlKeepsPeersNullAndStillSucceeds()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var session = new FakeSession();
+        store.Write(new PartySessionRecord(
+            "0123456789abcdef",
+            "host",
+            "party:0123456789abcdef",
+            "fake",
+            Code: null,
+            Address: null,
+            Port: 25565,
+            UdpPort: null,
+            StartedAt: DateTimeOffset.UtcNow,
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Status: "running",
+            Error: null,
+            ProcessSessionId: session.Id,
+            ProcessId: 4242,
+            Admission: true,
+            ControlPort: 7788,
+            ControlToken: "control-token"));
+        var control = new FakeControl { Throw = true };
+        var operations = new NetplayOperations(
+            new FakeSidecar(),
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            daemon: null,
+            daemonHosted: false,
+            processes: new FakeSessions(session),
+            environment: null,
+            control: control);
+
+        var result = await operations.ExecuteAsync(
+            "party.status", new PartyStatusInput(), new FakeContext(), CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue();
+        var view = result.Payload.Should().BeOfType<NetplaySessionsView>().Subject
+            .Sessions.Should().ContainSingle().Subject;
+        view.Peers.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("party.approve", "approve", "Approved")]
+    [InlineData("party.deny", "deny", "Denied")]
+    [InlineData("party.kick", "kick", "Kicked")]
+    public async Task PeerCommands_SendTheRightControlCommandAndGuest(
+        string operation, string command, string field)
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        store.Write(new PartySessionRecord(
+            "0123456789abcdef",
+            "host",
+            "party:0123456789abcdef",
+            "fake",
+            Code: null,
+            Address: null,
+            Port: 25565,
+            UdpPort: null,
+            StartedAt: DateTimeOffset.UtcNow,
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Status: "running",
+            Error: null,
+            Admission: true,
+            ControlPort: 7788,
+            ControlToken: "control-token"));
+        var control = new FakeControl();
+        var operations = new NetplayOperations(
+            new FakeSidecar(),
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            daemon: null,
+            daemonHosted: false,
+            processes: null,
+            environment: null,
+            control: control);
+
+        var result = await operations.ExecuteAsync(
+            operation,
+            new PartyPeerInput("0123456789abcdef", "abcdef123456"),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue();
+        control.Command.Should().Be(command);
+        control.Guest.Should().Be("abcdef123456");
+        control.Port.Should().Be(7788);
+        control.Token.Should().Be("control-token");
+        result.Fields.Should().Contain(f => f.Label == field && f.Value == "abcdef123456");
+        result.Fields.Should().Contain(f => f.Label == "Guest" && f.Value == "abcdef123456");
+    }
+
+    [Fact]
+    public async Task PeerCommand_ControlFailureIsAClearFailure()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        store.Write(new PartySessionRecord(
+            "0123456789abcdef",
+            "host",
+            "party:0123456789abcdef",
+            "fake",
+            Code: null,
+            Address: null,
+            Port: 25565,
+            UdpPort: null,
+            StartedAt: DateTimeOffset.UtcNow,
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Status: "running",
+            Error: null,
+            ControlPort: 7788,
+            ControlToken: "control-token"));
+        var control = new FakeControl
+        {
+            Response = new NetplayControlResponse(false, "no such guest"),
+        };
+        var operations = new NetplayOperations(
+            new FakeSidecar(),
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            daemon: null,
+            daemonHosted: false,
+            processes: null,
+            environment: null,
+            control: control);
+
+        var result = await operations.ExecuteAsync(
+            "party.approve",
+            new PartyPeerInput("0123456789abcdef", "abcdef"),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Message.Should().Contain("no such guest");
+    }
+
     private static NetplayOperations Operations(FakeSidecar process, FakeGame game)
     {
         var games = new NetplayGameRegistry();
@@ -396,6 +687,43 @@ public sealed class NetplayOperationsTests
         ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
         Transport: "iroh",
         Relays: relays));
+
+    private sealed class FakeControl : INetplayControlClient
+    {
+        public NetplayControlList List { get; set; } = new(false, []);
+
+        public NetplayControlResponse Response { get; set; } = new(true, null);
+
+        public bool Throw { get; set; }
+
+        public int? Port { get; private set; }
+
+        public string? Token { get; private set; }
+
+        public string? Command { get; private set; }
+
+        public string? Guest { get; private set; }
+
+        public Task<NetplayControlList?> ListAsync(
+            int port, string token, CancellationToken ct)
+        {
+            Port = port;
+            Token = token;
+            if (Throw)
+                throw new IOException("control is unreachable");
+            return Task.FromResult<NetplayControlList?>(List);
+        }
+
+        public Task<NetplayControlResponse> CommandAsync(
+            int port, string token, string command, string? guest, CancellationToken ct)
+        {
+            Port = port;
+            Token = token;
+            Command = command;
+            Guest = guest;
+            return Task.FromResult(Response);
+        }
+    }
 
     private sealed class FakeGame(string id, int? discoveredPort) : INetplayGame
     {
@@ -426,27 +754,35 @@ public sealed class NetplayOperationsTests
 
         public IReadOnlyList<string> LastRelays { get; private set; } = [];
 
-        public Func<int?, int?, string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> HostResult
+        public Func<int?, int?, string, IReadOnlyList<string>, string, bool, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> HostResult
         {
             get;
             set;
-        } = (_, _, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
+        } = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
 
-        public Func<string, string, IReadOnlyList<string>, ushort, int?, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> JoinResult
+        public Func<string, string, IReadOnlyList<string>, bool, ushort, int?, TimeSpan, CancellationToken, Task<(IProcessSession, SidecarReady)>> JoinResult
         {
             get;
             set;
-        } = (_, _, _, _, _, _, _) => throw new InvalidOperationException("No join result configured.");
+        } = (_, _, _, _, _, _, _, _) => throw new InvalidOperationException("No join result configured.");
 
         public int? LastUdpPort { get; private set; }
 
         public int? LastUdpLocalPort { get; private set; }
+
+        public string? LastControlToken { get; private set; }
+
+        public bool LastAdmission { get; private set; }
+
+        public bool LastReconnect { get; private set; }
 
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
             int? tcpPort,
             int? udpPort,
             string token,
             IReadOnlyList<string> relays,
+            string controlToken,
+            bool admission,
             TimeSpan lifetime,
             bool watchParent,
             CancellationToken ct)
@@ -455,13 +791,16 @@ public sealed class NetplayOperationsTests
             LastHostPort = tcpPort;
             LastUdpPort = udpPort;
             LastRelays = relays;
-            return HostResult(tcpPort, udpPort, token, relays, lifetime, ct);
+            LastControlToken = controlToken;
+            LastAdmission = admission;
+            return HostResult(tcpPort, udpPort, token, relays, controlToken, admission, lifetime, ct);
         }
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
             string endpointTicket,
             string token,
             IReadOnlyList<string> relays,
+            bool reconnect,
             ushort localPort,
             int? udpLocalPort,
             TimeSpan lifetime,
@@ -471,7 +810,8 @@ public sealed class NetplayOperationsTests
             JoinCalls++;
             LastRelays = relays;
             LastUdpLocalPort = udpLocalPort;
-            return JoinResult(endpointTicket, token, relays, localPort, udpLocalPort, lifetime, ct);
+            LastReconnect = reconnect;
+            return JoinResult(endpointTicket, token, relays, reconnect, localPort, udpLocalPort, lifetime, ct);
         }
     }
 
@@ -520,7 +860,8 @@ public sealed class NetplayOperationsTests
         public IProcessSession? Find(string id) => id == session.Id ? session : null;
     }
 
-    private sealed class ReadySession : IProcessSession
+    private sealed class ReadySession(
+        string output = "{\"event\":\"hosting\",\"ticket\":\"endpoint\"}") : IProcessSession
     {
         public string Id => "ready-session";
 
@@ -538,7 +879,7 @@ public sealed class NetplayOperationsTests
         public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
 
         public Task<string> ReadOutputAsync(int maxChars = 64 * 1024, CancellationToken ct = default) =>
-            Task.FromResult("{\"event\":\"hosting\",\"ticket\":\"endpoint\"}");
+            Task.FromResult(output);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

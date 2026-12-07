@@ -255,7 +255,7 @@ public sealed class PartySessionTests
         };
         var sidecar = new FakeSidecar
         {
-            HostResult = (_, _, _, _, _, _, _) => Task.FromResult(
+            HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)process, new SidecarReady("endpoint", "id", null))),
         };
         var operations = new NetplayOperations(
@@ -297,6 +297,64 @@ public sealed class PartySessionTests
     }
 
     [Fact]
+    public async Task ForegroundHost_WritesAControlRecordAndRemovesItOnExit()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var process = new FakeSession(4242)
+        {
+            HasExited = false,
+            Wait = _ => release.Task.ContinueWith(
+                _ => new ProcessSessionResult(true, true, 0, null, TimeSpan.Zero),
+                TaskScheduler.Default),
+        };
+        string? controlToken = null;
+        var admission = false;
+        var sidecar = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, token, prompt, _, _, _) =>
+            {
+                controlToken = token;
+                admission = prompt;
+                return Task.FromResult(((IProcessSession)process, new SidecarReady(
+                    "endpoint", "id", null, ControlPort: 7878, Admission: true)));
+            },
+        };
+        var operations = new NetplayOperations(
+            sidecar,
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store);
+
+        var run = operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(Port: 25565, Game: "fake", Yes: true, Admission: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        PartySessionRecord? record = null;
+        for (var attempt = 0; attempt < 100 && record is null; attempt++)
+        {
+            record = store.List().SingleOrDefault();
+            if (record is null)
+                await Task.Delay(10);
+        }
+
+        record.Should().NotBeNull();
+        admission.Should().BeTrue();
+        controlToken.Should().NotBeNullOrEmpty();
+        record!.Admission.Should().BeTrue();
+        record.ControlPort.Should().Be(7878);
+        record.ControlToken.Should().Be(controlToken);
+        record.ProcessSessionId.Should().Be(process.Id);
+
+        release.SetResult();
+        (await run).Succeeded.Should().BeTrue();
+        store.List().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task HostedCancellationLeavesTheDurableSidecarRunning()
     {
         using var paths = new TempPaths();
@@ -313,7 +371,7 @@ public sealed class PartySessionTests
         };
         var sidecar = new FakeSidecar
         {
-            HostResult = (_, _, _, _, _, _, _) => Task.FromResult(
+            HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)process, new SidecarReady("endpoint", "id", null))),
         };
         var operations = new NetplayOperations(
@@ -409,12 +467,14 @@ public sealed class PartySessionTests
     {
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
             int? tcpPort, int? udpPort, string token, IReadOnlyList<string> relays,
-            TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
+            string controlToken, bool admission, TimeSpan lifetime, bool watchParent,
+            CancellationToken ct) =>
             throw new InvalidOperationException("background host must not start a sidecar");
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
-            string endpointTicket, string token, IReadOnlyList<string> relays, ushort localPort,
-            int? udpLocalPort, TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
+            string endpointTicket, string token, IReadOnlyList<string> relays, bool reconnect,
+            ushort localPort, int? udpLocalPort, TimeSpan lifetime, bool watchParent,
+            CancellationToken ct) =>
             throw new InvalidOperationException("background join must not start a sidecar");
     }
 
@@ -436,21 +496,23 @@ public sealed class PartySessionTests
 
     private sealed class FakeSidecar : IRookNetProcess
     {
-        public Func<int?, int?, string, IReadOnlyList<string>, TimeSpan, bool, CancellationToken,
-            Task<(IProcessSession, SidecarReady)>> HostResult
+        public Func<int?, int?, string, IReadOnlyList<string>, string, bool, TimeSpan, bool,
+            CancellationToken, Task<(IProcessSession, SidecarReady)>> HostResult
         {
             get;
             init;
-        } = (_, _, _, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
+        } = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
 
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
             int? tcpPort, int? udpPort, string token, IReadOnlyList<string> relays,
-            TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
-            HostResult(tcpPort, udpPort, token, relays, lifetime, watchParent, ct);
+            string controlToken, bool admission, TimeSpan lifetime, bool watchParent,
+            CancellationToken ct) =>
+            HostResult(tcpPort, udpPort, token, relays, controlToken, admission, lifetime, watchParent, ct);
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
-            string endpointTicket, string token, IReadOnlyList<string> relays, ushort localPort,
-            int? udpLocalPort, TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
+            string endpointTicket, string token, IReadOnlyList<string> relays, bool reconnect,
+            ushort localPort, int? udpLocalPort, TimeSpan lifetime, bool watchParent,
+            CancellationToken ct) =>
             throw new InvalidOperationException("join is not used in this test");
     }
 

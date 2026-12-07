@@ -17,7 +17,10 @@ public sealed class NetplayModuleTests
             "re.product/party.host",
             "re.product/party.join",
             "re.product/party.status",
-            "re.product/party.leave");
+            "re.product/party.leave",
+            "re.product/party.approve",
+            "re.product/party.deny",
+            "re.product/party.kick");
     }
 
 

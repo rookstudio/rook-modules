@@ -19,7 +19,8 @@ internal sealed class NetplayOperations(
     INetplayDaemon? daemon = null,
     bool daemonHosted = false,
     IProcessSessions? processes = null,
-    IPlatformEnvironment? environment = null) : IPartyOperations
+    IPlatformEnvironment? environment = null,
+    INetplayControlClient? control = null) : IPartyOperations
 {
     private const int MinimumTtlSeconds = 60;
     private const int MaximumTtlSeconds = 24 * 60 * 60;
@@ -38,6 +39,12 @@ internal sealed class NetplayOperations(
                 (PartyJoinInput)input, context, ct).ConfigureAwait(false),
             "party.status" => await StatusAsync(ct).ConfigureAwait(false),
             "party.leave" => await LeaveAsync((PartyLeaveInput)input, ct).ConfigureAwait(false),
+            "party.approve" => await ControlPeerAsync(
+                "approve", "Approved", (PartyPeerInput)input, ct).ConfigureAwait(false),
+            "party.deny" => await ControlPeerAsync(
+                "deny", "Denied", (PartyPeerInput)input, ct).ConfigureAwait(false),
+            "party.kick" => await ControlPeerAsync(
+                "kick", "Kicked", (PartyPeerInput)input, ct).ConfigureAwait(false),
             _ => ProductCommandResult.Refusal(
                 "netplay.unknown-operation", $"Unknown netplay operation '{operation}'."),
         };
@@ -164,6 +171,8 @@ internal sealed class NetplayOperations(
             argv.Add("--relay");
             argv.Add(hostRelay);
         }
+        if (input.Admission)
+            argv.Add("--admission");
 
         return await SubmitAndWaitAsync(
             sessionId,
@@ -213,6 +222,8 @@ internal sealed class NetplayOperations(
             argv.Add("--relay");
             argv.Add(joinRelay);
         }
+        if (input.NoReconnect)
+            argv.Add("--no-reconnect");
 
         return await SubmitAndWaitAsync(
             sessionId,
@@ -384,6 +395,7 @@ internal sealed class NetplayOperations(
 
         var lifetime = Lifetime(input.TtlSeconds);
         var token = PartyCodec.NewToken();
+        var controlToken = PartyCodec.NewToken();
         var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
         if (sessions is not null && !sessions.IsValidId(sessionId))
             return ProductCommandResult.Refusal(
@@ -400,6 +412,8 @@ internal sealed class NetplayOperations(
                     udpPort > 0 ? udpPort : null,
                     token,
                     relays,
+                    controlToken,
+                    input.Admission,
                     lifetime,
                     watchParent: !daemonHosted,
                     ct)
@@ -436,7 +450,7 @@ internal sealed class NetplayOperations(
             + $"udp {udpPort.ToString(System.Globalization.CultureInfo.InvariantCulture)}; "
             + $"expires {expires:u}");
         console.WriteLine("Press Ctrl+C to stop hosting.");
-        if (sessions is not null && input.SessionId is not null)
+        if (sessions is not null)
         {
             sessions.Write(new PartySessionRecord(
                 sessionId,
@@ -452,7 +466,10 @@ internal sealed class NetplayOperations(
                 "running",
                 null,
                 session.Id,
-                session.ProcessId));
+                session.ProcessId,
+                input.Admission,
+                ready.ControlPort,
+                controlToken));
         }
 
         await using var sessionLease = daemonHosted ? null : session;
@@ -472,7 +489,7 @@ internal sealed class NetplayOperations(
         }
         finally
         {
-            if (!daemonHosted && sessions is not null && input.SessionId is not null)
+            if (!daemonHosted && sessions is not null)
                 sessions.Remove(sessionId);
         }
     }
@@ -536,6 +553,7 @@ internal sealed class NetplayOperations(
                     invite.EndpointTicket,
                     invite.Token,
                     relays,
+                    !input.NoReconnect,
                     (ushort)input.LocalPort,
                     udp ? input.UdpLocalPort : null,
                     lifetime,
@@ -673,6 +691,7 @@ internal sealed class NetplayOperations(
         foreach (var record in records)
         {
             var telemetry = await ReadTelemetryAsync(record, ct).ConfigureAwait(false);
+            var peers = await ReadPeersAsync(record, ct).ConfigureAwait(false);
             views.Add(new NetplaySessionView(
                 record.SessionId,
                 record.Role,
@@ -692,7 +711,10 @@ internal sealed class NetplayOperations(
                 telemetry?.ReceivedBytes,
                 telemetry?.LostPackets,
                 telemetry?.Connections,
-                telemetry?.At));
+                telemetry?.At,
+                peers,
+                telemetry?.State,
+                telemetry?.Reconnects));
         }
         var fields = new List<ResultField>
         {
@@ -736,6 +758,85 @@ internal sealed class NetplayOperations(
         {
             return null;
         }
+    }
+
+    /// <summary>Queries the host's loopback control socket for its peers. A record without control
+    /// fields, or an unreadable socket, is a hint-only `null`: `party status` still succeeds.</summary>
+    private async Task<IReadOnlyList<NetplayPeerView>?> ReadPeersAsync(
+        PartySessionRecord record, CancellationToken ct)
+    {
+        if (control is null
+            || !string.Equals(record.Role, "host", StringComparison.Ordinal)
+            || record.ControlPort is not (>= 1 and <= 65535)
+            || string.IsNullOrEmpty(record.ControlToken))
+        {
+            return null;
+        }
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(1));
+        try
+        {
+            var list = await control
+                .ListAsync(record.ControlPort.Value, record.ControlToken, timeout.Token)
+                .ConfigureAwait(false);
+            return list?.Peers;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task<ProductCommandResult> ControlPeerAsync(
+        string command, string field, PartyPeerInput input, CancellationToken ct)
+    {
+        if (sessions is null)
+            return ProductCommandResult.Failure("No netplay sessions are remembered.");
+        var guest = input.Guest?.Trim();
+        if (string.IsNullOrEmpty(guest))
+            return ProductCommandResult.Refusal(
+                "netplay.guest-required", "Name the guest endpoint id or a unique prefix.");
+        var record = sessions.List().FirstOrDefault(candidate =>
+            string.Equals(candidate.SessionId, input.Session, StringComparison.Ordinal)
+            || string.Equals(candidate.OperationId, input.Session, StringComparison.Ordinal));
+        if (record is null)
+            return ProductCommandResult.Failure(
+                $"No netplay session matches '{input.Session}'.");
+        if (!string.Equals(record.Role, "host", StringComparison.Ordinal)
+            || record.ControlPort is not (>= 1 and <= 65535)
+            || string.IsNullOrEmpty(record.ControlToken))
+        {
+            return ProductCommandResult.Failure(
+                "This session is not a host with an open control socket.");
+        }
+        if (control is null)
+            return ProductCommandResult.Failure(
+                "The netplay control client is not available.");
+        NetplayControlResponse response;
+        try
+        {
+            response = await control
+                .CommandAsync(record.ControlPort.Value, record.ControlToken, command, guest, ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProductCommandResult.Failure(
+                "The netplay control socket is unreachable: " + exception.Message);
+        }
+        if (!response.Ok)
+            return ProductCommandResult.Failure(
+                response.Error ?? "The host refused the control command.");
+        return new ProductCommandResult(
+            true,
+            [
+                new ResultField(field, guest),
+                new ResultField("Guest", guest),
+            ]);
     }
 
     private async Task<ProductCommandResult> LeaveAsync(
@@ -858,7 +959,10 @@ internal sealed record NetplaySessionView(
     long? ReceivedBytes = null,
     long? LostPackets = null,
     int? Connections = null,
-    string? TelemetryAt = null);
+    string? TelemetryAt = null,
+    IReadOnlyList<NetplayPeerView>? Peers = null,
+    string? ConnectionState = null,
+    int? Reconnects = null);
 
 /// <summary>The last `{"event":"stats"}` line a sidecar printed: a bounded snapshot of the live
 /// QUIC path, not a durable metric store.</summary>
@@ -870,7 +974,9 @@ internal sealed record NetplayTelemetry(
     long? ReceivedBytes,
     long? LostPackets,
     int? Connections,
-    string? At)
+    string? At,
+    string? State = null,
+    int? Reconnects = null)
 {
     internal static NetplayTelemetry? FindLast(string? output)
     {
@@ -901,7 +1007,9 @@ internal sealed record NetplayTelemetry(
                     GetInt64(root, "receivedBytes", "received_bytes", "received"),
                     GetInt64(root, "lostPackets", "lost_packets", "lost"),
                     GetInt32(root, "connections", "peers"),
-                    GetTimestamp(root));
+                    GetTimestamp(root),
+                    GetString(root, "state"),
+                    GetInt32(root, "reconnects"));
             }
             catch (JsonException)
             {

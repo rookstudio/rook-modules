@@ -3,24 +3,35 @@ use std::future::Future;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Context, Result};
 use iroh::{
     endpoint::{presets, Connection, WeakConnectionHandle},
-    Endpoint, RelayMap, RelayMode, RelayUrl, TransportAddr,
+    Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, TransportAddr,
 };
 use iroh_tickets::{endpoint::EndpointTicket, Ticket};
-use serde_json::json;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use serde_json::{json, Value};
+use tokio::io::{
+    AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
+};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
-use tokio::sync::{mpsc, Mutex, Semaphore};
+use tokio::sync::{mpsc, oneshot, Mutex, RwLock, Semaphore};
 use tokio::time::timeout;
 
 const ALPN: &[u8] = b"rook/net/1";
 const CONTROL_V1: &str = "ROOKNET1";
 const CONTROL_V2: &str = "ROOKNET2";
+const CONTROL_PREFIX: &str = "ROOKCTL1";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+// The host may hold the control stream open while an admission prompt waits for a decision.
+const CONTROL_ANSWER_TIMEOUT: Duration = Duration::from_secs(135);
+const ADMISSION_TIMEOUT: Duration = Duration::from_secs(120);
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONTROL_LINE: usize = 4096;
+const MAX_CONTROL_ANSWER: usize = 64;
+const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(30);
+const RECONNECT_DEADLINE: Duration = Duration::from_secs(600);
 const MAX_CONNECTIONS: usize = 64;
 const MAX_FLOWS: usize = 128;
 const MAX_DATAGRAM: usize = 65_535;
@@ -50,13 +61,18 @@ fn usage() {
     eprintln!(
         "rook-net host [--port <tcp-port>] [--udp-port <udp-port>] [--ttl <seconds>]\n\
          \x20            [--relay <url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
+         \x20            [--admission] [--control-token <token>]\n\
          rook-net join --ticket <endpoint-ticket> [--local-port <tcp-port>] \
          [--udp-local-port <udp-port>] [--ttl <seconds>]\n\
          \x20            [--relay <url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
+         \x20            [--no-reconnect]\n\
          The session token is read from ROOK_NET_TOKEN (or --token for a manual run).\n\
          --relay may be repeated to use custom iroh relays; --relay-token (or\n\
          ROOK_NET_RELAY_TOKEN) requires at least one --relay. A stats event is printed every\n\
-         --stats-interval seconds (default 5); 0 disables stats events."
+         --stats-interval seconds (default 5); 0 disables stats events.\n\
+         The host control token is read from ROOK_NET_CONTROL_TOKEN (or --control-token);\n\
+         --admission requires it and makes new guests wait for approve/deny. The join side\n\
+         reconnects automatically unless --no-reconnect is given."
     );
 }
 
@@ -72,6 +88,9 @@ struct Options {
     relays: Vec<String>,
     relay_token: Option<String>,
     stats_interval: Option<Duration>,
+    admission: bool,
+    control_token: Option<String>,
+    reconnect: bool,
 }
 
 impl Default for Options {
@@ -87,6 +106,9 @@ impl Default for Options {
             relays: Vec::new(),
             relay_token: None,
             stats_interval: Some(Duration::from_secs(DEFAULT_STATS_INTERVAL)),
+            admission: false,
+            control_token: None,
+            reconnect: true,
         }
     }
 }
@@ -97,6 +119,16 @@ impl Options {
         let mut index = 0;
         while index < args.len() {
             let flag = args[index].as_str();
+            if flag == "--admission" {
+                options.admission = true;
+                index += 1;
+                continue;
+            }
+            if flag == "--no-reconnect" {
+                options.reconnect = false;
+                index += 1;
+                continue;
+            }
             let value = args
                 .get(index + 1)
                 .ok_or_else(|| anyhow!("{flag} needs a value"))?;
@@ -107,6 +139,7 @@ impl Options {
                 "--ticket" => options.ticket = Some(value.clone()),
                 "--local-port" => options.local_port = value.parse()?,
                 "--udp-local-port" => options.udp_local_port = Some(value.parse()?),
+                "--control-token" => options.control_token = Some(value.clone()),
                 "--relay" => options.relays.push(value.clone()),
                 "--relay-token" => options.relay_token = Some(value.clone()),
                 "--stats-interval" => {
@@ -130,6 +163,26 @@ impl Options {
             .or_else(|| std::env::var("ROOK_NET_TOKEN").ok())
             .filter(|token| !token.is_empty())
             .ok_or_else(|| anyhow!("ROOK_NET_TOKEN (or --token) is required"))
+    }
+
+    fn control_token(&self) -> Option<String> {
+        self.control_token
+            .clone()
+            .or_else(|| std::env::var("ROOK_NET_CONTROL_TOKEN").ok())
+            .filter(|token| !token.is_empty())
+    }
+
+    /// Resolves the control token and rejects `--admission` without one, because the prompt
+    /// could never be answered. Returns the token when the control listener should run.
+    fn admission_setup(&self) -> Result<Option<String>> {
+        self.admission_setup_with(self.control_token())
+    }
+
+    fn admission_setup_with(&self, token: Option<String>) -> Result<Option<String>> {
+        match (self.admission, token) {
+            (true, None) => bail!("--admission requires --control-token or ROOK_NET_CONTROL_TOKEN"),
+            (_, token) => Ok(token),
+        }
     }
 
     fn relay_token(&self) -> Option<String> {
@@ -180,6 +233,12 @@ async fn host(options: Options) -> Result<()> {
         bail!("--port and/or --udp-port must be between 1 and 65535");
     }
     let token = options.token()?;
+    let control_token = options.admission_setup()?;
+    let admission = if options.admission {
+        AdmissionMode::Prompt
+    } else {
+        AdmissionMode::Open
+    };
     let (relay_mode, relays) = options.relay_setup()?;
 
     let endpoint = Endpoint::builder(presets::N0)
@@ -190,6 +249,20 @@ async fn host(options: Options) -> Result<()> {
         .context("bind iroh endpoint")?;
     endpoint.online().await;
 
+    // Bind and start the control listener before announcing the session so the launcher can
+    // always connect to the advertised port.
+    let control = if let Some(control_token) = control_token {
+        let listener = TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .context("bind control listener")?;
+        let port = listener.local_addr()?.port();
+        let table = Arc::new(Mutex::new(AdmissionTable::new(admission)));
+        let task = tokio::spawn(control_loop(listener, control_token, table.clone()));
+        Some(ControlHost { port, table, task })
+    } else {
+        None
+    };
+
     let ticket = EndpointTicket::new(endpoint.addr()).encode_string();
     print_event(json!({
         "event": "hosting",
@@ -199,21 +272,26 @@ async fn host(options: Options) -> Result<()> {
         "udpPort": udp_port,
         "relayMode": if relays.is_empty() { "default" } else { "custom" },
         "relays": relays,
+        "controlPort": control.as_ref().map(|control| control.port),
+        "admission": admission.as_str(),
     }))?;
 
     let (stats, stats_task) = if let Some(interval) = options.stats_interval {
         let registry = new_stats_registry();
-        let task = tokio::spawn(stats_loop("host", registry.clone(), interval));
+        let status = Arc::new(Mutex::new(LinkStatus::default()));
+        let task = tokio::spawn(stats_loop("host", registry.clone(), status, interval));
         (Some(registry), Some(task))
     } else {
         (None, None)
     };
 
+    let admission_table = control.as_ref().map(|control| control.table.clone());
     let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let accept = async {
         while let Some(incoming) = endpoint.accept().await {
             let token = token.clone();
             let stats = stats.clone();
+            let admission = admission_table.clone();
             let Ok(permit) = connections.clone().acquire_owned().await else {
                 break;
             };
@@ -222,7 +300,7 @@ async fn host(options: Options) -> Result<()> {
                 match incoming.await {
                     Ok(connection) => {
                         if let Err(error) =
-                            serve(connection, tcp_port, udp_port, token, stats).await
+                            serve(connection, tcp_port, udp_port, token, stats, admission).await
                         {
                             eprintln!("rook-net: guest closed: {error:#}");
                         }
@@ -238,6 +316,9 @@ async fn host(options: Options) -> Result<()> {
     if let Some(task) = stats_task {
         task.abort();
     }
+    if let Some(control) = control {
+        control.task.abort();
+    }
     endpoint.close().await;
     print_event(json!({"event": "stopped"}))?;
     result
@@ -250,7 +331,9 @@ async fn join(options: Options) -> Result<()> {
         .as_deref()
         .ok_or_else(|| anyhow!("--ticket is required"))?;
     let ticket: EndpointTicket = ticket.parse().context("parse endpoint ticket")?;
+    let addr = ticket.endpoint_addr().clone();
     let wants_udp = options.udp_local_port.is_some();
+    let reconnect = options.reconnect;
     let (relay_mode, relays) = options.relay_setup()?;
 
     let endpoint = Endpoint::builder(presets::N0)
@@ -258,39 +341,23 @@ async fn join(options: Options) -> Result<()> {
         .bind()
         .await
         .context("bind iroh endpoint")?;
-    let connection = timeout(
-        HANDSHAKE_TIMEOUT,
-        endpoint.connect(ticket.endpoint_addr().clone(), ALPN),
-    )
-    .await
-    .context("connect to host timed out")?
-    .context("connect to host")?;
+    let connection = match connect_and_handshake(&endpoint, addr.clone(), &token, wants_udp).await {
+        Ok(connection) => connection,
+        Err(ConnectFailure::Denied) => {
+            bail!("host denied the session (wrong token or admission denied)")
+        }
+        Err(ConnectFailure::Failed(error) | ConnectFailure::Fatal(error)) => return Err(error),
+    };
+    let current = Arc::new(RwLock::new(Some(connection.clone())));
+    let link = Arc::new(Mutex::new(LinkStatus::default()));
 
-    let (mut send, mut recv) = timeout(HANDSHAKE_TIMEOUT, connection.open_bi())
-        .await
-        .context("open control stream timed out")??;
-    let control = if wants_udp { CONTROL_V2 } else { CONTROL_V1 };
-    send.write_all(format!("{control} {token}\n").as_bytes())
-        .await?;
-    send.finish()?;
-    let mut answer = Vec::new();
-    timeout(HANDSHAKE_TIMEOUT, recv.read_to_end(16))
-        .await
-        .context("control handshake timed out")??
-        .clone_into(&mut answer);
-    if !(answer == b"OK\n" || answer == b"OK2\n") {
-        bail!("host rejected the session token or the UDP-capable protocol");
-    }
-    if wants_udp && answer != b"OK2\n" {
-        bail!("host does not support UDP forwarding");
-    }
-
-    let stats_task = if let Some(interval) = options.stats_interval {
+    let (stats, stats_task) = if let Some(interval) = options.stats_interval {
         let registry = new_stats_registry();
         register_connection(&registry, &connection).await;
-        Some(tokio::spawn(stats_loop("join", registry, interval)))
+        let task = tokio::spawn(stats_loop("join", registry.clone(), link.clone(), interval));
+        (Some(registry), Some(task))
     } else {
-        None
+        (None, None)
     };
 
     let listener = TcpListener::bind(("127.0.0.1", options.local_port))
@@ -335,12 +402,18 @@ async fn join(options: Options) -> Result<()> {
         loop {
             match listener.accept().await {
                 Ok((tcp, _)) => {
-                    let connection = connection.clone();
+                    // While a reconnect is in flight there is no host to forward to. Drop the
+                    // accepted socket so the game retries instead of crashing the sidecar.
+                    if current.read().await.is_none() {
+                        drop(tcp);
+                        continue;
+                    }
+                    let current = current.clone();
                     tokio::spawn(async move {
                         let result = if wants_udp {
-                            forward_v2(tcp, connection).await
+                            forward_v2(tcp, current).await
                         } else {
-                            forward_v1(tcp, connection).await
+                            forward_v1(tcp, current).await
                         };
                         if let Err(error) = result {
                             eprintln!("rook-net: proxy failed: {error:#}");
@@ -353,20 +426,27 @@ async fn join(options: Options) -> Result<()> {
             }
         }
     };
+    let udp_loop = maybe_udp_local_loop(udp.map(|socket| (socket, current.clone())));
 
     let session = async {
-        if let Some(udp) = udp {
+        if reconnect {
             tokio::select! {
                 result = tcp_accept => result,
-                result = udp_local_loop(connection.clone(), udp) => result,
-                _ = connection.closed() => {
-                    eprintln!("rook-net: host closed the tunnel");
-                    Ok(())
-                }
+                result = udp_loop => result,
+                result = supervise_reconnect(
+                    endpoint.clone(),
+                    current.clone(),
+                    addr,
+                    token,
+                    wants_udp,
+                    stats.clone(),
+                    link.clone(),
+                ) => result,
             }
         } else {
             tokio::select! {
                 result = tcp_accept => result,
+                result = udp_loop => result,
                 _ = connection.closed() => {
                     eprintln!("rook-net: host closed the tunnel");
                     Ok(())
@@ -379,10 +459,193 @@ async fn join(options: Options) -> Result<()> {
     if let Some(task) = stats_task {
         task.abort();
     }
-    connection.close(0u32.into(), b"rook-net done");
+    if let Some(connection) = current.read().await.clone() {
+        connection.close(0u32.into(), b"rook-net done");
+    }
     endpoint.close().await;
     print_event(json!({"event": "stopped"}))?;
     result
+}
+
+async fn maybe_udp_local_loop(
+    udp: Option<(Arc<UdpSocket>, Arc<RwLock<Option<Connection>>>)>,
+) -> Result<()> {
+    match udp {
+        Some((socket, current)) => udp_local_loop(current, socket).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Why a control handshake failed. A `NO` answer is fatal for reconnection: the host ended the
+/// session or denied admission, so retrying would only repeat it. Protocol errors are fatal too.
+enum ConnectFailure {
+    Denied,
+    Fatal(anyhow::Error),
+    Failed(anyhow::Error),
+}
+
+async fn connect_and_handshake(
+    endpoint: &Endpoint,
+    addr: EndpointAddr,
+    token: &str,
+    wants_udp: bool,
+) -> std::result::Result<Connection, ConnectFailure> {
+    let connection = timeout(HANDSHAKE_TIMEOUT, endpoint.connect(addr, ALPN))
+        .await
+        .map_err(|_| ConnectFailure::Failed(anyhow!("connect to host timed out")))?
+        .map_err(|error| ConnectFailure::Failed(anyhow!(error).context("connect to host")))?;
+    let (mut send, mut recv) = timeout(HANDSHAKE_TIMEOUT, connection.open_bi())
+        .await
+        .map_err(|_| ConnectFailure::Failed(anyhow!("open control stream timed out")))?
+        .map_err(|error| ConnectFailure::Failed(anyhow!(error).context("open control stream")))?;
+    let control = if wants_udp { CONTROL_V2 } else { CONTROL_V1 };
+    send.write_all(format!("{control} {token}\n").as_bytes())
+        .await
+        .map_err(|error| ConnectFailure::Failed(anyhow!(error).context("write control line")))?;
+    send.finish()
+        .map_err(|error| ConnectFailure::Failed(anyhow!(error).context("finish control stream")))?;
+    let answer = timeout(CONTROL_ANSWER_TIMEOUT, recv.read_to_end(MAX_CONTROL_ANSWER))
+        .await
+        .map_err(|_| ConnectFailure::Failed(anyhow!("control handshake timed out")))?
+        .map_err(|error| ConnectFailure::Failed(anyhow!(error).context("read control answer")))?;
+    match parse_control_answer(&answer) {
+        ControlAnswer::Denied => Err(ConnectFailure::Denied),
+        ControlAnswer::Ok2 => Ok(connection),
+        ControlAnswer::Ok if !wants_udp => Ok(connection),
+        ControlAnswer::Ok => Err(ConnectFailure::Fatal(anyhow!(
+            "host does not support UDP forwarding"
+        ))),
+        ControlAnswer::Invalid => Err(ConnectFailure::Fatal(anyhow!(
+            "host sent an invalid control answer"
+        ))),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ControlAnswer {
+    Ok,
+    Ok2,
+    Denied,
+    Invalid,
+}
+
+/// Parses the host's control answer. An admission prompt prefixes the eventual answer with one
+/// or more `PENDING\n` lines while the host waits for a decision.
+fn parse_control_answer(answer: &[u8]) -> ControlAnswer {
+    let Ok(mut text) = std::str::from_utf8(answer) else {
+        return ControlAnswer::Invalid;
+    };
+    while let Some(rest) = text.strip_prefix("PENDING\n") {
+        text = rest;
+    }
+    match text {
+        "OK\n" => ControlAnswer::Ok,
+        "OK2\n" => ControlAnswer::Ok2,
+        "NO\n" => ControlAnswer::Denied,
+        _ => ControlAnswer::Invalid,
+    }
+}
+
+/// Exponential reconnect backoff: 1, 2, 4, 8, 16, then 30 seconds capped.
+fn reconnect_delay(attempt: u32) -> Duration {
+    let exponent = attempt.saturating_sub(1).min(5);
+    Duration::from_secs(1u64 << exponent).min(RECONNECT_MAX_DELAY)
+}
+
+fn reconnect_deadline_exceeded(started: Instant, now: Instant) -> bool {
+    now.duration_since(started) >= RECONNECT_DEADLINE
+}
+
+async fn supervise_reconnect(
+    endpoint: Endpoint,
+    current: Arc<RwLock<Option<Connection>>>,
+    addr: EndpointAddr,
+    token: String,
+    wants_udp: bool,
+    stats: Option<StatsRegistry>,
+    link: Arc<Mutex<LinkStatus>>,
+) -> Result<()> {
+    loop {
+        let Some(connection) = current.read().await.clone() else {
+            bail!("no current host connection");
+        };
+        connection.closed().await;
+        *current.write().await = None;
+        eprintln!("rook-net: host closed the tunnel; reconnecting");
+        let previous = connection.stable_id();
+        if let Some(stats) = &stats {
+            stats.lock().await.remove(&previous);
+        }
+        link.lock().await.reconnecting = true;
+
+        let started = Instant::now();
+        let mut attempt = 0u32;
+        loop {
+            attempt = attempt.saturating_add(1);
+            let delay = reconnect_delay(attempt);
+            if reconnect_deadline_exceeded(started, Instant::now()) {
+                link.lock().await.reconnecting = false;
+                let error = format!(
+                    "could not reconnect within {} seconds",
+                    RECONNECT_DEADLINE.as_secs()
+                );
+                print_event(json!({"event": "reconnect-failed", "error": error}))?;
+                bail!("{error}");
+            }
+            print_event(json!({
+                "event": "reconnecting",
+                "attempt": attempt,
+                "delayMs": delay.as_millis() as u64,
+            }))?;
+            tokio::time::sleep(delay).await;
+            match connect_and_handshake(&endpoint, addr.clone(), &token, wants_udp).await {
+                Ok(connection) => {
+                    if let Some(stats) = &stats {
+                        replace_connection(stats, previous, &connection).await;
+                    }
+                    *current.write().await = Some(connection);
+                    let mut link = link.lock().await;
+                    link.reconnecting = false;
+                    link.reconnects = link.reconnects.saturating_add(1);
+                    drop(link);
+                    print_event(json!({"event": "reconnected", "attempt": attempt}))?;
+                    break;
+                }
+                Err(ConnectFailure::Denied) => {
+                    link.lock().await.reconnecting = false;
+                    print_event(json!({"event": "reconnect-denied"}))?;
+                    bail!("host denied the reconnection");
+                }
+                Err(ConnectFailure::Fatal(error)) => {
+                    link.lock().await.reconnecting = false;
+                    print_event(json!({
+                        "event": "reconnect-failed",
+                        "error": format!("{error:#}"),
+                    }))?;
+                    return Err(error);
+                }
+                Err(ConnectFailure::Failed(error)) => {
+                    eprintln!("rook-net: reconnect attempt {attempt} failed: {error:#}");
+                }
+            }
+        }
+    }
+}
+
+async fn current_connection(current: &Arc<RwLock<Option<Connection>>>) -> Result<Connection> {
+    current
+        .read()
+        .await
+        .clone()
+        .ok_or_else(|| anyhow!("no current host connection"))
+}
+
+/// Swaps the sampled connection after a reconnect. Removing the closed one first keeps stats
+/// showing a single guest connection even while the old handle is still upgradeable.
+async fn replace_connection(registry: &StatsRegistry, previous: usize, connection: &Connection) {
+    let mut registry = registry.lock().await;
+    registry.remove(&previous);
+    registry.insert(connection.stable_id(), connection.weak_handle());
 }
 
 async fn wait_or_ttl<F>(work: F, ttl: Option<Duration>) -> Result<()>
@@ -452,6 +715,30 @@ async fn serve(
     udp_port: Option<u16>,
     token: String,
     stats: Option<StatsRegistry>,
+    admission: Option<Arc<Mutex<AdmissionTable>>>,
+) -> Result<()> {
+    // Release the peer entry on every exit path, including a refused admission or a failed
+    // post-admission write. Otherwise a denied peer stays marked connected in the control list.
+    let result = serve_inner(
+        connection.clone(),
+        tcp_port,
+        udp_port,
+        token,
+        stats,
+        admission.clone(),
+    )
+    .await;
+    release_connection(&admission, &connection).await;
+    result
+}
+
+async fn serve_inner(
+    connection: Connection,
+    tcp_port: Option<u16>,
+    udp_port: Option<u16>,
+    token: String,
+    stats: Option<StatsRegistry>,
+    admission: Option<Arc<Mutex<AdmissionTable>>>,
 ) -> Result<()> {
     let (mut send, mut recv) = timeout(HANDSHAKE_TIMEOUT, connection.accept_bi())
         .await
@@ -477,6 +764,14 @@ async fn serve(
     }
     if version == 2 && tcp_port.is_none() && udp_port.is_none() {
         bail!("session has no forwarded ports");
+    }
+    if let Some(admission) = &admission {
+        if request_admission(admission, &connection, &mut send).await? == AdmissionDecision::Denied
+        {
+            send.write_all(b"NO\n").await?;
+            send.finish()?;
+            bail!("admission denied");
+        }
     }
     send.write_all(if version == 2 { b"OK2\n" } else { b"OK\n" })
         .await?;
@@ -533,6 +828,395 @@ async fn serve(
     if let Some(stats) = &stats {
         stats.lock().await.remove(&connection_id);
     }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AdmissionMode {
+    Open,
+    Prompt,
+}
+
+impl AdmissionMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            AdmissionMode::Open => "open",
+            AdmissionMode::Prompt => "prompt",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PeerState {
+    Pending,
+    Approved,
+    Denied,
+}
+
+impl PeerState {
+    fn as_str(self) -> &'static str {
+        match self {
+            PeerState::Pending => "pending",
+            PeerState::Approved => "approved",
+            PeerState::Denied => "denied",
+        }
+    }
+}
+
+struct Peer {
+    state: PeerState,
+    pending: Option<oneshot::Sender<bool>>,
+    pending_seq: u64,
+    connection: Option<Connection>,
+}
+
+struct AdmissionTable {
+    mode: AdmissionMode,
+    peers: HashMap<EndpointId, Peer>,
+    next_seq: u64,
+}
+
+impl AdmissionTable {
+    fn new(mode: AdmissionMode) -> Self {
+        Self {
+            mode,
+            peers: HashMap::new(),
+            next_seq: 0,
+        }
+    }
+
+    fn peer_entry(&mut self, id: EndpointId) -> &mut Peer {
+        self.peers.entry(id).or_insert_with(|| Peer {
+            state: PeerState::Pending,
+            pending: None,
+            pending_seq: 0,
+            connection: None,
+        })
+    }
+
+    /// Drops pending peers whose waiter is gone, then renders the current peer list.
+    fn peer_views(&mut self) -> Vec<Value> {
+        self.peers.retain(|_, peer| {
+            !(peer.state == PeerState::Pending
+                && peer
+                    .pending
+                    .as_ref()
+                    .map_or(false, oneshot::Sender::is_closed))
+        });
+        let mut views: Vec<(String, Value)> = self
+            .peers
+            .iter()
+            .map(|(id, peer)| {
+                let id = id.to_string();
+                let view = json!({
+                    "id": id,
+                    "guest": short_id(&id),
+                    "state": peer.state.as_str(),
+                    "connected": peer.connection.is_some(),
+                });
+                (id, view)
+            })
+            .collect();
+        views.sort_by(|left, right| left.0.cmp(&right.0));
+        views.into_iter().map(|(_, view)| view).collect()
+    }
+
+    /// Applies approve/deny/kick to the single peer matching `target` (a full id or unique
+    /// prefix). Deny and kick share the state transition; both close the live connection.
+    fn decide(&mut self, command: &str, target: &str) -> std::result::Result<EndpointId, String> {
+        let mut ids: Vec<String> = self.peers.keys().map(ToString::to_string).collect();
+        ids.sort();
+        let matched = unique_match(ids.iter().map(String::as_str), target)?;
+        let id: EndpointId = matched
+            .parse()
+            .map_err(|_| format!("invalid peer id '{matched}'"))?;
+        let peer = self.peers.get_mut(&id).expect("matched peer exists");
+        match command {
+            "approve" => {
+                peer.state = PeerState::Approved;
+                if let Some(sender) = peer.pending.take() {
+                    let _ = sender.send(true);
+                }
+            }
+            "deny" | "kick" => {
+                let was_pending = peer.state == PeerState::Pending;
+                peer.state = PeerState::Denied;
+                if let Some(sender) = peer.pending.take() {
+                    let _ = sender.send(false);
+                }
+                // A pending guest is waiting on its control stream: let `serve` write `NO\n`
+                // first. A live approved connection is closed immediately. Taking the handle in
+                // both cases makes the control list report a denied peer as disconnected.
+                let connection = peer.connection.take();
+                if !was_pending {
+                    if let Some(connection) = connection {
+                        connection.close(1u32.into(), b"rook-net denied");
+                    }
+                }
+            }
+            other => return Err(format!("unknown command '{other}'")),
+        }
+        Ok(id)
+    }
+
+    fn expire_pending(&mut self, id: &EndpointId, seq: u64) {
+        let expired = self.peers.get(id).map_or(false, |peer| {
+            peer.state == PeerState::Pending && peer.pending_seq == seq
+        });
+        if expired {
+            self.peers.remove(id);
+        }
+    }
+}
+
+fn short_id(id: &str) -> String {
+    id.chars().take(12).collect()
+}
+
+fn unique_match<'a>(
+    candidates: impl IntoIterator<Item = &'a str>,
+    target: &str,
+) -> std::result::Result<&'a str, String> {
+    let matches: Vec<&str> = candidates
+        .into_iter()
+        .filter(|candidate| candidate.starts_with(target))
+        .collect();
+    match matches.len() {
+        0 => Err(format!("no peer matches '{target}'")),
+        1 => Ok(matches[0]),
+        _ => Err(format!("ambiguous peer prefix '{target}'")),
+    }
+}
+
+struct ControlHost {
+    port: u16,
+    table: Arc<Mutex<AdmissionTable>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AdmissionDecision {
+    Approved,
+    Denied,
+}
+
+enum AdmissionStart {
+    Approved,
+    Denied,
+    Pending {
+        receiver: oneshot::Receiver<bool>,
+        seq: u64,
+    },
+}
+
+async fn begin_admission(
+    table: &Arc<Mutex<AdmissionTable>>,
+    connection: &Connection,
+) -> AdmissionStart {
+    let id = connection.remote_id();
+    let mut table = table.lock().await;
+    match table.peers.get(&id).map(|peer| peer.state) {
+        Some(PeerState::Denied) => return AdmissionStart::Denied,
+        Some(PeerState::Approved) if table.mode == AdmissionMode::Prompt => {
+            table
+                .peers
+                .get_mut(&id)
+                .expect("approved peer exists")
+                .connection = Some(connection.clone());
+            return AdmissionStart::Approved;
+        }
+        _ => {}
+    }
+    if table.mode == AdmissionMode::Open {
+        let peer = table.peer_entry(id);
+        peer.state = PeerState::Approved;
+        peer.pending = None;
+        peer.connection = Some(connection.clone());
+        return AdmissionStart::Approved;
+    }
+    let seq = table.next_seq;
+    table.next_seq += 1;
+    let (sender, receiver) = oneshot::channel();
+    let peer = table.peer_entry(id);
+    // A second connection from an endpoint still waiting supersedes the earlier prompt.
+    peer.state = PeerState::Pending;
+    peer.pending = Some(sender);
+    peer.pending_seq = seq;
+    peer.connection = Some(connection.clone());
+    AdmissionStart::Pending { receiver, seq }
+}
+
+async fn request_admission(
+    table: &Arc<Mutex<AdmissionTable>>,
+    connection: &Connection,
+    send: &mut iroh::endpoint::SendStream,
+) -> Result<AdmissionDecision> {
+    let id = connection.remote_id();
+    match begin_admission(table, connection).await {
+        AdmissionStart::Approved => Ok(AdmissionDecision::Approved),
+        AdmissionStart::Denied => Ok(AdmissionDecision::Denied),
+        AdmissionStart::Pending { mut receiver, seq } => {
+            // Hold the stream open while the prompt waits for a control decision.
+            send.write_all(b"PENDING\n").await?;
+            let id_text = id.to_string();
+            print_event(json!({
+                "event": "admission-request",
+                "id": id_text,
+                "guest": short_id(&id_text),
+            }))?;
+            let approved = tokio::select! {
+                decision = &mut receiver => matches!(decision, Ok(true)),
+                _ = connection.closed() => false,
+                _ = tokio::time::sleep(ADMISSION_TIMEOUT) => false,
+            };
+            if approved {
+                Ok(AdmissionDecision::Approved)
+            } else {
+                table.lock().await.expire_pending(&id, seq);
+                Ok(AdmissionDecision::Denied)
+            }
+        }
+    }
+}
+
+async fn release_connection(table: &Option<Arc<Mutex<AdmissionTable>>>, connection: &Connection) {
+    let Some(table) = table else {
+        return;
+    };
+    let id = connection.remote_id();
+    let mut table = table.lock().await;
+    if let Some(peer) = table.peers.get_mut(&id) {
+        let is_current = peer
+            .connection
+            .as_ref()
+            .map_or(false, |live| live.stable_id() == connection.stable_id());
+        if is_current {
+            peer.connection = None;
+        }
+    }
+}
+
+async fn control_loop(listener: TcpListener, token: String, table: Arc<Mutex<AdmissionTable>>) {
+    loop {
+        let (stream, _) = match listener.accept().await {
+            Ok(stream) => stream,
+            Err(error) => {
+                eprintln!("rook-net: control accept failed: {error:#}");
+                break;
+            }
+        };
+        let token = token.clone();
+        let table = table.clone();
+        tokio::spawn(async move {
+            if let Err(error) = handle_control(stream, &token, &table).await {
+                eprintln!("rook-net: control connection failed: {error:#}");
+            }
+        });
+    }
+}
+
+async fn handle_control(
+    stream: TcpStream,
+    token: &str,
+    table: &Arc<Mutex<AdmissionTable>>,
+) -> Result<()> {
+    let (read_half, mut write_half) = stream.into_split();
+    let mut reader = BufReader::new(read_half);
+    let auth = timeout(
+        CONTROL_TIMEOUT,
+        read_control_line(&mut reader, MAX_CONTROL_LINE),
+    )
+    .await
+    .context("control authorization timed out")??;
+    if !control_authorized(&auth, token) {
+        write_control_response(&mut write_half, error_response("unauthorized")).await?;
+        return Ok(());
+    }
+    let request = timeout(
+        CONTROL_TIMEOUT,
+        read_control_line(&mut reader, MAX_CONTROL_LINE),
+    )
+    .await
+    .context("control request timed out")??;
+    let response = process_control_line(table, &request).await;
+    write_control_response(&mut write_half, response).await
+}
+
+/// Reads one newline-terminated line without ever buffering more than `max` bytes.
+async fn read_control_line<R: AsyncBufRead + Unpin>(reader: &mut R, max: usize) -> Result<String> {
+    let mut line = Vec::new();
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            break;
+        }
+        let (take, complete) = match available.iter().position(|byte| *byte == b'\n') {
+            Some(position) => (position + 1, true),
+            None => (available.len(), false),
+        };
+        if line.len() + take > max {
+            bail!("control line exceeds {max} bytes");
+        }
+        line.extend_from_slice(&available[..take]);
+        reader.consume(take);
+        if complete {
+            break;
+        }
+    }
+    Ok(String::from_utf8_lossy(&line).into_owned())
+}
+
+fn control_authorized(line: &str, token: &str) -> bool {
+    let line = line.trim_end_matches(['\r', '\n']);
+    matches!(
+        line.strip_prefix(CONTROL_PREFIX)
+            .and_then(|rest| rest.strip_prefix(' ')),
+        Some(offered) if offered == token
+    )
+}
+
+async fn process_control_line(table: &Arc<Mutex<AdmissionTable>>, line: &str) -> Value {
+    let line = line.trim_end_matches(['\r', '\n']);
+    let request: Value = match serde_json::from_str(line) {
+        Ok(request) => request,
+        Err(_) => return error_response("invalid control request"),
+    };
+    let Some(command) = request.get("command").and_then(Value::as_str) else {
+        return error_response("missing command");
+    };
+    let mut table = table.lock().await;
+    match command {
+        "list" => json!({
+            "ok": true,
+            "admission": table.mode.as_str(),
+            "peers": table.peer_views(),
+        }),
+        "approve" | "deny" | "kick" => {
+            let Some(target) = request.get("guest").and_then(Value::as_str) else {
+                return error_response("missing guest");
+            };
+            match table.decide(command, target) {
+                Ok(id) => json!({"ok": true, "id": id.to_string()}),
+                Err(error) => error_response(&error),
+            }
+        }
+        other => error_response(&format!("unknown command '{other}'")),
+    }
+}
+
+fn error_response(message: &str) -> Value {
+    json!({"ok": false, "error": message})
+}
+
+async fn write_control_response<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    response: Value,
+) -> Result<()> {
+    writer
+        .write_all(serde_json::to_string(&response)?.as_bytes())
+        .await?;
+    writer.write_all(b"\n").await?;
+    writer.shutdown().await?;
     Ok(())
 }
 
@@ -640,7 +1324,8 @@ async fn pipe_udp_to_game(
     result
 }
 
-async fn forward_v1(tcp: TcpStream, connection: Connection) -> Result<()> {
+async fn forward_v1(tcp: TcpStream, current: Arc<RwLock<Option<Connection>>>) -> Result<()> {
+    let connection = current_connection(&current).await?;
     let (mut send, mut recv) = connection.open_bi().await?;
     let (mut tcp_read, mut tcp_write) = tcp.into_split();
     let up = tokio::spawn(async move {
@@ -659,7 +1344,8 @@ async fn forward_v1(tcp: TcpStream, connection: Connection) -> Result<()> {
     Ok(())
 }
 
-async fn forward_v2(tcp: TcpStream, connection: Connection) -> Result<()> {
+async fn forward_v2(tcp: TcpStream, current: Arc<RwLock<Option<Connection>>>) -> Result<()> {
+    let connection = current_connection(&current).await?;
     let (mut send, mut recv) = connection.open_bi().await?;
     send.write_all(&[b'T']).await?;
     let (mut tcp_read, mut tcp_write) = tcp.into_split();
@@ -679,26 +1365,48 @@ async fn forward_v2(tcp: TcpStream, connection: Connection) -> Result<()> {
     Ok(())
 }
 
-async fn udp_local_loop(connection: Connection, socket: Arc<UdpSocket>) -> Result<()> {
-    let flows: Arc<Mutex<HashMap<SocketAddr, mpsc::Sender<Vec<u8>>>>> =
-        Arc::new(Mutex::new(HashMap::new()));
+struct UdpFlow {
+    sender: mpsc::Sender<Vec<u8>>,
+    connection: usize,
+}
+
+async fn udp_local_loop(
+    current: Arc<RwLock<Option<Connection>>>,
+    socket: Arc<UdpSocket>,
+) -> Result<()> {
+    let flows: Arc<Mutex<HashMap<SocketAddr, UdpFlow>>> = Arc::new(Mutex::new(HashMap::new()));
     let mut buffer = vec![0u8; MAX_DATAGRAM];
     loop {
         let (length, source) = socket
             .recv_from(&mut buffer)
             .await
             .context("receive local UDP datagram")?;
+        // No host connection means a reconnect is in flight; the game retries the datagram.
+        let Some(connection) = current.read().await.clone() else {
+            continue;
+        };
+        let connection_id = connection.stable_id();
         let sender = {
             let mut map = flows.lock().await;
-            if let Some(sender) = map.get(&source).filter(|sender| !sender.is_closed()) {
-                sender.clone()
+            if let Some(flow) = map
+                .get(&source)
+                .filter(|flow| !flow.sender.is_closed() && flow.connection == connection_id)
+            {
+                flow.sender.clone()
             } else {
                 let (sender, receiver) = mpsc::channel(64);
-                map.insert(source, sender.clone());
+                map.insert(
+                    source,
+                    UdpFlow {
+                        sender: sender.clone(),
+                        connection: connection_id,
+                    },
+                );
                 tokio::spawn(udp_flow_to_host(
-                    connection.clone(),
+                    connection,
                     socket.clone(),
                     source,
+                    sender.clone(),
                     receiver,
                     flows.clone(),
                 ));
@@ -715,8 +1423,9 @@ async fn udp_flow_to_host(
     connection: Connection,
     socket: Arc<UdpSocket>,
     source: SocketAddr,
+    sender: mpsc::Sender<Vec<u8>>,
     mut receiver: mpsc::Receiver<Vec<u8>>,
-    flows: Arc<Mutex<HashMap<SocketAddr, mpsc::Sender<Vec<u8>>>>>,
+    flows: Arc<Mutex<HashMap<SocketAddr, UdpFlow>>>,
 ) {
     let result = async {
         let (mut send, mut recv) = connection.open_bi().await?;
@@ -767,7 +1476,15 @@ async fn udp_flow_to_host(
         result
     }
     .await;
-    flows.lock().await.remove(&source);
+    {
+        let mut map = flows.lock().await;
+        let is_current = map
+            .get(&source)
+            .map_or(false, |flow| flow.sender.same_channel(&sender));
+        if is_current {
+            map.remove(&source);
+        }
+    }
     if let Err(error) = result {
         eprintln!("rook-net: UDP flow closed: {error:#}");
     }
@@ -939,7 +1656,12 @@ async fn collect_samples(registry: &StatsRegistry) -> Vec<ConnectionSample> {
         .collect()
 }
 
-async fn stats_loop(role: &'static str, registry: StatsRegistry, interval: Duration) {
+async fn stats_loop(
+    role: &'static str,
+    registry: StatsRegistry,
+    link: Arc<Mutex<LinkStatus>>,
+    interval: Duration,
+) {
     let mut ticker = tokio::time::interval(interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // The first tick of an interval completes immediately; consume it so the first sample
@@ -949,13 +1671,41 @@ async fn stats_loop(role: &'static str, registry: StatsRegistry, interval: Durat
         ticker.tick().await;
         let samples = collect_samples(&registry).await;
         let summary = aggregate_samples(&samples);
-        if let Err(error) = print_event(stats_event(role, &summary)) {
+        let link = *link.lock().await;
+        if let Err(error) = print_event(stats_event(role, &summary, link)) {
             eprintln!("rook-net: stats event failed: {error:#}");
         }
     }
 }
 
-fn stats_event(role: &str, summary: &StatsSummary) -> serde_json::Value {
+/// Connection state carried into stats events. The host is always connected; the guest flips to
+/// reconnecting while it retries and counts successful reconnections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LinkStatus {
+    reconnecting: bool,
+    reconnects: u32,
+}
+
+impl Default for LinkStatus {
+    fn default() -> Self {
+        Self {
+            reconnecting: false,
+            reconnects: 0,
+        }
+    }
+}
+
+impl LinkStatus {
+    fn state(self) -> &'static str {
+        if self.reconnecting {
+            "reconnecting"
+        } else {
+            "connected"
+        }
+    }
+}
+
+fn stats_event(role: &str, summary: &StatsSummary, link: LinkStatus) -> serde_json::Value {
     json!({
         "event": "stats",
         "role": role,
@@ -966,6 +1716,8 @@ fn stats_event(role: &str, summary: &StatsSummary) -> serde_json::Value {
         "sentBytes": summary.sent_bytes,
         "receivedBytes": summary.received_bytes,
         "lostPackets": summary.lost_packets,
+        "state": link.state(),
+        "reconnects": link.reconnects,
         "updatedAt": now_millis(),
     })
 }
@@ -1194,7 +1946,7 @@ mod tests {
     #[test]
     fn stats_event_uses_the_documented_field_names() {
         let summary = aggregate_samples(&[sample(Some(PathKind::Direct), 3, None, 1, 2, 0)]);
-        let event = stats_event("host", &summary);
+        let event = stats_event("host", &summary, LinkStatus::default());
         let object = event.as_object().unwrap();
         for key in [
             "event",
@@ -1206,6 +1958,8 @@ mod tests {
             "sentBytes",
             "receivedBytes",
             "lostPackets",
+            "state",
+            "reconnects",
             "updatedAt",
         ] {
             assert!(object.contains_key(key), "missing field {key}");
@@ -1213,6 +1967,284 @@ mod tests {
         assert_eq!(event["event"], "stats");
         assert_eq!(event["role"], "host");
         assert_eq!(event["path"], "direct");
+        assert_eq!(event["state"], "connected");
+        assert_eq!(event["reconnects"], 0);
         assert!(event["updatedAt"].as_u64().unwrap() > 1_600_000_000_000);
+    }
+
+    #[test]
+    fn stats_event_tracks_reconnecting_and_reconnect_count() {
+        let summary = aggregate_samples(&[sample(Some(PathKind::Direct), 3, None, 1, 2, 0)]);
+        let event = stats_event(
+            "join",
+            &summary,
+            LinkStatus {
+                reconnecting: true,
+                reconnects: 4,
+            },
+        );
+        assert_eq!(event["state"], "reconnecting");
+        assert_eq!(event["reconnects"], 4);
+        assert_eq!(event["role"], "join");
+    }
+
+    #[test]
+    fn parses_admission_and_reconnect_flags() {
+        let host = parse(&["--port", "25565", "--admission"]).unwrap();
+        assert!(host.admission);
+        assert!(host.reconnect);
+        let join = parse(&["--ticket", "endpoint", "--no-reconnect"]).unwrap();
+        assert!(!join.reconnect);
+        assert!(!join.admission);
+    }
+
+    #[test]
+    fn admission_requires_a_control_token() {
+        let options = parse(&["--port", "25565", "--admission"]).unwrap();
+        assert!(options.admission_setup_with(None).is_err());
+        assert_eq!(
+            options
+                .admission_setup_with(Some("ctl".to_owned()))
+                .unwrap()
+                .as_deref(),
+            Some("ctl")
+        );
+        let open = parse(&["--port", "25565"]).unwrap();
+        assert!(open.admission_setup_with(None).unwrap().is_none());
+    }
+
+    #[test]
+    fn control_auth_requires_the_prefix_and_exact_token() {
+        assert!(control_authorized("ROOKCTL1 secret\n", "secret"));
+        assert!(control_authorized("ROOKCTL1 secret\r\n", "secret"));
+        assert!(!control_authorized("ROOKCTL1 wrong\n", "secret"));
+        assert!(!control_authorized("ROOKCTL1secret\n", "secret"));
+        assert!(!control_authorized("ROOKNET1 secret\n", "secret"));
+        assert!(!control_authorized("ROOKCTL1 \n", "secret"));
+    }
+
+    #[tokio::test]
+    async fn control_lines_are_capped() {
+        let (mut writer, reader) = tokio::io::duplex(8192);
+        let mut reader = BufReader::new(reader);
+        writer.write_all(b"ROOKCTL1 short\n").await.unwrap();
+        assert_eq!(
+            read_control_line(&mut reader, 32).await.unwrap(),
+            "ROOKCTL1 short\n"
+        );
+
+        writer.write_all(&vec![b'a'; 4096]).await.unwrap();
+        writer.write_all(b"\n").await.unwrap();
+        assert!(read_control_line(&mut reader, MAX_CONTROL_LINE)
+            .await
+            .is_err());
+    }
+
+    #[test]
+    fn parses_control_answers_including_pending() {
+        assert_eq!(parse_control_answer(b"OK\n"), ControlAnswer::Ok);
+        assert_eq!(parse_control_answer(b"OK2\n"), ControlAnswer::Ok2);
+        assert_eq!(parse_control_answer(b"PENDING\nOK\n"), ControlAnswer::Ok);
+        assert_eq!(parse_control_answer(b"PENDING\nOK2\n"), ControlAnswer::Ok2);
+        assert_eq!(
+            parse_control_answer(b"PENDING\nNO\n"),
+            ControlAnswer::Denied
+        );
+        assert_eq!(parse_control_answer(b"NO\n"), ControlAnswer::Denied);
+        assert_eq!(parse_control_answer(b"PENDING\n"), ControlAnswer::Invalid);
+        assert_eq!(parse_control_answer(b"wat"), ControlAnswer::Invalid);
+    }
+
+    #[test]
+    fn reconnect_backoff_is_exponential_and_capped() {
+        let delays: Vec<u64> = (1..=7)
+            .map(|attempt| reconnect_delay(attempt).as_secs())
+            .collect();
+        assert_eq!(delays, vec![1, 2, 4, 8, 16, 30, 30]);
+    }
+
+    #[test]
+    fn reconnect_deadline_is_ten_minutes() {
+        let started = Instant::now();
+        assert!(!reconnect_deadline_exceeded(
+            started,
+            started + Duration::from_secs(599)
+        ));
+        assert!(reconnect_deadline_exceeded(
+            started,
+            started + RECONNECT_DEADLINE
+        ));
+    }
+
+    fn endpoint_ids(count: usize) -> Vec<EndpointId> {
+        (0..count)
+            .map(|_| iroh::SecretKey::generate().public())
+            .collect()
+    }
+
+    fn admission_table(mode: AdmissionMode, ids: &[EndpointId]) -> AdmissionTable {
+        let mut table = AdmissionTable::new(mode);
+        for id in ids {
+            table.peers.insert(
+                *id,
+                Peer {
+                    state: PeerState::Pending,
+                    pending: None,
+                    pending_seq: 0,
+                    connection: None,
+                },
+            );
+        }
+        table
+    }
+
+    fn unique_prefix(ids: &[EndpointId]) -> String {
+        let full = ids[0].to_string();
+        for length in 1..=full.len() {
+            let prefix = &full[..length];
+            let matches = ids
+                .iter()
+                .filter(|id| id.to_string().starts_with(prefix))
+                .count();
+            if matches == 1 {
+                return prefix.to_owned();
+            }
+        }
+        unreachable!("an endpoint id always matches itself");
+    }
+
+    #[test]
+    fn approve_resolves_a_pending_peer() {
+        let ids = endpoint_ids(1);
+        let mut table = admission_table(AdmissionMode::Prompt, &ids);
+        let (sender, mut receiver) = oneshot::channel();
+        table.peers.get_mut(&ids[0]).unwrap().pending = Some(sender);
+        table.peers.get_mut(&ids[0]).unwrap().pending_seq = 3;
+
+        let id = table.decide("approve", &ids[0].to_string()).unwrap();
+        assert_eq!(id, ids[0]);
+        assert!(matches!(receiver.try_recv(), Ok(true)));
+        assert_eq!(table.peers[&ids[0]].state, PeerState::Approved);
+        assert!(table.peers[&ids[0]].pending.is_none());
+    }
+
+    #[test]
+    fn deny_kick_and_reapprove_transition_peer_state() {
+        let ids = endpoint_ids(1);
+        let mut table = admission_table(AdmissionMode::Prompt, &ids);
+        let (sender, mut receiver) = oneshot::channel();
+        table.peers.get_mut(&ids[0]).unwrap().pending = Some(sender);
+
+        table.decide("deny", &ids[0].to_string()).unwrap();
+        assert!(matches!(receiver.try_recv(), Ok(false)));
+        assert_eq!(table.peers[&ids[0]].state, PeerState::Denied);
+
+        // A denied endpoint stays refused until an explicit approve clears the denial.
+        table.decide("approve", &ids[0].to_string()).unwrap();
+        assert_eq!(table.peers[&ids[0]].state, PeerState::Approved);
+
+        // kick is the same denial transition for a live peer.
+        table.decide("kick", &ids[0].to_string()).unwrap();
+        assert_eq!(table.peers[&ids[0]].state, PeerState::Denied);
+    }
+
+    #[test]
+    fn unique_prefixes_resolve_and_ambiguous_prefixes_are_rejected() {
+        assert_eq!(unique_match(["abc123", "xyz789"], "abc").unwrap(), "abc123");
+        assert_eq!(
+            unique_match(["abc123", "xyz789"], "abc123").unwrap(),
+            "abc123"
+        );
+        let ambiguous = unique_match(["abc123", "abc789"], "abc").unwrap_err();
+        assert!(ambiguous.contains("ambiguous"));
+        let missing = unique_match(["abc123"], "zzz").unwrap_err();
+        assert!(missing.contains("no peer"));
+    }
+
+    #[tokio::test]
+    async fn control_list_reports_peers_and_approve_applies() {
+        let ids = endpoint_ids(2);
+        let table = Arc::new(Mutex::new(admission_table(AdmissionMode::Prompt, &ids)));
+        let list = process_control_line(&table, r#"{"command":"list"}"#).await;
+        assert_eq!(list["ok"], true);
+        assert_eq!(list["admission"], "prompt");
+        assert_eq!(list["peers"].as_array().unwrap().len(), 2);
+        assert_eq!(list["peers"][0]["state"], "pending");
+        assert_eq!(list["peers"][0]["connected"], false);
+        assert!(list["peers"][0]["guest"].as_str().unwrap().len() <= 12);
+
+        let target = unique_prefix(&ids);
+        let approve = process_control_line(
+            &table,
+            &format!(r#"{{"command":"approve","guest":"{target}"}}"#),
+        )
+        .await;
+        assert_eq!(approve["ok"], true);
+        let id = ids
+            .iter()
+            .find(|id| id.to_string().starts_with(&target))
+            .unwrap();
+        assert_eq!(approve["id"], id.to_string());
+    }
+
+    #[tokio::test]
+    async fn control_rejects_malformed_requests() {
+        let table = Arc::new(Mutex::new(AdmissionTable::new(AdmissionMode::Open)));
+        for line in [
+            "not json",
+            "{}",
+            r#"{"command":"wat"}"#,
+            r#"{"command":"approve"}"#,
+            r#"{"command":"approve","guest":"deadbeef"}"#,
+        ] {
+            let response = process_control_line(&table, line).await;
+            assert_eq!(response["ok"], false, "line {line}");
+        }
+    }
+
+    #[tokio::test]
+    async fn control_protocol_round_trips_over_loopback() {
+        let ids = endpoint_ids(1);
+        let table = Arc::new(Mutex::new(admission_table(AdmissionMode::Prompt, &ids)));
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(control_loop(listener, "ctl".to_owned(), table.clone()));
+
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let (read_half, mut write_half) = stream.into_split();
+        let mut reader = BufReader::new(read_half);
+        write_half
+            .write_all(b"ROOKCTL1 ctl\n{\"command\":\"list\"}\n")
+            .await
+            .unwrap();
+        let line = timeout(
+            Duration::from_secs(5),
+            read_control_line(&mut reader, MAX_CONTROL_LINE),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let response: Value = serde_json::from_str(line.trim_end()).unwrap();
+        assert_eq!(response["ok"], true);
+        assert_eq!(response["admission"], "prompt");
+        assert_eq!(response["peers"].as_array().unwrap().len(), 1);
+
+        // A wrong token is rejected in a JSON error and the token is never echoed.
+        let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let (read_half, mut write_half) = stream.into_split();
+        let mut reader = BufReader::new(read_half);
+        write_half.write_all(b"ROOKCTL1 nope\n").await.unwrap();
+        let line = timeout(
+            Duration::from_secs(5),
+            read_control_line(&mut reader, MAX_CONTROL_LINE),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(!line.contains("ctl"));
+        let response: Value = serde_json::from_str(line.trim_end()).unwrap();
+        assert_eq!(response["ok"], false);
+
+        task.abort();
     }
 }
