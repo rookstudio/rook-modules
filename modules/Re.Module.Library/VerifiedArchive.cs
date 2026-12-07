@@ -66,7 +66,7 @@ internal static class VerifiedArchive
         try
         {
             var content = await new ContentFetcher(Http).FetchAsync(
-                new ContentRequest(
+                new Re.GameKit.ContentRequest(
                     new Uri(url, UriKind.Absolute),
                     cacheRoot,
                     NormalizeHash(expected, NormalizeAlgorithm(algorithm)),
@@ -76,7 +76,7 @@ internal static class VerifiedArchive
                 ct: ct).ConfigureAwait(false);
             return content.Path;
         }
-        catch (ContentException exception)
+        catch (Re.GameKit.ContentException exception)
         {
             throw new ArchiveFailure(
                 exception.Code switch
