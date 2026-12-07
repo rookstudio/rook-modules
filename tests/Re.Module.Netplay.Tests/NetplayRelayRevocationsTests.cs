@@ -426,7 +426,7 @@ public sealed class NetplayRelayRevocationsTests
     }
 
     [Fact]
-    public void MoreThan128RevokedUrls_AreRefused()
+    public void MoreThanTheRevocationLimit_IsRefused()
     {
         using var key = NewKey();
         using var file = new RelayTestFile();

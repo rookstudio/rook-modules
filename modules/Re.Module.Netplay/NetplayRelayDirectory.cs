@@ -439,7 +439,7 @@ internal static class NetplayRelayRevocations
 {
     internal const string Kind = "rook-relay-revocations";
     internal const int SchemaVersion = 1;
-    internal const int MaxRevoked = 128;
+    internal const int MaxRevoked = 64;
     internal const int MaxFileBytes = 64 * 1024;
     internal const string SignatureAlgorithm = "ES256";
     internal const string EnvironmentVariable = "ROOK_NET_RELAY_REVOCATIONS";

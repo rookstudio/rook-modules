@@ -189,7 +189,7 @@ The signature is an ECDSA P-256/SHA-256 signature over UTF-8 canonical bytes:
 `rook-relay-revocations\n`, `schemaVersion=1\n`, `issuedAt=<UTC O format>\n`,
 `expiresAt=<UTC O format>\n`, then `revoked=<url>\n` for each URL in file order. Timestamps must
 be UTC `.NET` `O` format with seven fractional digits and a trailing `Z`. An empty `revoked` array
-is valid but must still carry a valid signature. A document carries at most 128 URLs; every URL
+is valid but must still carry a valid signature. A document carries at most 64 URLs; every URL
 must be an absolute credential-free http(s) URL of at most 512 characters, and duplicates are
 refused. An unsigned document is always refused, even with
 `ROOK_NET_ALLOW_UNSIGNED_RELAY_DIRECTORY=1`, because revocations are a security control.
