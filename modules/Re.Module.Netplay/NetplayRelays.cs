@@ -77,26 +77,6 @@ internal static class NetplayRelays
         return true;
     }
 
-    /// <summary>Resolves the effective relays: explicit CLI text wins over the environment, which
-    /// wins over invite hints. Hints are only supplied on join and are already codec-validated.</summary>
-    internal static bool TryResolve(
-        string? explicitText,
-        string? environmentText,
-        IReadOnlyList<string>? hintRelays,
-        out IReadOnlyList<string> relays,
-        out string error)
-    {
-        relays = [];
-        error = string.Empty;
-        if (!string.IsNullOrWhiteSpace(explicitText))
-            return TryParse(explicitText, out relays, out error);
-        if (!string.IsNullOrWhiteSpace(environmentText))
-            return TryParse(environmentText, out relays, out error);
-        if (hintRelays is { Count: > 0 })
-            relays = hintRelays;
-        return true;
-    }
-
     private static string Abbreviate(string value) =>
         value.Length <= 64 ? value : value[..64] + "...";
 }

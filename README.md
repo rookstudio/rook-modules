@@ -8,8 +8,8 @@ and optional Discord Rich Presence:
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
-  daemon-owned sessions, custom relays, a `RLPARTY1` invite, optional per-guest admission, guest
-  reconnect and live connection stats.
+  daemon-owned sessions, custom relays and a signed community relay directory, a `RLPARTY1`
+  invite, optional per-guest admission, guest reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
@@ -114,12 +114,48 @@ answer means the session is over: the sidecar emits `reconnect-denied` and stops
 ten minutes or the session TTL, whichever is sooner, with `reconnect-failed`; `--no-reconnect`
 restores the single-attempt behavior.
 
-Relays are configurable per session: `--relay <url>` accepts a comma-separated list in one flag,
-`ROOK_NET_RELAY` is the environment fallback, and `ROOK_NET_RELAY_TOKEN` authenticates a private
-relay. The invite carries the host's relay hints; a join prefers explicit `--relay` over
-`ROOK_NET_RELAY`, then the invite hints, and falls back to iroh's public relays when none is set.
-A `--background` session runs in the daemon, so export `ROOK_NET_RELAY_TOKEN` before starting the
-daemon; a foreground session reads it from the CLI environment.
+Relays are configurable per session: `--relay <url>` accepts a comma-separated list in one flag
+and `ROOK_NET_RELAY` is the environment fallback; `ROOK_NET_RELAY_TOKEN` authenticates a private
+relay. Host and join use the first configured source: explicit `--relay`, then `ROOK_NET_RELAY`,
+then a signed community directory, then the invite's relay hints; with none set, iroh's public
+relays apply. The host carries the effective measured relays (at most four) in the invite code.
+
+A community directory is enabled with `ROOK_NET_RELAY_DIRECTORY=<file>` and trusted with
+`ROOK_NET_RELAY_DIRECTORY_KEY=<pem-file-or-inline-public-key>`. The file is JSON:
+
+```json
+{
+  "kind": "rook-relay-directory",
+  "schemaVersion": 1,
+  "issuedAt": "2026-12-01T00:00:00Z",
+  "expiresAt": "2027-01-01T00:00:00Z",
+  "relays": [
+    { "url": "https://relay.example/", "region": "eu-west", "contact": "ops@example" }
+  ],
+  "signatureAlgorithm": "ES256",
+  "signature": "base64url-or-base64"
+}
+```
+
+The signature is an ECDSA P-256/SHA-256 signature over UTF-8 canonical bytes:
+`rook-relay-directory\n`, `schemaVersion=1\n`, `issuedAt=<UTC O format>\n`,
+`expiresAt=<UTC O format>\n`, then `relay=<url>\n`, `region=<region>\n`,
+`contact=<contact>\n` for each relay in file order; an absent region or contact is empty. Relay
+order and every field are bound. A directory carries at most 16 relays. When a directory is
+configured, a missing file, malformed document, expired window, excess entries, invalid URL, an
+unsigned file (unless `ROOK_NET_ALLOW_UNSIGNED_RELAY_DIRECTORY=1` for local development), or a
+signature that does not verify against the trusted key refuses host/join with
+`netplay.relay-directory` before the sidecar starts; it never falls back to invite hints.
+
+Before handing the directory list to the sidecar, the launcher probes each relay host and port
+(`https` 443, `http` 80, or an explicit port) with a bounded 400 ms TCP connect. Reachable relays
+are ordered by measured latency, unreachable ones follow in file order, and duplicates are
+removed. This is a local hint for iroh's relay map, not a guarantee that iroh selects the first
+relay. Registry-distributed community directories and relay operation remain future work; this
+path is covered by generated keys and local listeners, not a live relay.
+A `--background` session runs in the daemon, so export `ROOK_NET_RELAY_TOKEN`,
+`ROOK_NET_RELAY_DIRECTORY` and `ROOK_NET_RELAY_DIRECTORY_KEY` before starting the daemon; a
+foreground session reads them from the CLI environment.
 `party status` rows include the sampled `path`, `rttMs`, `sentBytes`, `receivedBytes`,
 `lostPackets`, `connections`, `relay` and `telemetryAt`, plus `connectionState`
 (`connected`/`reconnecting`), `reconnects` and a `peers` array of `id`, `state`

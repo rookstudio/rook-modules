@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
@@ -276,6 +279,163 @@ public sealed class NetplayOperationsTests
         result.Error!.Code.Should().Be("netplay.invalid-relay");
         process.HostCalls.Should().Be(0);
         process.JoinCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Host_UsesSignedDirectoryRelaysAndEncodesThemIntoTheInvite()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var file = new RelayTestFile();
+        var relay = $"http://127.0.0.1:{ClosedPort()}/";
+        var now = DateTimeOffset.UtcNow;
+        RelayTestData.WriteDirectory(
+            file.Path,
+            now.AddHours(-1),
+            now.AddHours(1),
+            [new NetplayRelayEntry(relay)],
+            key);
+        var environment = new FakeEnvironment(string.Empty, new Dictionary<string, string>
+        {
+            [NetplayRelayDirectory.EnvironmentVariable] = file.Path,
+            [NetplayRelayDirectory.KeyEnvironmentVariable] = key.ExportSubjectPublicKeyInfoPem(),
+        });
+        var process = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)new FakeSession(),
+                    new SidecarReady("endpoint" + new string('a', 128), "id", null))),
+        };
+        var operations = Operations(process, new FakeGame("fake", null), environment);
+
+        var result = await operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(Port: 25565, Game: "fake", Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue();
+        process.LastRelays.Should().Equal(relay);
+        var code = result.Fields.Single(field => field.Label == "Code").Value!;
+        PartyCodec.TryDecode(code, DateTimeOffset.UtcNow, out var invite, out var error)
+            .Should().BeTrue(error);
+        invite.Relays.Should().Equal(relay);
+    }
+
+    [Fact]
+    public async Task Join_InvalidConfiguredDirectory_RefusesBeforeStartingTheSidecar()
+    {
+        using var file = new RelayTestFile();
+        var environment = new FakeEnvironment(string.Empty, new Dictionary<string, string>
+        {
+            [NetplayRelayDirectory.EnvironmentVariable] = file.Path,
+        });
+        var process = new FakeSidecar();
+        var operations = Operations(process, new FakeGame("fake", null), environment);
+
+        var result = await operations.ExecuteAsync(
+            "party.join",
+            new PartyJoinInput(
+                Code(relays: ["https://hint.example.net/"]),
+                LocalPort: 0,
+                Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Code.Should().Be("netplay.relay-directory");
+        process.JoinCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Host_UnsignedDirectoryIsAcceptedOnlyWithTheDevelopmentOptIn()
+    {
+        using var file = new RelayTestFile();
+        var relay = $"http://127.0.0.1:{ClosedPort()}/";
+        var now = DateTimeOffset.UtcNow;
+        RelayTestData.WriteDirectory(
+            file.Path,
+            now.AddHours(-1),
+            now.AddHours(1),
+            [new NetplayRelayEntry(relay)]);
+
+        var refusedProcess = new FakeSidecar();
+        var refused = await Operations(
+                refusedProcess,
+                new FakeGame("fake", null),
+                new FakeEnvironment(string.Empty, new Dictionary<string, string>
+                {
+                    [NetplayRelayDirectory.EnvironmentVariable] = file.Path,
+                }))
+            .ExecuteAsync(
+                "party.host",
+                new PartyHostInput(Port: 25565, Game: "fake", Yes: true),
+                new FakeContext(),
+                CancellationToken.None);
+
+        var acceptedProcess = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)new FakeSession(),
+                    new SidecarReady("endpoint" + new string('a', 128), "id", null))),
+        };
+        var accepted = await Operations(
+                acceptedProcess,
+                new FakeGame("fake", null),
+                new FakeEnvironment(string.Empty, new Dictionary<string, string>
+                {
+                    [NetplayRelayDirectory.EnvironmentVariable] = file.Path,
+                    [NetplayRelayDirectory.AllowUnsignedEnvironmentVariable] = "1",
+                }))
+            .ExecuteAsync(
+                "party.host",
+                new PartyHostInput(Port: 25565, Game: "fake", Yes: true),
+                new FakeContext(),
+                CancellationToken.None);
+
+        refused.Succeeded.Should().BeFalse();
+        refused.Error!.Code.Should().Be("netplay.relay-directory");
+        refusedProcess.HostCalls.Should().Be(0);
+        accepted.Succeeded.Should().BeTrue();
+        acceptedProcess.LastRelays.Should().Equal(relay);
+    }
+
+    [Fact]
+    public async Task Host_ExplicitRelayWinsOverASignedDirectory()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var file = new RelayTestFile();
+        var now = DateTimeOffset.UtcNow;
+        RelayTestData.WriteDirectory(
+            file.Path,
+            now.AddHours(-1),
+            now.AddHours(1),
+            [new NetplayRelayEntry($"http://127.0.0.1:{ClosedPort()}/")],
+            key);
+        var process = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)new FakeSession(),
+                    new SidecarReady("endpoint" + new string('a', 128), "id", null))),
+        };
+        var environment = new FakeEnvironment(string.Empty, new Dictionary<string, string>
+        {
+            [NetplayRelayDirectory.EnvironmentVariable] = file.Path,
+            [NetplayRelayDirectory.KeyEnvironmentVariable] = key.ExportSubjectPublicKeyInfoPem(),
+        });
+
+        var result = await Operations(process, new FakeGame("fake", null), environment)
+            .ExecuteAsync(
+                "party.host",
+                new PartyHostInput(
+                    Port: 25565,
+                    Game: "fake",
+                    Relay: "https://explicit.example/",
+                    Yes: true),
+                new FakeContext(),
+                CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue();
+        process.LastRelays.Should().Equal("https://explicit.example/");
     }
 
     [Fact]
@@ -670,11 +830,23 @@ public sealed class NetplayOperationsTests
         result.Error!.Message.Should().Contain("no such guest");
     }
 
-    private static NetplayOperations Operations(FakeSidecar process, FakeGame game)
+    private static NetplayOperations Operations(
+        FakeSidecar process,
+        FakeGame game,
+        IPlatformEnvironment? environment = null)
     {
         var games = new NetplayGameRegistry();
         games.Register(game);
-        return new NetplayOperations(process, games, new FakeConsole());
+        return new NetplayOperations(process, games, new FakeConsole(), environment: environment);
+    }
+
+    private static int ClosedPort()
+    {
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
     }
 
     private static string Code(IReadOnlyList<string>? relays = null) => PartyCodec.Encode(new PartyInvite(

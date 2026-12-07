@@ -307,6 +307,24 @@ internal sealed class NetplayOperations(
             + $"{BackgroundReadyTimeout.TotalSeconds:0} seconds.");
     }
 
+    private Task<NetplayRelayResolution> ResolveRelaysAsync(
+        string? explicitRelay,
+        IReadOnlyList<string>? hints,
+        CancellationToken ct) =>
+        NetplayRelayResolver.ResolveAsync(
+            explicitRelay,
+            environment?.GetEnvironmentVariable(NetplayRelays.EnvironmentVariable),
+            environment?.GetEnvironmentVariable(NetplayRelayDirectory.EnvironmentVariable),
+            environment?.GetEnvironmentVariable(NetplayRelayDirectory.KeyEnvironmentVariable),
+            string.Equals(
+                environment?.GetEnvironmentVariable(
+                    NetplayRelayDirectory.AllowUnsignedEnvironmentVariable),
+                "1",
+                StringComparison.Ordinal),
+            hints,
+            DateTimeOffset.UtcNow,
+            ct);
+
     private async Task<ProductCommandResult> HostAsync(
         PartyHostInput input, CancellationToken ct)
     {
@@ -325,15 +343,10 @@ internal sealed class NetplayOperations(
                 "Hosting opens a network listener and starts the rook-net sidecar. Re-run with --yes.",
                 $"rl party host {input.Port} --game {input.Game} --yes"));
 
-        if (!NetplayRelays.TryResolve(
-                input.Relay,
-                environment?.GetEnvironmentVariable(NetplayRelays.EnvironmentVariable),
-                null,
-                out var relays,
-                out var relayError))
-        {
-            return ProductCommandResult.Refusal("netplay.invalid-relay", relayError);
-        }
+        var relayResolution = await ResolveRelaysAsync(input.Relay, null, ct).ConfigureAwait(false);
+        if (relayResolution.ErrorCode is { } relayErrorCode)
+            return ProductCommandResult.Refusal(relayErrorCode, relayResolution.Error!);
+        var relays = relayResolution.Relays;
 
         var port = input.Port;
         var udpPort = input.UdpPort;
@@ -430,6 +443,10 @@ internal sealed class NetplayOperations(
         var effectiveRelays = ready.Relays is { Count: > 0 } reported
             ? reported
             : relays.Count > 0 ? relays : null;
+        // The invite codec bounds relay hints at MaxRelays; the sidecar still receives the full
+        // measured list. Measured order puts the best candidates first.
+        if (effectiveRelays is { Count: > NetplayRelays.MaxRelays })
+            effectiveRelays = effectiveRelays.Take(NetplayRelays.MaxRelays).ToArray();
         var invite = new PartyInvite(
             Version: udpPort > 0 ? 2 : 1,
             SessionId: sessionId,
@@ -517,15 +534,11 @@ internal sealed class NetplayOperations(
         if (!PartyCodec.TryDecode(input.Code, DateTimeOffset.UtcNow, out var invite, out var error))
             return ProductCommandResult.Refusal("netplay.invalid-invite", error);
 
-        if (!NetplayRelays.TryResolve(
-                input.Relay,
-                environment?.GetEnvironmentVariable(NetplayRelays.EnvironmentVariable),
-                invite.Relays,
-                out var relays,
-                out var relayError))
-        {
-            return ProductCommandResult.Refusal("netplay.invalid-relay", relayError);
-        }
+        var relayResolution = await ResolveRelaysAsync(input.Relay, invite.Relays, ct)
+            .ConfigureAwait(false);
+        if (relayResolution.ErrorCode is { } relayErrorCode)
+            return ProductCommandResult.Refusal(relayErrorCode, relayResolution.Error!);
+        var relays = relayResolution.Relays;
 
         var udp = invite.UdpPort is not null;
         var game = input.Launch ? games.Find(invite.GameId) : null;
