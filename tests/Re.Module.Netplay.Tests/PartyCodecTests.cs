@@ -66,6 +66,57 @@ public sealed class PartyCodecTests
     }
 
     [Fact]
+    public void EncodeDecode_RoundTripsRelayHints()
+    {
+        var expected = Invite() with
+        {
+            Relays = ["https://relay.example.net/", "http://relay.internal:8080/"],
+        };
+
+        var code = PartyCodec.Encode(expected);
+
+        PartyCodec.TryDecode(code, DateTimeOffset.UtcNow, out var actual, out var error)
+            .Should().BeTrue(error);
+        actual.Should().BeEquivalentTo(expected);
+        actual.Relays.Should().Equal(expected.Relays);
+    }
+
+    [Theory]
+    [InlineData("not-a-url")]
+    [InlineData("/relative/path")]
+    [InlineData("ftp://relay.example.net/")]
+    [InlineData("https://user:pass@relay.example.net/")]
+    [InlineData("https:///no-host")]
+    public void Decode_InvalidRelayHint_IsRejected(string relay)
+    {
+        var code = PartyCodec.Encode(Invite() with { Relays = [relay] });
+
+        PartyCodec.TryDecode(code, DateTimeOffset.UtcNow, out _, out var error)
+            .Should().BeFalse();
+        error.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Decode_TooManyRelayHints_IsRejected()
+    {
+        var code = PartyCodec.Encode(Invite() with
+        {
+            Relays =
+            [
+                "https://a.example/",
+                "https://b.example/",
+                "https://c.example/",
+                "https://d.example/",
+                "https://e.example/",
+            ],
+        });
+
+        PartyCodec.TryDecode(code, DateTimeOffset.UtcNow, out _, out var error)
+            .Should().BeFalse();
+        error.Should().Contain("relay hints");
+    }
+
+    [Fact]
     public void NewToken_IsUrlSafeAndUnique()
     {
         var first = PartyCodec.NewToken();

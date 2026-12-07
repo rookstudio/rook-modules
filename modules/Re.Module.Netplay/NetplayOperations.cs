@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Re.Abi;
 using Re.Module.Sdk;
 using Re.Platform;
@@ -17,7 +18,8 @@ internal sealed class NetplayOperations(
     PartySessionStore? sessions = null,
     INetplayDaemon? daemon = null,
     bool daemonHosted = false,
-    IProcessSessions? processes = null) : IPartyOperations
+    IProcessSessions? processes = null,
+    IPlatformEnvironment? environment = null) : IPartyOperations
 {
     private const int MinimumTtlSeconds = 60;
     private const int MaximumTtlSeconds = 24 * 60 * 60;
@@ -157,6 +159,11 @@ internal sealed class NetplayOperations(
         }
         if (input.Udp)
             argv.Add("--udp");
+        if (input.Relay is { Length: > 0 } hostRelay)
+        {
+            argv.Add("--relay");
+            argv.Add(hostRelay);
+        }
 
         return await SubmitAndWaitAsync(
             sessionId,
@@ -201,6 +208,11 @@ internal sealed class NetplayOperations(
         }
         if (input.Launch)
             argv.Add("--launch");
+        if (input.Relay is { Length: > 0 } joinRelay)
+        {
+            argv.Add("--relay");
+            argv.Add(joinRelay);
+        }
 
         return await SubmitAndWaitAsync(
             sessionId,
@@ -302,6 +314,16 @@ internal sealed class NetplayOperations(
                 "Hosting opens a network listener and starts the rook-net sidecar. Re-run with --yes.",
                 $"rl party host {input.Port} --game {input.Game} --yes"));
 
+        if (!NetplayRelays.TryResolve(
+                input.Relay,
+                environment?.GetEnvironmentVariable(NetplayRelays.EnvironmentVariable),
+                null,
+                out var relays,
+                out var relayError))
+        {
+            return ProductCommandResult.Refusal("netplay.invalid-relay", relayError);
+        }
+
         var port = input.Port;
         var udpPort = input.UdpPort;
         if (input.Udp && udpPort == 0 && port > 0)
@@ -377,6 +399,7 @@ internal sealed class NetplayOperations(
                     port > 0 ? port : null,
                     udpPort > 0 ? udpPort : null,
                     token,
+                    relays,
                     lifetime,
                     watchParent: !daemonHosted,
                     ct)
@@ -390,6 +413,9 @@ internal sealed class NetplayOperations(
         var protocol = port > 0 && udpPort > 0
             ? "tcp+udp"
             : udpPort > 0 ? "udp" : "tcp";
+        var effectiveRelays = ready.Relays is { Count: > 0 } reported
+            ? reported
+            : relays.Count > 0 ? relays : null;
         var invite = new PartyInvite(
             Version: udpPort > 0 ? 2 : 1,
             SessionId: sessionId,
@@ -400,7 +426,8 @@ internal sealed class NetplayOperations(
             ExpiresAt: expires,
             Transport: "iroh",
             UdpPort: udpPort > 0 ? udpPort : null,
-            Protocol: protocol);
+            Protocol: protocol,
+            Relays: effectiveRelays);
         var code = PartyCodec.Encode(invite);
         console.WriteLine($"Invite: {code}");
         console.WriteLine(
@@ -473,6 +500,16 @@ internal sealed class NetplayOperations(
         if (!PartyCodec.TryDecode(input.Code, DateTimeOffset.UtcNow, out var invite, out var error))
             return ProductCommandResult.Refusal("netplay.invalid-invite", error);
 
+        if (!NetplayRelays.TryResolve(
+                input.Relay,
+                environment?.GetEnvironmentVariable(NetplayRelays.EnvironmentVariable),
+                invite.Relays,
+                out var relays,
+                out var relayError))
+        {
+            return ProductCommandResult.Refusal("netplay.invalid-relay", relayError);
+        }
+
         var udp = invite.UdpPort is not null;
         var game = input.Launch ? games.Find(invite.GameId) : null;
         if (input.Launch && game is null)
@@ -498,6 +535,7 @@ internal sealed class NetplayOperations(
                 .JoinAsync(
                     invite.EndpointTicket,
                     invite.Token,
+                    relays,
                     (ushort)input.LocalPort,
                     udp ? input.UdpLocalPort : null,
                     lifetime,
@@ -631,32 +669,73 @@ internal sealed class NetplayOperations(
             ? await daemon.StatusesAsync(
                 records.Select(record => record.OperationId).ToArray(), ct).ConfigureAwait(false)
             : new Dictionary<string, string>();
-        var views = records.Select(record => new NetplaySessionView(
-            record.SessionId,
-            record.Role,
-            record.GameId,
-            record.OperationId,
-            record.Code,
-            record.Address,
-            record.Port,
-            record.UdpPort,
-            record.ExpiresAt.ToString("O"),
-            ResolveStatus(record, statuses),
-            record.Error)).ToArray();
+        var views = new List<NetplaySessionView>(records.Count);
+        foreach (var record in records)
+        {
+            var telemetry = await ReadTelemetryAsync(record, ct).ConfigureAwait(false);
+            views.Add(new NetplaySessionView(
+                record.SessionId,
+                record.Role,
+                record.GameId,
+                record.OperationId,
+                record.Code,
+                record.Address,
+                record.Port,
+                record.UdpPort,
+                record.ExpiresAt.ToString("O"),
+                ResolveStatus(record, statuses),
+                record.Error,
+                telemetry?.RttMs,
+                telemetry?.Path,
+                telemetry?.Relay,
+                telemetry?.SentBytes,
+                telemetry?.ReceivedBytes,
+                telemetry?.LostPackets,
+                telemetry?.Connections,
+                telemetry?.At));
+        }
         var fields = new List<ResultField>
         {
-            new("Sessions", views.Length == 0 ? "none" : views.Length.ToString(
+            new("Sessions", views.Count == 0 ? "none" : views.Count.ToString(
                 System.Globalization.CultureInfo.InvariantCulture)),
         };
         foreach (var view in views)
         {
-            fields.Add(new ResultField(
-                view.SessionId,
-                $"{view.Role} {view.GameId} {view.Status}"
+            var line = $"{view.Role} {view.GameId} {view.Status}"
                 + (view.Code is { Length: > 0 } ? " (invite)" : string.Empty)
-                + (view.Address is { Length: > 0 } ? $" {view.Address}" : string.Empty)));
+                + (view.Address is { Length: > 0 } ? $" {view.Address}" : string.Empty)
+                + (view.Path is { Length: > 0 } ? $" {view.Path}" : string.Empty)
+                + (view.Connections is > 1 ? $" {view.Connections} peers" : string.Empty)
+                + (view.RttMs is { } rtt ? $" {rtt}ms" : string.Empty)
+                + (view.SentBytes is { } sent && view.ReceivedBytes is { } received
+                    ? $" {sent}/{received} B"
+                    : string.Empty);
+            fields.Add(new ResultField(view.SessionId, line));
         }
-        return new ProductCommandResult(true, fields, new NetplaySessionsView(views));
+        return new ProductCommandResult(
+            true, fields, new NetplaySessionsView(views.ToArray()));
+    }
+
+    /// <summary>Reads the durable sidecar log and keeps the last stats event. An unreadable log is
+    /// an operational hint, never a reason for `party status` to fail.</summary>
+    private async Task<NetplayTelemetry?> ReadTelemetryAsync(
+        PartySessionRecord record, CancellationToken ct)
+    {
+        if (processes is null || string.IsNullOrWhiteSpace(record.ProcessSessionId))
+            return null;
+        try
+        {
+            var process = processes.Find(record.ProcessSessionId);
+            if (process is null)
+                return null;
+            var output = await process.ReadOutputAsync(64 * 1024, ct).ConfigureAwait(false);
+            return NetplayTelemetry.FindLast(output);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ObjectDisposedException or InvalidOperationException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private async Task<ProductCommandResult> LeaveAsync(
@@ -758,7 +837,8 @@ internal sealed class NetplayOperations(
         value.Length <= 512 ? value : value[..512];
 }
 
-/// <summary>One session row in the `party status` payload.</summary>
+/// <summary>One session row in the `party status` payload. The trailing fields are the last
+/// sidecar statistics event, when the durable log carries one.</summary>
 internal sealed record NetplaySessionView(
     string SessionId,
     string Role,
@@ -770,7 +850,150 @@ internal sealed record NetplaySessionView(
     int? UdpPort,
     string ExpiresAt,
     string Status,
-    string? Error);
+    string? Error,
+    int? RttMs = null,
+    string? Path = null,
+    string? Relay = null,
+    long? SentBytes = null,
+    long? ReceivedBytes = null,
+    long? LostPackets = null,
+    int? Connections = null,
+    string? TelemetryAt = null);
+
+/// <summary>The last `{"event":"stats"}` line a sidecar printed: a bounded snapshot of the live
+/// QUIC path, not a durable metric store.</summary>
+internal sealed record NetplayTelemetry(
+    int? RttMs,
+    string? Path,
+    string? Relay,
+    long? SentBytes,
+    long? ReceivedBytes,
+    long? LostPackets,
+    int? Connections,
+    string? At)
+{
+    internal static NetplayTelemetry? FindLast(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            return null;
+        NetplayTelemetry? last = null;
+        foreach (var line in output.Split('\n'))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0)
+                continue;
+            try
+            {
+                using var document = JsonDocument.Parse(trimmed);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object
+                    || !root.TryGetProperty("event", out var eventName)
+                    || eventName.ValueKind != JsonValueKind.String
+                    || eventName.GetString() != "stats")
+                {
+                    continue;
+                }
+                last = new NetplayTelemetry(
+                    GetInt32(root, "rttMs", "rtt_ms", "rtt"),
+                    GetString(root, "path"),
+                    GetString(root, "relay"),
+                    GetInt64(root, "sentBytes", "sent_bytes", "sent"),
+                    GetInt64(root, "receivedBytes", "received_bytes", "received"),
+                    GetInt64(root, "lostPackets", "lost_packets", "lost"),
+                    GetInt32(root, "connections", "peers"),
+                    GetTimestamp(root));
+            }
+            catch (JsonException)
+            {
+                // A log line may be partial; keep scanning for the last complete stats event.
+            }
+        }
+        return last;
+    }
+
+    private static string? GetString(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (root.TryGetProperty(name, out var value)
+                && value.ValueKind == JsonValueKind.String
+                && value.GetString() is { Length: > 0 } text)
+            {
+                return text;
+            }
+        }
+        return null;
+    }
+
+    private static string? GetTimestamp(JsonElement root)
+    {
+        if (!root.TryGetProperty("updatedAt", out var value))
+            return null;
+        long millis;
+        if (value.ValueKind == JsonValueKind.Number)
+        {
+            if (!value.TryGetInt64(out millis))
+                return null;
+        }
+        else if (value.ValueKind == JsonValueKind.String
+            && long.TryParse(
+                value.GetString(),
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsed))
+        {
+            millis = parsed;
+        }
+        else
+        {
+            return null;
+        }
+        return DateTimeOffset.FromUnixTimeMilliseconds(millis)
+            .ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static int? GetInt32(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!root.TryGetProperty(name, out var value))
+                continue;
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+                return number;
+            if (value.ValueKind == JsonValueKind.String
+                && int.TryParse(
+                    value.GetString(),
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var parsed))
+            {
+                return parsed;
+            }
+        }
+        return null;
+    }
+
+    private static long? GetInt64(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!root.TryGetProperty(name, out var value))
+                continue;
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number))
+                return number;
+            if (value.ValueKind == JsonValueKind.String
+                && long.TryParse(
+                    value.GetString(),
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var parsed))
+            {
+                return parsed;
+            }
+        }
+        return null;
+    }
+}
 
 /// <summary>The complete `party status` payload. A desktop surface decodes this raw map; it does
 /// not need a new protobuf RPC for a module-owned view.</summary>

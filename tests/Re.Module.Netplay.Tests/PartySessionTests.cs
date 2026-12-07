@@ -255,7 +255,7 @@ public sealed class PartySessionTests
         };
         var sidecar = new FakeSidecar
         {
-            HostResult = (_, _, _, _, _, _) => Task.FromResult(
+            HostResult = (_, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)process, new SidecarReady("endpoint", "id", null))),
         };
         var operations = new NetplayOperations(
@@ -313,7 +313,7 @@ public sealed class PartySessionTests
         };
         var sidecar = new FakeSidecar
         {
-            HostResult = (_, _, _, _, _, _) => Task.FromResult(
+            HostResult = (_, _, _, _, _, _, _) => Task.FromResult(
                 ((IProcessSession)process, new SidecarReady("endpoint", "id", null))),
         };
         var operations = new NetplayOperations(
@@ -408,13 +408,13 @@ public sealed class PartySessionTests
     private sealed class ThrowingSidecar : IRookNetProcess
     {
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
-            int? tcpPort, int? udpPort, string token, TimeSpan lifetime, bool watchParent,
-            CancellationToken ct) =>
+            int? tcpPort, int? udpPort, string token, IReadOnlyList<string> relays,
+            TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
             throw new InvalidOperationException("background host must not start a sidecar");
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
-            string endpointTicket, string token, ushort localPort, int? udpLocalPort,
-            TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
+            string endpointTicket, string token, IReadOnlyList<string> relays, ushort localPort,
+            int? udpLocalPort, TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
             throw new InvalidOperationException("background join must not start a sidecar");
     }
 
@@ -436,21 +436,21 @@ public sealed class PartySessionTests
 
     private sealed class FakeSidecar : IRookNetProcess
     {
-        public Func<int?, int?, string, TimeSpan, bool, CancellationToken,
+        public Func<int?, int?, string, IReadOnlyList<string>, TimeSpan, bool, CancellationToken,
             Task<(IProcessSession, SidecarReady)>> HostResult
         {
             get;
             init;
-        } = (_, _, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
+        } = (_, _, _, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
 
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
-            int? tcpPort, int? udpPort, string token, TimeSpan lifetime, bool watchParent,
-            CancellationToken ct) =>
-            HostResult(tcpPort, udpPort, token, lifetime, watchParent, ct);
+            int? tcpPort, int? udpPort, string token, IReadOnlyList<string> relays,
+            TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
+            HostResult(tcpPort, udpPort, token, relays, lifetime, watchParent, ct);
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
-            string endpointTicket, string token, ushort localPort, int? udpLocalPort,
-            TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
+            string endpointTicket, string token, IReadOnlyList<string> relays, ushort localPort,
+            int? udpLocalPort, TimeSpan lifetime, bool watchParent, CancellationToken ct) =>
             throw new InvalidOperationException("join is not used in this test");
     }
 

@@ -3,12 +3,12 @@ use std::future::Future;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Context, Result};
 use iroh::{
-    endpoint::{presets, Connection},
-    Endpoint,
+    endpoint::{presets, Connection, WeakConnectionHandle},
+    Endpoint, RelayMap, RelayMode, RelayUrl, TransportAddr,
 };
 use iroh_tickets::{endpoint::EndpointTicket, Ticket};
 use serde_json::json;
@@ -24,6 +24,9 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_CONNECTIONS: usize = 64;
 const MAX_FLOWS: usize = 128;
 const MAX_DATAGRAM: usize = 65_535;
+const DEFAULT_STATS_INTERVAL: u64 = 5;
+
+type StatsRegistry = Arc<Mutex<HashMap<usize, WeakConnectionHandle>>>;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -46,13 +49,18 @@ async fn main() -> Result<()> {
 fn usage() {
     eprintln!(
         "rook-net host [--port <tcp-port>] [--udp-port <udp-port>] [--ttl <seconds>]\n\
+         \x20            [--relay <url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
          rook-net join --ticket <endpoint-ticket> [--local-port <tcp-port>] \
          [--udp-local-port <udp-port>] [--ttl <seconds>]\n\
-         The session token is read from ROOK_NET_TOKEN (or --token for a manual run)."
+         \x20            [--relay <url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
+         The session token is read from ROOK_NET_TOKEN (or --token for a manual run).\n\
+         --relay may be repeated to use custom iroh relays; --relay-token (or\n\
+         ROOK_NET_RELAY_TOKEN) requires at least one --relay. A stats event is printed every\n\
+         --stats-interval seconds (default 5); 0 disables stats events."
     );
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Options {
     port: Option<u16>,
     udp_port: Option<u16>,
@@ -61,6 +69,26 @@ struct Options {
     local_port: u16,
     udp_local_port: Option<u16>,
     ttl: Option<Duration>,
+    relays: Vec<String>,
+    relay_token: Option<String>,
+    stats_interval: Option<Duration>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            port: None,
+            udp_port: None,
+            token: None,
+            ticket: None,
+            local_port: 0,
+            udp_local_port: None,
+            ttl: None,
+            relays: Vec::new(),
+            relay_token: None,
+            stats_interval: Some(Duration::from_secs(DEFAULT_STATS_INTERVAL)),
+        }
+    }
 }
 
 impl Options {
@@ -79,6 +107,12 @@ impl Options {
                 "--ticket" => options.ticket = Some(value.clone()),
                 "--local-port" => options.local_port = value.parse()?,
                 "--udp-local-port" => options.udp_local_port = Some(value.parse()?),
+                "--relay" => options.relays.push(value.clone()),
+                "--relay-token" => options.relay_token = Some(value.clone()),
+                "--stats-interval" => {
+                    let seconds: u64 = value.parse()?;
+                    options.stats_interval = (seconds > 0).then(|| Duration::from_secs(seconds));
+                }
                 "--ttl" => {
                     let seconds: u64 = value.parse()?;
                     options.ttl = (seconds > 0).then(|| Duration::from_secs(seconds));
@@ -97,6 +131,46 @@ impl Options {
             .filter(|token| !token.is_empty())
             .ok_or_else(|| anyhow!("ROOK_NET_TOKEN (or --token) is required"))
     }
+
+    fn relay_token(&self) -> Option<String> {
+        self.relay_token
+            .clone()
+            .or_else(|| std::env::var("ROOK_NET_RELAY_TOKEN").ok())
+            .filter(|token| !token.is_empty())
+    }
+
+    /// Resolves the iroh relay mode from the repeated `--relay` flags and the optional token.
+    /// Returns the mode together with the configured custom relay URLs (empty for the default
+    /// relay map). The token is only meaningful with at least one custom relay.
+    fn relay_setup(&self) -> Result<(RelayMode, Vec<String>)> {
+        self.relay_setup_with(self.relay_token())
+    }
+
+    fn relay_setup_with(&self, token: Option<String>) -> Result<(RelayMode, Vec<String>)> {
+        if self.relays.is_empty() {
+            if token.is_some() {
+                bail!("--relay-token (or ROOK_NET_RELAY_TOKEN) requires at least one --relay");
+            }
+            return Ok((RelayMode::Default, Vec::new()));
+        }
+        let mut urls: Vec<RelayUrl> = Vec::with_capacity(self.relays.len());
+        for raw in &self.relays {
+            let url: RelayUrl = raw
+                .parse()
+                .with_context(|| format!("invalid relay URL '{raw}'"))?;
+            if urls.iter().any(|existing| existing == &url) {
+                bail!("duplicate relay URL '{raw}'");
+            }
+            urls.push(url);
+        }
+        let urls: Vec<String> = urls.iter().map(ToString::to_string).collect();
+        let mut map = RelayMap::try_from_iter(urls.iter().map(String::as_str))
+            .map_err(|error| anyhow!("invalid relay list: {error}"))?;
+        if let Some(token) = token {
+            map = map.with_auth_token(token);
+        }
+        Ok((RelayMode::Custom(map), urls))
+    }
 }
 
 async fn host(options: Options) -> Result<()> {
@@ -106,8 +180,10 @@ async fn host(options: Options) -> Result<()> {
         bail!("--port and/or --udp-port must be between 1 and 65535");
     }
     let token = options.token()?;
+    let (relay_mode, relays) = options.relay_setup()?;
 
     let endpoint = Endpoint::builder(presets::N0)
+        .relay_mode(relay_mode)
         .alpns(vec![ALPN.to_vec()])
         .bind()
         .await
@@ -121,12 +197,23 @@ async fn host(options: Options) -> Result<()> {
         "endpointId": endpoint.id().to_string(),
         "tcpPort": tcp_port,
         "udpPort": udp_port,
+        "relayMode": if relays.is_empty() { "default" } else { "custom" },
+        "relays": relays,
     }))?;
+
+    let (stats, stats_task) = if let Some(interval) = options.stats_interval {
+        let registry = new_stats_registry();
+        let task = tokio::spawn(stats_loop("host", registry.clone(), interval));
+        (Some(registry), Some(task))
+    } else {
+        (None, None)
+    };
 
     let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let accept = async {
         while let Some(incoming) = endpoint.accept().await {
             let token = token.clone();
+            let stats = stats.clone();
             let Ok(permit) = connections.clone().acquire_owned().await else {
                 break;
             };
@@ -134,7 +221,9 @@ async fn host(options: Options) -> Result<()> {
                 let _permit = permit;
                 match incoming.await {
                     Ok(connection) => {
-                        if let Err(error) = serve(connection, tcp_port, udp_port, token).await {
+                        if let Err(error) =
+                            serve(connection, tcp_port, udp_port, token, stats).await
+                        {
                             eprintln!("rook-net: guest closed: {error:#}");
                         }
                     }
@@ -145,10 +234,13 @@ async fn host(options: Options) -> Result<()> {
         Ok(())
     };
 
-    wait_or_ttl(accept, options.ttl).await?;
+    let result = wait_or_ttl(accept, options.ttl).await;
+    if let Some(task) = stats_task {
+        task.abort();
+    }
     endpoint.close().await;
     print_event(json!({"event": "stopped"}))?;
-    Ok(())
+    result
 }
 
 async fn join(options: Options) -> Result<()> {
@@ -159,8 +251,11 @@ async fn join(options: Options) -> Result<()> {
         .ok_or_else(|| anyhow!("--ticket is required"))?;
     let ticket: EndpointTicket = ticket.parse().context("parse endpoint ticket")?;
     let wants_udp = options.udp_local_port.is_some();
+    let (relay_mode, relays) = options.relay_setup()?;
 
-    let endpoint = Endpoint::bind(presets::N0)
+    let endpoint = Endpoint::builder(presets::N0)
+        .relay_mode(relay_mode)
+        .bind()
         .await
         .context("bind iroh endpoint")?;
     let connection = timeout(
@@ -189,6 +284,14 @@ async fn join(options: Options) -> Result<()> {
     if wants_udp && answer != b"OK2\n" {
         bail!("host does not support UDP forwarding");
     }
+
+    let stats_task = if let Some(interval) = options.stats_interval {
+        let registry = new_stats_registry();
+        register_connection(&registry, &connection).await;
+        Some(tokio::spawn(stats_loop("join", registry, interval)))
+    } else {
+        None
+    };
 
     let listener = TcpListener::bind(("127.0.0.1", options.local_port))
         .await
@@ -224,6 +327,8 @@ async fn join(options: Options) -> Result<()> {
         "event": "joined",
         "localPort": local_port,
         "udpLocalPort": udp_local_port,
+        "relayMode": if relays.is_empty() { "default" } else { "custom" },
+        "relays": relays,
     }))?;
 
     let tcp_accept = async {
@@ -271,6 +376,9 @@ async fn join(options: Options) -> Result<()> {
     };
 
     let result = wait_or_ttl(session, options.ttl).await;
+    if let Some(task) = stats_task {
+        task.abort();
+    }
     connection.close(0u32.into(), b"rook-net done");
     endpoint.close().await;
     print_event(json!({"event": "stopped"}))?;
@@ -343,6 +451,7 @@ async fn serve(
     tcp_port: Option<u16>,
     udp_port: Option<u16>,
     token: String,
+    stats: Option<StatsRegistry>,
 ) -> Result<()> {
     let (mut send, mut recv) = timeout(HANDSHAKE_TIMEOUT, connection.accept_bi())
         .await
@@ -372,6 +481,14 @@ async fn serve(
     send.write_all(if version == 2 { b"OK2\n" } else { b"OK\n" })
         .await?;
     send.finish()?;
+
+    let connection_id = connection.stable_id();
+    if let Some(stats) = &stats {
+        stats
+            .lock()
+            .await
+            .insert(connection_id, connection.weak_handle());
+    }
 
     let flows = Arc::new(Semaphore::new(MAX_FLOWS));
     loop {
@@ -412,6 +529,9 @@ async fn serve(
             }
             Ok::<(), anyhow::Error>(())
         });
+    }
+    if let Some(stats) = &stats {
+        stats.lock().await.remove(&connection_id);
     }
     Ok(())
 }
@@ -680,6 +800,183 @@ async fn read_frame<R: AsyncRead + Unpin>(
     Ok(Some(length))
 }
 
+fn new_stats_registry() -> StatsRegistry {
+    Arc::new(Mutex::new(HashMap::new()))
+}
+
+async fn register_connection(registry: &StatsRegistry, connection: &Connection) {
+    registry
+        .lock()
+        .await
+        .insert(connection.stable_id(), connection.weak_handle());
+}
+
+/// One sampled live connection. Owned so aggregation is a pure function and unit-testable
+/// without an endpoint or network.
+#[derive(Debug, Clone)]
+struct ConnectionSample {
+    selected: Option<SelectedPath>,
+    sent_bytes: u64,
+    received_bytes: u64,
+    lost_packets: u64,
+}
+
+#[derive(Debug, Clone)]
+struct SelectedPath {
+    kind: PathKind,
+    rtt_ms: u64,
+    relay: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PathKind {
+    Direct,
+    Relay,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StatsSummary {
+    connections: usize,
+    path: &'static str,
+    rtt_ms: u64,
+    relay: Option<String>,
+    sent_bytes: u64,
+    received_bytes: u64,
+    lost_packets: u64,
+}
+
+fn aggregate_samples(samples: &[ConnectionSample]) -> StatsSummary {
+    if samples.is_empty() {
+        return StatsSummary {
+            connections: 0,
+            path: "none",
+            rtt_ms: 0,
+            relay: None,
+            sent_bytes: 0,
+            received_bytes: 0,
+            lost_packets: 0,
+        };
+    }
+    let mut direct = 0usize;
+    let mut relay = 0usize;
+    let mut rtt_ms = 0u64;
+    let mut relay_url: Option<String> = None;
+    let mut sent_bytes = 0u64;
+    let mut received_bytes = 0u64;
+    let mut lost_packets = 0u64;
+    for sample in samples {
+        sent_bytes += sample.sent_bytes;
+        received_bytes += sample.received_bytes;
+        lost_packets += sample.lost_packets;
+        let Some(selected) = &sample.selected else {
+            continue;
+        };
+        match selected.kind {
+            PathKind::Direct => direct += 1,
+            PathKind::Relay => relay += 1,
+            PathKind::Other => {}
+        }
+        rtt_ms = rtt_ms.max(selected.rtt_ms);
+        if selected.kind == PathKind::Relay && relay_url.is_none() {
+            relay_url = selected.relay.clone();
+        }
+    }
+    let path = if direct == samples.len() {
+        "direct"
+    } else if relay == samples.len() {
+        "relay"
+    } else {
+        "mixed"
+    };
+    StatsSummary {
+        connections: samples.len(),
+        path,
+        rtt_ms,
+        relay: relay_url,
+        sent_bytes,
+        received_bytes,
+        lost_packets,
+    }
+}
+
+fn connection_sample(connection: &Connection) -> ConnectionSample {
+    let stats = connection.stats();
+    let selected = connection
+        .paths()
+        .iter()
+        .find(|path| path.is_selected())
+        .map(|path| SelectedPath {
+            kind: if path.is_ip() {
+                PathKind::Direct
+            } else if path.is_relay() {
+                PathKind::Relay
+            } else {
+                PathKind::Other
+            },
+            rtt_ms: path.rtt().as_millis() as u64,
+            relay: match path.remote_addr() {
+                TransportAddr::Relay(url) => Some(url.to_string()),
+                _ => None,
+            },
+        });
+    ConnectionSample {
+        selected,
+        sent_bytes: stats.udp_tx.bytes,
+        received_bytes: stats.udp_rx.bytes,
+        lost_packets: stats.lost_packets,
+    }
+}
+
+async fn collect_samples(registry: &StatsRegistry) -> Vec<ConnectionSample> {
+    let mut registry = registry.lock().await;
+    // Drop handles whose connection is gone so the registry does not grow unbounded.
+    registry.retain(|_, handle| handle.upgrade().is_some());
+    registry
+        .values()
+        .filter_map(WeakConnectionHandle::upgrade)
+        .map(|connection| connection_sample(&connection))
+        .collect()
+}
+
+async fn stats_loop(role: &'static str, registry: StatsRegistry, interval: Duration) {
+    let mut ticker = tokio::time::interval(interval);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // The first tick of an interval completes immediately; consume it so the first sample
+    // lands after one full interval.
+    ticker.tick().await;
+    loop {
+        ticker.tick().await;
+        let samples = collect_samples(&registry).await;
+        let summary = aggregate_samples(&samples);
+        if let Err(error) = print_event(stats_event(role, &summary)) {
+            eprintln!("rook-net: stats event failed: {error:#}");
+        }
+    }
+}
+
+fn stats_event(role: &str, summary: &StatsSummary) -> serde_json::Value {
+    json!({
+        "event": "stats",
+        "role": role,
+        "connections": summary.connections,
+        "path": summary.path,
+        "rttMs": summary.rtt_ms,
+        "relay": summary.relay,
+        "sentBytes": summary.sent_bytes,
+        "receivedBytes": summary.received_bytes,
+        "lostPackets": summary.lost_packets,
+        "updatedAt": now_millis(),
+    })
+}
+
+fn now_millis() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or(0)
+}
+
 fn print_event(value: serde_json::Value) -> Result<()> {
     println!("{value}");
     std::io::stdout().flush()?;
@@ -746,5 +1043,176 @@ mod tests {
     #[test]
     fn unknown_flag_is_an_error() {
         assert!(parse(&["--bogus", "1"]).is_err());
+    }
+
+    fn sample(
+        kind: Option<PathKind>,
+        rtt_ms: u64,
+        relay: Option<&str>,
+        sent_bytes: u64,
+        received_bytes: u64,
+        lost_packets: u64,
+    ) -> ConnectionSample {
+        ConnectionSample {
+            selected: kind.map(|kind| SelectedPath {
+                kind,
+                rtt_ms,
+                relay: relay.map(str::to_owned),
+            }),
+            sent_bytes,
+            received_bytes,
+            lost_packets,
+        }
+    }
+
+    #[test]
+    fn relays_are_repeatable_and_produce_a_custom_mode() {
+        let options = parse(&[
+            "--port",
+            "25565",
+            "--relay",
+            "https://relay-a.example",
+            "--relay",
+            "https://relay-b.example",
+        ])
+        .unwrap();
+        assert_eq!(options.relays.len(), 2);
+        let (mode, urls) = options.relay_setup_with(None).unwrap();
+        assert!(matches!(mode, RelayMode::Custom(_)));
+        assert_eq!(
+            urls,
+            vec!["https://relay-a.example/", "https://relay-b.example/"]
+        );
+    }
+
+    #[test]
+    fn relay_token_without_a_relay_is_rejected() {
+        let options = parse(&["--port", "25565", "--relay-token", "secret"]).unwrap();
+        assert!(options.relay_setup_with(Some("secret".to_owned())).is_err());
+    }
+
+    #[test]
+    fn relay_list_rejects_duplicates_and_invalid_urls() {
+        let duplicate = parse(&[
+            "--relay",
+            "https://relay.example",
+            "--relay",
+            "https://relay.example/",
+        ])
+        .unwrap();
+        assert!(duplicate
+            .relay_setup_with(None)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate"));
+        let invalid = parse(&["--relay", "not a url"]).unwrap();
+        assert!(invalid.relay_setup_with(None).is_err());
+    }
+
+    #[test]
+    fn no_relays_use_the_default_mode() {
+        let (mode, urls) = Options::default().relay_setup_with(None).unwrap();
+        assert!(matches!(mode, RelayMode::Default));
+        assert!(urls.is_empty());
+    }
+
+    #[test]
+    fn stats_interval_defaults_to_five_and_zero_disables() {
+        assert_eq!(
+            Options::default().stats_interval,
+            Some(Duration::from_secs(5))
+        );
+        assert_eq!(
+            parse(&["--stats-interval", "0"]).unwrap().stats_interval,
+            None
+        );
+        assert_eq!(
+            parse(&["--stats-interval", "9"]).unwrap().stats_interval,
+            Some(Duration::from_secs(9))
+        );
+    }
+
+    #[test]
+    fn aggregates_direct_paths_with_byte_and_loss_sums() {
+        let summary = aggregate_samples(&[
+            sample(Some(PathKind::Direct), 12, None, 100, 200, 3),
+            sample(Some(PathKind::Direct), 30, None, 1, 2, 4),
+        ]);
+        assert_eq!(summary.path, "direct");
+        assert_eq!(summary.connections, 2);
+        assert_eq!(summary.rtt_ms, 30);
+        assert_eq!(summary.relay, None);
+        assert_eq!(summary.sent_bytes, 101);
+        assert_eq!(summary.received_bytes, 202);
+        assert_eq!(summary.lost_packets, 7);
+    }
+
+    #[test]
+    fn aggregates_relay_paths_and_reports_the_relay_url() {
+        let summary = aggregate_samples(&[sample(
+            Some(PathKind::Relay),
+            40,
+            Some("https://relay.example/"),
+            10,
+            20,
+            1,
+        )]);
+        assert_eq!(summary.path, "relay");
+        assert_eq!(summary.rtt_ms, 40);
+        assert_eq!(summary.relay.as_deref(), Some("https://relay.example/"));
+    }
+
+    #[test]
+    fn aggregates_mixed_paths() {
+        let summary = aggregate_samples(&[
+            sample(Some(PathKind::Direct), 5, None, 0, 0, 0),
+            sample(
+                Some(PathKind::Relay),
+                7,
+                Some("https://relay.example/"),
+                0,
+                0,
+                0,
+            ),
+        ]);
+        assert_eq!(summary.path, "mixed");
+        assert_eq!(summary.rtt_ms, 7);
+        assert_eq!(summary.relay.as_deref(), Some("https://relay.example/"));
+    }
+
+    #[test]
+    fn aggregates_no_connections_to_none() {
+        let summary = aggregate_samples(&[]);
+        assert_eq!(summary.connections, 0);
+        assert_eq!(summary.path, "none");
+        assert_eq!(summary.rtt_ms, 0);
+        assert_eq!(summary.sent_bytes, 0);
+        assert_eq!(summary.received_bytes, 0);
+        assert_eq!(summary.lost_packets, 0);
+    }
+
+    #[test]
+    fn stats_event_uses_the_documented_field_names() {
+        let summary = aggregate_samples(&[sample(Some(PathKind::Direct), 3, None, 1, 2, 0)]);
+        let event = stats_event("host", &summary);
+        let object = event.as_object().unwrap();
+        for key in [
+            "event",
+            "role",
+            "connections",
+            "path",
+            "rttMs",
+            "relay",
+            "sentBytes",
+            "receivedBytes",
+            "lostPackets",
+            "updatedAt",
+        ] {
+            assert!(object.contains_key(key), "missing field {key}");
+        }
+        assert_eq!(event["event"], "stats");
+        assert_eq!(event["role"], "host");
+        assert_eq!(event["path"], "direct");
+        assert!(event["updatedAt"].as_u64().unwrap() > 1_600_000_000_000);
     }
 }

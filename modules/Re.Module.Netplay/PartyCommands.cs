@@ -47,7 +47,11 @@ internal sealed record PartyHostInput(
     string? SessionId = null,
     [property: Flag("--yes", help: "Consent to opening a network listener and starting the sidecar.",
         Effect = ParamEffect.Network | ParamEffect.Process)]
-    bool Yes = false);
+    bool Yes = false,
+    [property: Option("--relay", help:
+        "Comma-separated custom iroh relay URLs (HTTPS). Overrides ROOK_NET_RELAY; "
+        + "empty uses the public relays.")]
+    string? Relay = null);
 
 /// <summary>Joins one `RLPARTY1` invite with a local proxy port.</summary>
 [Command("re.product/party.join", Summary = "Join a game through an RLPARTY1 invite",
@@ -94,7 +98,11 @@ internal sealed record PartyJoinInput(
     bool Launch = false,
     [property: Flag("--yes", help: "Consent to starting the sidecar and connecting to the host.",
         Effect = ParamEffect.Network | ParamEffect.Process)]
-    bool Yes = false);
+    bool Yes = false,
+    [property: Option("--relay", help:
+        "Comma-separated custom iroh relay URLs (HTTPS). Overrides ROOK_NET_RELAY; "
+        + "empty uses the invite hints on join or the public relays.")]
+    string? Relay = null);
 
 
 /// <summary>Lists netplay sessions remembered by this profile.</summary>

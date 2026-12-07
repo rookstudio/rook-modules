@@ -70,7 +70,8 @@ internal sealed record SidecarReady(
     string? EndpointTicket,
     string? EndpointId,
     int? LocalPort,
-    int? UdpLocalPort = null);
+    int? UdpLocalPort = null,
+    IReadOnlyList<string>? Relays = null);
 
 /// <summary>The narrow sidecar seam used by the command surface. Tests replace it to exercise
 /// cancellation and invalid-adapter paths without starting a real tunnel.</summary>
@@ -80,6 +81,7 @@ internal interface IRookNetProcess
         int? tcpPort,
         int? udpPort,
         string token,
+        IReadOnlyList<string> relays,
         TimeSpan lifetime,
         bool watchParent,
         CancellationToken ct);
@@ -87,6 +89,7 @@ internal interface IRookNetProcess
     Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
         string endpointTicket,
         string token,
+        IReadOnlyList<string> relays,
         ushort localPort,
         int? udpLocalPort,
         TimeSpan lifetime,
@@ -98,7 +101,8 @@ internal interface IRookNetProcess
 /// sidecar is a module-owned long-lived process, not a kernel game launch.</summary>
 internal sealed class RookNetProcess(
     IProcessSessions sessions,
-    RookNetBinary binary) : IRookNetProcess
+    RookNetBinary binary,
+    IPlatformEnvironment environment) : IRookNetProcess
 {
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(20);
 
@@ -106,6 +110,7 @@ internal sealed class RookNetProcess(
         int? tcpPort,
         int? udpPort,
         string token,
+        IReadOnlyList<string> relays,
         TimeSpan lifetime,
         bool watchParent,
         CancellationToken ct)
@@ -123,6 +128,7 @@ internal sealed class RookNetProcess(
         }
         arguments.Add("--ttl");
         arguments.Add(Seconds(lifetime));
+        AddRelays(arguments, relays);
         var process = await StartAsync(arguments, token, watchParent, ct).ConfigureAwait(false);
         try
         {
@@ -142,6 +148,7 @@ internal sealed class RookNetProcess(
     public async Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
         string endpointTicket,
         string token,
+        IReadOnlyList<string> relays,
         ushort localPort,
         int? udpLocalPort,
         TimeSpan lifetime,
@@ -159,6 +166,7 @@ internal sealed class RookNetProcess(
             arguments.Add("--udp-local-port");
             arguments.Add(udp.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
+        AddRelays(arguments, relays);
         var process = await StartAsync(arguments, token, watchParent, ct).ConfigureAwait(false);
         try
         {
@@ -180,15 +188,27 @@ internal sealed class RookNetProcess(
         bool watchParent,
         CancellationToken ct)
     {
-        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        var childEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["ROOK_NET_TOKEN"] = token,
         };
+        var censor = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [token] = "<netplay-token>",
+        };
+        var relayToken = environment.GetEnvironmentVariable("ROOK_NET_RELAY_TOKEN");
+        if (!string.IsNullOrWhiteSpace(relayToken))
+        {
+            // The relay access token is never printed: the sidecar reads it from its environment
+            // and the captured log censors it.
+            childEnvironment["ROOK_NET_RELAY_TOKEN"] = relayToken;
+            censor[relayToken] = "<netplay-relay-token>";
+        }
         if (watchParent)
         {
             // A foreground sidecar dies with the CLI. A daemon-hosted background sidecar omits this,
             // so the durable process session and its TTL are the only lifetime bounds.
-            environment["ROOK_NET_PARENT_PID"] = Environment.ProcessId.ToString(
+            childEnvironment["ROOK_NET_PARENT_PID"] = Environment.ProcessId.ToString(
                 System.Globalization.CultureInfo.InvariantCulture);
         }
 
@@ -197,14 +217,20 @@ internal sealed class RookNetProcess(
                 binary.Locate(),
                 arguments,
                 AppContext.BaseDirectory,
-                environment)
+                childEnvironment)
             {
-                Censor = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [token] = "<netplay-token>",
-                },
+                Censor = censor,
             },
             ct);
+    }
+
+    private static void AddRelays(List<string> arguments, IReadOnlyList<string> relays)
+    {
+        foreach (var relay in relays)
+        {
+            arguments.Add("--relay");
+            arguments.Add(relay);
+        }
     }
 
     private static async Task<SidecarReady> WaitAsync(
@@ -268,7 +294,8 @@ internal sealed class RookNetProcess(
                     root.TryGetProperty("udpLocalPort", out var udpPort)
                         && udpPort.TryGetInt32(out var udpValue)
                         ? udpValue
-                        : null);
+                        : null,
+                    ReadRelays(root));
                 return true;
             }
             catch (JsonException)
@@ -277,6 +304,22 @@ internal sealed class RookNetProcess(
             }
         }
         return false;
+    }
+
+    private static IReadOnlyList<string>? ReadRelays(JsonElement root)
+    {
+        if (!root.TryGetProperty("relays", out var array)
+            || array.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var relays = new List<string>();
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } relay)
+                relays.Add(relay);
+        }
+        return relays;
     }
 
     private static string Seconds(TimeSpan lifetime) =>

@@ -8,7 +8,7 @@ and optional Discord Rich Presence:
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
-  daemon-owned sessions and a `RLPARTY1` invite.
+  daemon-owned sessions, custom relays, a `RLPARTY1` invite and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
@@ -72,8 +72,10 @@ native Windows game-client run remains open. Install it with:
 ```bash
 rl party host --game minecraft --yes                         # discovers the LAN world
 rl party host 7777 --udp-port 7777 --yes --background        # daemon owns the session
+rl party host --game minecraft --relay https://relay.example --yes
 rl party join RLPARTY1:... --launch --yes                    # starts the selected instance
 rl party join RLPARTY1:... --udp-local-port 0 --yes --background
+rl party join RLPARTY1:... --relay https://relay.example --yes
 rl party status                                              # records + daemon status
 rl party leave SESSION                                       # cancel and remove the record
 ```
@@ -88,6 +90,17 @@ keeps its parent-death watcher, so Ctrl+C still stops the sidecar. Host discover
 reads Minecraft's LAN beacon and, when multicast cannot loop back, status-pings local TCP listeners
 for the integrated server. Without `--launch`, `join` prints the address to enter manually. UDP is
 carried as framed flows beside TCP; a game that uses both can pass both ports.
+
+Relays are configurable per session: `--relay <url>` accepts a comma-separated list in one flag,
+`ROOK_NET_RELAY` is the environment fallback, and `ROOK_NET_RELAY_TOKEN` authenticates a private
+relay. The invite carries the host's relay hints; a join prefers explicit `--relay` over
+`ROOK_NET_RELAY`, then the invite hints, and falls back to iroh's public relays when none is set.
+A `--background` session runs in the daemon, so export `ROOK_NET_RELAY_TOKEN` before starting the
+daemon; a foreground session reads it from the CLI environment.
+`party status` rows include the sampled `path`, `rttMs`, `sentBytes`, `receivedBytes`,
+`lostPackets`, `connections`, `relay` and `telemetryAt`; the sidecar samples live connections every
+five seconds into the durable session log, so the desktop can show a compact telemetry line per
+session.
 
 The package carries both `net/rook-net` and `net/rook-net.exe` under `net/`. Build the native Linux
 binary with `scripts/build-net.sh` and the Windows x64 binary with

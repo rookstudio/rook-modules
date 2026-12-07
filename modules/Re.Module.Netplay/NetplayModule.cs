@@ -29,7 +29,7 @@ public sealed class NetplayModule : ILauncherModule
         var sessions = services.Require<IProcessSessions>();
         var paths = services.Find<IPlatformPaths>();
         var console = services.Find<INetplayConsole>() ?? new SystemNetplayConsole();
-        var process = new RookNetProcess(sessions, new RookNetBinary(environment));
+        var process = new RookNetProcess(sessions, new RookNetBinary(environment), environment);
         var daemon = services.Find<DaemonGateway>() is { } gateway
             ? new NetplayDaemon(gateway)
             : null;
@@ -58,6 +58,7 @@ public sealed class NetplayModule : ILauncherModule
                 paths is null ? null : new PartySessionStore(paths),
                 daemon,
                 hosted,
-                sessions)));
+                sessions,
+                environment)));
     }
 }

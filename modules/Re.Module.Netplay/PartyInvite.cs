@@ -18,7 +18,8 @@ internal sealed record PartyInvite(
     string Transport = "iroh",
     string? HostName = null,
     int? UdpPort = null,
-    string Protocol = "tcp");
+    string Protocol = "tcp",
+    IReadOnlyList<string>? Relays = null);
 
 /// <summary>The `RLPARTY1:` envelope: base64url(gzip(JSON)). It is deliberately small and
 /// bounded; a code is pasted into a chat, not stored as a profile.</summary>
@@ -197,6 +198,19 @@ internal static class PartyCodec
         {
             error = "the invite has expired";
             return false;
+        }
+        if (invite.Relays is { } relays)
+        {
+            if (relays.Count > NetplayRelays.MaxRelays)
+            {
+                error = $"the invite carries more than {NetplayRelays.MaxRelays} relay hints";
+                return false;
+            }
+            foreach (var relay in relays)
+            {
+                if (!NetplayRelays.TryValidateUrl(relay, out error))
+                    return false;
+            }
         }
         return true;
     }
