@@ -123,7 +123,10 @@ hints; with none set, iroh's public relays apply. The host carries the effective
 (at most four) in the invite code.
 
 A community directory is enabled with `ROOK_NET_RELAY_DIRECTORY=<file>` and trusted with
-`ROOK_NET_RELAY_DIRECTORY_KEY=<pem-file-or-inline-public-key>`. The file is JSON:
+`ROOK_NET_RELAY_DIRECTORY_KEY=<pem-file-or-inline-public-key>`. When the key is unset, the embedded
+official registry public key is used, matching the registry release default. A registry-published
+directory is fetched from `ROOK_NET_RELAY_DIRECTORY_URL=<http-or-https-url>` with the same key and
+document format. The file is JSON:
 
 ```json
 {
@@ -148,6 +151,18 @@ configured, a missing file, malformed document, expired window, excess entries, 
 unsigned file (unless `ROOK_NET_ALLOW_UNSIGNED_RELAY_DIRECTORY=1` for local development), or a
 signature that does not verify against the trusted key refuses host/join with
 `netplay.relay-directory` before the sidecar starts; it never falls back to invite hints.
+
+A configured `ROOK_NET_RELAY_DIRECTORY_URL` must be an absolute `http` or `https` URL with a host
+and no credentials. Host and join fetch it with a 10-second bound and a 64 KiB response cap, refuse
+non-2xx statuses and redirects to anything but an absolute credential-free http(s) URL, and verify
+the response with `ROOK_NET_RELAY_DIRECTORY_KEY` (or the embedded official registry key) before
+use. Only verified bytes are cached. The
+cache path is `ROOK_NET_RELAY_DIRECTORY_CACHE=<file>` when set, otherwise
+`<platform cache root>/rook/netplay/relays.json` (`LocalApplicationData` on Windows,
+`XDG_CACHE_HOME` or `~/.cache` on Linux). When a fetch fails, a cached document no older than
+15 minutes supplies the relays; a tampered or older cache, a tampered response, a non-2xx response,
+an oversized response, or a failed signature refuses host/join with `netplay.relay-directory`
+instead of falling through to invite hints.
 
 Before handing the directory list to the sidecar, the launcher probes each relay host and port
 (`https` 443, `http` 80, or an explicit port) with a bounded 400 ms TCP connect. Reachable relays

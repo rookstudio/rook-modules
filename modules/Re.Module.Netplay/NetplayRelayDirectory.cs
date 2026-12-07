@@ -30,6 +30,16 @@ internal static class NetplayRelayDirectory
     internal const string AllowUnsignedEnvironmentVariable =
         "ROOK_NET_ALLOW_UNSIGNED_RELAY_DIRECTORY";
 
+    /// <summary>The official registry public key, used when a directory is configured without a
+    /// key override. The registry release signs the relay directory with this key by default, so
+    /// a published directory verifies without shipping a private key or a second anchor.</summary>
+    internal const string OfficialRegistryPublicKeyPem = """
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+FWmqU7iLGBGBTSiINkzpicTo1qe
+        BEWVPjFTu2FmjdeSuiXobvdmKPKTJpltTTTYFnTug4qFiBS/pCjzvQSjjw==
+        -----END PUBLIC KEY-----
+        """;
+
     /// <summary>Reads <paramref name="path"/> and returns its relays in file order. The document
     /// is refused unless it is well formed, unexpired, within the size/entry bounds, and either
     /// signed by <paramref name="keyText"/> or accepted by <paramref name="allowUnsigned"/>.
@@ -458,11 +468,15 @@ internal static class NetplayRelayResolver
             return new NetplayRelayResolution(environmentRelays, null, null);
         }
 
+        var effectiveDirectoryKey = string.IsNullOrWhiteSpace(directoryKey)
+            ? NetplayRelayDirectory.OfficialRegistryPublicKeyPem
+            : directoryKey;
+
         if (!string.IsNullOrWhiteSpace(directoryPath))
         {
             if (!NetplayRelayDirectory.TryLoad(
                     directoryPath,
-                    directoryKey,
+                    effectiveDirectoryKey,
                     allowUnsignedDirectory,
                     now,
                     out var entries,
@@ -474,6 +488,30 @@ internal static class NetplayRelayResolver
             {
                 var ordered = await NetplayRelaySelector
                     .OrderAsync(entries.Select(entry => entry.Url).ToArray(), ct)
+                    .ConfigureAwait(false);
+                if (ordered.Count > 0)
+                    return new NetplayRelayResolution(ordered, null, null);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(directoryUrl))
+        {
+            var fetched = await new NetplayRelayFetcher(transport)
+                .LoadAsync(
+                    directoryUrl,
+                    effectiveDirectoryKey,
+                    allowUnsignedDirectory,
+                    directoryCachePath,
+                    environment,
+                    now,
+                    ct)
+                .ConfigureAwait(false);
+            if (fetched.Error is { } fetchError)
+                return new NetplayRelayResolution([], DirectoryCode, fetchError);
+            if (fetched.Relays.Count > 0)
+            {
+                var ordered = await NetplayRelaySelector
+                    .OrderAsync(fetched.Relays.Select(entry => entry.Url).ToArray(), ct)
                     .ConfigureAwait(false);
                 if (ordered.Count > 0)
                     return new NetplayRelayResolution(ordered, null, null);
