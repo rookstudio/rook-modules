@@ -22,7 +22,8 @@ internal sealed partial class LibraryOperations(
     LibrarySessionRepository sessions,
     DaemonGateway? daemon,
     ModuleOptions options,
-    LibraryArtworkCache artworkCache)
+    LibraryArtworkCache artworkCache,
+    HttpClient? http = null)
     : ILibraryOperations
 {
     private const string RookSource = "rook";

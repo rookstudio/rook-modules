@@ -900,10 +900,16 @@ public sealed record LibraryArtworkCacheInput(
 [Command("re.product/library.metadata.fetch", Summary = "Fetch online metadata",
     PayloadType = "LibraryMetadataResult", Execution = CommandExecution.Standard,
     Description =
-        "Fetches store metadata and artwork for a game imported from --from steam-apps. The only "
-        + "provider is steam. Without --yes the command only explains what would be fetched; "
-        + "artwork is stored in the managed artwork cache.",
-    Examples = new[] { "rl library metadata fetch steam-app --provider steam --yes" })]
+        "Fetches metadata and artwork through an ordered provider chain and fills only fields the "
+        + "local record does not already declare, so manual values from 'rl library set' always win. "
+        + "Providers are steam, igdb and steamgriddb; auto selects the configured ones. Without --yes "
+        + "the command only lists the chain; artwork is stored in the managed artwork cache.",
+    Examples = new[]
+    {
+        "rl library metadata fetch steam-app --provider auto --yes",
+        "rl library metadata fetch demo --provider igdb,steam --yes",
+        "rl library metadata fetch demo --provider steamgriddb --yes",
+    })]
 public sealed class LibraryMetadataFetchCommand(ILibraryOperations service)
     : ProductCommand<ILibraryOperations, LibraryMetadataFetchInput>(
         service, "library.metadata.fetch");
@@ -911,8 +917,9 @@ public sealed class LibraryMetadataFetchCommand(ILibraryOperations service)
 /// <summary>Input for an online metadata refresh.</summary>
 public sealed record LibraryMetadataFetchInput(
     [property: Argument("id", help: "Local game id.")] string Id,
-    [property: Option("--provider", help: "Metadata provider; only 'steam' is supported.")]
-    string Provider = "steam",
+    [property: Option("--provider", help:
+        "auto, or a comma-separated order of steam, igdb and steamgriddb.")]
+    string Provider = "auto",
     [property: Flag("--yes", help: "Fetch and write metadata and artwork.",
         Effect = ParamEffect.Write)]
     bool Yes = false);

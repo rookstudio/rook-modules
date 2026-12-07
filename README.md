@@ -471,15 +471,20 @@ rl library artwork cache --yes
 ```
 
 The cache lives under `$XDG_DATA_HOME/rook/library/artwork` (`RL_LIBRARY_ARTWORK`); without
-`--yes` the command prints the source and destination paths only. A game imported from `steam-apps`
-can also fetch its store metadata and artwork explicitly:
+`--yes` the command prints the source and destination paths only. Online metadata uses an ordered
+provider chain and fills only fields the local record does not already have:
 
 ```bash
-rl library metadata fetch steam-42 --provider steam --yes
+rl library metadata fetch steam-42 --provider auto --yes
+rl library metadata fetch demo --provider igdb,steamgriddb --yes
 ```
 
-Only `steam` is supported, and only for `steam-apps` entries with a numeric app id; without `--yes`
-the command previews. Fetched artwork is downloaded into the same artwork cache.
+`--provider` accepts `auto` or a comma-separated order of `steam`, `igdb` and `steamgriddb`.
+`auto` selects `steam` for `steam-apps` entries, then IGDB when `RL_IGDB_CLIENT_ID` and
+`RL_IGDB_CLIENT_SECRET` are set, then SteamGridDB when `RL_STEAMGRIDDB_API_KEY` is set. The first
+provider that supplies a field wins; manual `rl library set` values always win over the whole chain.
+Without `--yes` the command lists the resolved chain and previews. Fetched artwork is downloaded
+into the same artwork cache.
 
 A package archive installed directly, or a local child registry passed with `--registry`, still
 works.

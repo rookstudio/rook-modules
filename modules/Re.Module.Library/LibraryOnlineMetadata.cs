@@ -17,11 +17,12 @@ internal sealed class LibraryMetadataException(string code, string message) : Ex
     internal string Code { get; } = code;
 }
 
-/// <summary>Opt-in metadata refresh. Only Steam store records are supported because the local
-/// library already carries a verified Steam app id; no name-based guessing is performed.</summary>
+/// <summary>Opt-in Steam store metadata. It is used only for games with a verified Steam app id;
+/// this provider never guesses by name. The wider provider chain lives in
+/// <see cref="LibraryMetadataChain"/>.</summary>
 internal static class LibraryOnlineMetadata
 {
-    private static readonly HttpClient Client = new()
+    internal static readonly HttpClient Client = new()
     {
         Timeout = TimeSpan.FromSeconds(30),
     };

@@ -25,7 +25,10 @@
     "RL_GOG_ROOT",
     "RL_BOTTLES_ROOT",
     "RL_RETROARCH_CONFIG",
-    "RL_LIBRARY_ARTWORK"
+    "RL_LIBRARY_ARTWORK",
+    "RL_IGDB_CLIENT_ID",
+    "RL_IGDB_CLIENT_SECRET",
+    "RL_STEAMGRIDDB_API_KEY"
   ],
   "capabilities": [
     "library:local",

@@ -61,11 +61,12 @@ public sealed class LibraryModule : ILauncherModule
         }
 
         var artworkCache = new LibraryArtworkCache(options);
+        var http = builder.Services.Find<HttpClient>();
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(
                 repository, managedRunners, managedComponents, installer, sessions, daemon,
-                options, artworkCache)));
+                options, artworkCache, http)));
         builder.AddDoctorProbe(new LibraryDoctorProbe(repository, options));
         builder.AddDaemonHandler("library.play", supervisor.ResolveAsync);
     }

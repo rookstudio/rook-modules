@@ -781,6 +781,122 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task MetadataChainFillsFirstProviderPerFieldAndKeepsFirstArtwork()
+    {
+        var game = new LocalGame(
+            "demo",
+            "Demo Game",
+            Metadata: new LocalGameMetadata(Source: "rook", SourceId: "local"));
+        var settings = new LibraryMetadataSettings("client", "secret", "key");
+        using var handler = new RouteHttpHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/oauth2/token", StringComparison.Ordinal))
+            {
+                return Json("""{"access_token":"token","expires_in":3600}""");
+            }
+            if (path.EndsWith("/v4/games", StringComparison.Ordinal))
+            {
+                return Json(
+                    """
+                    [{"id":1,"name":"Demo Game","first_release_date":1300000000,
+                      "genres":[{"name":"Action"}],
+                      "platforms":[{"name":"PC"}],
+                      "involved_companies":[
+                        {"publisher":false,"company":{"name":"IGDB Dev"}},
+                        {"publisher":true,"company":{"name":"IGDB Pub"}}],
+                      "summary":"IGDB summary",
+                      "cover":{"url":"//cdn.igdb/cover.jpg"}}]
+                    """);
+            }
+            if (path.Contains("/search/autocomplete/", StringComparison.Ordinal))
+                return Json("""{"data":[{"id":7,"name":"Demo Game"}]}""");
+            if (path.EndsWith("/grids/game/7", StringComparison.Ordinal))
+                return Json("""{"data":[{"url":"https://cdn.steamgriddb/cover.jpg"}]}""");
+            if (path.EndsWith("/heroes/game/7", StringComparison.Ordinal))
+                return Json("""{"data":[{"url":"https://cdn.steamgriddb/hero.jpg"}]}""");
+            return Json("""{"data":[]}""");
+        });
+        using var client = new HttpClient(handler);
+
+        var result = await LibraryMetadataChain.FetchAsync(
+            game, "igdb,steamgriddb", settings, client, CancellationToken.None);
+        LibraryMetadataChain.ResolveProviders(game, "auto", settings)
+            .Should().Equal("igdb", "steamgriddb");
+        var steamGame = game with
+        {
+            Metadata = new LocalGameMetadata(
+                Source: SteamAppImport.Source, SourceId: "42"),
+        };
+        LibraryMetadataChain.ResolveProviders(steamGame, "auto", settings)
+            .Should().Equal("steam", "igdb", "steamgriddb");
+
+        result.Providers.Should().Equal("igdb", "steamgriddb");
+        result.Patch.Metadata.Year.Should().Be(2011);
+        result.Patch.Metadata.Developer.Should().Be("IGDB Dev");
+        result.Patch.Metadata.Publisher.Should().Be("IGDB Pub");
+        result.Patch.Metadata.Platform.Should().Be("PC");
+        result.Patch.Metadata.Description.Should().Be("IGDB summary");
+        result.Patch.Metadata.Genres.Should().Equal("Action");
+        result.Patch.Metadata.Source.Should().Be("rook");
+        result.Patch.ArtworkUrls["cover"].Should().Be("https://cdn.igdb/cover.jpg");
+        result.Patch.ArtworkUrls["hero"].Should().Be("https://cdn.steamgriddb/hero.jpg");
+        result.Patch.Fields.Should().Contain(["year", "developer", "publisher", "platform"]);
+    }
+
+    [Fact]
+    public async Task MetadataFetchKeepsManualFieldsAndUsesTheConfiguredChain()
+    {
+        var services = new ModuleServices();
+        using var handler = new RouteHttpHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/oauth2/token", StringComparison.Ordinal))
+                return Json("""{"access_token":"token"}""");
+            if (path.EndsWith("/v4/games", StringComparison.Ordinal))
+            {
+                return Json(
+                    """
+                    [{"id":1,"name":"Demo Game","first_release_date":1300000000,
+                      "involved_companies":[
+                        {"publisher":false,"company":{"name":"IGDB Dev"}}]}]
+                    """);
+            }
+            if (path.Contains("/search/autocomplete/", StringComparison.Ordinal))
+                return Json("""{"data":[{"id":7,"name":"Demo Game"}]}""");
+            return Json("""{"data":[]}""");
+        });
+        services.Provide(new HttpClient(handler));
+        var configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_IGDB_CLIENT_ID"] = "client",
+            ["RL_IGDB_CLIENT_SECRET"] = "secret",
+            ["RL_STEAMGRIDDB_API_KEY"] = "key",
+        };
+        await using var host = await StartAsync(
+            services, configuration, configuration.Keys.ToArray());
+
+        var add = await host.RunAsync(
+            "--json", "library", "add", "demo", "--name", "Demo Game",
+            "--executable", "/bin/true", "--developer", "Manual Dev");
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var fetched = await host.RunAsync(
+            "--json", "library", "metadata", "fetch", "demo",
+            "--provider", "igdb,steamgriddb", "--yes");
+        fetched.Succeeded.Should().BeTrue(fetched.StandardOutput + fetched.StandardError);
+        var payload = Payload(fetched.StandardOutput);
+        payload.GetProperty("provider").GetString().Should().Be("igdb, steamgriddb");
+        payload.GetProperty("updated").GetBoolean().Should().BeTrue();
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "status", "demo")).StandardOutput);
+        status.GetProperty("year").GetInt32().Should().Be(2011);
+        status.GetProperty("developer").GetString().Should().Be(
+            "Manual Dev", "manual fields must survive an online refresh");
+    }
+
+    [Fact]
     public async Task OnlineMetadataParsesASteamStoreRecord()
     {
         var game = new LocalGame(
@@ -2942,4 +3058,18 @@ public sealed class LibraryModuleTests
             });
         }
     }
+
+    private sealed class RouteHttpHandler(
+        Func<HttpRequestMessage, HttpResponseMessage> route) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(route(request));
+    }
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body, Encoding.UTF8, "application/json"),
+    };
 }

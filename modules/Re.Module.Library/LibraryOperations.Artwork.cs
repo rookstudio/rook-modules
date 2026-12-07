@@ -123,34 +123,31 @@ internal sealed partial class LibraryOperations
         LibraryMetadataFetchInput input,
         CancellationToken ct)
     {
-        var provider = input.Provider.Trim().ToLowerInvariant();
-        if (provider != "steam")
-        {
-            return ProductCommandResult.Refusal(
-                LocalGameErrors.MetadataProviderInvalid,
-                "The only online metadata provider is 'steam'.");
-        }
-
         var id = input.Id.Trim();
         var game = await repository.GetAsync(id, ct).ConfigureAwait(false);
         if (game is null)
             return NotFound(id);
         var metadata = game.MetadataOrEmpty;
-        if (metadata.Source != SteamAppImport.Source)
+        var settings = LibraryMetadataSettings.From(options);
+        IReadOnlyList<string> providers;
+        try
         {
-            return ProductCommandResult.Refusal(
-                LocalGameErrors.MetadataUnavailable,
-                "Online metadata needs a game imported from --from steam-apps.");
+            providers = LibraryMetadataChain.ResolveProviders(game, input.Provider, settings);
+        }
+        catch (LibraryMetadataException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
 
         if (!input.Yes)
         {
             var previewFields = new List<ResultField>
             {
-                new("Provider", provider),
-                new("Source", metadata.Source),
+                new("Provider", string.Join(", ", providers)),
+                new("Source", metadata.Source ?? "—"),
                 new("SourceId", metadata.SourceId ?? "—"),
-                new("Consent", "Re-run with --yes to fetch metadata and artwork from Steam."),
+                new("Consent",
+                    "Re-run with --yes to fetch metadata and artwork from the provider chain."),
                 new("Next", $"rl library metadata fetch {LibraryText.Quote(id)} --yes"),
             };
             return new RichProductResult(
@@ -166,13 +163,16 @@ internal sealed partial class LibraryOperations
                     },
                 ]),
                 new LibraryMetadataResult(
-                    id, provider, true, false, [], [], "Nothing was fetched."));
+                    id, string.Join(", ", providers), true, false, [], [], "Nothing was fetched."));
         }
 
         OnlineMetadataPatch patch;
         try
         {
-            patch = await LibraryOnlineMetadata.FetchAsync(game, provider, ct).ConfigureAwait(false);
+            var chain = await LibraryMetadataChain.FetchAsync(
+                game, input.Provider, settings, http, ct).ConfigureAwait(false);
+            patch = chain.Patch;
+            providers = chain.Providers;
         }
         catch (LibraryMetadataException exception)
         {
@@ -213,12 +213,12 @@ internal sealed partial class LibraryOperations
                 {
                     Metadata = currentMetadata with
                     {
-                        Year = patch.Metadata.Year ?? currentMetadata.Year,
-                        Developer = patch.Metadata.Developer ?? currentMetadata.Developer,
-                        Publisher = patch.Metadata.Publisher ?? currentMetadata.Publisher,
-                        Platform = patch.Metadata.Platform ?? currentMetadata.Platform,
-                        Description = patch.Metadata.Description ?? currentMetadata.Description,
-                        Genres = patch.Metadata.Genres ?? currentMetadata.Genres,
+                        Year = currentMetadata.Year ?? patch.Metadata.Year,
+                        Developer = currentMetadata.Developer ?? patch.Metadata.Developer,
+                        Publisher = currentMetadata.Publisher ?? patch.Metadata.Publisher,
+                        Platform = currentMetadata.Platform ?? patch.Metadata.Platform,
+                        Description = currentMetadata.Description ?? patch.Metadata.Description,
+                        Genres = currentMetadata.Genres ?? patch.Metadata.Genres,
                     },
                     Artwork = currentArtwork,
                 };
@@ -228,13 +228,13 @@ internal sealed partial class LibraryOperations
             return NotFound(id);
         var result = new LibraryMetadataResult(
             id,
-            provider,
+            string.Join(", ", providers),
             false,
             true,
             patch.Fields,
             artworkEntries,
             patch.Fields.Count == 0 && artworkEntries.Count == 0
-                ? "Steam returned no additional metadata."
+                ? "The provider chain returned no additional metadata."
                 : null);
         var rows = artworkEntries
             .Select(entry => new[]
@@ -248,7 +248,7 @@ internal sealed partial class LibraryOperations
             .ToArray();
         var fields = new List<ResultField>
         {
-            new("Provider", provider),
+            new("Provider", string.Join(", ", providers)),
             new("Updated", "yes"),
             new("Fields", string.Join(", ", patch.Fields)),
             new("Artwork", artworkEntries.Count(entry => entry.Status == "cached")
@@ -266,7 +266,7 @@ internal sealed partial class LibraryOperations
                     fields.Select(field => PresentedField.Of(field.Label, field.Value))
                         .ToArray())
                 {
-                    Title = "Steam metadata",
+                    Title = "Online metadata",
                 },
                 new TableSection(["Role", "Status", "Path"], rows)
                 {
