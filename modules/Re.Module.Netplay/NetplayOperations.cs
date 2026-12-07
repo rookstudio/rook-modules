@@ -328,7 +328,11 @@ internal sealed class NetplayOperations(
             environment?.GetEnvironmentVariable(NetplayRelayFetcher.EnvironmentVariable),
             environment?.GetEnvironmentVariable(NetplayRelayFetcher.CacheEnvironmentVariable),
             relayTransport,
-            environment);
+            environment,
+            environment?.GetEnvironmentVariable(NetplayRelayRevocations.EnvironmentVariable),
+            environment?.GetEnvironmentVariable(NetplayRelayRevocations.KeyEnvironmentVariable),
+            environment?.GetEnvironmentVariable(NetplayRelayRevocations.UrlEnvironmentVariable),
+            environment?.GetEnvironmentVariable(NetplayRelayRevocations.CacheEnvironmentVariable));
 
     private async Task<ProductCommandResult> HostAsync(
         PartyHostInput input, CancellationToken ct)

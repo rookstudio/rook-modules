@@ -8,8 +8,8 @@ and optional Discord Rich Presence:
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
-  daemon-owned sessions, custom relays and a signed community relay directory from a local file
-  or a registry URL, a `RLPARTY1`
+  daemon-owned sessions, custom relays, a signed community relay directory from a local file
+  or a registry URL with signed revocations, a `RLPARTY1`
   invite, optional per-guest admission, guest reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
@@ -164,6 +164,49 @@ cache path is `ROOK_NET_RELAY_DIRECTORY_CACHE=<file>` when set, otherwise
 an oversized response, or a failed signature refuses host/join with `netplay.relay-directory`
 instead of falling through to invite hints.
 
+A signed relay-revocation document filters the directory before measurement. Configure a local
+file with `ROOK_NET_RELAY_REVOCATIONS=<file>` or a registry URL with
+`ROOK_NET_RELAY_REVOCATIONS_URL=<http-or-https-url>`; when the revocation URL is unset and
+`ROOK_NET_RELAY_DIRECTORY_URL` is set, the sibling `relay-revocations.json` URL is derived from
+the directory URL. A local file wins over the revocation URL and is verified before either
+directory source is fetched. Revocations are trusted with the embedded official registry key
+unless `ROOK_NET_RELAY_REVOCATIONS_KEY=<pem-file-or-inline-public-key>` overrides it; the
+directory key override is never reused. The document is JSON:
+
+```json
+{
+  "kind": "rook-relay-revocations",
+  "schemaVersion": 1,
+  "issuedAt": "2026-12-01T00:00:00.0000000Z",
+  "expiresAt": "2027-01-01T00:00:00.0000000Z",
+  "revoked": [ "https://relay.example/" ],
+  "signatureAlgorithm": "ES256",
+  "signature": "base64url-or-base64"
+}
+```
+
+The signature is an ECDSA P-256/SHA-256 signature over UTF-8 canonical bytes:
+`rook-relay-revocations\n`, `schemaVersion=1\n`, `issuedAt=<UTC O format>\n`,
+`expiresAt=<UTC O format>\n`, then `revoked=<url>\n` for each URL in file order. Timestamps must
+be UTC `.NET` `O` format with seven fractional digits and a trailing `Z`. An empty `revoked` array
+is valid but must still carry a valid signature. A document carries at most 128 URLs; every URL
+must be an absolute credential-free http(s) URL of at most 512 characters, and duplicates are
+refused. An unsigned document is always refused, even with
+`ROOK_NET_ALLOW_UNSIGNED_RELAY_DIRECTORY=1`, because revocations are a security control.
+
+Directory entries whose URL exactly matches a `revoked` entry are dropped before measurement; a
+trailing slash or any other textual difference is not a match. The URL is fetched with the same
+10-second bound, 64 KiB cap, redirect and verification rules as the directory, and verified bytes
+are cached with `ROOK_NET_RELAY_REVOCATIONS_CACHE=<file>` when set, otherwise
+`<platform cache root>/rook/netplay/relay-revocations.json` for 15 minutes. A configured or
+derived revocation source that is missing, malformed, expired, unsigned, signed by the wrong key,
+unreachable without a fresh cache, or whose fresh cache no longer verifies refuses host/join with
+`netplay.relay-revocations`; it never silently keeps a revoked relay or falls through to hints.
+When every directory entry is revoked, resolution falls through to invite hints. With no
+revocation file, URL, or derivable sibling, directory behavior is unchanged. A revocation list is
+release metadata, not live relay proof: its tests and the registry path use generated keys and
+local listeners rather than a live relay.
+
 Before handing the directory list to the sidecar, the launcher probes each relay host and port
 (`https` 443, `http` 80, or an explicit port) with a bounded 400 ms TCP connect. Reachable relays
 are ordered by measured latency, unreachable ones follow in file order, and duplicates are
@@ -172,9 +215,10 @@ relay. A directory, local or remote, is a bootstrap hint only: it does not prove
 live or that iroh will use it, and the registry URL path is covered by generated keys and local
 listeners rather than a live relay.
 A `--background` session runs in the daemon, so export `ROOK_NET_RELAY_TOKEN`,
-`ROOK_NET_RELAY_DIRECTORY`, `ROOK_NET_RELAY_DIRECTORY_URL`, `ROOK_NET_RELAY_DIRECTORY_KEY` and
-`ROOK_NET_RELAY_DIRECTORY_CACHE` before starting the daemon; a foreground session reads them from
-the CLI environment.
+`ROOK_NET_RELAY_DIRECTORY`, `ROOK_NET_RELAY_DIRECTORY_URL`, `ROOK_NET_RELAY_DIRECTORY_KEY`,
+`ROOK_NET_RELAY_DIRECTORY_CACHE`, `ROOK_NET_RELAY_REVOCATIONS`, `ROOK_NET_RELAY_REVOCATIONS_URL`,
+`ROOK_NET_RELAY_REVOCATIONS_KEY` and `ROOK_NET_RELAY_REVOCATIONS_CACHE` before starting the
+daemon; a foreground session reads them from the CLI environment.
 `party status` rows include the sampled `path`, `rttMs`, `sentBytes`, `receivedBytes`,
 `lostPackets`, `connections`, `relay` and `telemetryAt`, plus `connectionState`
 (`connected`/`reconnecting`), `reconnects` and a `peers` array of `id`, `state`

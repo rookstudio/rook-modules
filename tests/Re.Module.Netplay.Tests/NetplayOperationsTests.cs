@@ -390,6 +390,52 @@ public sealed class NetplayOperationsTests
     }
 
     [Fact]
+    public async Task Host_RevocationsFilterTheConfiguredDirectory()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var directory = new RelayTestFile();
+        using var revocations = new RelayTestFile();
+        var kept = $"http://127.0.0.1:{ClosedPort()}/";
+        var revoked = $"http://127.0.0.1:{ClosedPort()}/";
+        var now = DateTimeOffset.UtcNow;
+        RelayTestData.WriteDirectory(
+            directory.Path,
+            now.AddHours(-1),
+            now.AddHours(1),
+            [new NetplayRelayEntry(revoked), new NetplayRelayEntry(kept)],
+            key);
+        RelayTestData.WriteRevocations(
+            revocations.Path,
+            now.AddHours(-1),
+            now.AddHours(1),
+            [revoked],
+            key);
+        var environment = new FakeEnvironment(string.Empty, new Dictionary<string, string>
+        {
+            [NetplayRelayDirectory.EnvironmentVariable] = directory.Path,
+            [NetplayRelayDirectory.KeyEnvironmentVariable] = key.ExportSubjectPublicKeyInfoPem(),
+            [NetplayRelayRevocations.EnvironmentVariable] = revocations.Path,
+            [NetplayRelayRevocations.KeyEnvironmentVariable] = key.ExportSubjectPublicKeyInfoPem(),
+        });
+        var process = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)new FakeSession(),
+                    new SidecarReady("endpoint" + new string('a', 128), "id", null))),
+        };
+        var operations = Operations(process, new FakeGame("fake", null), environment);
+
+        var result = await operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(Port: 25565, Game: "fake", Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error?.Message ?? string.Empty);
+        process.LastRelays.Should().Equal(kept);
+    }
+
+    [Fact]
     public async Task Join_InvalidConfiguredDirectory_RefusesBeforeStartingTheSidecar()
     {
         using var file = new RelayTestFile();

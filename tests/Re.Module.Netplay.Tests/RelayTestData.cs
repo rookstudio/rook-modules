@@ -39,6 +39,70 @@ internal static class RelayTestData
                 schemaVersion,
                 signatureAlgorithm));
 
+    internal static void WriteRevocations(
+        string path,
+        DateTimeOffset issuedAt,
+        DateTimeOffset expiresAt,
+        IReadOnlyList<string> revoked,
+        ECDsa? signingKey = null,
+        IReadOnlyList<string>? signedRevoked = null,
+        string? signature = null,
+        string kind = NetplayRelayRevocations.Kind,
+        int schemaVersion = NetplayRelayRevocations.SchemaVersion,
+        string signatureAlgorithm = NetplayRelayRevocations.SignatureAlgorithm) =>
+        File.WriteAllText(
+            path,
+            RevocationsJson(
+                issuedAt,
+                expiresAt,
+                revoked,
+                signingKey,
+                signedRevoked,
+                signature,
+                kind,
+                schemaVersion,
+                signatureAlgorithm));
+
+    internal static string RevocationsJson(
+        DateTimeOffset issuedAt,
+        DateTimeOffset expiresAt,
+        IReadOnlyList<string> revoked,
+        ECDsa? signingKey = null,
+        IReadOnlyList<string>? signedRevoked = null,
+        string? signature = null,
+        string kind = NetplayRelayRevocations.Kind,
+        int schemaVersion = NetplayRelayRevocations.SchemaVersion,
+        string signatureAlgorithm = NetplayRelayRevocations.SignatureAlgorithm)
+    {
+        var value = signature;
+        if (value is null && signingKey is not null)
+        {
+            var canonical = NetplayRelayRevocations.CanonicalBytes(
+                issuedAt, expiresAt, signedRevoked ?? revoked);
+            value = Base64Url(signingKey.SignData(
+                canonical,
+                HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        }
+
+        var revokedArray = new JsonArray();
+        foreach (var url in revoked)
+            revokedArray.Add(url);
+
+        var root = new JsonObject
+        {
+            ["kind"] = kind,
+            ["schemaVersion"] = schemaVersion,
+            ["issuedAt"] = issuedAt.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+            ["expiresAt"] = expiresAt.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+            ["revoked"] = revokedArray,
+            ["signatureAlgorithm"] = signatureAlgorithm,
+        };
+        if (value is not null)
+            root["signature"] = value;
+        return root.ToJsonString();
+    }
+
     internal static string DirectoryJson(
         DateTimeOffset issuedAt,
         DateTimeOffset expiresAt,

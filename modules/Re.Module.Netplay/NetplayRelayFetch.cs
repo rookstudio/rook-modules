@@ -3,8 +3,9 @@ using Re.Platform;
 
 namespace Re.Module.Netplay;
 
-/// <summary>One raw HTTP response from the registry directory host. The body is only trusted
-/// after <see cref="NetplayRelayDirectory.TryParse"/> verifies its signature.</summary>
+/// <summary>One raw HTTP response from the registry host. The body is only trusted after
+/// <see cref="NetplayRelayDirectory.TryParse"/> or <see cref="NetplayRelayRevocations.TryParse"/>
+/// verifies its signature.</summary>
 internal sealed record NetplayRelayHttpResponse(
     int StatusCode,
     byte[]? Body = null,
@@ -84,7 +85,8 @@ internal sealed class NetplayRelayFetcher
 
     /// <summary>The default cache path: <c>ROOK_NET_RELAY_DIRECTORY_CACHE</c> when set, otherwise
     /// the platform cache root plus <c>rook/netplay/relays.json</c>.</summary>
-    internal static string ResolveCachePath(string? configured, IPlatformEnvironment? environment)
+    internal static string ResolveCachePath(
+        string? configured, IPlatformEnvironment? environment, string fileName = "relays.json")
     {
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -123,7 +125,7 @@ internal sealed class NetplayRelayFetcher
             root = Path.Combine(Home(environment), "Library", "Caches");
         }
 
-        return Path.Combine(root, "rook", "netplay", "relays.json");
+        return Path.Combine(root, "rook", "netplay", fileName);
     }
 
     private static string Home(IPlatformEnvironment? environment)
@@ -143,33 +145,9 @@ internal sealed class NetplayRelayFetcher
     {
         outcome = NetplayRelayFetchOutcome.Failure(string.Empty);
         error = null;
-        if (!File.Exists(path))
-            return false;
-
-        DateTimeOffset writtenAt;
-        byte[] bytes;
-        try
+        if (!TryReadFreshCacheBytes(
+                path, "netplay relay directory", now, out var bytes, out error))
         {
-            writtenAt = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
-            var length = new FileInfo(path).Length;
-            if (length is <= 0 or > MaxBytes)
-            {
-                error = "The cached netplay relay directory has an invalid size.";
-                return false;
-            }
-            bytes = File.ReadAllBytes(path);
-        }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or ArgumentException
-                or NotSupportedException)
-        {
-            error = "The cached netplay relay directory could not be read.";
-            return false;
-        }
-
-        if (now - writtenAt > CacheTtl)
-        {
-            error = "The cached netplay relay directory has expired.";
             return false;
         }
 
@@ -184,7 +162,52 @@ internal sealed class NetplayRelayFetcher
         return true;
     }
 
-    private async Task<NetplayRelayFetchOutcome> FetchAsync(Uri url, CancellationToken ct)
+    /// <summary>Reads a cache file only when it exists and was written within <see cref="CacheTtl"/>.
+    /// The caller verifies the bytes with the document's own parser; a read failure or staleness
+    /// is returned as <paramref name="error"/> so a configured source refuses instead of falling
+    /// through. <paramref name="label"/> names the document in messages.</summary>
+    internal static bool TryReadFreshCacheBytes(
+        string path,
+        string label,
+        DateTimeOffset now,
+        out byte[] bytes,
+        out string? error)
+    {
+        bytes = [];
+        error = null;
+        if (!File.Exists(path))
+            return false;
+
+        DateTimeOffset writtenAt;
+        try
+        {
+            writtenAt = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+            var length = new FileInfo(path).Length;
+            if (length is <= 0 or > MaxBytes)
+            {
+                error = $"The cached {label} has an invalid size.";
+                return false;
+            }
+            bytes = File.ReadAllBytes(path);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or ArgumentException
+                or NotSupportedException)
+        {
+            error = $"The cached {label} could not be read.";
+            return false;
+        }
+
+        if (now - writtenAt > CacheTtl)
+        {
+            error = $"The cached {label} has expired.";
+            return false;
+        }
+
+        return true;
+    }
+
+    internal async Task<NetplayRelayFetchOutcome> FetchAsync(Uri url, CancellationToken ct)
     {
         var current = url;
         for (var hop = 0; hop <= MaxRedirects; hop++)
@@ -273,7 +296,7 @@ internal sealed class NetplayRelayFetcher
         return true;
     }
 
-    private static void TryWriteCache(string path, byte[] bytes, DateTimeOffset now)
+    internal static void TryWriteCache(string path, byte[] bytes, DateTimeOffset now)
     {
         var directory = Path.GetDirectoryName(path);
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -315,6 +338,80 @@ internal sealed class NetplayRelayFetcher
             IReadOnlyList<NetplayRelayEntry> relays) => new(relays, null);
 
         internal static NetplayRelayFetchOutcome Failure(string error) => new([], error);
+    }
+}
+
+/// <summary>Fetches a registry-published signed <c>relay-revocations.json</c> over HTTP(S),
+/// verifies it with the revocation parser, and caches only the verified bytes. A fetch failure
+/// may use a cache no older than <see cref="NetplayRelayFetcher.CacheTtl"/>; an invalid or stale
+/// cache refuses host/join instead of silently keeping revoked relays.</summary>
+internal sealed class NetplayRevocationsFetcher
+{
+    private readonly INetplayRelayHttpTransport _transport;
+
+    internal NetplayRevocationsFetcher(INetplayRelayHttpTransport? transport = null) =>
+        _transport = transport ?? new HttpClientRelayTransport();
+
+    /// <summary>Returns the verified revoked URLs from the URL or a fresh cache. On any failure
+    /// returns an error suitable for the <c>netplay.relay-revocations</c> refusal.</summary>
+    internal async Task<NetplayRevocationFetchOutcome> LoadAsync(
+        string url,
+        string? keyText,
+        string? cachePath,
+        IPlatformEnvironment? environment,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (!NetplayRelays.TryValidateUrl(url, out var urlError))
+        {
+            return NetplayRevocationFetchOutcome.Failure(
+                $"The configured netplay relay revocation URL is invalid: {urlError}");
+        }
+
+        var resolvedCache = NetplayRelayFetcher.ResolveCachePath(
+            cachePath, environment, NetplayRelayRevocations.CacheFileName);
+        var fetched = await new NetplayRelayFetcher(_transport)
+            .FetchAsync(new Uri(url.Trim()), ct)
+            .ConfigureAwait(false);
+        if (fetched.Error is null)
+        {
+            if (!NetplayRelayRevocations.TryParse(
+                    fetched.Body!, keyText, now, out var revoked, out var parseError))
+            {
+                return NetplayRevocationFetchOutcome.Failure(parseError);
+            }
+
+            NetplayRelayFetcher.TryWriteCache(resolvedCache, fetched.Body!, now);
+            return NetplayRevocationFetchOutcome.Success(revoked);
+        }
+
+        if (NetplayRelayFetcher.TryReadFreshCacheBytes(
+                resolvedCache, "netplay relay revocation", now, out var bytes, out var cacheError))
+        {
+            if (!NetplayRelayRevocations.TryParse(
+                    bytes, keyText, now, out var revoked, out var parseError))
+            {
+                return NetplayRevocationFetchOutcome.Failure(
+                    "The cached netplay relay revocation is not trusted: " + parseError);
+            }
+            return NetplayRevocationFetchOutcome.Success(revoked);
+        }
+
+        if (cacheError is not null)
+            return NetplayRevocationFetchOutcome.Failure(cacheError);
+        return NetplayRevocationFetchOutcome.Failure(
+            "The configured netplay relay revocation URL could not be fetched and no recent "
+            + $"cache is available: {fetched.Error}");
+    }
+
+    internal sealed record NetplayRevocationFetchOutcome(
+        IReadOnlySet<string>? Revoked,
+        string? Error)
+    {
+        internal static NetplayRevocationFetchOutcome Success(IReadOnlySet<string> revoked) =>
+            new(revoked, null);
+
+        internal static NetplayRevocationFetchOutcome Failure(string error) => new(null, error);
     }
 }
 

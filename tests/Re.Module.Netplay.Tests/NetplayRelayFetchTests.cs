@@ -171,24 +171,25 @@ public sealed class NetplayRelayFetchTests
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var local = new RelayTestFile();
         using var cache = new RelayTestFile();
+        using var revocationCache = new RelayTestFile();
         var localRelay = LocalRelay();
         RelayTestData.WriteDirectory(
             local.Path, _now.AddHours(-1), _now.AddHours(1),
             [new NetplayRelayEntry(localRelay)], key);
-        var transport = new StubTransport(
-            (_, _) => Respond(
-                200, SignedBytes(key, "https://remote.example/")));
+        var transport = new StubTransport((_, _) => Respond(200, EmptyRevocationBytes(key)));
 
         var result = await Resolve(
             directoryPath: local.Path,
             key: key.ExportSubjectPublicKeyInfoPem(),
             url: Url,
             cachePath: cache.Path,
-            transport: transport);
+            transport: transport,
+            revocationKey: key.ExportSubjectPublicKeyInfoPem(),
+            revocationCachePath: revocationCache.Path);
 
         result.ErrorCode.Should().BeNull();
         result.Relays.Should().Equal(localRelay);
-        transport.Calls.Should().Be(0);
+        transport.Calls.Should().Be(1);
     }
 
     [Fact]
@@ -246,15 +247,19 @@ public sealed class NetplayRelayFetchTests
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var cache = new RelayTestFile();
+        using var revocationCache = new RelayTestFile();
         var relay = LocalRelay();
-        var transport = new StubTransport(
-            (_, _) => Respond(200, SignedBytes(key, relay)));
+        var transport = new StubTransport((url, _) => url.AbsoluteUri == Url
+            ? Respond(200, SignedBytes(key, relay))
+            : Respond(200, EmptyRevocationBytes(key)));
 
         var result = await Resolve(
             key: key.ExportSubjectPublicKeyInfoPem(),
             url: Url,
             cachePath: cache.Path,
-            transport: transport);
+            transport: transport,
+            revocationKey: key.ExportSubjectPublicKeyInfoPem(),
+            revocationCachePath: revocationCache.Path);
 
         result.ErrorCode.Should().BeNull();
         result.Relays.Should().Equal(relay);
@@ -329,7 +334,9 @@ public sealed class NetplayRelayFetchTests
         string? url = null,
         string? cachePath = null,
         INetplayRelayHttpTransport? transport = null,
-        IReadOnlyList<string>? hints = null) =>
+        IReadOnlyList<string>? hints = null,
+        string? revocationKey = null,
+        string? revocationCachePath = null) =>
         NetplayRelayResolver.ResolveAsync(
             explicitText,
             environmentText,
@@ -342,7 +349,13 @@ public sealed class NetplayRelayFetchTests
             url,
             cachePath,
             transport,
-            environment: null);
+            environment: null,
+            revocationKey: revocationKey,
+            revocationCachePath: revocationCachePath);
+
+    private byte[] EmptyRevocationBytes(ECDsa key) =>
+        Encoding.UTF8.GetBytes(RelayTestData.RevocationsJson(
+            _now.AddHours(-1), _now.AddHours(1), [], key));
 
     private byte[] SignedBytes(ECDsa key, params string[] relays) =>
         Encoding.UTF8.GetBytes(RelayTestData.DirectoryJson(
