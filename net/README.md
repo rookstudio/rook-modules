@@ -90,12 +90,15 @@ Commands and responses:
 {"command":"approve","guest":"<full id or unique prefix>"}
 {"command":"deny","guest":"<full id or unique prefix>"}
 {"command":"kick","guest":"<full id or unique prefix>"}
+{"command":"drop","guest":"<full id or unique prefix>"}
   -> {"ok":true,"id":"<full endpoint id>"} | {"ok":false,"error":"..."}
 ```
 
 `deny` and `kick` are the same state change: the endpoint is refused and its live connection is
-closed, so a live forwarding session stops immediately. `approve` clears a refusal, resolves a
-pending prompt, and auto-admits future reconnects. A prefix must match exactly one peer; unknown or
+closed, so a live forwarding session stops immediately. `drop` is a diagnostic for exercising the
+reconnect path: it closes an approved peer's live connection without adding it to the denied set,
+so the guest reconnects and is admitted again. `approve` clears a refusal, resolves a pending
+prompt, and auto-admits future reconnects. A prefix must match exactly one peer; unknown or
 ambiguous prefixes return an error. The control token is never printed to stdout or included in any
 event, and the listener binds only `127.0.0.1`; the launcher passes the token via
 `ROOK_NET_CONTROL_TOKEN` so it stays out of process listings.
@@ -111,7 +114,9 @@ closes it emits:
 
 and retries with exponential backoff of 1, 2, 4, 8, 16, then 30 seconds. Every attempt re-runs the
 same control handshake and control token; an endpoint the host approved before is admitted
-without another prompt. On success it emits:
+without another prompt. A denial writes `NO` and the host waits briefly for the guest to receive it
+before dropping the connection, so `NO` is distinguishable from a transient network failure. On
+success it emits:
 
 ```json
 {"event":"reconnected","attempt":1}
@@ -161,6 +166,20 @@ rather than argv so it does not appear in a process listing; `--token` remains f
 stdout carries one JSON event per line; logs and errors go to stderr. The sidecar exits when its
 parent process dies, the TTL expires, Ctrl+C is pressed, or the host connection ends and cannot be
 re-established (with `--no-reconnect`, a closed host connection ends the guest immediately).
+
+## Live smoke
+
+The hermetic tests cover the state machines and parsers; these scripts exercise real iroh sockets
+through the public relays and are therefore not part of the gate:
+
+```bash
+# Linux/macOS: admission, approve, echo, drop/reconnect, echo again, kick, denial.
+python3 rook-modules/scripts/test-net-live.py
+ROOK_NET=/path/to/rook-net python3 rook-modules/scripts/test-net-live.py
+```
+
+`rook-modules/scripts/test-net-windows.ps1` runs the same admission, drop/reconnect, kick and
+denial flow in the native Windows CI job, alongside the existing TCP/UDP echo checks.
 
 ## Build
 

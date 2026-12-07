@@ -709,6 +709,19 @@ fn parent_alive(pid: u32) -> bool {
     }
 }
 
+/// Writes `NO` and waits briefly for the peer to receive it before the connection handle drops
+/// and sends CONNECTION_CLOSE. Without the wait the close can win and a guest cannot tell a denial
+/// from a transient failure.
+async fn deny_control(
+    send: &mut iroh::endpoint::SendStream,
+    connection: &Connection,
+) -> Result<()> {
+    send.write_all(b"NO\n").await?;
+    send.finish()?;
+    let _ = timeout(Duration::from_secs(1), connection.closed()).await;
+    Ok(())
+}
+
 async fn serve(
     connection: Connection,
     tcp_port: Option<u16>,
@@ -753,13 +766,11 @@ async fn serve_inner(
     } else if let Some(rest) = trimmed.strip_prefix(CONTROL_V2) {
         (2u8, rest.strip_prefix(' ').unwrap_or(""))
     } else {
-        send.write_all(b"NO\n").await?;
-        send.finish()?;
+        deny_control(&mut send, &connection).await?;
         bail!("missing control prefix");
     };
     if offered != token {
-        send.write_all(b"NO\n").await?;
-        send.finish()?;
+        deny_control(&mut send, &connection).await?;
         bail!("token mismatch");
     }
     if version == 2 && tcp_port.is_none() && udp_port.is_none() {
@@ -768,8 +779,7 @@ async fn serve_inner(
     if let Some(admission) = &admission {
         if request_admission(admission, &connection, &mut send).await? == AdmissionDecision::Denied
         {
-            send.write_all(b"NO\n").await?;
-            send.finish()?;
+            deny_control(&mut send, &connection).await?;
             bail!("admission denied");
         }
     }
@@ -936,6 +946,16 @@ impl AdmissionTable {
                 peer.state = PeerState::Approved;
                 if let Some(sender) = peer.pending.take() {
                     let _ = sender.send(true);
+                }
+            }
+            "drop" => {
+                // Operator diagnostic: close the live path without changing approval, so the
+                // guest's reconnect loop exercises a real disconnect instead of a denial.
+                if peer.state != PeerState::Approved {
+                    return Err("only an approved peer can be dropped".to_owned());
+                }
+                if let Some(connection) = peer.connection.take() {
+                    connection.close(2u32.into(), b"rook-net reconnect");
                 }
             }
             "deny" | "kick" => {
@@ -1191,7 +1211,7 @@ async fn process_control_line(table: &Arc<Mutex<AdmissionTable>>, line: &str) ->
             "admission": table.mode.as_str(),
             "peers": table.peer_views(),
         }),
-        "approve" | "deny" | "kick" => {
+        "approve" | "deny" | "kick" | "drop" => {
             let Some(target) = request.get("guest").and_then(Value::as_str) else {
                 return error_response("missing guest");
             };
@@ -2146,6 +2166,21 @@ mod tests {
         // kick is the same denial transition for a live peer.
         table.decide("kick", &ids[0].to_string()).unwrap();
         assert_eq!(table.peers[&ids[0]].state, PeerState::Denied);
+    }
+
+    #[test]
+    fn drop_keeps_the_peer_approved_for_reconnect() {
+        let ids = endpoint_ids(1);
+        let mut table = admission_table(AdmissionMode::Prompt, &ids);
+        table.decide("approve", &ids[0].to_string()).unwrap();
+        table.decide("drop", &ids[0].to_string()).unwrap();
+        assert_eq!(table.peers[&ids[0]].state, PeerState::Approved);
+        assert!(table.peers[&ids[0]].connection.is_none());
+
+        // A pending peer has no live path to drop.
+        let pending = endpoint_ids(2);
+        let mut table = admission_table(AdmissionMode::Prompt, &pending);
+        assert!(table.decide("drop", &pending[1].to_string()).is_err());
     }
 
     #[test]
