@@ -43,6 +43,7 @@ public sealed class NetplayRelayRevocationsTests
     {
         using var directoryKey = NewKey();
         using var revocationKey = NewKey();
+        using var directoryCache = new RelayTestFile();
         using var revocationCache = new RelayTestFile();
         var kept = LocalRelay();
         var revoked = LocalRelay();
@@ -54,6 +55,7 @@ public sealed class NetplayRelayRevocationsTests
         var result = await Resolve(
             directoryKey: directoryKey.ExportSubjectPublicKeyInfoPem(),
             url: DirectoryUrl,
+            cachePath: directoryCache.Path,
             transport: transport,
             revocationUrl: DerivedUrl,
             revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem(),
@@ -252,6 +254,7 @@ public sealed class NetplayRelayRevocationsTests
     {
         using var directoryKey = NewKey();
         using var revocationKey = NewKey();
+        using var directoryCache = new RelayTestFile();
         using var revocationCache = new RelayTestFile();
         var kept = LocalRelay();
         var revoked = LocalRelay();
@@ -267,6 +270,7 @@ public sealed class NetplayRelayRevocationsTests
         var result = await Resolve(
             directoryKey: directoryKey.ExportSubjectPublicKeyInfoPem(),
             url: DirectoryUrl,
+            cachePath: directoryCache.Path,
             transport: transport,
             revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem(),
             revocationCachePath: revocationCache.Path);
@@ -479,6 +483,10 @@ public sealed class NetplayRelayRevocationsTests
             cachePath,
             transport,
             environment: null,
+            revocationPath: revocationPath,
+            revocationKey: revocationKey,
+            revocationUrl: revocationUrl,
+            revocationCachePath: revocationCachePath);
 
     private void WriteDirectory(RelayTestFile file, ECDsa key, params string[] relays) =>
         RelayTestData.WriteDirectory(
