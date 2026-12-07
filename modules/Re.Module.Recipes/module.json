@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "distribution": "registry",
+  "version": "1.0.0",
+  "id": "recipes",
+  "assembly": "Re.Module.Recipes.dll",
+  "entry": "Re.Module.Recipes.RecipesModule",
+  "minHostApi": 2,
+  "settings": [
+    "RELIB_STEAM_ROOT",
+    "RL_RECIPE_EFFECTS",
+    "RL_STEAM_ROOT"
+  ],
+  "capabilities": [
+    "recipe:packs",
+    "recipe:status",
+    "recipe:loader",
+    "recipe:profiles",
+    "recipe:mods",
+    "recipe:play"
+  ]
+}

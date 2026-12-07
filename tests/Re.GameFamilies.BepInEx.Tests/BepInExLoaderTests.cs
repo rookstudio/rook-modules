@@ -1,0 +1,490 @@
+using System.Text.Json.Nodes;
+using Re.GameKit;
+
+namespace Re.GameFamilies.BepInEx.Tests;
+
+public sealed class BepInExLoaderTests
+{
+    private static readonly string[] TopLevel =
+        [".doorstop_version", "doorstop.ini", "proxy.dll"];
+
+    private static readonly string[] Allowed =
+    [
+        ".doorstop_version",
+        "doorstop.ini",
+        "proxy.dll",
+        "BepInEx/config/BepInEx.cfg",
+        "BepInEx/core/BepInEx.Preloader.dll",
+        "BepInEx/core/helper.dll",
+    ];
+
+    [Fact]
+    public void Install_writes_only_the_allowlist_and_records_hashes()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: null);
+
+        var result = fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+            .GetAwaiter()
+            .GetResult();
+
+        Assert.Equal(Allowed.Length, result.Written);
+        Assert.Equal(0, result.Removed);
+        Assert.False(result.AlreadyInstalled);
+        Assert.True(result.State.Installed);
+        Assert.Equal(6, result.State.FileCount);
+        Assert.Equal("1.0.0", result.State.Version);
+        foreach (var relative in Allowed)
+            Assert.True(File.Exists(Path.Combine(fixture.Game, relative)), relative);
+
+        var manifest = AtomicFile.ReadJson<BepInExLoaderManifest>(fixture.Layout.LoaderFile);
+        Assert.NotNull(manifest);
+        Assert.Equal(Allowed.Length, manifest.Files.Count);
+        Assert.All(manifest.Files, file => Assert.Equal(64, file.Sha256.Length));
+    }
+
+    [Fact]
+    public void Install_is_idempotent_for_the_same_version()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: null);
+
+        fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+            .GetAwaiter()
+            .GetResult();
+        var second = fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+            .GetAwaiter()
+            .GetResult();
+
+        Assert.True(second.AlreadyInstalled);
+        Assert.Equal(0, second.Written);
+    }
+
+    [Fact]
+    public void Install_refuses_an_extra_file_outside_the_allowlist()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: "BepInEx/core/extra.dll", missing: null);
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+                .GetAwaiter()
+                .GetResult());
+
+        Assert.Contains("not on the allowlist", error.Message);
+    }
+
+    [Fact]
+    public void Install_refuses_a_missing_allowlisted_file()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: "BepInEx/core/helper.dll");
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+                .GetAwaiter()
+                .GetResult());
+
+        Assert.Contains("missing", error.Message);
+    }
+
+    [Fact]
+    public void Install_refuses_a_missing_preloader()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: "BepInEx/core/BepInEx.Preloader.dll", skipExtra: true);
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+                .GetAwaiter()
+                .GetResult());
+
+        Assert.Contains("missing", error.Message);
+    }
+
+    [Fact]
+    public void Install_refuses_while_the_game_is_running()
+    {
+        using var fixture = new LoaderFixture(isGameRunning: true);
+        var zip = Pack(extra: null, missing: null);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+                .GetAwaiter()
+                .GetResult());
+    }
+
+    [Fact]
+    public void Install_refuses_unowned_loader_files_without_force()
+    {
+        using var fixture = new LoaderFixture();
+        Directory.CreateDirectory(Path.Combine(fixture.Game, "BepInEx", "core"));
+        File.WriteAllText(Path.Combine(fixture.Game, "BepInEx", "core", "foreign.dll"), "foreign");
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+                .GetAwaiter()
+                .GetResult());
+
+        Assert.Contains("did not install", error.Message);
+        Assert.True(File.Exists(Path.Combine(fixture.Game, "BepInEx", "core", "foreign.dll")));
+    }
+
+    [Fact]
+    public void Install_with_force_takes_ownership_of_existing_loader_files()
+    {
+        using var fixture = new LoaderFixture();
+        Directory.CreateDirectory(Path.Combine(fixture.Game, "BepInEx", "core"));
+        File.WriteAllText(Path.Combine(fixture.Game, "BepInEx", "core", "foreign.dll"), "foreign");
+
+        var result = fixture.Loader.InstallAsync(
+                Pack(extra: null, missing: null), "1.0.0", force: true, default)
+            .GetAwaiter()
+            .GetResult();
+
+        Assert.Equal(Allowed.Length, result.Written);
+        Assert.True(File.Exists(Path.Combine(fixture.Game, "BepInEx", "core", "foreign.dll")));
+        Assert.True(result.State.Installed);
+        Assert.True(result.State.Integrity.HasFlag(BepInExLoaderIntegrity.Extra));
+    }
+
+    [Fact]
+    public void Inspect_treats_a_malformed_manifest_as_not_installed()
+    {
+        using var fixture = new LoaderFixture();
+        Directory.CreateDirectory(Path.GetDirectoryName(fixture.Layout.LoaderFile)!);
+        File.WriteAllText(fixture.Layout.LoaderFile, "{not json");
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.False(state.Installed);
+        Assert.Contains("manifest", state.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Remove_keeps_a_tampered_file()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        var tampered = Path.Combine(fixture.Game, "BepInEx/core/helper.dll");
+        File.WriteAllText(tampered, "changed after install");
+
+        var removal = fixture.Loader.RemoveAsync(default).GetAwaiter().GetResult();
+
+        Assert.Equal(Allowed.Length - 1, removal.Deleted);
+        Assert.Contains("BepInEx/core/helper.dll", removal.Kept);
+        Assert.True(File.Exists(tampered));
+        Assert.False(File.Exists(fixture.Layout.LoaderFile));
+        Assert.False(File.Exists(Path.Combine(fixture.Game, "proxy.dll")));
+    }
+
+    [Fact]
+    public void Remove_skips_an_unallowed_manifest_path()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        var gameExecutable = Path.Combine(fixture.Game, "Game.exe");
+        File.WriteAllText(gameExecutable, "not a loader file");
+        var node = JsonNode.Parse(File.ReadAllText(fixture.Layout.LoaderFile))!;
+        node["files"]!.AsArray().Add(new JsonObject
+        {
+            ["path"] = "Game.exe",
+            ["sha256"] = AtomicFile.Sha256(File.ReadAllBytes(gameExecutable)),
+        });
+        File.WriteAllText(fixture.Layout.LoaderFile, node.ToJsonString());
+
+        var removal = fixture.Loader.RemoveAsync(default).GetAwaiter().GetResult();
+
+        Assert.True(File.Exists(gameExecutable));
+        Assert.Contains(
+            removal.Warnings,
+            warning => warning.Contains("outside the allowlist", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("BepInEx/core/BepInEx.Preloader.dll")]
+    [InlineData("BepInEx/core/helper.dll")]
+    public void Inspect_refuses_a_tampered_loader_file(string relative)
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        File.WriteAllText(Path.Combine(fixture.Game, relative), "changed after install");
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.False(state.Installed);
+        Assert.True(state.Integrity.HasFlag(BepInExLoaderIntegrity.Tampered));
+        Assert.Contains(relative, state.TamperedFiles);
+    }
+
+    [Fact]
+    public void Inspect_reports_a_missing_loader_file()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        File.Delete(Path.Combine(fixture.Game, "BepInEx/core/helper.dll"));
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.False(state.Installed);
+        Assert.True(state.Integrity.HasFlag(BepInExLoaderIntegrity.Missing));
+        Assert.Contains("BepInEx/core/helper.dll", state.MissingFiles);
+    }
+
+    [Theory]
+    [InlineData("BepInEx/core/foreign.dll")]
+    [InlineData("doorstop_libs/libforeign.so")]
+    public void Inspect_reports_an_unrecorded_file_under_the_loader_directories(string relative)
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        var path = Path.Combine(fixture.Game, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "foreign");
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.True(state.Installed);
+        Assert.True(state.Integrity.HasFlag(BepInExLoaderIntegrity.Extra));
+        Assert.False(state.Integrity.HasFlag(BepInExLoaderIntegrity.Verified));
+        Assert.Contains(relative, state.ExtraFiles);
+    }
+
+    [Fact]
+    public void Install_repairs_a_tampered_loader()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: null);
+        fixture.Loader.InstallAsync(zip, "1.0.0", false, default).GetAwaiter().GetResult();
+        var helper = Path.Combine(fixture.Game, "BepInEx/core/helper.dll");
+        File.WriteAllText(helper, "changed after install");
+        Assert.False(fixture.Loader.Inspect().Installed);
+
+        var result = fixture.Loader.InstallAsync(zip, "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+
+        Assert.True(result.State.Installed);
+        Assert.Equal(BepInExLoaderIntegrity.Verified, result.State.Integrity);
+        Assert.Equal("content of BepInEx/core/helper.dll", File.ReadAllText(helper));
+    }
+
+    [Fact]
+    public void Install_failure_before_the_commit_keeps_the_previous_loader()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: null);
+        fixture.Loader.InstallAsync(zip, "1.0.0", false, default).GetAwaiter().GetResult();
+        var blocker = Path.Combine(fixture.Launcher, BepInExLoader.TransactionFileName);
+        Directory.CreateDirectory(blocker);
+
+        var failure = Record.Exception(() =>
+        {
+            fixture.Loader.InstallAsync(zip, "2.0.0", false, default)
+                .GetAwaiter()
+                .GetResult();
+        });
+
+        Assert.NotNull(failure);
+        Assert.True(File.Exists(fixture.Layout.LoaderFile));
+        var previous = fixture.Loader.ReadManifest();
+        Assert.NotNull(previous);
+        Assert.Equal("1.0.0", previous.Version);
+        Assert.Equal(
+            "content of BepInEx/core/helper.dll",
+            File.ReadAllText(Path.Combine(fixture.Game, "BepInEx/core/helper.dll")));
+
+        Directory.Delete(blocker);
+        var state = fixture.Loader.Inspect();
+
+        Assert.True(state.Installed);
+        Assert.Equal("1.0.0", state.Version);
+        Assert.Equal(BepInExLoaderIntegrity.Verified, state.Integrity);
+    }
+
+    [Fact]
+    public void Inspect_discards_a_staged_install_and_keeps_the_previous_loader()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        var previous = fixture.Loader.ReadManifest();
+        Assert.NotNull(previous);
+        var staging = BepInExLoader.StagingDirectory(fixture.Game);
+        Directory.CreateDirectory(Path.Combine(staging, "BepInEx", "core"));
+        File.WriteAllText(Path.Combine(staging, "BepInEx", "core", "helper.dll"), "partial");
+        var transactionFile = Path.Combine(
+            fixture.Launcher,
+            BepInExLoader.TransactionFileName);
+        AtomicFile.WriteJson(
+            transactionFile,
+            new BepInExLoaderTransaction(BepInExLoaderTransactionPhase.Staged, previous),
+            BepInExFiles.JsonOptions);
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.True(state.Installed);
+        Assert.Equal(BepInExLoaderIntegrity.Verified, state.Integrity);
+        Assert.Equal("1.0.0", state.Version);
+        Assert.False(Directory.Exists(staging));
+        Assert.False(File.Exists(transactionFile));
+        Assert.Equal(
+            "content of BepInEx/core/helper.dll",
+            File.ReadAllText(Path.Combine(fixture.Game, "BepInEx/core/helper.dll")));
+    }
+
+    [Fact]
+    public void Inspect_finishes_a_commit_interrupted_after_staging()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        var staging = BepInExLoader.StagingDirectory(fixture.Game);
+        foreach (var relative in Allowed)
+        {
+            var target = Path.Combine(staging, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, "content of " + relative);
+        }
+        var files = Allowed
+            .Select(relative => new BepInExLoaderFile(
+                relative,
+                AtomicFile.Sha256File(Path.Combine(staging, relative))))
+            .ToList();
+        File.Delete(Path.Combine(staging, "proxy.dll"));
+        var manifest = new BepInExLoaderManifest(files) { Version = "2.0.0" };
+        var transactionFile = Path.Combine(
+            fixture.Launcher,
+            BepInExLoader.TransactionFileName);
+        AtomicFile.WriteJson(
+            transactionFile,
+            new BepInExLoaderTransaction(
+                BepInExLoaderTransactionPhase.Committing,
+                manifest),
+            BepInExFiles.JsonOptions);
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.True(state.Installed);
+        Assert.Equal("2.0.0", state.Version);
+        Assert.Equal(BepInExLoaderIntegrity.Verified, state.Integrity);
+        Assert.False(Directory.Exists(staging));
+        Assert.False(File.Exists(transactionFile));
+        Assert.True(File.Exists(Path.Combine(fixture.Game, "proxy.dll")));
+        Assert.Equal(
+            "content of BepInEx/core/helper.dll",
+            File.ReadAllText(Path.Combine(fixture.Game, "BepInEx/core/helper.dll")));
+    }
+
+    [Fact]
+    public void Options_refuse_an_empty_allowlist()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new BepInExLoaderOptions("Sample", "Pack", [], []));
+    }
+
+    [Fact]
+    public void Options_refuse_duplicate_paths()
+    {
+        Assert.Throws<ArgumentException>(() => new BepInExLoaderOptions(
+            "Sample",
+            "Pack",
+            ["proxy.dll"],
+            ["proxy.dll", "proxy.dll"]));
+    }
+
+    [Fact]
+    public void Options_refuse_a_root_file_that_is_not_top_level()
+    {
+        Assert.Throws<ArgumentException>(() => new BepInExLoaderOptions(
+            "Sample",
+            "Pack",
+            ["proxy.dll"],
+            ["proxy.dll", "Game.exe"]));
+    }
+
+    [Fact]
+    public void Options_refuse_a_top_level_file_outside_the_allowlist()
+    {
+        Assert.Throws<ArgumentException>(() => new BepInExLoaderOptions(
+            "Sample",
+            "Pack",
+            ["proxy.dll", "doorstop.ini"],
+            ["proxy.dll"]));
+    }
+
+    [Fact]
+    public void Options_refuse_an_allowlisted_game_executable()
+    {
+        Assert.Throws<ArgumentException>(() => new BepInExLoaderOptions(
+            "Sample",
+            "Pack",
+            ["Game.exe"],
+            ["Game.exe"]));
+    }
+
+    private static byte[] Pack(string? extra, string? missing, bool skipExtra = false)
+    {
+        const string wrapper = "LoaderPack/";
+        var files = new List<(string Path, string Text)>
+        {
+            ("README.md", "documentation"),
+            ("manifest.json", "{}"),
+        };
+        foreach (var relative in Allowed)
+        {
+            if (string.Equals(relative, missing, StringComparison.Ordinal))
+                continue;
+            files.Add((wrapper + relative, "content of " + relative));
+        }
+        if (extra is not null && !skipExtra)
+            files.Add((wrapper + extra, "extra"));
+        return TestArchives.Zip(files.ToArray());
+    }
+
+    private sealed class LoaderFixture : IDisposable
+    {
+        private readonly TempDirectory _temp = new();
+        private readonly BepInExLoaderOptions _options;
+
+        internal LoaderFixture(bool isGameRunning = false)
+        {
+            Launcher = _temp.Combine("launcher");
+            Game = _temp.Combine("game");
+            Directory.CreateDirectory(Launcher);
+            Directory.CreateDirectory(Game);
+            Layout = new BepInExLayout(Launcher, Game);
+            _options = new BepInExLoaderOptions(
+                "Sample",
+                "LoaderPack",
+                TopLevel,
+                Allowed)
+            {
+                IsGameRunning = () => isGameRunning,
+            };
+            Loader = new BepInExLoader(Layout, _options);
+        }
+
+        internal string Launcher { get; }
+
+        internal string Game { get; }
+
+        internal BepInExLayout Layout { get; }
+
+        internal BepInExLoader Loader { get; }
+
+        public void Dispose() => _temp.Dispose();
+    }
+}

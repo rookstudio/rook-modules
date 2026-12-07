@@ -13,6 +13,11 @@ and optional Discord Rich Presence:
   invite, optional per-guest admission, guest reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
+- `recipes` — data-driven game packs for closed families of similar games (BepInEx +
+  Thunderstore first). One extension loads signed packs and contributes live cards and
+  `rl recipe ...` commands. The default is read-only; `RL_RECIPE_EFFECTS=1` enables the
+  development effect path. The design and gap register are in
+  [docs/game-packs.md](docs/game-packs.md).
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
   recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
   read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
@@ -23,6 +28,13 @@ independent identity provider, not a game or a piracy shortcut, so it lives besi
 the official account-provider set. The Steam and local-library modules are generic: they take an
 app id or a local recipe and never name a game in the launcher. Third-party providers can ship from
 their own repositories.
+
+## Design notes
+
+- [Game packs](docs/game-packs.md) — data-driven support for closed families of similar games
+  (BepInEx + Thunderstore first), with the shared-library, runtime, trust and migration plan.
+- [Production readiness](docs/production-roadmap.md) — current signing state, gaps and the
+  effectful-v1/release roadmap.
 
 The central registry index is published from the `registry` branch of
 [rook-registry](https://github.com/rookstudio/rook-registry) and signed with the embedded official
@@ -44,6 +56,21 @@ The local library is published under the `Local game library` child registry:
 ```bash
 rl module registry install library
 ```
+
+The game-pack runtime is published as the signed `recipes` registry entry:
+
+```bash
+rl module registry install recipes
+rl recipe packs list
+rl recipe status repo
+```
+
+A local build can be installed from `artifacts/modules/recipes-1.0.0.tar.gz` after signing it.
+`RL_REQUIRE_SIGNED_MODULES=1 scripts/package-module.sh recipes` refuses to produce a release archive
+without `RL_MODULE_SIGNING_KEY`. `RL_RECIPE_EFFECTS=1` is still required before loader/profile/mod/play
+commands may write or launch; signed pack-index and revocation admission remain a later release
+gate. Valheim and R.E.P.O. share the same recipe runtime; either can launch directly or through
+Steam handoff when its pack declares the mode.
 
 The `discord` module publishes the active game from the platform play ledger. It ships with Rook's
 public Discord application id and needs the launcher daemon; pass an id only to use another Discord

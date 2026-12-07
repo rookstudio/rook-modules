@@ -22,6 +22,7 @@ cd "$(dirname "$0")"
 # why.
 MIN_TESTS=140
 SOLUTION=rook-modules.slnx
+CONTRACT_SOURCE=../rook/src/Re.Module.Contracts/ModuleContracts.cs
 
 fail() { printf '\n\033[31mGATE FAILED\033[0m — %s\n' "$1" >&2; exit 1; }
 step() { printf '\n\033[1m» %s\033[0m\n' "$1"; }
@@ -80,6 +81,9 @@ command -v cargo >/dev/null || fail 'cargo is required to test the netplay sidec
 cargo test --manifest-path net/Cargo.toml --release --locked --quiet || fail 'netplay sidecar tests'
 
 step 'module manifests match their registry entries'
+contract_version=$(sed -n 's/.*public const int Version = \([0-9][0-9]*\);.*/\1/p' \
+    "$CONTRACT_SOURCE" | head -n 1)
+[ -n "$contract_version" ] || fail "could not read ModuleContract.Version from $CONTRACT_SOURCE"
 checked=0
 for manifest in modules/*/module.json; do
     [ -f "$manifest" ] || fail 'no module manifests found under modules/'
@@ -110,6 +114,8 @@ for manifest in modules/*/module.json; do
     entry_min=$(jq -r '.minHostApi // 1' "$entry")
     [ "$entry_min" = "$min_host_api" ] || fail \
         "$entry: minHostApi is $entry_min, manifest says $min_host_api"
+    [ "$min_host_api" -le "$contract_version" ] || fail \
+        "$manifest: minHostApi $min_host_api is newer than host contract $contract_version"
 
     package_url=$(jq -r '.package.url // empty' "$entry")
     [ -n "$package_url" ] || fail "$entry: package.url is missing"

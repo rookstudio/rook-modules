@@ -40,19 +40,19 @@ jobs:
         with:
           repository: rookstudio/rook
           path: rook
-          ref: ff7d065090928f0d73fc71cb47c337235df95118
+          ref: main
 
       - uses: actions/checkout@v4
         with:
           repository: rookstudio/rook-core
           path: rook-core
-          ref: ec332b37c6f6245ff229e28527195ee4600e9bcc
+          ref: main
 
       - uses: actions/checkout@v4
         with:
           repository: Hoxiee/Respect.CommandLine
           path: respect
-          ref: 80bf762ad5779bee6ad58103f90b7a7b398f5988
+          ref: main
 
       - uses: actions/checkout@v4
         with:

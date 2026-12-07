@@ -1,4 +1,11 @@
 <Solution>
+  <Folder Name="/libs/" />
+  <Folder Name="/libs/Re.GameFamilies.BepInEx/">
+    <Project Path="libs/Re.GameFamilies.BepInEx/Re.GameFamilies.BepInEx.csproj" />
+  </Folder>
+  <Folder Name="/libs/Re.GameFamilies.Thunderstore/">
+    <Project Path="libs/Re.GameFamilies.Thunderstore/Re.GameFamilies.Thunderstore.csproj" />
+  </Folder>
   <Folder Name="/modules/" />
   <Folder Name="/modules/discord/">
     <Project Path="modules/Re.Module.Discord/Re.Module.Discord.csproj" />
@@ -18,6 +25,9 @@
   <Folder Name="/modules/netplay/">
     <Project Path="modules/Re.Module.Netplay/Re.Module.Netplay.csproj" />
   </Folder>
+  <Folder Name="/modules/recipes/">
+    <Project Path="modules/Re.Module.Recipes/Re.Module.Recipes.csproj" />
+  </Folder>
   <Folder Name="/src/" />
   <Folder Name="/src/Re.Accounts.ElyBy/">
     <Project Path="src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj" />
@@ -31,5 +41,8 @@
     <Project Path="tests/Re.Module.Netplay.Tests/Re.Module.Netplay.Tests.csproj" />
     <Project Path="tests/Re.Module.Accounts.Tests/Re.Module.Accounts.Tests.csproj" />
     <Project Path="tests/Re.Module.Discord.Tests/Re.Module.Discord.Tests.csproj" />
+    <Project Path="tests/Re.GameFamilies.BepInEx.Tests/Re.GameFamilies.BepInEx.Tests.csproj" />
+    <Project Path="tests/Re.GameFamilies.Thunderstore.Tests/Re.GameFamilies.Thunderstore.Tests.csproj" />
+    <Project Path="tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj" />
   </Folder>
 </Solution>

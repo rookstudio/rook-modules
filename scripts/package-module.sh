@@ -246,6 +246,11 @@ for id in "${ids[@]}"; do
 done
 
 "$rook_root/scripts/check-module-provenance.sh" --strip "$stage"
+if [ "${RL_REQUIRE_SIGNED_MODULES:-0}" = 1 ] && [ -z "${RL_MODULE_SIGNING_KEY:-}" ]; then
+  printf 'package-module: RL_REQUIRE_SIGNED_MODULES=1 but RL_MODULE_SIGNING_KEY is not set\n' >&2
+  printf 'package-module: refusing to produce an installable release archive unsigned\n' >&2
+  exit 1
+fi
 if [ -n "${RL_MODULE_SIGNING_KEY:-}" ]; then
   [ -x "$rook_root/scripts/sign-module.sh" ] || {
     printf 'package-module: signing helper not found under %s\n' "$rook_root" >&2

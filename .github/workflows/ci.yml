@@ -1,17 +1,16 @@
 name: Modules
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  modules:
-    name: Build and test
+  gate:
+    name: gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -27,19 +26,19 @@ jobs:
         with:
           repository: rookstudio/rook
           path: rook
-          ref: ff7d065090928f0d73fc71cb47c337235df95118
+          ref: main
 
       - uses: actions/checkout@v4
         with:
           repository: rookstudio/rook-core
           path: rook-core
-          ref: ec332b37c6f6245ff229e28527195ee4600e9bcc
+          ref: main
 
       - uses: actions/checkout@v4
         with:
           repository: Hoxiee/Respect.CommandLine
           path: respect
-          ref: 80bf762ad5779bee6ad58103f90b7a7b398f5988
+          ref: main
 
       - uses: actions/checkout@v4
         with:
@@ -72,3 +71,52 @@ jobs:
 
       - name: Package module archives
         run: ./scripts/package-module.sh
+
+  workspace:
+    name: workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: rook-modules
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook
+          path: rook
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook-core
+          path: rook-core
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook-games
+          path: rook-games
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook-registry
+          path: rook-registry
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Hoxiee/Respect.CommandLine
+          path: Respect.CommandLine
+          ref: main
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: rook/global.json
+
+      - uses: rookstudio/rook/workspace@main
+        with:
+          caller: rook-modules
+          base-sha: ${{ github.event.pull_request.base.sha || '' }}

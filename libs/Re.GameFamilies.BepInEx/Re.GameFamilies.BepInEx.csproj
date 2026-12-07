@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Re.GameFamilies.BepInEx</AssemblyName>
+    <RootNamespace>Re.GameFamilies.BepInEx</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <PackageDescription>Game-neutral BepInEx 5 loader installation, content profiles and package mapping.</PackageDescription>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Re.GameFamilies.BepInEx.Tests" />
+    <InternalsVisibleTo Include="Re.Module.Recipes" />
+    <InternalsVisibleTo Include="Re.Module.Recipes.Tests" />
+  </ItemGroup>
+</Project>

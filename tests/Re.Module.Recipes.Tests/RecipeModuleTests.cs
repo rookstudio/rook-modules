@@ -1,0 +1,189 @@
+using FluentAssertions;
+using Re.Contracts.Commands;
+using Re.Module.Sdk;
+using Re.Module.Testing;
+using Re.Platform;
+using Re.Platform.Local;
+
+namespace Re.Module.Recipes.Tests;
+
+public sealed class RecipeModuleTests
+{
+    [Fact]
+    public async Task ModuleContributesCardsAndDynamicCommands()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new HttpClient());
+            services.Provide<IProcessQuery>(new TestProcessQuery());
+            await using var host = await ModuleTestHost.StartAsync(
+                new RecipesModule(),
+                new ModuleTestHostOptions
+                {
+                    Services = services,
+                    Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["RL_RECIPE_EFFECTS"] = "0",
+                        ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
+                    },
+                    Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                });
+
+            host.Services.Find<DynamicCommandSourceRegistry>()!.Sources
+                .Should().ContainSingle(source => source.Id == "recipes");
+            var list = await host.RunAsync("recipe", "packs", "list");
+
+            list.ExitCode.Should().Be(0, list.StandardError + list.StandardOutput);
+            list.StandardOutput.Should().Contain("R.E.P.O.");
+            list.StandardOutput.Should().Contain("repo");
+            host.GameStatuses.Revision.Should().BeGreaterThan(0);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EffectfulLoaderCommandRefusesWithoutTheDevelopmentGate()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new HttpClient());
+            services.Provide<IProcessQuery>(new TestProcessQuery());
+            await using var host = await ModuleTestHost.StartAsync(
+                new RecipesModule(),
+                new ModuleTestHostOptions
+                {
+                    Services = services,
+                    Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["RL_RECIPE_EFFECTS"] = "0",
+                        ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
+                    },
+                    Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                });
+
+            var result = await host.RunAsync(
+                "recipe", "loader", "install", "repo", "--allow-network", "--allow-write");
+
+            result.ExitCode.Should().Be(1, result.StandardError + result.StandardOutput);
+            result.StandardOutput.Should().Contain("Effectful recipes are disabled");
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProfileWritesAreRefusedWithoutTheEffectsGate()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new HttpClient());
+            services.Provide<IProcessQuery>(new TestProcessQuery());
+            await using var host = await ModuleTestHost.StartAsync(
+                new RecipesModule(),
+                new ModuleTestHostOptions
+                {
+                    Services = services,
+                    Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["RL_RECIPE_EFFECTS"] = "0",
+                        ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
+                    },
+                    Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                });
+
+            var result = await host.RunAsync(
+                "recipe", "profiles", "create", "repo", "default", "--yes");
+
+            result.ExitCode.Should().Be(1, result.StandardError + result.StandardOutput);
+            result.StandardOutput.Should().Contain("Effectful recipes are disabled");
+            Directory.Exists(Path.Combine(data, "repo", "profiles", "default"))
+                .Should().BeFalse();
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ValheimIsEffectfulAndCanCreateAProfileWhenTheGateIsOn()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new HttpClient());
+            services.Provide<IProcessQuery>(new TestProcessQuery());
+            await using var host = await ModuleTestHost.StartAsync(
+                new RecipesModule(),
+                new ModuleTestHostOptions
+                {
+                    Services = services,
+                    Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["RL_RECIPE_EFFECTS"] = "1",
+                        ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
+                    },
+                    Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                });
+
+            var result = await host.RunAsync(
+                "recipe", "profiles", "create", "valheim", "default", "--yes");
+
+            result.ExitCode.Should().Be(0, result.StandardError + result.StandardOutput);
+            Directory.Exists(Path.Combine(data, "rook", "valheim", "profiles", "default"))
+                .Should().BeTrue();
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+}

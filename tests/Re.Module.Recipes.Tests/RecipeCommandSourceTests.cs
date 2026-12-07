@@ -1,0 +1,115 @@
+using FluentAssertions;
+using Re.Contracts.Commands;
+using Re.Module.Sdk;
+using Re.Platform.Local;
+using Re.Vocab.Core;
+
+namespace Re.Module.Recipes.Tests;
+
+public sealed class RecipeCommandSourceTests
+{
+    [Fact]
+    public async Task CommandsAreAdmittedWithPositionsAndConsentEffects()
+    {
+        var source = new RecipeCommandSource(null!);
+
+        var commands = await source.GetCommandsAsync();
+
+        commands.Select(command => command.Id.Value).Should().Contain(
+            "recipe/recipe.loader.install", "recipe/recipe.play", "recipe/recipe.status");
+        var install = commands.Single(command => command.Id.Value == "recipe/recipe.loader.install");
+        install.Params.Where(parameter => parameter.Kind == ParamKind.Argument)
+            .Select(parameter => parameter.Position).Should().Equal(0);
+        install.Params.Single(parameter => parameter.Name == "allow-network")
+            .Effect.Should().Be(ParamEffect.Network);
+        install.Params.Single(parameter => parameter.Name == "allow-write")
+            .Effect.Should().Be(ParamEffect.Write);
+    }
+
+    [Fact]
+    public async Task ProfileAndModCommandsDeclareTheirRecoveryFlags()
+    {
+        var source = new RecipeCommandSource(null!);
+        var commands = await source.GetCommandsAsync();
+
+        commands.Single(command => command.Id.Value == "recipe/recipe.profiles.use")
+            .Params.Should().Contain(parameter => parameter.Name == "adopt");
+        commands.Single(command => command.Id.Value == "recipe/recipe.mods.remove")
+            .Params.Should().Contain(parameter => parameter.Name == "force");
+    }
+
+    [Fact]
+    public async Task PackAndProfileArgumentsDeclareCompletionMetadata()
+    {
+        var source = new RecipeCommandSource(null!);
+        var commands = await source.GetCommandsAsync();
+
+        source.CommandRoot.Should().Be("recipe");
+        foreach (var command in commands.Where(command => command.Params.Any(
+            parameter => parameter.Name == "id")))
+        {
+            command.Params.Single(parameter => parameter.Name == "id")
+                .CompleterTypeName.Should().NotBeNullOrEmpty();
+        }
+
+        var use = commands.Single(command => command.Id.Value == "recipe/recipe.profiles.use");
+        use.Params.Single(parameter => parameter.Name == "name")
+            .Dependencies.Should().Equal("id");
+    }
+
+    [Fact]
+    public async Task PlayCommandAcceptsAnArgumentTail()
+    {
+        var source = new RecipeCommandSource(null!);
+        var commands = await source.GetCommandsAsync();
+
+        var play = commands.Single(command => command.Id.Value == "recipe/recipe.play");
+        play.Params.Single(parameter => parameter.Name == "args")
+            .Kind.Should().Be(ParamKind.Option);
+        play.Params.Single(parameter => parameter.Name == "allow-launch")
+            .Effect.Should().Be(ParamEffect.Process);
+    }
+
+    [Fact]
+    public async Task CompleteAsyncAnswersPackIds()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        using var http = new HttpClient();
+        var runtime = new RecipeRuntime(
+            new ProductPaths("data", "config", "cache"),
+            new ModuleOptions(false, null, new Dictionary<string, string>()),
+            catalog,
+            http,
+            processes: null,
+            allowEffects: false);
+        var source = new RecipeCommandSource(runtime);
+
+        var candidates = await source.CompleteAsync(new DynamicCompletionRequest(
+            "recipe/recipe.status",
+            "id",
+            new CompletionRequest("", new Dictionary<string, object?>(), Config: null)));
+
+        candidates.Select(candidate => candidate.Value).Should().BeEquivalentTo(["repo", "valheim"]);
+    }
+
+    [Fact]
+    public void PreviewIsASuccessfulOutcome()
+    {
+        var view = new RecipePlayView(
+            false, "preview", "steam -applaunch 1", null, "rl recipe play repo --allow-launch", null);
+
+        view.Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UnknownCommandIsAFailedOutcome()
+    {
+        var source = new RecipeCommandSource(null!);
+
+        var result = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.nope", new Dictionary<string, object?>(), [], false));
+
+        result.Should().BeAssignableTo<ICommandOutcome>()
+            .Which.Succeeded.Should().BeFalse();
+    }
+}

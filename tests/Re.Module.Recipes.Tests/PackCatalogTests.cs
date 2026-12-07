@@ -1,0 +1,263 @@
+using System.Text.Json;
+using FluentAssertions;
+using Re.Module.Recipes;
+
+namespace Re.Module.Recipes.Tests;
+
+public sealed class PackCatalogTests
+{
+    [Fact]
+    public void EmbeddedPacksLoadAndValidate()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+
+        catalog.Errors.Should().BeEmpty();
+        catalog.Packs.Select(pack => pack.Id).Should().BeEquivalentTo(["repo", "valheim"]);
+        var repo = catalog.Find("repo")!;
+        repo.Family.Should().Be("bepinex-thunderstore/v1");
+        repo.IsEffectfulSupported.Should().BeTrue();
+        repo.Loader.AllowedPaths.Should().Contain("BepInEx/core/BepInEx.Preloader.dll");
+        repo.Loader.AllowedPaths.Should().NotContain("REPO.exe");
+        repo.Game.StorageKey.Should().Be("repo");
+        var valheim = catalog.Find("valheim")!;
+        valheim.IsEffectfulSupported.Should().BeTrue();
+        valheim.Game.StorageKey.Should().Be("valheim");
+        valheim.Launch.Script.Should().Be("start_game_bepinex.sh");
+    }
+
+    [Fact]
+    public void ValheimDirectScriptPlanUsesTheLoaderScript()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var valheim = catalog.Find("valheim")!;
+        var executable = OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64";
+        var directory = Path.Combine("games", "valheim");
+
+        var plan = RecipeRuntime.PlanDirect(
+            valheim, directory, loaderInstalled: true, ["-nographics"]);
+
+        plan.Should().NotBeNull();
+        plan!.Mode.Should().Be("direct-script");
+        plan.Program.Should().Be(Path.Combine(directory, "start_game_bepinex.sh"));
+        plan.Arguments.Should().Equal(executable, "-nographics");
+        plan.WorkingDirectory.Should().Be(directory);
+        plan.Environment["SteamAppId"].Should().Be("892970");
+        plan.Environment["SteamGameId"].Should().Be("892970");
+        plan.Command.Should().Be($"{plan.Program} {executable} -nographics");
+
+        var plain = RecipeRuntime.PlanDirect(valheim, directory, loaderInstalled: false);
+        plain.Should().NotBeNull();
+        plain!.Mode.Should().Be("direct");
+        plain.Program.Should().Be(Path.Combine(directory, executable));
+        plain.Arguments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void UnknownPackFieldIsRefused()
+    {
+        const string json = """
+        {
+          "schema": 1,
+          "kind": "game-pack",
+          "family": "bepinex-thunderstore/v1",
+          "id": "x",
+          "version": "1.0.0",
+          "displayName": "X",
+          "unknown": true
+        }
+        """;
+        Action parse = () => System.Text.Json.JsonSerializer.Deserialize<GamePack>(
+            json, GamePackJson.Options);
+        parse.Should().Throw<System.Text.Json.JsonException>();
+    }
+
+    [Fact]
+    public void ValidationRefusesAGameExecutableInTheLoaderAllowlist()
+    {
+        var pack = new GamePack
+        {
+            Schema = 1,
+            Kind = GamePack.KindName,
+            Family = GamePack.FamilyName,
+            Id = "x",
+            Version = "1.0.0",
+            DisplayName = "X",
+            Requires = new PackRequires { MinRuntime = 1, Primitives = ["bepinex5.loader"] },
+            Game = new PackGame
+            {
+                Stores = [new PackStore { Kind = "steam", AppId = 1 }],
+                ProcessNames = ["x"],
+                Executables = ["x.exe"],
+                UserDataFolder = "x_Data",
+                StorageKey = "x",
+            },
+            Source = new PackSource { Kind = "thunderstore", Community = "x" },
+            Loader = new PackLoader
+            {
+                Primitive = "bepinex5.loader",
+                Package = new PackLoaderPackage
+                {
+                    Owner = "Owner",
+                    Name = "Loader",
+                    Version = "1.0.0",
+                    Sha256 = new string('a', 64),
+                },
+                TopLevelFiles = ["x.exe"],
+                AllowedPaths = ["x.exe"],
+            },
+            Profile = new PackProfile { Primitive = "bepinex.content-profile" },
+            Storage = new PackStorage
+            {
+                Primitive = "unity.local-low",
+                Company = "Co",
+                Product = "Game",
+            },
+            Launch = new PackLaunch { Default = "steam-handoff", Modes = ["steam-handoff"] },
+            Provenance = "official-signed",
+        };
+
+        pack.Validate().Should().Contain(error => error.Contains("x.exe"));
+    }
+
+    [Fact]
+    public void ValidationRefusesANonExeGameBinaryInTheLoaderAllowlist()
+    {
+        var pack = ValidPack();
+        pack = pack with
+        {
+            Game = pack.Game with { Executables = ["game.x86_64"] },
+            Loader = pack.Loader with
+            {
+                TopLevelFiles = ["game.x86_64"],
+                AllowedPaths = ["game.x86_64"],
+            },
+        };
+
+        pack.Validate().Should().Contain(error => error.Contains("game executable"));
+    }
+
+    [Fact]
+    public void LaunchScriptMustBeAnAllowlistedLoaderFile()
+    {
+        var pack = ValidPack() with
+        {
+            Launch = new PackLaunch
+            {
+                Default = "direct-script",
+                Modes = ["direct", "direct-script"],
+                Script = "start.sh",
+            },
+        };
+
+        pack.Validate().Should().Contain(error => error.Contains("launch.script 'start.sh'"));
+
+        var allowed = pack with
+        {
+            Launch = pack.Launch with { Script = "doorstop.ini" },
+        };
+        allowed.Validate().Should().NotContain(error => error.Contains("launch.script"));
+    }
+
+    [Fact]
+    public void LaunchScriptIsRefusedForASteamHandoffDefault()
+    {
+        var pack = ValidPack() with
+        {
+            Loader = ValidPack().Loader with
+            {
+                TopLevelFiles = ["doorstop.ini", "start.sh"],
+                AllowedPaths = ["doorstop.ini", "start.sh"],
+            },
+            Launch = new PackLaunch
+            {
+                Default = "steam-handoff",
+                Modes = ["steam-handoff", "direct"],
+                Script = "start.sh",
+            },
+        };
+
+        pack.Validate().Should().Contain(
+            error => error.Contains("launch.script requires a direct"));
+    }
+
+    [Fact]
+    public void ValidationReportsMissingSectionsWithoutThrowing()
+    {
+        var pack = ValidPack() with { Loader = null! };
+
+        pack.Validate().Should().Contain("pack is missing one or more required sections");
+    }
+
+    [Fact]
+    public void MalformedPackDoesNotHideAValidPack()
+    {
+        var catalog = PackCatalog.LoadDocuments(
+        [
+            ("bad", """{"schema":1,"kind":"game-pack","loader":null}"""),
+            ("good", JsonSerializer.Serialize(ValidPack(), GamePackJson.Options)),
+        ]);
+
+        catalog.Packs.Should().ContainSingle(pack => pack.Id == "x");
+        catalog.Errors.Should().Contain(error => error.Contains("bad"));
+    }
+
+    private static GamePack ValidPack() => new()
+    {
+        Schema = 1,
+        Kind = GamePack.KindName,
+        Family = GamePack.FamilyName,
+        Id = "x",
+        Version = "1.0.0",
+        DisplayName = "X",
+        Upstream = new PackUpstream
+        {
+            Source = "thunderstore-ecosystem",
+            Revision = "2026-12-05",
+            Label = "x",
+        },
+        Requires = new PackRequires
+        {
+            MinRuntime = 1,
+            Primitives =
+            [
+                "steam.discover",
+                "steam.handoff",
+                "bepinex5.loader",
+                "thunderstore.source",
+                "bepinex.content-profile",
+                "unity.local-low",
+            ],
+        },
+        Game = new PackGame
+        {
+            Stores = [new PackStore { Kind = "steam", AppId = 1 }],
+            ProcessNames = ["x"],
+            Executables = ["x.exe"],
+            UserDataFolder = "x_Data",
+            StorageKey = "x",
+        },
+        Source = new PackSource { Kind = "thunderstore", Community = "x" },
+        Loader = new PackLoader
+        {
+            Primitive = "bepinex5.loader",
+            Package = new PackLoaderPackage
+            {
+                Owner = "Owner",
+                Name = "Loader",
+                Version = "1.0.0",
+                Sha256 = new string('a', 64),
+            },
+            TopLevelFiles = ["doorstop.ini"],
+            AllowedPaths = ["doorstop.ini"],
+        },
+        Profile = new PackProfile { Primitive = "bepinex.content-profile" },
+        Storage = new PackStorage
+        {
+            Primitive = "unity.local-low",
+            Company = "Co",
+            Product = "Game",
+        },
+        Launch = new PackLaunch { Default = "steam-handoff", Modes = ["steam-handoff"] },
+        Provenance = "official-signed",
+    };
+}

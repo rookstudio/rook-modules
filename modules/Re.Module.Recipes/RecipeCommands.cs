@@ -1,0 +1,920 @@
+using System.Diagnostics;
+using Re.Abi;
+using Re.Contracts.Commands;
+using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Thunderstore;
+using Re.GameKit;
+using Re.Product;
+using Re.Steam;
+using Re.Vocab.Core;
+
+namespace Re.Module.Recipes;
+
+/// <summary>The one dynamic command source the module contributes. Every command operates on a
+/// pack id; adding a pack never adds a compiled command class.</summary>
+internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicCommandSource
+{
+    public string Id => "recipes";
+
+    public string CommandRoot => "recipe";
+
+    public ValueTask<IReadOnlyList<CommandDeclaration>> GetCommandsAsync(
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<IReadOnlyList<CommandDeclaration>>(Commands);
+    }
+
+    public async ValueTask<object?> ExecuteAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(invocation);
+        return invocation.CommandId switch
+        {
+            "recipe/recipe.packs.list" => Packs(invocation),
+            "recipe/recipe.packs.validate" => Validate(invocation),
+            "recipe/recipe.status" => Status(invocation, ct),
+            "recipe/recipe.loader.install" => await LoaderInstallAsync(invocation, ct).ConfigureAwait(false),
+            "recipe/recipe.loader.remove" => await LoaderRemoveAsync(invocation, ct).ConfigureAwait(false),
+            "recipe/recipe.mods.list" => ModsList(invocation),
+            "recipe/recipe.mods.install" => await ModsInstallAsync(invocation, ct).ConfigureAwait(false),
+            "recipe/recipe.mods.remove" => ModsRemove(invocation),
+            "recipe/recipe.profiles.list" => ProfilesList(invocation),
+            "recipe/recipe.profiles.create" => ProfilesCreate(invocation),
+            "recipe/recipe.profiles.use" => ProfilesUse(invocation),
+            "recipe/recipe.profiles.delete" => ProfilesDelete(invocation),
+            "recipe/recipe.play" => await PlayAsync(invocation, ct).ConfigureAwait(false),
+            _ => RecipeActionResult.Failed($"Unknown recipe command '{invocation.CommandId}'."),
+        };
+    }
+
+    public async ValueTask<IReadOnlyList<CompletionCandidate>> CompleteAsync(
+        DynamicCompletionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        if (request.ParameterName == "id")
+            return
+            [
+                .. runtime.Packs.Select(pack =>
+                    new CompletionCandidate(pack.Id, pack.DisplayName)),
+            ];
+        if (request.ParameterName == "name")
+        {
+            var packId = Text(request.Request.SiblingValues, "id");
+            var pack = runtime.Find(packId);
+            if (pack is null)
+                return [];
+            try
+            {
+                var status = runtime.Inspect(pack, ct);
+                var layout = runtime.Layout(pack, status.App);
+                var loader = runtime.Loader(pack, layout);
+                var profiles = runtime.Profiles(pack, layout, loader);
+                return
+                [
+                    .. profiles.List().Select(profile =>
+                        new CompletionCandidate(profile.Name,
+                            profile.Active ? "active" : null)),
+                ];
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException)
+            {
+                return [];
+            }
+        }
+        return [];
+    }
+
+    private object Packs(DynamicCommandInvocation invocation)
+    {
+        _ = invocation;
+        return runtime.Packs
+            .Select(pack => new RecipePackRow(
+                pack.Id,
+                pack.DisplayName,
+                pack.Version,
+                pack.Family,
+                pack.Launch.Default,
+                pack.Source.Community,
+                pack.Provenance))
+            .ToArray();
+    }
+
+    private object Validate(DynamicCommandInvocation invocation)
+    {
+        _ = invocation;
+        var rows = runtime.Packs
+            .Select(pack => new RecipeValidationRow(
+                pack.Id,
+                pack.DisplayName,
+                pack.Validate() is { Count: 0 } ? "valid" : "invalid"))
+            .ToArray();
+        return new RecipeValidationView(
+            rows,
+            runtime.Catalog.Errors,
+            runtime.AllowEffects ? "enabled" : "disabled");
+    }
+
+    private object Status(DynamicCommandInvocation invocation, CancellationToken ct)
+    {
+        var id = Text(invocation.Values, "id");
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            var rows = new List<RecipeStatusRow>();
+            foreach (var pack in runtime.Packs)
+            {
+                ct.ThrowIfCancellationRequested();
+                rows.Add(ToStatusRow(runtime.Inspect(pack, ct)));
+            }
+            return rows;
+        }
+        var selected = RequirePack(id);
+        if (selected is null)
+            return RecipeActionResult.Failed($"No game pack named '{id}'.");
+        var selectedStatus = runtime.Inspect(selected, ct);
+        return new RecipeStatusView(
+            ToStatusRow(selectedStatus),
+            selectedStatus.Next,
+            selectedStatus.LayoutRoot,
+            selectedStatus.SteamRoot,
+            selectedStatus.App?.BuildId);
+    }
+
+    private async Task<object> LoaderInstallAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        var result = await runtime.InstallLoaderAsync(
+            pack,
+            Flag(invocation.Values, "force"),
+            Flag(invocation.Values, "allow-network"),
+            Flag(invocation.Values, "allow-write"),
+            ct).ConfigureAwait(false);
+        return ToAction(result);
+    }
+
+    private async Task<object> LoaderRemoveAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        var result = await runtime.RemoveLoaderAsync(
+            pack,
+            Flag(invocation.Values, "allow-write"),
+            ct).ConfigureAwait(false);
+        return ToAction(result);
+    }
+
+    private object ModsList(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        var all = Flag(invocation.Values, "all");
+        try
+        {
+            var status = runtime.Inspect(pack);
+            var layout = runtime.Layout(pack, status.App);
+            var loader = runtime.Loader(pack, layout);
+            var profiles = runtime.Profiles(pack, layout, loader);
+            var name = profiles.ActiveName;
+            if (name is null)
+                return Array.Empty<RecipeModRow>();
+            var document = profiles.Read(name);
+            return document.Packages
+                .Where(package => all || package.Enabled)
+                .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(package => new RecipeModRow(
+                    package.Namespace,
+                    package.Name,
+                    package.Version,
+                    package.Enabled,
+                    package.Files.Count))
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or FileNotFoundException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private async Task<object> ModsInstallAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal);
+        if (!Flag(invocation.Values, "allow-network") || !Flag(invocation.Values, "allow-write"))
+            return RecipeActionResult.Failed(
+                "Mod installation needs both --allow-network and --allow-write.");
+        var tokens = SplitPackages(Text(invocation.Values, "packages"));
+        if (tokens.Count == 0)
+            return RecipeActionResult.Failed("Name at least one package.");
+        var status = runtime.Inspect(pack, ct);
+        if (!status.Installed)
+            return RecipeActionResult.Failed($"{pack.DisplayName} is not installed in Steam.");
+        if (status.Running)
+            return RecipeActionResult.Failed(
+                $"{pack.DisplayName} is running. Close the game before installing mods.");
+        if (!status.Loader.Installed)
+        {
+            var loaderResult = await runtime.InstallLoaderAsync(
+                pack, force: false, allowNetwork: true, allowWrite: true, ct)
+                .ConfigureAwait(false);
+            if (!loaderResult.Succeeded)
+                return ToAction(loaderResult);
+        }
+
+        using var client = runtime.CreateClient(pack);
+        var resolver = new ThunderstoreResolver(
+            client, pack.Loader.Package.Owner, pack.Loader.Package.Name);
+        var resolution = await resolver.ResolveAsync(tokens, ct).ConfigureAwait(false);
+        var layout = runtime.Layout(pack, status.App);
+        var loader = runtime.Loader(pack, layout);
+        var profiles = runtime.Profiles(pack, layout, loader);
+        var profileName = profiles.EnsureDefaultActive();
+        try
+        {
+            profiles.EnsureActiveLinks();
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+        var document = profiles.Read(profileName);
+        var existing = document.Packages.ToDictionary(
+            package => package.Key, StringComparer.OrdinalIgnoreCase);
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var package in document.Packages)
+            foreach (var file in package.Files)
+                owners[file.Path] = package.Key;
+
+        var warnings = new List<string>(resolution.Warnings);
+        var prepared = new List<(ThunderstorePackageVersion Version, IReadOnlyList<BepInExPackageFile> Files)>();
+        foreach (var version in resolution.Versions)
+        {
+            if (IsLoader(pack, version.Namespace, version.Name))
+                continue;
+            if (existing.TryGetValue(version.Key, out var current)
+                && string.Equals(current.Version, version.Version, StringComparison.Ordinal)
+                && FilesIntact(layout, profileName, current))
+            {
+                existing[version.Key] = current with { Enabled = true };
+                continue;
+            }
+            var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
+            var files = await Task.Run(() => BepInExPackageMapper.Map(
+                download.Bytes, version.Namespace, version.Name, warnings), ct)
+                .ConfigureAwait(false);
+            if (files.Count == 0)
+            {
+                warnings.Add($"{version.Key} contained no installable files.");
+                continue;
+            }
+            foreach (var file in files)
+            {
+                if (owners.TryGetValue(file.Path, out var owner)
+                    && !string.Equals(owner, version.Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return RecipeActionResult.Failed(
+                        $"{version.Key} and {owner} both write '{file.Path}' into the active "
+                        + "profile. Remove one of them before installing.");
+                }
+                owners[file.Path] = version.Key;
+            }
+            prepared.Add((version, files));
+        }
+
+        var writes = new List<BepInExFileWrite>();
+        var deletes = new List<string>();
+        foreach (var (version, files) in prepared)
+        {
+            if (existing.TryGetValue(version.Key, out var previous))
+            {
+                foreach (var file in previous.Files)
+                {
+                    if (files.Any(candidate => string.Equals(
+                            candidate.Path, file.Path, StringComparison.Ordinal)))
+                        continue;
+                    var path = Path.Combine(layout.ProfileRoot(profileName), file.Path);
+                    if (File.Exists(path)
+                        && string.Equals(
+                            FileHash(path), file.Sha256, StringComparison.Ordinal))
+                    {
+                        deletes.Add($"profiles/{profileName}/{file.Path}");
+                    }
+                }
+            }
+            var owned = new List<BepInExManagedFile>();
+            foreach (var file in files)
+            {
+                writes.Add(new BepInExFileWrite(
+                    $"profiles/{profileName}/{file.Path}", file.Content));
+                owned.Add(new BepInExManagedFile(file.Path, FileHash(file.Content)));
+            }
+            existing[version.Key] = new BepInExInstalledPackage(
+                version.Namespace,
+                version.Name,
+                version.Version,
+                version.Dependencies,
+                true,
+                owned);
+        }
+        var updated = document with { Packages = existing.Values.ToArray() };
+        writes.Add(new BepInExFileWrite(
+            $"profiles/{profileName}/profile.json",
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                updated, Re.GameKit.AtomicFile.JsonOptions)));
+        await profiles.ApplyAsync(
+            new BepInExProfileChange(profileName, writes, deletes), ct).ConfigureAwait(false);
+        return new RecipeModChangeView(
+            true,
+            prepared.Count,
+            prepared.Select(item => item.Version.Key).ToArray(),
+            warnings);
+    }
+
+    private object ModsRemove(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal);
+        if (!Flag(invocation.Values, "allow-write"))
+            return RecipeActionResult.Failed("Mod removal needs --allow-write.");
+        var tokens = SplitPackages(Text(invocation.Values, "packages"));
+        if (tokens.Count == 0)
+            return RecipeActionResult.Failed("Name at least one package.");
+        try
+        {
+            var status = runtime.Inspect(pack);
+            var layout = runtime.Layout(pack, status.App);
+            var loader = runtime.Loader(pack, layout);
+            var profiles = runtime.Profiles(pack, layout, loader);
+            var result = profiles.Remove(tokens, force: Flag(invocation.Values, "force"));
+            return new RecipeModRemoveView(
+                true,
+                result.Removed,
+                result.DisabledDependents,
+                result.Kept,
+                result.Warnings);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private object ProfilesList(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        try
+        {
+            var profiles = ProfilesFor(pack);
+            return profiles.List()
+                .Select(profile => new RecipeProfileRow(
+                    profile.Name,
+                    profile.Active,
+                    profile.Packages,
+                    profile.Enabled))
+                .ToArray();
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private object ProfilesCreate(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal);
+        if (!Flag(invocation.Values, "yes"))
+            return RecipeActionResult.Failed("Creating a profile needs --yes.");
+        var name = Text(invocation.Values, "name");
+        if (string.IsNullOrWhiteSpace(name))
+            return RecipeActionResult.Failed("Name a profile.");
+        try
+        {
+            var profiles = ProfilesFor(pack);
+            var profile = profiles.Create(name);
+            return new RecipeProfileResultView(true, profile.Name, profile.Active);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private object ProfilesUse(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal);
+        if (!Flag(invocation.Values, "yes"))
+            return RecipeActionResult.Failed("Switching profiles needs --yes.");
+        var name = Text(invocation.Values, "name");
+        if (string.IsNullOrWhiteSpace(name))
+            return RecipeActionResult.Failed("Name a profile.");
+        try
+        {
+            var profiles = ProfilesFor(pack);
+            var result = profiles.Activate(name, adopt: Flag(invocation.Values, "adopt"));
+            return new RecipeProfileResultView(true, result.Profile.Name, true);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private object ProfilesDelete(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal);
+        if (!Flag(invocation.Values, "yes"))
+            return RecipeActionResult.Failed("Deleting a profile needs --yes.");
+        var name = Text(invocation.Values, "name");
+        if (string.IsNullOrWhiteSpace(name))
+            return RecipeActionResult.Failed("Name a profile.");
+        try
+        {
+            var profiles = ProfilesFor(pack);
+            profiles.Delete(name);
+            return new RecipeProfileResultView(true, name, false);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or DirectoryNotFoundException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private async Task<object> PlayAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (pack.Launch.Default is not ("steam-handoff" or "direct" or "direct-script"))
+            return RecipeActionResult.Failed(
+                $"Pack '{pack.Id}' defaults to '{pack.Launch.Default}', which this runtime does "
+                + "not implement.");
+        var status = runtime.Inspect(pack, ct);
+        if (!status.Installed)
+            return RecipeActionResult.Failed($"{pack.DisplayName} is not installed in Steam.");
+        if (status.Running)
+            return RecipeActionResult.Failed($"{pack.DisplayName} is already running.");
+        var args = CommandLine.Split(Text(invocation.Values, "args"));
+        var warning = status.Loader.Installed
+            ? null
+            : "The loader is not installed; mods will not load.";
+        if (pack.Launch.Default is "direct" or "direct-script")
+        {
+            var plan = RecipeRuntime.PlanDirect(
+                pack, status.GameDirectory, status.Loader.Installed, args);
+            if (plan is null)
+            {
+                return RecipeActionResult.Failed(
+                    $"Pack '{pack.Id}' has no executable for this platform.");
+            }
+            if (!Flag(invocation.Values, "allow-launch"))
+            {
+                return new RecipePlayView(
+                    false,
+                    "preview",
+                    plan.Command,
+                    null,
+                    $"rl recipe play {pack.Id} --allow-launch",
+                    warning);
+            }
+            if (runtime.EffectfulRefusal(pack) is { } refusal)
+                return RecipeActionResult.Failed(refusal);
+            var start = new ProcessStartInfo(plan.Program)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = plan.WorkingDirectory,
+            };
+            foreach (var argument in plan.Arguments)
+                start.ArgumentList.Add(argument);
+            foreach (var (key, value) in plan.Environment)
+                start.Environment[key] = value;
+            try
+            {
+                using var process = Process.Start(start);
+                var started = process is not null;
+                return new RecipePlayView(
+                    started,
+                    started ? plan.Mode : "refused",
+                    plan.Command,
+                    started ? null : "The game process did not start.",
+                    "rl recipe status " + pack.Id,
+                    warning);
+            }
+            catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
+                or InvalidOperationException
+                or IOException)
+            {
+                return new RecipePlayView(
+                    false,
+                    "refused",
+                    plan.Command,
+                    exception.Message,
+                    "rl recipe status " + pack.Id,
+                    warning);
+            }
+        }
+
+        var environment = runtime.Discover(pack);
+        if (environment is null)
+            return RecipeActionResult.Failed("The Steam client was not found.");
+        var client = new SteamClient(environment);
+        var spec = client.LaunchSpec(pack.Game.Stores[0].AppId, args);
+        var command = string.Join(' ', new[] { spec.Program }.Concat(spec.Arguments).Select(Quote));
+        if (!Flag(invocation.Values, "allow-launch"))
+        {
+            return new RecipePlayView(
+                false,
+                "preview",
+                command,
+                null,
+                $"rl recipe play {pack.Id} --allow-launch",
+                warning);
+        }
+        if (runtime.EffectfulRefusal(pack) is { } steamRefusal)
+            return RecipeActionResult.Failed(steamRefusal);
+        var result = await client.LaunchAsync(
+            pack.Game.Stores[0].AppId, args, ct).ConfigureAwait(false);
+        return new RecipePlayView(
+            result.Started,
+            result.Started ? "external-handoff" : "refused",
+            command,
+            result.Started
+                ? null
+                : string.IsNullOrWhiteSpace(result.Error)
+                    ? "Steam did not accept the launch."
+                    : result.Error,
+            result.Started ? "rl recipe status " + pack.Id : "rl recipe status " + pack.Id,
+            warning);
+    }
+
+    private BepInExContentProfiles ProfilesFor(GamePack pack)
+    {
+        var status = runtime.Inspect(pack);
+        var layout = runtime.Layout(pack, status.App);
+        var loader = runtime.Loader(pack, layout);
+        return runtime.Profiles(pack, layout, loader);
+    }
+
+    private GamePack? RequirePack(string? id) => runtime.Find(id);
+
+    private static bool IsLoader(GamePack pack, string @namespace, string name) =>
+        string.Equals(@namespace, pack.Loader.Package.Owner, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(name, pack.Loader.Package.Name, StringComparison.OrdinalIgnoreCase);
+
+    private static bool FilesIntact(
+        BepInExLayout layout,
+        string profileName,
+        BepInExInstalledPackage package) =>
+        package.Files.All(file =>
+        {
+            var path = Path.Combine(layout.ProfileRoot(profileName), file.Path);
+            return File.Exists(path)
+                && string.Equals(FileHash(path), file.Sha256, StringComparison.Ordinal);
+        });
+
+    private static string FileHash(string path) => AtomicFile.Sha256File(path);
+
+    private static string FileHash(byte[] content) => AtomicFile.Sha256(content);
+
+    private static IReadOnlyList<string> SplitPackages(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? []
+            : text.Split([',', ' ', '\t', '\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static string? Text(IReadOnlyDictionary<string, object?> values, string name) =>
+        values.TryGetValue(name, out var value) && value is not null
+            ? value as string ?? value.ToString()
+            : null;
+
+    private static bool Flag(IReadOnlyDictionary<string, object?> values, string name) =>
+        values.TryGetValue(name, out var value) && value is true;
+
+    private static string Quote(string value) =>
+        value.Contains(' ', StringComparison.Ordinal) ? $"\"{value}\"" : value;
+
+    private static RecipeStatusRow ToStatusRow(RecipePackStatus status) => new(
+        status.Pack.Id,
+        status.Pack.DisplayName,
+        status.SteamFound,
+        status.Installed,
+        status.Loader.Installed,
+        status.Loader.Version,
+        status.ActiveProfile?.Name,
+        status.EnabledMods,
+        status.Running,
+        status.Next);
+
+    private static object ToAction(RecipeInstallResult result) =>
+        new RecipeActionView(
+            result.Succeeded,
+            result.WasRefused,
+            result.Detail,
+            result.Version,
+            result.Warnings);
+
+    private static readonly CommandDeclaration[] Commands =
+    [
+        Decl("recipe/recipe.packs.list", "List bundled game packs", "recipe.pack-list@1"),
+        Decl("recipe/recipe.packs.validate", "Validate bundled game packs", "recipe.validation@1"),
+        Decl("recipe/recipe.status", "Show local pack status", "recipe.status@1",
+            Arg("id", "Pack id, or omit for every pack", required: false,
+                completer: "recipe.pack-id")),
+        Decl("recipe/recipe.loader.install", "Install a pack's BepInEx loader", "recipe.loader@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            FlagDecl("allow-network", "Allow the loader download"),
+            FlagDecl("allow-write", "Allow writing loader files"),
+            FlagDecl("force", "Take ownership of existing loader files")),
+        Decl("recipe/recipe.loader.remove", "Remove a pack's BepInEx loader", "recipe.loader@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            FlagDecl("allow-write", "Allow deleting loader files")),
+        Decl("recipe/recipe.mods.list", "List packages in the active profile", "recipe.mod-list@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            FlagDecl("all", "Include disabled packages")),
+        Decl("recipe/recipe.mods.install", "Install packages and their dependencies", "recipe.mod-change@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("packages", "Comma-separated package specs"),
+            FlagDecl("allow-network", "Allow Thunderstore requests"),
+            FlagDecl("allow-write", "Allow writing profile files")),
+        Decl("recipe/recipe.mods.remove", "Remove packages from the active profile", "recipe.mod-change@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("packages", "Comma-separated package specs"),
+            FlagDecl("allow-write", "Allow deleting profile files"),
+            FlagDecl("force", "Remove a package with dependent packages")),
+        Decl("recipe/recipe.profiles.list", "List profiles", "recipe.profile-list@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id")),
+        Decl("recipe/recipe.profiles.create", "Create a profile", "recipe.profile@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("name", "Profile name", dependencies: ["id"]),
+            FlagDecl("yes", "Confirm the write")),
+        Decl("recipe/recipe.profiles.use", "Activate a profile", "recipe.profile@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("name", "Profile name", dependencies: ["id"]),
+            FlagDecl("yes", "Confirm the switch"),
+            FlagDecl("adopt", "Move unmanaged game content into the profile")),
+        Decl("recipe/recipe.profiles.delete", "Delete an inactive profile", "recipe.profile@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("name", "Profile name", dependencies: ["id"]),
+            FlagDecl("yes", "Confirm the deletion")),
+        Decl("recipe/recipe.play", "Preview or start a game", "recipe.play@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            FlagDecl("allow-launch", "Ask Steam to start the game"),
+            OptionDecl("args", "Arguments passed after the Steam app id")),
+    ];
+
+    private static CommandDeclaration Decl(
+        string id,
+        string summary,
+        string payload,
+        params ParamDeclaration[] parameters)
+    {
+        var position = 0;
+        var normalized = parameters
+            .Select(parameter => parameter.Kind == ParamKind.Argument
+                ? parameter with { Position = position++ }
+                : parameter)
+            .ToArray();
+        return new CommandDeclaration(
+            new CommandId(id),
+            summary,
+            Stability.Stable,
+            normalized,
+            Description: summary,
+            PayloadType: payload);
+    }
+
+    private static ParamDeclaration Arg(
+        string name,
+        string help,
+        bool required = true,
+        string? completer = null,
+        string[]? dependencies = null) => new(
+        name,
+        ParamKind.Argument,
+        WireType.String,
+        required,
+        Position: 0,
+        LongName: null,
+        ShortName: null,
+        Help: help,
+        CompleterTypeName: completer,
+        Dependencies: dependencies,
+        IdTypeName: null);
+
+    private static ParamDeclaration FlagDecl(string name, string help) => new(
+        name,
+        ParamKind.Flag,
+        WireType.Boolean,
+        Required: false,
+        Position: null,
+        LongName: "--" + name,
+        ShortName: null,
+        Help: help,
+        CompleterTypeName: null,
+        Dependencies: null,
+        IdTypeName: null,
+        Effect: name switch
+        {
+            "allow-network" => ParamEffect.Network,
+            "allow-write" => ParamEffect.Write,
+            "allow-launch" => ParamEffect.Process,
+            "adopt" => ParamEffect.Write,
+            "force" => ParamEffect.Write,
+            _ => ParamEffect.None,
+        });
+
+    private static ParamDeclaration OptionDecl(string name, string help) => new(
+        name,
+        ParamKind.Option,
+        WireType.String,
+        Required: false,
+        Position: null,
+        LongName: "--" + name,
+        ShortName: null,
+        Help: help,
+        CompleterTypeName: null,
+        Dependencies: null,
+        IdTypeName: null);
+}
+
+internal sealed record RecipePackRow(
+    string Id,
+    string DisplayName,
+    string Version,
+    string Family,
+    string Launch,
+    string Community,
+    string Provenance);
+
+internal sealed record RecipeValidationRow(string Id, string DisplayName, string Status);
+
+internal sealed record RecipeValidationView(
+    IReadOnlyList<RecipeValidationRow> Packs,
+    IReadOnlyList<string> Errors,
+    string Effects);
+
+internal sealed record RecipeStatusRow(
+    string Id,
+    string DisplayName,
+    bool SteamFound,
+    bool Installed,
+    bool LoaderInstalled,
+    string? LoaderVersion,
+    string? ActiveProfile,
+    int EnabledMods,
+    bool Running,
+    string Next);
+
+internal sealed record RecipeStatusView(
+    RecipeStatusRow Status,
+    string Next,
+    string LayoutRoot,
+    string? SteamRoot,
+    string? BuildId) : IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        new("Id", Status.Id),
+        new("DisplayName", Status.DisplayName),
+        new("Steam", Status.SteamFound ? "found" : "not found"),
+        new("Installed", Status.Installed ? "yes" : "no"),
+        new("Loader", Status.LoaderInstalled ? "installed" : "not installed"),
+        new("LoaderVersion", Status.LoaderVersion),
+        new("Profile", Status.ActiveProfile),
+        new("EnabledMods", Status.EnabledMods.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        new("Running", Status.Running ? "yes" : "no"),
+        new("LayoutRoot", LayoutRoot),
+        new("SteamRoot", SteamRoot),
+        new("BuildId", BuildId),
+        new("Next", Next),
+    ];
+}
+
+internal sealed record RecipeActionView(
+    bool Succeeded,
+    bool Refused,
+    string Detail,
+    string? Version,
+    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        new("Detail", Detail),
+        new("Refused", Refused ? "yes" : "no"),
+        new("Version", Version),
+        .. Warnings.Select(warning => new ResultField("Warning", warning)),
+    ];
+}
+
+internal sealed record RecipeModRow(
+    string Namespace,
+    string Name,
+    string Version,
+    bool Enabled,
+    int Files);
+
+internal sealed record RecipeModChangeView(
+    bool Succeeded,
+    int Changed,
+    IReadOnlyList<string> Packages,
+    IReadOnlyList<string> Warnings);
+
+internal sealed record RecipeModRemoveView(
+    bool Succeeded,
+    IReadOnlyList<string> Removed,
+    IReadOnlyList<string> DisabledDependents,
+    IReadOnlyList<string> Kept,
+    IReadOnlyList<string> Warnings);
+
+internal sealed record RecipeProfileRow(
+    string Name,
+    bool Active,
+    int Packages,
+    int Enabled);
+
+internal sealed record RecipeProfileResultView(bool Succeeded, string Name, bool Active);
+
+internal sealed record RecipePlayView(
+    bool Started,
+    string Mode,
+    string Command,
+    string? Error,
+    string Next,
+    string? Warning) : ICommandOutcome, IPresentableResult
+{
+    public bool Succeeded => Started || string.Equals(Mode, "preview", StringComparison.Ordinal);
+
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        new("Started", Started ? "yes" : "no"),
+        new("Mode", Mode),
+        new("Command", Command),
+        new("Error", Error),
+        new("Warning", Warning),
+        new("Next", Next),
+    ];
+}
+
+/// <summary>A refused or failed command result that still renders its own fields and gives the
+/// process a non-zero outcome.</summary>
+internal sealed record RecipeActionResult(
+    bool Succeeded,
+    string Error,
+    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+{
+    public static RecipeActionResult Failed(string error) => new(false, error, []);
+
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        new("Error", Error),
+        .. Warnings.Select(warning => new ResultField("Warning", warning)),
+    ];
+}

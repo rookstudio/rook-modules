@@ -1,0 +1,391 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Re.GameKit;
+
+namespace Re.Module.Recipes;
+
+/// <summary>A closed game pack: data that selects compiled primitives and carries no executable
+/// behavior. The model refuses unknown JSON fields and every field is checked before a pack can
+/// contribute a card or a command.</summary>
+internal sealed record GamePack
+{
+    public const string KindName = "game-pack";
+    public const string FamilyName = "bepinex-thunderstore/v1";
+    internal const int SupportedSchema = 1;
+    internal const int SupportedRuntime = 1;
+
+    public int Schema { get; init; }
+    public string Kind { get; init; } = string.Empty;
+    public string Family { get; init; } = string.Empty;
+    public string Id { get; init; } = string.Empty;
+    public string Version { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+    public IReadOnlyList<string>? Aliases { get; init; }
+    public PackUpstream Upstream { get; init; } = new();
+    public PackRequires Requires { get; init; } = new();
+    public PackGame Game { get; init; } = new();
+    public PackSource Source { get; init; } = new();
+    public PackLoader Loader { get; init; } = new();
+    public PackProfile Profile { get; init; } = new();
+    public PackStorage Storage { get; init; } = new();
+    public PackLaunch Launch { get; init; } = new();
+    public JsonElement? Share { get; init; }
+    public JsonElement? Netplay { get; init; }
+    public string Provenance { get; init; } = string.Empty;
+
+    [JsonIgnore]
+    public string EcosystemId => $"eco:{Id}";
+
+    [JsonIgnore]
+    public bool IsEffectfulSupported =>
+        Provenance == "official-signed"
+        && Source is { Kind: "thunderstore" }
+        && Loader is { Primitive: "bepinex5.loader" }
+        && Profile is { Primitive: "bepinex.content-profile" }
+        && Requires is { Primitives: { } primitives }
+        && primitives.Contains("bepinex5.loader", StringComparer.Ordinal)
+        && primitives.Contains("bepinex.content-profile", StringComparer.Ordinal)
+        && primitives.Contains("thunderstore.source", StringComparer.Ordinal);
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (Upstream is null || Requires is null || Game is null || Source is null
+            || Loader is null || Profile is null || Storage is null || Launch is null)
+        {
+            errors.Add("pack is missing one or more required sections");
+            return errors;
+        }
+        if (Schema != SupportedSchema)
+            errors.Add($"schema {Schema} is not {SupportedSchema}");
+        if (Kind != KindName)
+            errors.Add($"kind '{Kind}' is not '{KindName}'");
+        if (Family != FamilyName)
+            errors.Add($"family '{Family}' is not '{FamilyName}'");
+        if (!Regex.IsMatch(Id, "^[a-z0-9][a-z0-9-]{0,63}$"))
+            errors.Add($"id '{Id}' is not a lowercase pack id");
+        if (!IsVersion(Version))
+            errors.Add($"version '{Version}' is not semantic version text");
+        if (string.IsNullOrWhiteSpace(DisplayName) || DisplayName.Length > 120
+            || DisplayName.Any(char.IsControl))
+            errors.Add("displayName is empty, too long or contains a control character");
+        if (Aliases is { Count: > 0 })
+        {
+            if (Aliases.Any(alias => string.IsNullOrWhiteSpace(alias) || alias.Length > 64
+                || alias.Any(char.IsControl)))
+                errors.Add("aliases contain an empty, too long or control-bearing value");
+            if (Aliases.Distinct(StringComparer.Ordinal).Count() != Aliases.Count)
+                errors.Add("aliases contain a duplicate");
+        }
+
+        if (Upstream.Source != "thunderstore-ecosystem"
+            || string.IsNullOrWhiteSpace(Upstream.Revision)
+            || string.IsNullOrWhiteSpace(Upstream.Label))
+            errors.Add("upstream source/revision/label is incomplete");
+        if (Requires.MinRuntime > SupportedRuntime)
+            errors.Add($"minRuntime {Requires.MinRuntime} is newer than this runtime");
+        var knownPrimitives = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "steam.discover",
+            "steam.handoff",
+            "bepinex5.loader",
+            "thunderstore.source",
+            "bepinex.content-profile",
+            "unity.local-low",
+            "launch.direct",
+            "launch.direct-script",
+            "netplay.direct-endpoint",
+        };
+        if (Requires.Primitives is null || Requires.Primitives.Count == 0)
+        {
+            errors.Add("requires.primitives is empty");
+        }
+        else
+        {
+            foreach (var primitive in Requires.Primitives)
+                if (!knownPrimitives.Contains(primitive))
+                    errors.Add($"unknown primitive '{primitive}'");
+        }
+
+        errors.AddRange(Game.Validate());
+        if (Source.Kind != "thunderstore")
+            errors.Add($"source.kind '{Source.Kind}' is not thunderstore");
+        if (!IsSlug(Source.Community))
+            errors.Add($"source.community '{Source.Community}' is not a community slug");
+
+        errors.AddRange(Loader.Validate());
+        var executables = new HashSet<string>(
+            Game.Executables ?? [],
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var top in Loader.TopLevelFiles ?? [])
+        {
+            if (executables.Contains(top))
+                errors.Add($"loader top-level file '{top}' is a game executable");
+        }
+        if (Profile.Primitive != "bepinex.content-profile")
+            errors.Add($"profile.primitive '{Profile.Primitive}' is not supported");
+        if (Storage.Primitive != "unity.local-low")
+            errors.Add($"storage.primitive '{Storage.Primitive}' is not supported");
+        if (!IsFileStem(Storage.Company))
+            errors.Add($"storage.company '{Storage.Company}' is not a single path token");
+        if (!IsFileStem(Storage.Product))
+            errors.Add($"storage.product '{Storage.Product}' is not a single path token");
+
+        var modes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "steam-handoff", "direct", "direct-script",
+        };
+        if (Launch.Modes is null || Launch.Modes.Count == 0)
+        {
+            errors.Add("launch.modes is empty");
+        }
+        else
+        {
+            foreach (var mode in Launch.Modes)
+                if (!modes.Contains(mode))
+                    errors.Add($"unknown launch mode '{mode}'");
+        }
+        if (Launch.Modes is null || !Launch.Modes.Contains(Launch.Default, StringComparer.Ordinal))
+            errors.Add($"launch.default '{Launch.Default}' is not in launch.modes");
+        if (!string.IsNullOrEmpty(Launch.Script))
+        {
+            if (!IsFileStem(Launch.Script))
+                errors.Add($"launch.script '{Launch.Script}' is not a safe basename");
+            if (!(Loader.TopLevelFiles ?? []).Contains(Launch.Script, StringComparer.Ordinal))
+                errors.Add($"launch.script '{Launch.Script}' is not a loader top-level file");
+            if (!(Loader.AllowedPaths ?? []).Contains(Launch.Script, StringComparer.Ordinal))
+                errors.Add($"launch.script '{Launch.Script}' is not a loader allowed path");
+            if (Launch.Default is not ("direct" or "direct-script"))
+                errors.Add("launch.script requires a direct or direct-script launch default");
+        }
+        else if (Launch.Default == "direct-script")
+        {
+            errors.Add("direct-script launch requires launch.script");
+        }
+        if (Requires.Primitives is not null)
+        {
+            if (Launch.Default == "steam-handoff"
+                && !Requires.Primitives.Contains("steam.handoff", StringComparer.Ordinal))
+                errors.Add("steam-handoff launch lacks the steam.handoff primitive");
+            if (Launch.Default is "direct" or "direct-script"
+                && !Requires.Primitives.Contains("launch.direct", StringComparer.Ordinal)
+                && !Requires.Primitives.Contains("launch.direct-script", StringComparer.Ordinal))
+                errors.Add("direct launch lacks a launch primitive");
+        }
+
+        if (Share is { } share && share.ValueKind != JsonValueKind.Null)
+            errors.Add("share is not null in recipe v1");
+        if (Netplay is { } netplay && netplay.ValueKind != JsonValueKind.Null)
+            errors.Add("netplay is not null in recipe v1");
+        if (Provenance != "official-signed")
+            errors.Add($"provenance '{Provenance}' is not official-signed");
+
+        return errors;
+    }
+
+    internal static bool IsSlug(string value) =>
+        value.Length is > 0 and <= 64
+        && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
+
+    internal static bool IsFileStem(string value) =>
+        value.Length is > 0 and <= 128
+        && value is not "." and not ".."
+        && value.IndexOfAny(['/', '\\', ':', '\0']) < 0
+        && !value.Any(char.IsControl)
+        && string.Equals(value, value.Trim(), StringComparison.Ordinal);
+
+    private static bool IsVersion(string value) =>
+        Regex.IsMatch(value, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$");
+}
+
+internal sealed record PackUpstream
+{
+    public string Source { get; init; } = string.Empty;
+    public string Revision { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+}
+
+internal sealed record PackRequires
+{
+    public int MinRuntime { get; init; }
+    public IReadOnlyList<string> Primitives { get; init; } = [];
+}
+
+internal sealed record PackGame
+{
+    public IReadOnlyList<PackStore> Stores { get; init; } = [];
+    public IReadOnlyList<string> ProcessNames { get; init; } = [];
+    public IReadOnlyList<string> Executables { get; init; } = [];
+    public string UserDataFolder { get; init; } = string.Empty;
+    public string StorageKey { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (Stores is null || ProcessNames is null || Executables is null)
+        {
+            errors.Add("game lists are missing");
+            return errors;
+        }
+        if (Stores.Count != 1)
+            errors.Add("game.stores must contain exactly one store");
+        foreach (var store in Stores)
+        {
+            if (store is null)
+            {
+                errors.Add("game.stores contains a null entry");
+                continue;
+            }
+            if (store.Kind != "steam")
+                errors.Add($"store kind '{store.Kind}' is not steam");
+            if (store.AppId == 0)
+                errors.Add("store appId must be positive");
+        }
+        if (ProcessNames.Count == 0)
+            errors.Add("game.processNames is empty");
+        foreach (var name in ProcessNames)
+            if (name is null || !IsToken(name))
+                errors.Add($"process name '{name}' is not a basename");
+        if (Executables.Count == 0)
+            errors.Add("game.executables is empty");
+        foreach (var name in Executables)
+            if (name is null || !IsToken(name))
+                errors.Add($"executable '{name}' is not a basename");
+        if (!GamePack.IsFileStem(UserDataFolder))
+            errors.Add($"userDataFolder '{UserDataFolder}' is not a single path token");
+        if (!Regex.IsMatch(StorageKey, "^[a-z0-9][a-z0-9-]{0,63}$"))
+            errors.Add($"storageKey '{StorageKey}' is not a lowercase token");
+        return errors;
+    }
+
+    private static bool IsToken(string value) =>
+        PathSafety.TryFileStem(value, 128, out _);
+}
+
+internal sealed record PackStore
+{
+    public string Kind { get; init; } = string.Empty;
+    public uint AppId { get; init; }
+}
+
+internal sealed record PackSource
+{
+    public string Kind { get; init; } = string.Empty;
+    public string Community { get; init; } = string.Empty;
+}
+
+internal sealed record PackLoader
+{
+    public string Primitive { get; init; } = string.Empty;
+    public PackLoaderPackage Package { get; init; } = new();
+    public IReadOnlyList<string> TopLevelFiles { get; init; } = [];
+    public IReadOnlyList<string> AllowedPaths { get; init; } = [];
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (Package is null || AllowedPaths is null || TopLevelFiles is null)
+        {
+            errors.Add("loader package, allowedPaths or topLevelFiles is missing");
+            return errors;
+        }
+        if (Primitive != "bepinex5.loader")
+            errors.Add($"loader.primitive '{Primitive}' is not supported");
+        if (!GamePack.IsSlug(Package.Owner) || !GamePack.IsSlug(Package.Name))
+            errors.Add("loader package owner/name are not tokens");
+        if (!Regex.IsMatch(Package.Version, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"))
+            errors.Add("loader package version is not semantic version text");
+        if (!Regex.IsMatch(Package.Sha256, "^[0-9a-fA-F]{64}$"))
+            errors.Add("loader package sha256 is not 64 hex characters");
+        if (AllowedPaths.Count == 0)
+            errors.Add("loader.allowedPaths is empty");
+        if (TopLevelFiles.Count == 0)
+            errors.Add("loader.topLevelFiles is empty");
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in AllowedPaths)
+        {
+            if (path is null)
+            {
+                errors.Add("loader.allowedPaths contains a null entry");
+                continue;
+            }
+            if (!PathSafety.TryRelative(path, out var normalized)
+                || !string.Equals(normalized, path, StringComparison.Ordinal)
+                || normalized.Contains('\\', StringComparison.Ordinal))
+            {
+                errors.Add($"loader path '{path}' is not a normalized relative path");
+                continue;
+            }
+            if (!seen.Add(normalized))
+                errors.Add($"loader path '{normalized}' is duplicated");
+            if (!TopLevelFiles.Contains(normalized, StringComparer.Ordinal)
+                && !normalized.StartsWith("BepInEx/", StringComparison.Ordinal)
+                && !normalized.StartsWith("doorstop_libs/", StringComparison.Ordinal))
+            {
+                errors.Add(
+                    $"loader path '{normalized}' is outside BepInEx/, doorstop_libs/ and topLevelFiles");
+            }
+        }
+        var topSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var top in TopLevelFiles)
+        {
+            if (top is null)
+            {
+                errors.Add("loader.topLevelFiles contains a null entry");
+                continue;
+            }
+            if (!topSeen.Add(top))
+                errors.Add($"loader top-level file '{top}' is duplicated");
+            if (!PathSafety.TryRelative(top, out var normalized)
+                || !string.Equals(normalized, top, StringComparison.Ordinal)
+                || top.Contains('/', StringComparison.Ordinal))
+                errors.Add($"loader top-level file '{top}' is not a basename");
+            if (top.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                errors.Add($"loader top-level file '{top}' is an executable");
+            if (!seen.Contains(top))
+                errors.Add($"loader top-level file '{top}' is not in allowedPaths");
+        }
+        return errors;
+    }
+}
+
+internal sealed record PackLoaderPackage
+{
+    public string Owner { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string Version { get; init; } = string.Empty;
+    public string Sha256 { get; init; } = string.Empty;
+}
+
+internal sealed record PackProfile
+{
+    public string Primitive { get; init; } = string.Empty;
+}
+
+internal sealed record PackStorage
+{
+    public string Primitive { get; init; } = string.Empty;
+    public string Company { get; init; } = string.Empty;
+    public string Product { get; init; } = string.Empty;
+}
+
+internal sealed record PackLaunch
+{
+    public string Default { get; init; } = string.Empty;
+    public IReadOnlyList<string> Modes { get; init; } = [];
+    public string? Script { get; init; }
+}
+
+/// <summary>The shared strict reader for pack documents. Unknown members are refused, so a
+/// misspelled field cannot silently select a default primitive.</summary>
+internal static class GamePackJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        ReadCommentHandling = JsonCommentHandling.Disallow,
+        AllowTrailingCommas = false,
+    };
+}
