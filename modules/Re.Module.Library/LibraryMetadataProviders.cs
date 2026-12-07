@@ -19,12 +19,8 @@ internal sealed record LibraryMetadataSettings(
         Optional(options, "RL_IGDB_CLIENT_SECRET"),
         Optional(options, "RL_STEAMGRIDDB_API_KEY"));
 
-    // Older hosts and narrow test fixtures scope a module without declaring the new credentials.
-    // Treat that as "not configured" rather than failing every Steam-only metadata refresh.
     private static string? Optional(ModuleOptions options, string name) =>
-        options.SettingsScoped && !options.DeclaredSettings.Contains(name)
-            ? null
-            : options.Setting(name);
+        options.DeclaredSettings.Contains(name) ? options.Setting(name) : null;
 }
 
 /// <summary>The merged result of one or more providers plus the provider order that produced it.</summary>

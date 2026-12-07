@@ -178,7 +178,14 @@ internal static class TestOptions
     {
         var configuration = values.ToDictionary(
             pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        return new ModuleOptions(false, null, configuration);
+        return new ModuleOptions(false, null, configuration).WithSettings(
+        [
+            "RL_DISCORD_CLIENT_ID",
+            "RELIB_DISCORD_CLIENT_ID",
+            "RL_DISCORD_ENABLED",
+            "RL_DISCORD_GAME_ACTIVITY",
+            "RL_DISCORD_JOIN",
+        ]);
     }
 }
 

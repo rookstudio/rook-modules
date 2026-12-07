@@ -8,7 +8,7 @@ namespace Re.Module.Library;
 /// entry; the doctor names the exact recipe and what is missing.</summary>
 internal sealed class LibraryDoctorProbe(
     LibraryRepository repository,
-    ModuleOptions? options = null) : IDoctorProbe
+    ModuleOptions options) : IDoctorProbe
 {
     internal const string ExecutableMissing = "library.executable-missing";
     internal const string RunnerMissing = "library.runner-missing";
@@ -73,7 +73,7 @@ internal sealed class LibraryDoctorProbe(
             InspectPrefix(profile, findings);
         }
 
-        if (hasWineProfile && PrefixTools.FindWinetricks(EffectiveOptions()) is null)
+        if (hasWineProfile && PrefixTools.FindWinetricks(options) is null)
         {
             findings.Add(new DoctorFinding(
                 WinetricksMissing, DoctorSeverity.Information, "install-winetricks"));
@@ -151,7 +151,4 @@ internal sealed class LibraryDoctorProbe(
         }
     }
 
-    private ModuleOptions EffectiveOptions() =>
-        options ?? new ModuleOptions(
-            false, null, new Dictionary<string, string>(StringComparer.Ordinal));
 }

@@ -556,7 +556,14 @@ public sealed class DiscordPresenceServiceTests
             false, null, new Dictionary<string, string>(StringComparer.Ordinal))
         {
             IsDaemon = daemon,
-        };
+        }.WithSettings(
+        [
+            "RL_DISCORD_CLIENT_ID",
+            "RELIB_DISCORD_CLIENT_ID",
+            "RL_DISCORD_ENABLED",
+            "RL_DISCORD_GAME_ACTIVITY",
+            "RL_DISCORD_JOIN",
+        ]);
         if (clientId is not null)
         {
             var settings = new DiscordSettingsStore(store, options);

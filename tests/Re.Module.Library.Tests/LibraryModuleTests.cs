@@ -26,6 +26,8 @@ public sealed class LibraryModuleTests
     {
         var services = new ModuleServices();
         services.Provide<IStore>(new InMemoryStore());
+        services.Provide(new ModuleOptions(
+            false, null, new Dictionary<string, string>(StringComparer.Ordinal)).WithSettings([]));
 
         var report = ModuleConformance.Inspect(new LibraryModule(), services, ModuleKind.Extension);
 
@@ -82,6 +84,8 @@ public sealed class LibraryModuleTests
     {
         var services = new ModuleServices();
         services.Provide<IStore>(new InMemoryStore());
+        services.Provide(new ModuleOptions(
+            false, null, new Dictionary<string, string>(StringComparer.Ordinal)).WithSettings([]));
 
         services.Find<IProcessSessions>().Should().BeNull();
         var report = ModuleConformance.Inspect(new LibraryModule(), services, ModuleKind.Extension);
@@ -369,7 +373,11 @@ public sealed class LibraryModuleTests
                     "default", "Default", "/definitely/not/a/game", IsDefault: true),
             ]));
 
-        var findings = await new LibraryDoctorProbe(repository).InspectAsync();
+        var findings = await new LibraryDoctorProbe(
+            repository,
+            new ModuleOptions(
+                false, null, new Dictionary<string, string>(StringComparer.Ordinal))
+                .WithSettings(["RL_WINETRICKS"])).InspectAsync();
 
         findings.Should().ContainSingle()
             .Which.Code.Should().Be("library.executable-missing");
@@ -2078,7 +2086,7 @@ public sealed class LibraryModuleTests
             false, null, new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["RL_WINETRICKS"] = Path.Combine(root, "missing-winetricks"),
-            });
+            }).WithSettings(["RL_WINETRICKS"]);
 
         var findings = await new LibraryDoctorProbe(repository, options).InspectAsync();
 
@@ -2128,7 +2136,11 @@ public sealed class LibraryModuleTests
                     RunnerKind: LibraryRunnerKinds.Wine,
                     IsDefault: true),
             ]));
-        var findings = await new LibraryDoctorProbe(repository).InspectAsync();
+        var findings = await new LibraryDoctorProbe(
+            repository,
+            new ModuleOptions(
+                false, null, new Dictionary<string, string>(StringComparer.Ordinal))
+                .WithSettings(["RL_WINETRICKS"])).InspectAsync();
 
         var codes = findings.Select(finding => finding.Code).ToArray();
         codes.Should().Contain(LibraryDoctorProbe.ComponentFilesMissing);

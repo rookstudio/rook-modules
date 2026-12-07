@@ -41,9 +41,7 @@ public sealed class LibraryModule : ILauncherModule
         var supervisor = new LibrarySessionSupervisor(
             repository, sessions, processSessions, playTracker);
         var daemon = builder.Services.Find<DaemonGateway>();
-        var options = builder.Services.Find<ModuleOptions>()
-            ?? new ModuleOptions(
-                false, null, new Dictionary<string, string>(StringComparer.Ordinal));
+        var options = builder.Services.Require<ModuleOptions>();
         var installer = new LibraryInstaller(repository, installRecords, options);
 
         // Cards come from a provider, not a registration-time read: a recipe imported or removed

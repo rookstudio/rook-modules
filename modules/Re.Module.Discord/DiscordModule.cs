@@ -27,9 +27,7 @@ public sealed class DiscordModule : ILauncherModule
         var services = builder.Services;
         var store = services.Require<IStore>();
         var environment = services.Require<IPlatformEnvironment>();
-        var options = services.Find<ModuleOptions>()
-            ?? new ModuleOptions(
-                false, null, new Dictionary<string, string>(StringComparer.Ordinal));
+        var options = services.Require<ModuleOptions>();
         var time = services.Find<TimeProvider>() ?? TimeProvider.System;
         var settings = new DiscordSettingsStore(store, options);
         var gameModes = new DiscordGameModeStore(store);
