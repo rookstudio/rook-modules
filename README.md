@@ -8,7 +8,8 @@ and optional Discord Rich Presence:
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
-  daemon-owned sessions, custom relays and a signed community relay directory, a `RLPARTY1`
+  daemon-owned sessions, custom relays and a signed community relay directory from a local file
+  or a registry URL, a `RLPARTY1`
   invite, optional per-guest admission, guest reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
@@ -117,8 +118,9 @@ restores the single-attempt behavior.
 Relays are configurable per session: `--relay <url>` accepts a comma-separated list in one flag
 and `ROOK_NET_RELAY` is the environment fallback; `ROOK_NET_RELAY_TOKEN` authenticates a private
 relay. Host and join use the first configured source: explicit `--relay`, then `ROOK_NET_RELAY`,
-then a signed community directory, then the invite's relay hints; with none set, iroh's public
-relays apply. The host carries the effective measured relays (at most four) in the invite code.
+then a signed community directory (a local file before a registry URL), then the invite's relay
+hints; with none set, iroh's public relays apply. The host carries the effective measured relays
+(at most four) in the invite code.
 
 A community directory is enabled with `ROOK_NET_RELAY_DIRECTORY=<file>` and trusted with
 `ROOK_NET_RELAY_DIRECTORY_KEY=<pem-file-or-inline-public-key>`. The file is JSON:
@@ -151,11 +153,13 @@ Before handing the directory list to the sidecar, the launcher probes each relay
 (`https` 443, `http` 80, or an explicit port) with a bounded 400 ms TCP connect. Reachable relays
 are ordered by measured latency, unreachable ones follow in file order, and duplicates are
 removed. This is a local hint for iroh's relay map, not a guarantee that iroh selects the first
-relay. Registry-distributed community directories and relay operation remain future work; this
-path is covered by generated keys and local listeners, not a live relay.
+relay. A directory, local or remote, is a bootstrap hint only: it does not prove that a relay is
+live or that iroh will use it, and the registry URL path is covered by generated keys and local
+listeners rather than a live relay.
 A `--background` session runs in the daemon, so export `ROOK_NET_RELAY_TOKEN`,
-`ROOK_NET_RELAY_DIRECTORY` and `ROOK_NET_RELAY_DIRECTORY_KEY` before starting the daemon; a
-foreground session reads them from the CLI environment.
+`ROOK_NET_RELAY_DIRECTORY`, `ROOK_NET_RELAY_DIRECTORY_URL`, `ROOK_NET_RELAY_DIRECTORY_KEY` and
+`ROOK_NET_RELAY_DIRECTORY_CACHE` before starting the daemon; a foreground session reads them from
+the CLI environment.
 `party status` rows include the sampled `path`, `rttMs`, `sentBytes`, `receivedBytes`,
 `lostPackets`, `connections`, `relay` and `telemetryAt`, plus `connectionState`
 (`connected`/`reconnecting`), `reconnects` and a `peers` array of `id`, `state`

@@ -37,6 +37,74 @@ public sealed class NetplayOperationsTests
     }
 
     [Fact]
+    public async Task Host_UnreachableRelayDirectoryUrl_RefusesBeforeStartingTheSidecar()
+    {
+        var cachePath = Path.Combine(
+            Path.GetTempPath(), "netplay-cache-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var environment = new FakeEnvironment(string.Empty, new Dictionary<string, string>
+            {
+                ["ROOK_NET_RELAY_DIRECTORY_URL"] =
+                    $"http://127.0.0.1:{ClosedPort()}/relays.json",
+                ["ROOK_NET_RELAY_DIRECTORY_KEY"] = "unused",
+                ["ROOK_NET_RELAY_DIRECTORY_CACHE"] = cachePath,
+            });
+            var process = new FakeSidecar();
+            var operations = Operations(process, new FakeGame("fake", 0), environment);
+
+            var result = await operations.ExecuteAsync(
+                "party.host",
+                new PartyHostInput(Port: 0, Game: "fake", Yes: true),
+                new FakeContext(),
+                CancellationToken.None);
+
+            result.Succeeded.Should().BeFalse();
+            result.Error!.Code.Should().Be(NetplayRelayResolver.DirectoryCode);
+            process.HostCalls.Should().Be(0);
+        }
+        finally
+        {
+            if (File.Exists(cachePath))
+                File.Delete(cachePath);
+        }
+    }
+
+    [Fact]
+    public async Task Join_UnreachableRelayDirectoryUrl_RefusesBeforeStartingTheSidecar()
+    {
+        var cachePath = Path.Combine(
+            Path.GetTempPath(), "netplay-cache-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var environment = new FakeEnvironment(string.Empty, new Dictionary<string, string>
+            {
+                ["ROOK_NET_RELAY_DIRECTORY_URL"] =
+                    $"http://127.0.0.1:{ClosedPort()}/relays.json",
+                ["ROOK_NET_RELAY_DIRECTORY_KEY"] = "unused",
+                ["ROOK_NET_RELAY_DIRECTORY_CACHE"] = cachePath,
+            });
+            var process = new FakeSidecar();
+            var operations = Operations(process, new FakeGame("fake", null), environment);
+
+            var result = await operations.ExecuteAsync(
+                "party.join",
+                new PartyJoinInput(Code(), LocalPort: 0, Launch: true, Yes: true),
+                new FakeContext(),
+                CancellationToken.None);
+
+            result.Succeeded.Should().BeFalse();
+            result.Error!.Code.Should().Be(NetplayRelayResolver.DirectoryCode);
+            process.JoinCalls.Should().Be(0);
+        }
+        finally
+        {
+            if (File.Exists(cachePath))
+                File.Delete(cachePath);
+        }
+    }
+
+    [Fact]
     public async Task Host_AdapterPortIsPassedToTheSidecar()
     {
         var game = new FakeGame("fake", discoveredPort: 54321);

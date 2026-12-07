@@ -25,6 +25,29 @@ internal static class RelayTestData
         string? signature = null,
         string kind = NetplayRelayDirectory.Kind,
         int schemaVersion = NetplayRelayDirectory.SchemaVersion,
+        string signatureAlgorithm = NetplayRelayDirectory.SignatureAlgorithm) =>
+        File.WriteAllText(
+            path,
+            DirectoryJson(
+                issuedAt,
+                expiresAt,
+                relays,
+                signingKey,
+                signedRelays,
+                signature,
+                kind,
+                schemaVersion,
+                signatureAlgorithm));
+
+    internal static string DirectoryJson(
+        DateTimeOffset issuedAt,
+        DateTimeOffset expiresAt,
+        IReadOnlyList<NetplayRelayEntry> relays,
+        ECDsa? signingKey = null,
+        IReadOnlyList<NetplayRelayEntry>? signedRelays = null,
+        string? signature = null,
+        string kind = NetplayRelayDirectory.Kind,
+        int schemaVersion = NetplayRelayDirectory.SchemaVersion,
         string signatureAlgorithm = NetplayRelayDirectory.SignatureAlgorithm)
     {
         var value = signature;
@@ -60,7 +83,7 @@ internal static class RelayTestData
         };
         if (value is not null)
             root["signature"] = value;
-        File.WriteAllText(path, root.ToJsonString());
+        return root.ToJsonString();
     }
 }
 

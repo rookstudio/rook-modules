@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Re.Platform;
 
 namespace Re.Module.Netplay;
 
@@ -68,6 +69,27 @@ internal static class NetplayRelayDirectory
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             error = "The configured netplay relay directory file could not be read.";
+            return false;
+        }
+
+        return TryParse(bytes, keyText, allowUnsigned, now, out relays, out error);
+    }
+
+    /// <summary>Verifies relay-directory bytes already read from a file or a fetched response.
+    /// Used by the file loader and the registry URL fetcher so both apply the same trust rules.</summary>
+    internal static bool TryParse(
+        byte[] bytes,
+        string? keyText,
+        bool allowUnsigned,
+        DateTimeOffset now,
+        out IReadOnlyList<NetplayRelayEntry> relays,
+        out string error)
+    {
+        relays = [];
+        error = string.Empty;
+        if (bytes is null || bytes.Length is <= 0 or > MaxFileBytes)
+        {
+            error = $"The netplay relay directory must be between 1 and {MaxFileBytes} bytes.";
             return false;
         }
 
@@ -400,8 +422,9 @@ internal sealed record NetplayRelayResolution(
     string? Error);
 
 /// <summary>Applies the relay source precedence: explicit CLI text, then ROOK_NET_RELAY, then a
-/// configured signed directory after measured ordering, then invite hints. A configured
-/// directory that cannot be trusted refuses instead of falling through.</summary>
+/// configured signed directory (local file before registry URL) after measured ordering, then
+/// invite hints. A configured directory that cannot be trusted refuses instead of falling
+/// through.</summary>
 internal static class NetplayRelayResolver
 {
     internal const string InvalidRelayCode = "netplay.invalid-relay";
@@ -415,7 +438,11 @@ internal static class NetplayRelayResolver
         bool allowUnsignedDirectory,
         IReadOnlyList<string>? hintRelays,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? directoryUrl = null,
+        string? directoryCachePath = null,
+        INetplayRelayHttpTransport? transport = null,
+        IPlatformEnvironment? environment = null)
     {
         string error;
         if (!string.IsNullOrWhiteSpace(explicitText))

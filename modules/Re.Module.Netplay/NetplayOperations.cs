@@ -20,7 +20,8 @@ internal sealed class NetplayOperations(
     bool daemonHosted = false,
     IProcessSessions? processes = null,
     IPlatformEnvironment? environment = null,
-    INetplayControlClient? control = null) : IPartyOperations
+    INetplayControlClient? control = null,
+    INetplayRelayHttpTransport? relayTransport = null) : IPartyOperations
 {
     private const int MinimumTtlSeconds = 60;
     private const int MaximumTtlSeconds = 24 * 60 * 60;
@@ -323,7 +324,11 @@ internal sealed class NetplayOperations(
                 StringComparison.Ordinal),
             hints,
             DateTimeOffset.UtcNow,
-            ct);
+            ct,
+            environment?.GetEnvironmentVariable(NetplayRelayFetcher.EnvironmentVariable),
+            environment?.GetEnvironmentVariable(NetplayRelayFetcher.CacheEnvironmentVariable),
+            relayTransport,
+            environment);
 
     private async Task<ProductCommandResult> HostAsync(
         PartyHostInput input, CancellationToken ct)
