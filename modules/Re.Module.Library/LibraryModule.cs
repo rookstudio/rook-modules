@@ -1,6 +1,7 @@
 using Re.Abi;
 using Re.Application.Operations;
 using Re.Module.Sdk;
+using Re.Platform;
 using Re.Product;
 
 [assembly: LauncherModuleContract(ModuleContract.Version)]
@@ -31,20 +32,33 @@ public sealed class LibraryModule : ILauncherModule
         var managedRunners = new ManagedRunnerRepository(store);
         var managedComponents = new ManagedComponentRepository(store);
         var installRecords = new LibraryInstallRepository(store);
-        var sessions = new LibrarySessionRepository(store);
+        var playTracker = builder.Services.Find<IPlayTracker>();
+        // The durable process-session seam is optional only for a host that predates it. The
+        // module still registers, and the supervisor keeps the old in-operation lifetime.
+        var processSessions = builder.Services.Find<IProcessSessions>();
+        var sessions = new LibrarySessionRepository(
+            store, processSessions, playTracker, repository);
         var supervisor = new LibrarySessionSupervisor(
-            repository, sessions, builder.Services.Find<IPlayTracker>());
+            repository, sessions, processSessions, playTracker);
         var daemon = builder.Services.Find<DaemonGateway>();
         var options = builder.Services.Find<ModuleOptions>()
             ?? new ModuleOptions(
                 false, null, new Dictionary<string, string>(StringComparer.Ordinal));
         var installer = new LibraryInstaller(repository, installRecords, options);
 
-        // Cards are read once at module load, like every other launcher contribution. A new or
-        // removed recipe is visible to one-shot commands immediately and to a running daemon after
-        // its module set reloads.
-        foreach (var game in repository.ListAsync().GetAwaiter().GetResult())
-            builder.AddGame(new LibraryGameStatus(repository, daemon, game.Id, game.Name));
+        // Cards come from a provider, not a registration-time read: a recipe imported or removed
+        // while the daemon runs is visible on the next surface read without a module reload. An
+        // older host that does not seed IGameStatusRegistry keeps the registration-time cards.
+        var registry = builder.Services.Find<IGameStatusRegistry>();
+        if (registry is not null)
+        {
+            registry.AddProvider(new LibraryGameStatusProvider(repository, daemon));
+        }
+        else
+        {
+            foreach (var game in repository.ListAsync().GetAwaiter().GetResult())
+                builder.AddGame(new LibraryGameStatus(repository, daemon, game.Id, game.Name));
+        }
 
         var artworkCache = new LibraryArtworkCache(options);
         builder.AddPlugin(

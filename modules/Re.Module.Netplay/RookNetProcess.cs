@@ -81,6 +81,7 @@ internal interface IRookNetProcess
         int? udpPort,
         string token,
         TimeSpan lifetime,
+        bool watchParent,
         CancellationToken ct);
 
     Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
@@ -89,6 +90,7 @@ internal interface IRookNetProcess
         ushort localPort,
         int? udpLocalPort,
         TimeSpan lifetime,
+        bool watchParent,
         CancellationToken ct);
 }
 
@@ -105,6 +107,7 @@ internal sealed class RookNetProcess(
         int? udpPort,
         string token,
         TimeSpan lifetime,
+        bool watchParent,
         CancellationToken ct)
     {
         var arguments = new List<string> { "host" };
@@ -120,7 +123,7 @@ internal sealed class RookNetProcess(
         }
         arguments.Add("--ttl");
         arguments.Add(Seconds(lifetime));
-        var process = await StartAsync(arguments, token, ct).ConfigureAwait(false);
+        var process = await StartAsync(arguments, token, watchParent, ct).ConfigureAwait(false);
         try
         {
             var ready = await WaitAsync(process, "hosting", ct).ConfigureAwait(false);
@@ -142,6 +145,7 @@ internal sealed class RookNetProcess(
         ushort localPort,
         int? udpLocalPort,
         TimeSpan lifetime,
+        bool watchParent,
         CancellationToken ct)
     {
         var arguments = new List<string>
@@ -155,7 +159,7 @@ internal sealed class RookNetProcess(
             arguments.Add("--udp-local-port");
             arguments.Add(udp.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
-        var process = await StartAsync(arguments, token, ct).ConfigureAwait(false);
+        var process = await StartAsync(arguments, token, watchParent, ct).ConfigureAwait(false);
         try
         {
             var ready = await WaitAsync(process, "joined", ct).ConfigureAwait(false);
@@ -173,18 +177,27 @@ internal sealed class RookNetProcess(
     private Task<IProcessSession> StartAsync(
         IReadOnlyList<string> arguments,
         string token,
-        CancellationToken ct) =>
-        sessions.StartAsync(
+        bool watchParent,
+        CancellationToken ct)
+    {
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ROOK_NET_TOKEN"] = token,
+        };
+        if (watchParent)
+        {
+            // A foreground sidecar dies with the CLI. A daemon-hosted background sidecar omits this,
+            // so the durable process session and its TTL are the only lifetime bounds.
+            environment["ROOK_NET_PARENT_PID"] = Environment.ProcessId.ToString(
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return sessions.StartAsync(
             new ProcessSessionSpec(
                 binary.Locate(),
                 arguments,
                 AppContext.BaseDirectory,
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["ROOK_NET_TOKEN"] = token,
-                    ["ROOK_NET_PARENT_PID"] = Environment.ProcessId.ToString(
-                        System.Globalization.CultureInfo.InvariantCulture),
-                })
+                environment)
             {
                 Censor = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -192,6 +205,7 @@ internal sealed class RookNetProcess(
                 },
             },
             ct);
+    }
 
     private static async Task<SidecarReady> WaitAsync(
         IProcessSession process,

@@ -1,16 +1,19 @@
 using System.Diagnostics;
 using Re.Application;
 using Re.Application.Operations;
+using Re.Platform;
 using Re.Product;
 
 namespace Re.Module.Library;
 
-/// <summary>Resolves and runs a supervised local game inside the background daemon. The operation
-/// owns the process tree, turns cancellation into a stop, records exit and playtime, and releases
-/// the per-game launch lock in every terminal path.</summary>
+/// <summary>Resolves and runs a supervised local game inside the background daemon. With a
+/// host-provided process-session seam the game is a durable session: the operation returns once
+/// the process starts, and the record, play tracker and process ledger own the rest of its life.
+/// An older host without the seam keeps the direct, in-operation process tree as a fallback.</summary>
 internal sealed class LibrarySessionSupervisor(
     LibraryRepository repository,
     LibrarySessionRepository sessions,
+    IProcessSessions? processSessions = null,
     IPlayTracker? playTracker = null)
 {
     internal async Task<SubmitResolution> ResolveAsync(
@@ -43,7 +46,19 @@ internal sealed class LibrarySessionSupervisor(
                 operationId, game.Id, game.Name, profile, spec, progress, token)));
     }
 
-    private async Task<OperationTerminal> RunAsync(
+    private Task<OperationTerminal> RunAsync(
+        string operationId,
+        string gameId,
+        string gameName,
+        LocalLaunchProfile profile,
+        LocalLaunchSpec spec,
+        IProgress<OperationProgress> progress,
+        CancellationToken ct) =>
+        processSessions is null
+            ? RunDirectAsync(operationId, gameId, gameName, profile, spec, progress, ct)
+            : RunDetachedAsync(operationId, gameId, gameName, profile, spec, progress, ct);
+
+    private async Task<OperationTerminal> RunDetachedAsync(
         string operationId,
         string gameId,
         string gameName,
@@ -53,26 +68,67 @@ internal sealed class LibrarySessionSupervisor(
         CancellationToken ct)
     {
         var startedAt = DateTimeOffset.UtcNow;
-        var session = new LocalSession(
-            operationId,
-            gameId,
-            profile.Id,
-            profile.Name,
-            spec.Display,
-            LocalSessionStates.Starting,
-            null,
-            null,
-            startedAt,
-            null,
-            null,
-            0,
-            null);
+        var session = NewSession(operationId, gameId, profile, spec, startedAt);
         if (!await sessions.TryBeginAsync(session, ct).ConfigureAwait(false))
+            return AlreadyRunning(gameId);
+
+        IProcessSession process;
+        try
         {
-            return new OperationTerminal(
-                OperationStatus.Failed,
-                $"A launch is already running for '{gameId}'.");
+            process = await processSessions!
+                .StartAsync(ProcessSpec(spec), ct)
+                .ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            return await FinishAsync(
+                session, LocalSessionStates.Stopped, null, "Stopped by request.",
+                startedAt, started: false, play: null, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return await FinishAsync(
+                session, LocalSessionStates.Failed, null, exception.Message,
+                startedAt, started: false, play: null, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+
+        if (process.ProcessId is not { } pid)
+        {
+            var outcome = await process.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            return await FinishAsync(
+                session,
+                LocalSessionStates.Failed,
+                outcome.ExitCode,
+                outcome.Error ?? "The operating system did not start the game process.",
+                startedAt,
+                started: false,
+                play: null,
+                CancellationToken.None).ConfigureAwait(false);
+        }
+
+        var processStartedAt = TryStartTime(pid);
+        var (_, _, warning) = await MarkRunningAsync(
+            session, gameName, pid, process.Id, processStartedAt, startedAt, progress)
+            .ConfigureAwait(false);
+        return new OperationTerminal(
+            OperationStatus.Succeeded, DescribeRunning(pid, warning));
+    }
+
+    private async Task<OperationTerminal> RunDirectAsync(
+        string operationId,
+        string gameId,
+        string gameName,
+        LocalLaunchProfile profile,
+        LocalLaunchSpec spec,
+        IProgress<OperationProgress> progress,
+        CancellationToken ct)
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var session = NewSession(operationId, gameId, profile, spec, startedAt);
+        if (!await sessions.TryBeginAsync(session, ct).ConfigureAwait(false))
+            return AlreadyRunning(gameId);
 
         Process? process = null;
         var started = false;
@@ -92,32 +148,15 @@ internal sealed class LibrarySessionSupervisor(
             }
 
             started = true;
-            var processStartedAt = TryStartTime(process);
-            session = session with
-            {
-                State = LocalSessionStates.Running,
-                ProcessId = process.Id,
-                ProcessStartedAt = processStartedAt,
-            };
-            await sessions.UpdateAsync(operationId, _ => session, ct).ConfigureAwait(false);
-            play = await BeginPlayAsync(
-                operationId, gameId, gameName, profile, process, processStartedAt, startedAt, ct)
-                .ConfigureAwait(false);
-            var launchWarning = await SaveLaunchStartAsync(
-                gameId, startedAt, ct).ConfigureAwait(false);
-
-            progress.Report(new OperationProgress(
-                operationId,
-                OperationStatus.Running,
-                "running",
-                "Playing " + profile.Name,
-                0,
-                0,
-                0,
-                0,
-                0,
-                $"pid {process.Id}",
-                launchWarning));
+            var processStartedAt = TryStartTime(process.Id);
+            (session, play, _) = await MarkRunningAsync(
+                session,
+                gameName,
+                process.Id,
+                processSessionId: null,
+                processStartedAt,
+                startedAt,
+                progress).ConfigureAwait(false);
 
             try
             {
@@ -163,12 +202,62 @@ internal sealed class LibrarySessionSupervisor(
             .ConfigureAwait(false);
     }
 
+    private async Task<(LocalSession Session, PlaySession? Play, string? Warning)> MarkRunningAsync(
+        LocalSession session,
+        string gameName,
+        int processId,
+        string? processSessionId,
+        DateTimeOffset? processStartedAt,
+        DateTimeOffset startedAt,
+        IProgress<OperationProgress> progress)
+    {
+        var running = session with
+        {
+            State = LocalSessionStates.Running,
+            ProcessId = processId,
+            ProcessStartedAt = processStartedAt,
+            ProcessSessionId = processSessionId,
+        };
+        // The process exists now; durable tracking must not lose it because the operation's token
+        // was cancelled at the same moment.
+        await sessions
+            .UpdateAsync(session.Id, _ => running, CancellationToken.None)
+            .ConfigureAwait(false);
+        var play = await BeginPlayAsync(
+            session.Id,
+            session.GameId,
+            gameName,
+            session.ProfileId,
+            session.ProfileName,
+            processId,
+            processStartedAt,
+            startedAt,
+            CancellationToken.None).ConfigureAwait(false);
+        var warning = await SaveLaunchStartAsync(session.GameId, startedAt, CancellationToken.None)
+            .ConfigureAwait(false);
+
+        progress.Report(new OperationProgress(
+            session.Id,
+            OperationStatus.Running,
+            "running",
+            "Playing " + session.ProfileName,
+            0,
+            0,
+            0,
+            0,
+            0,
+            $"pid {processId}",
+            warning));
+        return (running, play, warning);
+    }
+
     private async Task<PlaySession?> BeginPlayAsync(
         string operationId,
         string gameId,
         string gameName,
-        LocalLaunchProfile profile,
-        Process process,
+        string profileId,
+        string profileName,
+        int processId,
         DateTimeOffset? processStartedAt,
         DateTimeOffset startedAt,
         CancellationToken ct)
@@ -182,11 +271,11 @@ internal sealed class LibrarySessionSupervisor(
                     "library:" + gameId,
                     gameName,
                     SessionId: operationId,
-                    InstanceId: profile.Id,
-                    InstanceName: profile.Name,
+                    InstanceId: profileId,
+                    InstanceName: profileName,
                     Source: PlaySessionSources.Library,
-                    Tracking: PlayTrackingModes.Supervised,
-                    ProcessId: process.Id,
+                    Tracking: PlayTrackingModes.Detached,
+                    ProcessId: processId,
                     ProcessStartedAt: processStartedAt,
                     StartedAt: startedAt),
                 ct).ConfigureAwait(false);
@@ -218,8 +307,8 @@ internal sealed class LibrarySessionSupervisor(
             PlaytimeSeconds = playtime,
             Error = error,
         };
-        await sessions.FinishAsync(final, ct).ConfigureAwait(false);
-        if (play is not null)
+        var transitioned = await sessions.FinishAsync(final, ct).ConfigureAwait(false) is not null;
+        if (transitioned && play is not null)
         {
             try
             {
@@ -246,7 +335,7 @@ internal sealed class LibrarySessionSupervisor(
             }
         }
 
-        if (started)
+        if (transitioned && started)
         {
             try
             {
@@ -297,15 +386,54 @@ internal sealed class LibrarySessionSupervisor(
         }
     }
 
-    private static DateTimeOffset? TryStartTime(Process process)
+    private static LocalSession NewSession(
+        string operationId,
+        string gameId,
+        LocalLaunchProfile profile,
+        LocalLaunchSpec spec,
+        DateTimeOffset startedAt) =>
+        new(
+            operationId,
+            gameId,
+            profile.Id,
+            profile.Name,
+            spec.Display,
+            LocalSessionStates.Starting,
+            null,
+            null,
+            startedAt,
+            null,
+            null,
+            0,
+            null);
+
+    private static ProcessSessionSpec ProcessSpec(LocalLaunchSpec spec) =>
+        new(
+            spec.Program,
+            spec.Arguments,
+            string.IsNullOrWhiteSpace(spec.WorkingDirectory)
+                ? Environment.CurrentDirectory
+                : spec.WorkingDirectory,
+            spec.Environment);
+
+    private static OperationTerminal AlreadyRunning(string gameId) =>
+        new(OperationStatus.Failed, $"A launch is already running for '{gameId}'.");
+
+    private static string DescribeRunning(int pid, string? warning) =>
+        warning is null
+            ? $"The game is running (pid {pid})."
+            : $"The game is running (pid {pid}). {warning}";
+
+    private static DateTimeOffset? TryStartTime(int processId)
     {
         try
         {
+            using var process = Process.GetProcessById(processId);
             return process.StartTime.ToUniversalTime();
         }
         catch (Exception exception) when (exception is
-            InvalidOperationException or System.ComponentModel.Win32Exception
-            or NotSupportedException)
+            ArgumentException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or NotSupportedException)
         {
             return null;
         }

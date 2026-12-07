@@ -6,7 +6,8 @@ namespace Re.Module.Netplay;
 
 /// <summary>One daemon-hosted or foreground netplay session. The record is deliberately a small
 /// local capability index: it carries the invite code or local address so a later `party status`
-/// can show it without keeping a module process alive.</summary>
+/// can show it without keeping a module process alive. A background record also names the durable
+/// process session, so status and leave work after the daemon operation is gone.</summary>
 internal sealed record PartySessionRecord(
     string SessionId,
     string Role,
@@ -19,7 +20,9 @@ internal sealed record PartySessionRecord(
     DateTimeOffset StartedAt,
     DateTimeOffset ExpiresAt,
     string Status,
-    string? Error);
+    string? Error,
+    string? ProcessSessionId = null,
+    int? ProcessId = null);
 
 /// <summary>Atomic per-session records under the user's data root. Invite codes are capabilities,
 /// so the directory is private on Unix and every write is a temp-file rename. A record is an

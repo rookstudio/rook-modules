@@ -129,12 +129,43 @@ public sealed class NetplayOperationsTests
             var sidecar = new RookNetProcess(
                 new FakeSessions(session),
                 new RookNetBinary(new FakeEnvironment(binaryPath)));
-            var host = sidecar.HostAsync(25565, null, "token", TimeSpan.FromMinutes(1), cts.Token);
+            var host = sidecar.HostAsync(25565, null, "token", TimeSpan.FromMinutes(1), true, cts.Token);
             cts.CancelAfter(TimeSpan.FromMilliseconds(50));
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host);
 
             session.StopCalls.Should().BeGreaterThan(0);
+        }
+        finally
+        {
+            File.Delete(binaryPath);
+        }
+    }
+
+    [Fact]
+    public async Task Host_WatchParentControlsTheParentPidEnvironment()
+    {
+        var binaryPath = Path.Combine(
+            Path.GetTempPath(), "rook-net-test-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(binaryPath, string.Empty);
+        try
+        {
+            var session = new ReadySession();
+            var sessions = new CapturingSessions(session);
+            var sidecar = new RookNetProcess(
+                sessions,
+                new RookNetBinary(new FakeEnvironment(binaryPath)));
+
+            var detached = await sidecar.HostAsync(
+                25565, null, "token", TimeSpan.FromMinutes(1), watchParent: false,
+                CancellationToken.None);
+            detached.Ready.EndpointTicket.Should().NotBeNull();
+            sessions.LastSpec!.Environment.Should().NotContainKey("ROOK_NET_PARENT_PID");
+
+            await sidecar.HostAsync(
+                25565, null, "token", TimeSpan.FromMinutes(1), watchParent: true,
+                CancellationToken.None);
+            sessions.LastSpec!.Environment.Should().ContainKey("ROOK_NET_PARENT_PID");
         }
         finally
         {
@@ -205,6 +236,7 @@ public sealed class NetplayOperationsTests
             int? udpPort,
             string token,
             TimeSpan lifetime,
+            bool watchParent,
             CancellationToken ct)
         {
             HostCalls++;
@@ -219,6 +251,7 @@ public sealed class NetplayOperationsTests
             ushort localPort,
             int? udpLocalPort,
             TimeSpan lifetime,
+            bool watchParent,
             CancellationToken ct)
         {
             LastUdpLocalPort = udpLocalPort;
@@ -263,6 +296,44 @@ public sealed class NetplayOperationsTests
     {
         public Task<IProcessSession> StartAsync(ProcessSessionSpec spec, CancellationToken ct = default) =>
             Task.FromResult(session);
+
+        public IReadOnlyList<IProcessSession> List() => [session];
+
+        public IProcessSession? Find(string id) => id == session.Id ? session : null;
+    }
+
+    private sealed class ReadySession : IProcessSession
+    {
+        public string Id => "ready-session";
+
+        public int? ProcessId => 4242;
+
+        public bool HasExited => false;
+
+        public int? ExitCode => null;
+
+        public string? OutputPath => null;
+
+        public Task<ProcessSessionResult> WaitAsync(CancellationToken ct = default) =>
+            Task.FromResult(new ProcessSessionResult(true, true, 0, null, TimeSpan.Zero));
+
+        public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<string> ReadOutputAsync(int maxChars = 64 * 1024, CancellationToken ct = default) =>
+            Task.FromResult("{\"event\":\"hosting\",\"ticket\":\"endpoint\"}");
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class CapturingSessions(IProcessSession session) : IProcessSessions
+    {
+        public ProcessSessionSpec? LastSpec { get; private set; }
+
+        public Task<IProcessSession> StartAsync(ProcessSessionSpec spec, CancellationToken ct = default)
+        {
+            LastSpec = spec;
+            return Task.FromResult(session);
+        }
 
         public IReadOnlyList<IProcessSession> List() => [session];
 

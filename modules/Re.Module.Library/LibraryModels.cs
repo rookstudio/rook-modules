@@ -289,8 +289,9 @@ public static class LocalSessionStates
     public const string Abandoned = "abandoned";
 }
 
-/// <summary>One supervised launch owned by the background daemon. The process id and start time
-/// make a recovered record verifiable instead of trusting a reused pid.</summary>
+/// <summary>One supervised launch owned by the background daemon. A durable process session is
+/// the primary handle and works after a daemon restart; the pid and start time remain a verified
+/// fallback for records written before the process-session ledger.</summary>
 public sealed record LocalSession(
     string Id,
     string GameId,
@@ -304,7 +305,8 @@ public sealed record LocalSession(
     DateTimeOffset? EndedAt,
     int? ExitCode,
     long PlaytimeSeconds,
-    string? Error);
+    string? Error,
+    string? ProcessSessionId = null);
 
 /// <summary>One session row for a running/history surface.</summary>
 public sealed record LibrarySessionView(

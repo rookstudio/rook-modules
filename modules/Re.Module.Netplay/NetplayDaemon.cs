@@ -3,8 +3,9 @@ using Re.Application.Operations;
 namespace Re.Module.Netplay;
 
 /// <summary>The daemon surface used by the netplay provider. The module submits a normal `rl party`
-/// command so the daemon owns the child process and its lifetime; status and leave only need the
-/// operation id, not a second netplay-specific daemon protocol.</summary>
+/// command so the daemon owns the command child; the child's sidecar is a durable process session.
+/// Status and leave resolve that session through the shared ledger, not a second netplay-specific
+/// daemon protocol.</summary>
 internal interface INetplayDaemon
 {
     bool IsConfigured { get; }

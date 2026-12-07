@@ -57,6 +57,7 @@ public sealed class NetplayModule : ILauncherModule
                 console,
                 paths is null ? null : new PartySessionStore(paths),
                 daemon,
-                hosted)));
+                hosted,
+                sessions)));
     }
 }

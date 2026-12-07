@@ -80,8 +80,11 @@ rl party leave SESSION                                       # cancel and remove
 
 Without `--background`, `rl party host` prints the code and stays in the foreground; `join
 --launch` starts the selected instance at the local proxy address. `--background` submits an
-ordinary daemon command session, so the CLI or desktop can exit while the tunnel remains alive;
-status and leave use the same daemon operation and a private local session record. Host discovery
+ordinary daemon command session, and the session record names the durable `rook-net` process
+session and pid: the CLI, the desktop and a daemon restart no longer bound the tunnel. It stays
+alive until its TTL or `rl party leave`, which stops it by that session id; `rl party status`
+reports a live sidecar as running even when the daemon operation is gone. The foreground command
+keeps its parent-death watcher, so Ctrl+C still stops the sidecar. Host discovery
 reads Minecraft's LAN beacon and, when multicast cannot loop back, status-pings local TCP listeners
 for the integrated server. Without `--launch`, `join` prints the address to enter manually. UDP is
 carried as framed flows beside TCP; a game that uses both can pass both ports.
@@ -239,12 +242,14 @@ A game owns one or more named launch profiles. The first profile is the default;
 default profile for readiness, so a large library does not probing every named profile; `--limit`
 bounds the returned rows while `total` keeps the match count.
 
-A normal `rl library play` submits a supervised launch to the background daemon:
-the daemon owns the process, records its exit code and playtime, and releases the per-game launch
-lock when it ends. Start the daemon first. `--background` returns immediately after the submit;
-`rl attach <operation>` follows it, and `rl library running` / `rl library sessions` show live and
-retained sessions. `--untracked` is the explicit one-shot fallback: it starts outside the daemon
-and therefore cannot report exit or playtime.
+A normal `rl library play` submits a supervised launch to the background daemon. The daemon
+starts the game as a durable process session and returns once the process is running; the session
+record carries that process-session id and pid, and the play tracker is detached. Exit code,
+playtime and the per-game launch lock are settled when `rl library running` or `rl library
+sessions` reconciles the record, including after a daemon restart. `--background` returns after
+the submit. `rl library stop` stops the recorded process by its session id even when the original
+daemon operation no longer exists. `--untracked` is the explicit one-shot fallback: it starts
+outside the daemon and therefore cannot report exit or playtime.
 
 ```bash
 rl daemon start

@@ -1,4 +1,5 @@
 using Re.Module.Sdk;
+using Re.Product;
 using Re.Steam;
 
 [assembly: LauncherModuleContract(ModuleContract.Version)]
@@ -39,11 +40,22 @@ public sealed class SteamModule : ILauncherModule
         var client = environment is null ? null : new SteamClient(environment);
         var catalog = new SteamCatalog(environment, client, discovery);
 
-        // Each installed game is a home-screen card, not a second ecosystem. The cards carry the
-        // same local facts the status page reads and keep Steam as the external store that owns
-        // install, updates and launch.
-        foreach (var app in catalog.Games)
-            builder.AddGame(new SteamGameStatus(catalog, app.AppId));
+        // Each installed game is a home-screen card, not a second ecosystem. Steam owns the
+        // library, so the cards come from a provider that re-discovers it on a short TTL: an app
+        // installed or removed while the launcher runs appears on the next surface read. An older
+        // host that does not seed IGameStatusRegistry keeps the registration-time cards.
+        var registry = builder.Services.Find<IGameStatusRegistry>();
+        if (registry is not null)
+        {
+            registry.AddProvider(new SteamGameStatusProvider(
+                discoveryOptions,
+                time: builder.Services.Find<TimeProvider>()));
+        }
+        else
+        {
+            foreach (var app in catalog.Games)
+                builder.AddGame(new SteamGameStatus(catalog, app.AppId));
+        }
 
         builder.AddPlugin(SteamProductPlugin.Id, new SteamProductPlugin(catalog));
         builder.AddDoctorProbe(new SteamDoctorProbe(catalog));

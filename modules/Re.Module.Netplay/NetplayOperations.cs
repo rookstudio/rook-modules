@@ -7,15 +7,17 @@ namespace Re.Module.Netplay;
 
 /// <summary>Maps the `party` command inputs to one sidecar session. It owns ticket validation,
 /// consent, lifetime bounds, daemon submission and the result shape; the sidecar owns the tunnel.
-/// A daemon-hosted child is an ordinary `rl party ... --background` command, so the daemon's process
-/// supervisor is the only owner of the long-lived process.</summary>
+/// A daemon-hosted child is an ordinary `rl party ... --background` command. Its sidecar is a
+/// durable process session: the record names the session id and pid, so status and leave work
+/// after the daemon operation (and the command child) is gone.</summary>
 internal sealed class NetplayOperations(
     IRookNetProcess process,
     NetplayGameRegistry games,
     INetplayConsole console,
     PartySessionStore? sessions = null,
     INetplayDaemon? daemon = null,
-    bool daemonHosted = false) : IPartyOperations
+    bool daemonHosted = false,
+    IProcessSessions? processes = null) : IPartyOperations
 {
     private const int MinimumTtlSeconds = 60;
     private const int MaximumTtlSeconds = 24 * 60 * 60;
@@ -376,6 +378,7 @@ internal sealed class NetplayOperations(
                     udpPort > 0 ? udpPort : null,
                     token,
                     lifetime,
+                    watchParent: !daemonHosted,
                     ct)
                 .ConfigureAwait(false);
         }
@@ -420,14 +423,16 @@ internal sealed class NetplayOperations(
                 DateTimeOffset.UtcNow,
                 expires,
                 "running",
-                null));
+                null,
+                session.Id,
+                session.ProcessId));
         }
 
-        await using var sessionLease = session;
+        await using var sessionLease = daemonHosted ? null : session;
         try
         {
             return await FinishAsync(
-                session, ct,
+                session, ct, daemonHosted,
                 [
                     new ResultField("Session", sessionId),
                     new ResultField("Game", input.Game),
@@ -440,7 +445,7 @@ internal sealed class NetplayOperations(
         }
         finally
         {
-            if (sessions is not null && input.SessionId is not null)
+            if (!daemonHosted && sessions is not null && input.SessionId is not null)
                 sessions.Remove(sessionId);
         }
     }
@@ -496,6 +501,7 @@ internal sealed class NetplayOperations(
                     (ushort)input.LocalPort,
                     udp ? input.UdpLocalPort : null,
                     lifetime,
+                    watchParent: !daemonHosted,
                     ct)
                 .ConfigureAwait(false);
         }
@@ -504,7 +510,7 @@ internal sealed class NetplayOperations(
             return ProductCommandResult.Failure(exception.Message);
         }
 
-        await using var sessionLease = session;
+        await using var sessionLease = daemonHosted ? null : session;
         var tcpPort = ready.LocalPort;
         var udpPort = ready.UdpLocalPort;
         var needsTcp = invite.Protocol != "udp";
@@ -572,12 +578,14 @@ internal sealed class NetplayOperations(
                 DateTimeOffset.UtcNow,
                 invite.ExpiresAt,
                 "running",
-                null));
+                null,
+                session.Id,
+                session.ProcessId));
         }
         try
         {
             return await FinishAsync(
-                session, ct,
+                session, ct, daemonHosted,
                 [
                     new ResultField("Address", address),
                     new ResultField("LocalPort", localPort.ToString(
@@ -591,9 +599,27 @@ internal sealed class NetplayOperations(
         }
         finally
         {
-            if (sessions is not null && input.SessionId is not null)
+            if (!daemonHosted && sessions is not null && input.SessionId is not null)
                 sessions.Remove(sessionId);
         }
+    }
+
+    private string ResolveStatus(
+        PartySessionRecord record,
+        IReadOnlyDictionary<string, string> daemonStatuses)
+    {
+        if (record.Error is { Length: > 0 })
+            return "failed";
+        if (processes is not null && !string.IsNullOrWhiteSpace(record.ProcessSessionId))
+        {
+            // The durable sidecar wins over a missing daemon operation.
+            var process = processes.Find(record.ProcessSessionId);
+            return process is { HasExited: false } ? "running" : "not-running";
+        }
+
+        return daemonStatuses.TryGetValue(record.OperationId, out var status)
+            ? status.ToLowerInvariant()
+            : "not-running";
     }
 
     private async Task<ProductCommandResult> StatusAsync(CancellationToken ct)
@@ -615,11 +641,7 @@ internal sealed class NetplayOperations(
             record.Port,
             record.UdpPort,
             record.ExpiresAt.ToString("O"),
-            record.Error is { Length: > 0 }
-                ? "failed"
-                : statuses.TryGetValue(record.OperationId, out var status)
-                    ? status.ToLowerInvariant()
-                    : "not-running",
+            ResolveStatus(record, statuses),
             record.Error)).ToArray();
         var fields = new List<ResultField>
         {
@@ -663,10 +685,28 @@ internal sealed class NetplayOperations(
         var cleared = 0;
         foreach (var record in selected)
         {
+            var stoppedProcess = false;
+            if (!string.IsNullOrWhiteSpace(record.ProcessSessionId) && processes is not null)
+            {
+                try
+                {
+                    var process = processes.Find(record.ProcessSessionId);
+                    if (process is { HasExited: false })
+                    {
+                        await process.StopAsync(CancellationToken.None).ConfigureAwait(false);
+                        stoppedProcess = true;
+                    }
+                }
+                catch (Exception)
+                {
+                    // Best effort: a failed stop must not keep the record or block the daemon cancel.
+                }
+            }
+
             var canceled = daemon is { IsConfigured: true }
                 && await daemon.CancelAsync(record.OperationId, ct).ConfigureAwait(false);
             sessions.Remove(record.SessionId);
-            if (canceled || record.Status != "running")
+            if (stoppedProcess || canceled || record.Status != "running")
                 stopped++;
             else
                 cleared++;
@@ -685,6 +725,7 @@ internal sealed class NetplayOperations(
     private static async Task<ProductCommandResult> FinishAsync(
         IProcessSession session,
         CancellationToken ct,
+        bool keepRunning,
         IReadOnlyList<ResultField> fields)
     {
         try
@@ -700,9 +741,13 @@ internal sealed class NetplayOperations(
         }
         catch (OperationCanceledException)
         {
-            await session.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            // A daemon-hosted sidecar is a durable session; its command child going away must not
+            // stop it. A foreground sidecar still stops with Ctrl+C.
+            if (!keepRunning)
+                await session.StopAsync(CancellationToken.None).ConfigureAwait(false);
             return new ProductCommandResult(
-                true, [.. fields, new ResultField("Status", "stopped")]);
+                true,
+                [.. fields, new ResultField("Status", keepRunning ? "running" : "stopped")]);
         }
     }
 

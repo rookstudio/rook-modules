@@ -12,6 +12,7 @@ using Re.Application;
 using Re.Application.Operations;
 using Re.Module.Sdk;
 using Re.Module.Testing;
+using Re.Platform;
 using Re.Platform.Local;
 using Re.Product;
 using Re.Testing;
@@ -74,6 +75,19 @@ public sealed class LibraryModuleTests
                 "re.product/library.remove",
             ]);
         new LibraryModule().Groups.Should().ContainSingle().Which.Rank.Should().Be(35);
+    }
+
+    [Fact]
+    public void ConformanceDoesNotRequireTheProcessSessionSeam()
+    {
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+
+        services.Find<IProcessSessions>().Should().BeNull();
+        var report = ModuleConformance.Inspect(new LibraryModule(), services, ModuleKind.Extension);
+
+        report.IsValid.Should().BeTrue(
+            string.Join("; ", report.Issues.Select(issue => issue.Message)));
     }
 
     [Fact]
@@ -193,7 +207,7 @@ public sealed class LibraryModuleTests
 
         await using var host = await StartAsync(services);
 
-        var game = host.Games.Should().ContainSingle().Subject;
+        var game = (await host.ListGamesAsync()).Should().ContainSingle().Subject;
         game.Id.Should().Be("library:demo");
         game.DisplayName.Should().Be("Demo");
         var state = await game.InspectAsync();
@@ -204,6 +218,28 @@ public sealed class LibraryModuleTests
         state.Next.Should().Be("rl library play demo --allow-launch");
         state.Image.Should().NotBeNull();
         state.Image!.Source.Should().Be(logo);
+    }
+
+    [Fact]
+    public async Task CardsFollowTheLibraryWithoutAReload()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+
+        (await host.ListGamesAsync()).Should().BeEmpty();
+
+        var add = await host.RunAsync(
+            "--json", "library", "add", "late", "--name", "Late",
+            "--executable", "/bin/true");
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var added = await host.ListGamesAsync();
+        added.Should().ContainSingle().Which.Id.Should().Be("library:late");
+
+        var remove = await host.RunAsync("library", "remove", "late", "--yes");
+        remove.Succeeded.Should().BeTrue(remove.StandardOutput + remove.StandardError);
+
+        (await host.ListGamesAsync()).Should().BeEmpty(
+            "the repository is re-read, so a removed recipe drops its card immediately");
     }
 
     [Fact]
@@ -2009,7 +2045,7 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
-    public async Task SupervisorRecordsExitLaunchCountAndPlaytime()
+    public async Task SupervisorStartsADetachedProcessAndRecordsTheDurableSession()
     {
         var store = new InMemoryStore();
         var games = new LibraryRepository(store);
@@ -2021,8 +2057,11 @@ public sealed class LibraryModuleTests
                 new LocalLaunchProfile(
                     "default", "Default", "/bin/true", IsDefault: true),
             ]));
-        var sessions = new LibrarySessionRepository(store);
-        var supervisor = new LibrarySessionSupervisor(games, sessions);
+        var process = new FakeSession("proc-demo") { HasExited = false, ProcessId = 4242 };
+        var processes = new FakeProcesses(process);
+        var play = new FakePlayTracker();
+        var sessions = new LibrarySessionRepository(store, processes, play, games);
+        var supervisor = new LibrarySessionSupervisor(games, sessions, processes, play);
 
         var resolution = await supervisor.ResolveAsync(
             new DaemonRequest(
@@ -2033,17 +2072,207 @@ public sealed class LibraryModuleTests
             new Progress<OperationProgress>(_ => { }), CancellationToken.None);
 
         terminal.Status.Should().Be(OperationStatus.Succeeded);
+        terminal.Summary.Should().Contain("running").And.Contain("4242");
         var session = (await sessions.ListAsync()).Should().ContainSingle().Subject;
-        session.State.Should().Be(LocalSessionStates.Exited);
-        session.ExitCode.Should().Be(0);
+        session.State.Should().Be(LocalSessionStates.Running);
+        session.ProcessSessionId.Should().Be("proc-demo");
+        session.ProcessId.Should().Be(4242);
+        processes.LastSpec.Should().NotBeNull();
+        processes.LastSpec!.Executable.Should().Be("/bin/true");
+        play.Begins.Should().ContainSingle()
+            .Which.Tracking.Should().Be(PlayTrackingModes.Detached);
         var stored = (await games.GetAsync("demo"))!;
         stored.LaunchCount.Should().Be(1);
         stored.LastLaunchedAt.Should().NotBeNull();
-        stored.PlaytimeSeconds.Should().BeGreaterThanOrEqualTo(0);
     }
 
     [Fact]
-    public async Task SupervisorCancellationStopsProcessAndRecordsStopped()
+    public async Task ReconcileKeepsALiveDurableSessionRunning()
+    {
+        var store = new InMemoryStore();
+        var games = new LibraryRepository(store);
+        await games.SaveAsync(new LocalGame(
+            "demo",
+            "Demo",
+            Profiles:
+            [
+                new LocalLaunchProfile(
+                    "default", "Default", "/bin/true", IsDefault: true),
+            ]));
+        var process = new FakeSession("proc-demo") { HasExited = false };
+        var processes = new FakeProcesses(process);
+        var play = new FakePlayTracker();
+        var sessions = new LibrarySessionRepository(store, processes, play, games);
+        var supervisor = new LibrarySessionSupervisor(games, sessions, processes, play);
+        var resolution = await supervisor.ResolveAsync(
+            new DaemonRequest(
+                DaemonProtocol.Submit, Kind: "library.play", Target: "demo"),
+            CancellationToken.None);
+        await resolution.Spec!.Run(
+            new Progress<OperationProgress>(_ => { }), CancellationToken.None);
+
+        var reconciled = await sessions.ReconcileAsync();
+
+        reconciled.Should().ContainSingle()
+            .Which.State.Should().Be(LocalSessionStates.Running);
+        play.Finishes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReconcileFinishesAGoneDurableSessionPlayAndTheLaunchLock()
+    {
+        var store = new InMemoryStore();
+        var games = new LibraryRepository(store);
+        await games.SaveAsync(new LocalGame(
+            "demo",
+            "Demo",
+            Profiles:
+            [
+                new LocalLaunchProfile(
+                    "default", "Default", "/bin/true", IsDefault: true),
+            ]));
+        var process = new FakeSession("proc-demo") { HasExited = false, ProcessId = 4242 };
+        var processes = new FakeProcesses(process);
+        var play = new FakePlayTracker();
+        var sessions = new LibrarySessionRepository(store, processes, play, games);
+        var supervisor = new LibrarySessionSupervisor(games, sessions, processes, play);
+        var resolution = await supervisor.ResolveAsync(
+            new DaemonRequest(
+                DaemonProtocol.Submit, Kind: "library.play", Target: "demo"),
+            CancellationToken.None);
+        await resolution.Spec!.Run(
+            new Progress<OperationProgress>(_ => { }), CancellationToken.None);
+
+        process.HasExited = true;
+        process.ExitCode = 0;
+        var reconciled = await sessions.ReconcileAsync();
+
+        var session = reconciled.Should().ContainSingle().Subject;
+        session.State.Should().Be(LocalSessionStates.Exited);
+        session.EndedAt.Should().NotBeNull();
+        session.ExitCode.Should().Be(0);
+        play.Finishes.Should().ContainSingle()
+            .Which.State.Should().Be(PlaySessionStates.Exited);
+
+        var replacement = new LocalSession(
+            "session-2", "demo", "default", "Default", "/bin/true",
+            LocalSessionStates.Starting, null, null, DateTimeOffset.UtcNow, null, null, 0, null);
+        (await sessions.TryBeginAsync(replacement)).Should().BeTrue();
+        var stored = (await games.GetAsync("demo"))!;
+        stored.PlaytimeSeconds.Should().BeGreaterThanOrEqualTo(0);
+
+        var playtime = stored.PlaytimeSeconds;
+        await sessions.ReconcileAsync();
+        play.Finishes.Should().ContainSingle();
+        (await games.GetAsync("demo"))!.PlaytimeSeconds.Should().Be(playtime);
+    }
+
+    [Fact]
+    public async Task ReconcileToleratesAnAlreadyFinishedPlaySession()
+    {
+        var store = new InMemoryStore();
+        var games = new LibraryRepository(store);
+        await games.SaveAsync(new LocalGame(
+            "demo",
+            "Demo",
+            Profiles:
+            [
+                new LocalLaunchProfile(
+                    "default", "Default", "/bin/true", IsDefault: true),
+            ]));
+        var process = new FakeSession("proc-demo") { HasExited = false };
+        var processes = new FakeProcesses(process);
+        var play = new FakePlayTracker { AlreadyFinished = true };
+        var sessions = new LibrarySessionRepository(store, processes, play, games);
+        var supervisor = new LibrarySessionSupervisor(games, sessions, processes, play);
+        var resolution = await supervisor.ResolveAsync(
+            new DaemonRequest(
+                DaemonProtocol.Submit, Kind: "library.play", Target: "demo"),
+            CancellationToken.None);
+        await resolution.Spec!.Run(
+            new Progress<OperationProgress>(_ => { }), CancellationToken.None);
+
+        process.HasExited = true;
+        var reconciled = await sessions.ReconcileAsync();
+
+        reconciled.Should().ContainSingle()
+            .Which.State.Should().Be(LocalSessionStates.Exited);
+        play.Finishes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task StopStopsTheDurableSessionAndFinishesTheRecordAndPlay()
+    {
+        var store = new InMemoryStore();
+        var games = new LibraryRepository(store);
+        await games.SaveAsync(new LocalGame(
+            "demo",
+            "Demo",
+            Profiles:
+            [
+                new LocalLaunchProfile(
+                    "default", "Default", "/bin/true", IsDefault: true),
+            ]));
+        var process = new FakeSession("proc-demo") { HasExited = false, ProcessId = 4242 };
+        var processes = new FakeProcesses(process);
+        var play = new FakePlayTracker();
+        var sessions = new LibrarySessionRepository(store, processes, play, games);
+        var supervisor = new LibrarySessionSupervisor(games, sessions, processes, play);
+        var resolution = await supervisor.ResolveAsync(
+            new DaemonRequest(
+                DaemonProtocol.Submit, Kind: "library.play", Target: "demo"),
+            CancellationToken.None);
+        await resolution.Spec!.Run(
+            new Progress<OperationProgress>(_ => { }), CancellationToken.None);
+        var running = (await sessions.ListAsync()).Should().ContainSingle().Subject;
+
+        var stopped = await sessions.StopAsync(running);
+
+        stopped.Should().BeTrue();
+        process.StopCalls.Should().BeGreaterThan(0);
+        var session = (await sessions.GetAsync(running.Id))!;
+        session.State.Should().Be(LocalSessionStates.Stopped);
+        session.EndedAt.Should().NotBeNull();
+        play.Finishes.Should().ContainSingle()
+            .Which.State.Should().Be(PlaySessionStates.Stopped);
+        var replacement = new LocalSession(
+            "session-2", "demo", "default", "Default", "/bin/true",
+            LocalSessionStates.Starting, null, null, DateTimeOffset.UtcNow, null, null, 0, null);
+        (await sessions.TryBeginAsync(replacement)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task StopWorksAfterTheDaemonOperationIsGone()
+    {
+        var store = new InMemoryStore();
+        var services = new ModuleServices();
+        services.Provide<IStore>(store);
+        var process = new FakeSession("proc-demo") { HasExited = false, ProcessId = 4242 };
+        var processes = new FakeProcesses(process);
+        services.Provide<IProcessSessions>(processes);
+        await using var host = await StartAsync(services);
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+
+        var games = new LibraryRepository(store);
+        var sessions = new LibrarySessionRepository(store, processes, games: games);
+        var started = DateTimeOffset.UtcNow;
+        var session = new LocalSession(
+            "session-1", "demo", "default", "Default", "/bin/true",
+            LocalSessionStates.Running, 4242, started, started, null, null, 0, null,
+            "proc-demo");
+        (await sessions.TryBeginAsync(session)).Should().BeTrue();
+
+        var stop = await host.RunAsync("library", "stop", "demo", "--yes");
+
+        stop.Succeeded.Should().BeTrue(stop.StandardOutput + stop.StandardError);
+        process.StopCalls.Should().BeGreaterThan(0);
+        (await sessions.GetAsync("session-1"))!.State.Should().Be(LocalSessionStates.Stopped);
+    }
+
+    [Fact]
+    public async Task SupervisorWithoutTheProcessSeamKeepsTheDirectLifetime()
     {
         var store = new InMemoryStore();
         var games = new LibraryRepository(store);
@@ -2580,6 +2809,122 @@ public sealed class LibraryModuleTests
     {
         using var document = JsonDocument.Parse(output.Trim());
         return document.RootElement.GetProperty("data").GetProperty("payload").Clone();
+    }
+
+    private sealed class FakeSession(string id) : IProcessSession
+    {
+        public string Id { get; } = id;
+
+        public int? ProcessId { get; set; } = 4242;
+
+        public bool HasExited { get; set; }
+
+        public int? ExitCode { get; set; }
+
+        public int StopCalls { get; private set; }
+
+        public string? OutputPath => null;
+
+        public Task<ProcessSessionResult> WaitAsync(CancellationToken ct = default) =>
+            Task.FromResult(new ProcessSessionResult(
+                true, ExitCode == 0, ExitCode, null, TimeSpan.Zero));
+
+        public Task StopAsync(CancellationToken ct = default)
+        {
+            StopCalls++;
+            HasExited = true;
+            ExitCode ??= 0;
+            return Task.CompletedTask;
+        }
+
+        public Task<string> ReadOutputAsync(int maxChars = 64 * 1024, CancellationToken ct = default) =>
+            Task.FromResult(string.Empty);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeProcesses(params IProcessSession[] sessions) : IProcessSessions
+    {
+        public ProcessSessionSpec? LastSpec { get; private set; }
+
+        public Task<IProcessSession> StartAsync(ProcessSessionSpec spec, CancellationToken ct = default)
+        {
+            LastSpec = spec;
+            return Task.FromResult(sessions[0]);
+        }
+
+        public IReadOnlyList<IProcessSession> List() => sessions;
+
+        public IProcessSession? Find(string id) =>
+            sessions.FirstOrDefault(session => session.Id == id);
+    }
+
+    private sealed class FakePlayTracker : IPlayTracker
+    {
+        private PlaySessionStart? _last;
+
+        public bool AlreadyFinished { get; init; }
+
+        public List<PlaySessionStart> Begins { get; } = [];
+
+        public List<PlaySessionFinish> Finishes { get; } = [];
+
+        public Task<PlaySession> BeginAsync(
+            PlaySessionStart start, CancellationToken ct = default)
+        {
+            Begins.Add(start);
+            _last = start;
+            return Task.FromResult(Session(
+                start.SessionId ?? "play", start, PlaySessionStates.Running));
+        }
+
+        public Task<PlaySession?> AttachProcessAsync(
+            string sessionId,
+            int processId,
+            DateTimeOffset? processStartedAt,
+            CancellationToken ct = default) =>
+            Task.FromResult<PlaySession?>(null);
+
+        public Task HeartbeatAsync(string sessionId, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task<PlaySession?> FinishAsync(
+            string sessionId, PlaySessionFinish finish, CancellationToken ct = default)
+        {
+            Finishes.Add(finish);
+            var start = _last ?? new PlaySessionStart("demo", "Demo");
+            return Task.FromResult<PlaySession?>(Session(
+                sessionId,
+                start,
+                AlreadyFinished ? PlaySessionStates.Exited : finish.State,
+                finish));
+        }
+
+        private static PlaySession Session(
+            string id,
+            PlaySessionStart start,
+            string state,
+            PlaySessionFinish? finish = null) =>
+            new(
+                id,
+                start.GameId,
+                start.GameName,
+                start.InstanceId,
+                start.InstanceName,
+                start.AccountId,
+                start.Version,
+                start.Loader,
+                start.Source,
+                start.Tracking,
+                state,
+                start.StartedAt ?? DateTimeOffset.UtcNow,
+                finish?.EndedAt,
+                (long)(finish?.Duration?.TotalSeconds ?? 0),
+                start.ProcessId,
+                start.ProcessStartedAt,
+                null,
+                finish?.ExitCode,
+                finish?.Error);
     }
 
     private sealed class StubHttpHandler(string body) : HttpMessageHandler

@@ -144,44 +144,29 @@ internal sealed partial class LibraryOperations
                 new("Sessions", running.Length.ToString(CultureInfo.InvariantCulture)),
                 new("Session", target.Id),
                 new("State", target.State),
-                new("Consent", "Re-run with --yes to request cancellation through the daemon."),
+                new("Consent", "Re-run with --yes to stop the recorded game process."),
                 new("Next", stopCommand),
             };
             return new RichProductResult(
                 true, previewFields, ProductPanel("Session stop preview", previewFields),
                 new LibrarySessionActionResult(
                     false, true, "stop", target.Id, id, target.State,
-                    "Cancellation is not requested yet.", null, stopCommand));
+                    "The stop is not requested yet.", null, stopCommand));
         }
 
-        if (daemon is null || !await daemon.IsRunningAsync(ct).ConfigureAwait(false))
-        {
-            return ProductCommandResult.Refusal(
-                LocalGameErrors.DaemonUnavailable,
-                "The daemon is not running, so a supervised session cannot be cancelled. "
-                + "Start it with 'rl daemon start'.");
-        }
-
+        // A daemon operation is only one owner. After a daemon restart the record's durable
+        // process session is the handle that can still stop the game.
+        var daemonAvailable = daemon is not null
+            && await daemon.IsRunningAsync(ct).ConfigureAwait(false);
         var failures = new List<string>();
-        var canceled = 0;
+        var stopped = 0;
         foreach (var session in running)
         {
-            if (await daemon.CancelAsync(session.Id, ct).ConfigureAwait(false))
+            var canceled = daemonAvailable
+                && await daemon!.CancelAsync(session.Id, ct).ConfigureAwait(false);
+            if (await sessions.StopAsync(session, ct).ConfigureAwait(false) || canceled)
             {
-                canceled++;
-                continue;
-            }
-
-            var current = await sessions.GetAsync(session.Id, ct).ConfigureAwait(false);
-            if (current is not null && !LibrarySessionProcess.IsAlive(current))
-            {
-                await sessions.FinishAsync(current with
-                {
-                    State = LocalSessionStates.Abandoned,
-                    EndedAt = DateTimeOffset.UtcNow,
-                    Error = "The process was already gone when stop was requested.",
-                }, ct).ConfigureAwait(false);
-                canceled++;
+                stopped++;
                 continue;
             }
 
@@ -193,7 +178,7 @@ internal sealed partial class LibraryOperations
             new("Action", "stop"),
             new("Game", game.Name),
             new("Requested", running.Length.ToString(CultureInfo.InvariantCulture)),
-            new("Cancelled", canceled.ToString(CultureInfo.InvariantCulture)),
+            new("Stopped", stopped.ToString(CultureInfo.InvariantCulture)),
             new("Next", "rl library running"),
         };
         if (failures.Count > 0)
@@ -202,8 +187,8 @@ internal sealed partial class LibraryOperations
         var payload = new LibrarySessionActionResult(
             accepted, false, "stop", target.Id, id, target.State,
             accepted
-                ? "Cancellation was requested through the daemon."
-                : "Some sessions could not be cancelled.",
+                ? "The recorded game process was stopped."
+                : "Some sessions could not be stopped.",
             accepted ? null : LocalGameErrors.SessionNotRunning,
             "rl library running");
         return new RichProductResult(

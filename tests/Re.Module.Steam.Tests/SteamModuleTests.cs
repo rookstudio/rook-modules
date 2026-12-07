@@ -109,9 +109,9 @@ public sealed class SteamModuleTests : IDisposable
             steamRoot, 228980, "Steamworks Common Redistributables", "Steamworks Shared");
         await using var host = await StartAsync(steamRoot);
 
-        host.Games.Select(game => game.Id).Should().BeEquivalentTo(
+        (await host.ListGamesAsync()).Select(game => game.Id).Should().BeEquivalentTo(
             ["steam:105600", "steam:1281930"]);
-        var terraria = host.Games.Single(game => game.Id == "steam:105600");
+        var terraria = (await host.ListGamesAsync()).Single(game => game.Id == "steam:105600");
         var state = await terraria.InspectAsync();
 
         state.DisplayName.Should().Be("Terraria");
@@ -126,6 +126,35 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task LauncherCardsFollowTheSteamLibraryWithoutAReload()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        WriteInstalled(steamRoot, 9, "Proton Experimental", "Proton - Experimental");
+        var clock = new TestTimeProvider();
+        var services = new ModuleServices();
+        services.Provide<TimeProvider>(clock);
+
+        await using var host = await StartAsync(steamRoot, services);
+
+        // Tools are runtimes, not games: only the installed title is a card.
+        (await host.ListGamesAsync()).Select(game => game.Id).Should().Equal("steam:105600");
+
+        WriteInstalled(steamRoot, 620, "Portal 2", "Portal 2");
+        clock.Advance(SteamGameStatusProvider.RefreshInterval + TimeSpan.FromSeconds(1));
+
+        (await host.ListGamesAsync()).Select(game => game.Id).Should()
+            .BeEquivalentTo("steam:105600", "steam:620");
+
+        File.Delete(Path.Combine(steamRoot, "steamapps", "appmanifest_105600.acf"));
+        Directory.Delete(Path.Combine(steamRoot, "steamapps", "common", "Terraria"),
+            recursive: true);
+        clock.Advance(SteamGameStatusProvider.RefreshInterval + TimeSpan.FromSeconds(1));
+
+        (await host.ListGamesAsync()).Select(game => game.Id).Should().Equal("steam:620");
+    }
+
+    [Fact]
     public async Task UninstalledManifestsAreHiddenUnlessAllIsRequested()
     {
         var steamRoot = Path.Combine(_root, "steam");
@@ -134,7 +163,7 @@ public sealed class SteamModuleTests : IDisposable
             createDirectory: false);
         await using var host = await StartAsync(steamRoot);
 
-        host.Games.Select(game => game.Id).Should().Equal("steam:105600");
+        (await host.ListGamesAsync()).Select(game => game.Id).Should().Equal("steam:105600");
         (await host.RunAsync("steam", "list")).StandardOutput.Should()
             .Contain("Terraria").And.NotContain("Portal 2");
         (await host.RunAsync("--json", "steam", "list", "--all")).StandardOutput.Should()
@@ -150,7 +179,7 @@ public sealed class SteamModuleTests : IDisposable
             createDirectory: false);
         await using var host = await StartAsync(steamRoot);
 
-        var terraria = host.Games.Single(game => game.Id == "steam:105600");
+        var terraria = (await host.ListGamesAsync()).Single(game => game.Id == "steam:105600");
         var card = await terraria.InspectAsync();
         card.Ready.Should().BeTrue();
         card.InstallState.Should().Be(LauncherGameInstallState.UpdatePending);
@@ -175,7 +204,7 @@ public sealed class SteamModuleTests : IDisposable
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria", stateFlags: 32);
         await using var host = await StartAsync(steamRoot);
 
-        var card = await host.Games.Single().InspectAsync();
+        var card = await (await host.ListGamesAsync()).Single().InspectAsync();
         card.Ready.Should().BeFalse();
         card.InstallState.Should().Be(LauncherGameInstallState.FilesCorrupt);
         card.Next.Should().Be("rl steam install 105600 --allow-launch");
@@ -196,7 +225,7 @@ public sealed class SteamModuleTests : IDisposable
         File.WriteAllText(logo, "not a real image");
         await using var host = await StartAsync(steamRoot);
 
-        var state = await host.Games.Single().InspectAsync();
+        var state = await (await host.ListGamesAsync()).Single().InspectAsync();
 
         state.Image.Should().NotBeNull();
         state.Image!.Source.Should().Be(logo);
@@ -210,7 +239,7 @@ public sealed class SteamModuleTests : IDisposable
         WriteCompat(steamRoot, 105600, "GE-Proton", installed: false);
         await using var host = await StartAsync(steamRoot);
 
-        var state = await host.Games.Single().InspectAsync();
+        var state = await (await host.ListGamesAsync()).Single().InspectAsync();
 
         state.Ready.Should().BeFalse();
         state.Summary.Should().Contain("GE-Proton").And.Contain("not installed");
@@ -258,7 +287,7 @@ public sealed class SteamModuleTests : IDisposable
             steamRoot, "steamapps", "common", "SteamLinuxRuntime_sniper"));
         WriteCompat(steamRoot, 105600, "steamlinuxruntime_sniper", installed: false);
         await using var host = await StartAsync(steamRoot);
-        var state = await host.Games.Single().InspectAsync();
+        var state = await (await host.ListGamesAsync()).Single().InspectAsync();
         state.Ready.Should().BeTrue();
         state.Summary.Should().NotContain("not installed");
 
@@ -290,7 +319,7 @@ public sealed class SteamModuleTests : IDisposable
                 Configuration = flatpakOptions.Configuration,
                 Settings = ["RL_STEAM_ROOT", "RELIB_STEAM_ROOT", "RL_STEAM_HOME"],
             });
-        var flatpakState = await flatpakHost.Games.Single().InspectAsync();
+        var flatpakState = await (await flatpakHost.ListGamesAsync()).Single().InspectAsync();
         flatpakState.Ready.Should().BeTrue();
         flatpakState.Summary.Should().NotContain("not installed");
     }
@@ -356,11 +385,14 @@ public sealed class SteamModuleTests : IDisposable
             .And.Contain("rl steam install 620 --allow-launch");
     }
 
-    private async Task<ModuleTestHost> StartAsync(string steamRoot) =>
+    private async Task<ModuleTestHost> StartAsync(
+        string steamRoot,
+        ModuleServices? services = null) =>
         await ModuleTestHost.StartAsync(
             new SteamModule(),
             new ModuleTestHostOptions
             {
+                Services = services,
                 Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["RL_STEAM_ROOT"] = steamRoot,
