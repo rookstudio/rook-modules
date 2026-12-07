@@ -8,7 +8,8 @@ namespace Re.Module.Steam;
 /// <summary>One installed Steam app as a home-screen game. Steam owns install, updates and launch;
 /// the card reports that external-store relationship instead of pretending the launcher supervises
 /// them. The id is stable across launches: <c>steam:&lt;appid&gt;</c>.</summary>
-internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId) : IGameStatus
+internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
+    : IGameStatus, IExternalStoreGame
 {
     internal const string IdPrefix = "steam:";
 
@@ -24,6 +25,9 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId) : IGameS
 
     /// <inheritdoc />
     public string Id => IdPrefix + appId.ToString(CultureInfo.InvariantCulture);
+
+    /// <inheritdoc />
+    public string ExternalStore => "steam";
 
     /// <inheritdoc />
     public string DisplayName =>
