@@ -161,6 +161,18 @@ internal sealed class RecipeRuntime
     public string LayoutRoot(GamePack pack) =>
         Path.Combine(_paths.Data, pack.Game.StorageKey);
 
+    /// <summary>A cheap probe for the status projection: Steam already reports the app installed,
+    /// or this pack has a launcher layout from a loader/profile. It deliberately does not read
+    /// loader files or profiles; the full inspection follows only for packs that pass.</summary>
+    public bool HasLocalContent(GamePack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        if (Directory.Exists(LayoutRoot(pack)))
+            return true;
+        return pack.Game.Stores.Count > 0
+            && Discover(pack)?.FindApp(pack.Game.Stores[0].AppId) is { FullyInstalled: true };
+    }
+
     public LoaderLayout Layout(GamePack pack, SteamApp? app) => new(
         LayoutRoot(pack),
         string.IsNullOrWhiteSpace(app?.InstallDirectory) ? null : app.InstallDirectory);
@@ -436,11 +448,14 @@ internal sealed class RecipeGameStatusProvider(RecipeRuntime runtime) : IGameSta
 {
     public async Task<IReadOnlyList<IGameStatus>> ListAsync(CancellationToken ct = default)
     {
-        var games = new List<IGameStatus>(runtime.Packs.Count);
+        var games = new List<IGameStatus>();
         foreach (var pack in runtime.Packs)
         {
             ct.ThrowIfCancellationRequested();
-            games.Add(new RecipeGameStatus(runtime, pack));
+            // Status is an action list, not a catalogue: a pack with no Steam install and no
+            // launcher layout cannot have a next step yet. `rl recipe catalog` still lists it.
+            if (runtime.HasLocalContent(pack))
+                games.Add(new RecipeGameStatus(runtime, pack));
         }
         await Task.CompletedTask.ConfigureAwait(false);
         return games;

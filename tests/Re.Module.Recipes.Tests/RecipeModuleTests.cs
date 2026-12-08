@@ -47,6 +47,7 @@ public sealed class RecipeModuleTests
             list.StandardOutput.Should().Contain("R.E.P.O.");
             list.StandardOutput.Should().Contain("repo");
             host.GameStatuses.Revision.Should().BeGreaterThan(0);
+            (await host.GameStatuses.ListAsync()).Should().BeEmpty();
         }
         finally
         {
