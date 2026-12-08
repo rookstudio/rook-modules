@@ -4,6 +4,10 @@ This document records the production-signing state and the remaining gaps. The p
 register is in [game-packs.md](game-packs.md#14-gaps-register); this page tracks the cross-repository
 work needed to ship the one-runtime, data-pack architecture safely.
 
+This is an internal release-engineering plan, not a product-maturity claim. Project stage, platform
+support and version semantics are in
+[`rook/STATUS.md`](https://github.com/rookstudio/rook/blob/main/STATUS.md).
+
 ## Current state
 
 As of 2026-12-08, the existing official role keys were checked against the embedded anchors and
@@ -43,7 +47,7 @@ Severity is about shipping effectful game packs, not about the launcher starting
 | PR-3 | The pack downloader has pinned origins and archive identity checks. The generated supply is now pinned: `catalog/ecosystem.json` records the schema revision and document digest, `catalog/loaders.json` pins every loader archive by version and SHA-256, and `ecosystem-sync check` fails the gate when the committed packs/catalog/state do not match those inputs. A live upstream drift job that opens a refresh review before a release is still release-operation work. | Medium | family library, tooling | The pinned snapshot, pins and byte-for-byte gate check are in place; a scheduled upstream diff/notification is wired into release operations. |
 | PR-4 | Pack/profile migration parity is incomplete. The old compiled `repo`/`valheim` modules are gone, but the migration test that compares their keys, loader documents and profile layout has not been completed. | High | recipes, family library | A fixture from the old documents migrates to the same IDs, paths, enabled-mod set and loader state; duplicate game IDs are refused at composition. |
 | PR-5 | Key custody is a local filename convention. The role keys are not in an HSM, KMS or offline signing ceremony; CI secrets and rotation ownership are release-process work, not repository code. | High | release operations | Written custody policy, two-person release approval, offline backup and tested rotation/revocation runbook for all four roles. |
-| PR-6 | The registry release path has not been exercised end to end against the public branch. The local signed index is not the published GitHub/jsDelivr artifact. | High | rook-registry | A tagged registry release publishes immutable package assets and the signed index/revocations; a default client resolves and installs from the published URLs. |
+| PR-6 | A signed registry release is published on the `registry` branch (`registry-2026-12-08.1`), but the automated `registry-v*` workflow has not been exercised end to end; published releases used the manual `registry-YYYY-MM-DD.N` tag convention. | High | rook-registry | The automated tagged release publishes immutable package assets and the signed index/revocations; a default client resolves and installs from the published URLs. |
 | PR-7 | Windows and macOS are not proven for the complete flow. The local matrix covers Linux; Proton/Windows loader replacement, path casing and executable selection remain unverified. | High | any | Live install/update/loader/mods/launch smoke on Windows and macOS, plus a Proton prefix test, with recorded artifacts. |
 | PR-8 | Share/import surfaces remain local or deferred. Profile import ownership, share attachment allowlists and dynamic game-command bridging beyond `rl recipe` are not production-complete. | Medium | rook, recipes | Import refuses unowned paths; share attachments are config-only with seals; the dynamic bridge is either registered for official games or explicitly documented as out of scope. |
 | PR-9 | The production gate needs the signing keys to sign base modules and release sums. A normal developer gate stays unsigned by design; the release workflow is the only place the keys exist. | Medium | rook | CI-only signing policy is documented and enforced; a developer-machine gate cannot accidentally produce a release-looking artifact. |
@@ -133,7 +137,7 @@ Verification must use the embedded anchors, not a development key override:
 ```bash
 rl module registry verify --registry rook-registry/index.json
 RL_MODULE_TRUST_MODE=pinned rl module verify \
-  rook-registry/registries/recipes/packages/recipes-1.0.2.tar.gz
+  rook-registry/registries/recipes/packages/recipes-1.1.0.tar.gz
 RL_MODULE_TRUST_MODE=pinned rl --help   # bundled accounts/sharing must be `signed`
 ```
 
