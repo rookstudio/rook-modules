@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Re.GameFamilies.Thunderstore.Tests;
 
@@ -110,6 +111,29 @@ public sealed class ThunderstoreClientTests
             () => client.DownloadAsync(Fixtures.Version(), CancellationToken.None));
 
         Assert.Equal(ThunderstoreVerificationCodes.Identity, exception.Code);
+    }
+
+    [Fact]
+    public async Task AcceptsAThunderstoreManifestWithoutNamespace()
+    {
+        var manifest = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
+        {
+            ["name"] = "Pkg",
+            ["version_number"] = "1.0.0",
+        });
+        var archive = Fixtures.Zip(
+            ("manifest.json", manifest),
+            ("BepInEx/plugins/pkg.dll", new byte[] { 1, 2, 3 }));
+        using var handler = new FakeHandler(
+            _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(archive),
+            });
+        using var client = new ThunderstoreClient(Fixtures.Community(), handler);
+
+        var download = await client.DownloadAsync(Fixtures.Version(), CancellationToken.None);
+
+        Assert.Equal(archive, download.Bytes);
     }
 
     [Fact]

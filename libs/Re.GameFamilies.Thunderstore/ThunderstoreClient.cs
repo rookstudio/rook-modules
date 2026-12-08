@@ -440,8 +440,10 @@ public sealed class ThunderstoreClient : IThunderstoreClient, IDisposable
                 $"{version.FullVersion} has a malformed manifest.json.",
                 exception);
         }
+        // Thunderstore's manifest v1 carries name/version but not the authoritative namespace:
+        // the namespace is the upload path, and community reuploads of BepInEx keep the original
+        // owner in `namespace`. Require name and version, which the format does guarantee.
         if (document is null
-            || string.IsNullOrWhiteSpace(document.Namespace)
             || string.IsNullOrWhiteSpace(document.Name)
             || string.IsNullOrWhiteSpace(document.VersionNumber))
         {
@@ -449,14 +451,13 @@ public sealed class ThunderstoreClient : IThunderstoreClient, IDisposable
                 ThunderstoreVerificationCodes.Manifest,
                 $"{version.FullVersion} has an incomplete manifest.json.");
         }
-        if (!document.Namespace.Equals(version.Namespace, StringComparison.OrdinalIgnoreCase)
-            || !document.Name.Equals(version.Name, StringComparison.OrdinalIgnoreCase)
+        if (!document.Name.Equals(version.Name, StringComparison.OrdinalIgnoreCase)
             || !document.VersionNumber.Equals(version.Version, StringComparison.Ordinal))
         {
             throw new ThunderstoreVerificationException(
                 ThunderstoreVerificationCodes.Identity,
                 $"{version.FullVersion} archive manifest names "
-                + $"{document.Namespace}/{document.Name}@{document.VersionNumber}.");
+                + $"{document.Name}@{document.VersionNumber}.");
         }
     }
 
