@@ -15,9 +15,12 @@ and optional Discord Rich Presence:
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `recipes` — data-driven game packs for closed families of similar games (BepInEx +
   Thunderstore first). One extension loads signed packs and contributes live cards and
-  `rl recipe ...` commands. Effectful operations are enabled only for a signed module whose
-  embedded pack digest index matches every pack; `RL_RECIPE_EFFECTS=0` is a read-only opt-out.
-  The design and gap register are in [docs/game-packs.md](docs/game-packs.md).
+  `rl recipe ...` commands. The generated supply covers every Thunderstore game the family can
+  install (202 generated packs plus curated R.E.P.O. and Valheim) and lists all 412 games with
+  their support reason; `scripts/ecosystem-refresh.sh` refreshes it from the pinned schema and
+  `gate.sh` rejects a hand-edited or stale supply. Effectful operations are enabled only for a
+  signed module whose embedded pack digest index matches every pack; `RL_RECIPE_EFFECTS=0` is a
+  read-only opt-out. The design and gap register are in [docs/game-packs.md](docs/game-packs.md).
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
   recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
   read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
@@ -62,6 +65,7 @@ The game-pack runtime is published as the signed `recipes` registry entry:
 ```bash
 rl module registry install recipes
 rl recipe packs list
+rl recipe catalog valheim
 rl recipe status repo
 ```
 

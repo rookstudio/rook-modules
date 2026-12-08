@@ -79,6 +79,7 @@ public sealed class RecipeCommandSourceTests
             new ProductPaths("data", "config", "cache"),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             catalog,
+            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
             http,
             processes: null,
             allowEffects: false);

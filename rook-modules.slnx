@@ -29,6 +29,9 @@
     <Project Path="modules/Re.Module.Recipes/Re.Module.Recipes.csproj" />
   </Folder>
   <Folder Name="/src/" />
+  <Folder Name="/tools/">
+    <Project Path="tools/Re.Tool.EcosystemSync/Re.Tool.EcosystemSync.csproj" />
+  </Folder>
   <Folder Name="/src/Re.Accounts.ElyBy/">
     <Project Path="src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj" />
   </Folder>
@@ -44,5 +47,6 @@
     <Project Path="tests/Re.GameFamilies.BepInEx.Tests/Re.GameFamilies.BepInEx.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Thunderstore.Tests/Re.GameFamilies.Thunderstore.Tests.csproj" />
     <Project Path="tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj" />
+    <Project Path="tests/Re.Tool.EcosystemSync.Tests/Re.Tool.EcosystemSync.Tests.csproj" />
   </Folder>
 </Solution>

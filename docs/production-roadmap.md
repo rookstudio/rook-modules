@@ -40,7 +40,7 @@ Severity is about shipping effectful game packs, not about the launcher starting
 |---|---|---|---|---|
 | PR-1 | Embedded official packs are bound to `packs/index.json`; both are covered by the module signature. Separately shipped packs still lack an independently signed pack index and pack-level revocation at load. | High | rook-modules, rook | A signed pack index anchored outside the module and revocation state are verified before any separately shipped effectful pack is admitted. Embedded packs keep the current signed-index path. |
 | PR-2 | Filesystem containment is lexical plus no-symlink writers, not a kernel-enforced no-follow/seal model. Direct writes can still race a symlink replacement. | High | rook, family library | Every effectful write goes through a no-follow staging primitive; seals are applied before the final rename; adversarial symlink/TOCTOU tests pass on Linux and Windows. |
-| PR-3 | The pack downloader has pinned origins and archive identity checks, but no signed upstream manifest and no drift detector against a Thunderstore ecosystem snapshot. | High | family library, tooling | A pinned ecosystem snapshot and a CI drift check fail closed when upstream package metadata changes outside an approved refresh. |
+| PR-3 | The pack downloader has pinned origins and archive identity checks. The generated supply is now pinned: `catalog/ecosystem.json` records the schema revision and document digest, `catalog/loaders.json` pins every loader archive by version and SHA-256, and `ecosystem-sync check` fails the gate when the committed packs/catalog/state do not match those inputs. A live upstream drift job that opens a refresh review before a release is still release-operation work. | Medium | family library, tooling | The pinned snapshot, pins and byte-for-byte gate check are in place; a scheduled upstream diff/notification is wired into release operations. |
 | PR-4 | Pack/profile migration parity is incomplete. The old compiled `repo`/`valheim` modules are gone, but the migration test that compares their keys, loader documents and profile layout has not been completed. | High | recipes, family library | A fixture from the old documents migrates to the same IDs, paths, enabled-mod set and loader state; duplicate game IDs are refused at composition. |
 | PR-5 | Key custody is a local filename convention. The role keys are not in an HSM, KMS or offline signing ceremony; CI secrets and rotation ownership are release-process work, not repository code. | High | release operations | Written custody policy, two-person release approval, offline backup and tested rotation/revocation runbook for all four roles. |
 | PR-6 | The registry release path has not been exercised end to end against the public branch. The local signed index is not the published GitHub/jsDelivr artifact. | High | rook-registry | A tagged registry release publishes immutable package assets and the signed index/revocations; a default client resolves and installs from the published URLs. |
@@ -70,7 +70,9 @@ Done:
 
 ### P2 — effectful v1
 
-Close PR-1, PR-2, PR-3, PR-4 and PR-8. The pack runtime must not write or launch based only on
+The Thunderstore supply closed the tooling part of PR-3: `tools/Re.Tool.EcosystemSync` generates 202
+packs plus the 412-game catalog from the pinned schema, and `gate.sh` refuses a hand-edited or
+stale supply. Close PR-1, PR-2, the release-operations part of PR-3, PR-4 and PR-8. The pack runtime must not write or launch based only on
 `RL_RECIPE_EFFECTS`; the signed pack index and revocation state become the admission gate. The old
 `repo`/`valheim` fixture must prove migration parity before this phase is called done.
 

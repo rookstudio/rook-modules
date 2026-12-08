@@ -28,7 +28,7 @@ internal sealed record GamePack
     public PackSource Source { get; init; } = new();
     public PackLoader Loader { get; init; } = new();
     public PackProfile Profile { get; init; } = new();
-    public PackStorage Storage { get; init; } = new();
+    public PackStorage? Storage { get; init; }
     public PackLaunch Launch { get; init; } = new();
     public JsonElement? Share { get; init; }
     public JsonElement? Netplay { get; init; }
@@ -52,7 +52,7 @@ internal sealed record GamePack
     {
         var errors = new List<string>();
         if (Upstream is null || Requires is null || Game is null || Source is null
-            || Loader is null || Profile is null || Storage is null || Launch is null)
+            || Loader is null || Profile is null || Launch is null)
         {
             errors.Add("pack is missing one or more required sections");
             return errors;
@@ -125,12 +125,23 @@ internal sealed record GamePack
         }
         if (Profile.Primitive != "bepinex.content-profile")
             errors.Add($"profile.primitive '{Profile.Primitive}' is not supported");
-        if (Storage.Primitive != "unity.local-low")
-            errors.Add($"storage.primitive '{Storage.Primitive}' is not supported");
-        if (!IsFileStem(Storage.Company))
-            errors.Add($"storage.company '{Storage.Company}' is not a single path token");
-        if (!IsFileStem(Storage.Product))
-            errors.Add($"storage.product '{Storage.Product}' is not a single path token");
+        if (Storage is { } storage)
+        {
+            if (storage.Primitive != "unity.local-low")
+                errors.Add($"storage.primitive '{storage.Primitive}' is not supported");
+            if (!IsFileStem(storage.Company))
+                errors.Add($"storage.company '{storage.Company}' is not a single path token");
+            if (!IsFileStem(storage.Product))
+                errors.Add($"storage.product '{storage.Product}' is not a single path token");
+            if (Requires.Primitives is null
+                || !Requires.Primitives.Contains("unity.local-low", StringComparer.Ordinal))
+                errors.Add("storage requires the unity.local-low primitive");
+        }
+        else if (Requires.Primitives is not null
+            && Requires.Primitives.Contains("unity.local-low", StringComparer.Ordinal))
+        {
+            errors.Add("unity.local-low is listed without a storage block");
+        }
 
         var modes = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -279,6 +290,10 @@ internal sealed record PackLoader
 {
     public string Primitive { get; init; } = string.Empty;
     public PackLoaderPackage Package { get; init; } = new();
+
+    /// <summary>The archive wrapper folder. Empty means the package name, which is what curated
+    /// packs use; generated packs carry the schema's root folder when it differs.</summary>
+    public string RootFolder { get; init; } = string.Empty;
     public IReadOnlyList<string> TopLevelFiles { get; init; } = [];
     public IReadOnlyList<string> AllowedPaths { get; init; } = [];
 
@@ -298,6 +313,8 @@ internal sealed record PackLoader
             errors.Add("loader package version is not semantic version text");
         if (!Regex.IsMatch(Package.Sha256, "^[0-9a-fA-F]{64}$"))
             errors.Add("loader package sha256 is not 64 hex characters");
+        if (!string.IsNullOrEmpty(RootFolder) && !GamePack.IsFileStem(RootFolder))
+            errors.Add($"loader.rootFolder '{RootFolder}' is not a single path token");
         if (AllowedPaths.Count == 0)
             errors.Add("loader.allowedPaths is empty");
         if (TopLevelFiles.Count == 0)

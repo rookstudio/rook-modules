@@ -1,0 +1,1015 @@
+{
+  "schema": 1,
+  "packs": {
+    "20-minutes-till-dawn": {
+      "version": "1.0.0",
+      "fingerprint": "53f605871ecfc378fcff5039b7f7c355ad4660dd8e25df43fb72a1b59ede621e",
+      "revision": "2026-12-08"
+    },
+    "a-gentlemens-dispute": {
+      "version": "1.0.0",
+      "fingerprint": "17d99e27a1af5502a01a30145d60020079c735f7c86185940d1b5635a39f5b7d",
+      "revision": "2026-12-08"
+    },
+    "a-webbing-journey": {
+      "version": "1.0.0",
+      "fingerprint": "9dd049b7c420a6304daff5f3d62343c93f53ccf8e6552165641a296b046518e2",
+      "revision": "2026-12-08"
+    },
+    "across-the-obelisk": {
+      "version": "1.0.0",
+      "fingerprint": "7843455ddb6578fbd088260139c28c7637a2884d8acd79727e02c7acb0afc5c0",
+      "revision": "2026-12-08"
+    },
+    "against": {
+      "version": "1.0.0",
+      "fingerprint": "0be45f10a44d10075c347b10f1506f6c4ba379523d9c71a69786e09cae0e6ec6",
+      "revision": "2026-12-08"
+    },
+    "against-the-storm": {
+      "version": "1.0.0",
+      "fingerprint": "0d2b47761462e403e735da3ba6cb980ff794c32907eee4613fc96a03142be3c2",
+      "revision": "2026-12-08"
+    },
+    "ale-and-tale-tavern": {
+      "version": "1.0.0",
+      "fingerprint": "cdbeb7ed395d5e066318c874391520db14624a56b8439900d046a8be37a32f4d",
+      "revision": "2026-12-08"
+    },
+    "aloft": {
+      "version": "1.0.0",
+      "fingerprint": "906eb018b2b87d1e60e993c222ee64f73b26f0757eadd19fea9f2f07d9f7f7c4",
+      "revision": "2026-12-08"
+    },
+    "another-crabs-treasure": {
+      "version": "1.0.0",
+      "fingerprint": "647318581c16027d61cd9864cb222e751953232ad6b46893f4bf1b15e718dfc8",
+      "revision": "2026-12-08"
+    },
+    "arcus-chroma": {
+      "version": "1.0.0",
+      "fingerprint": "0d7296d8210e1825a3c4cfb5b92045c096f461a04bd9fa57a9432e3f19dee3ac",
+      "revision": "2026-12-08"
+    },
+    "atlyss": {
+      "version": "1.0.0",
+      "fingerprint": "52a7de53ca9493a2228934d23c9c6b15aa36a88c8c6b4f25a8231d28ff09d3d5",
+      "revision": "2026-12-08"
+    },
+    "atomicrops": {
+      "version": "1.0.0",
+      "fingerprint": "7a4ec872bc921be655dbdeae6e38c714d7618485d94c3691dda152874bcfefaa",
+      "revision": "2026-12-08"
+    },
+    "atrio-the-dark-wild": {
+      "version": "1.0.0",
+      "fingerprint": "4cae596d3a6935e9949dea9e9fd87256ee8da1d9708a337d49206c20a6728047",
+      "revision": "2026-12-08"
+    },
+    "back-to-the-dawn": {
+      "version": "1.0.0",
+      "fingerprint": "da517e95fc28d4de5d62947ed3a42f8eae4db817b5fbe21cdd3c2478fb672659",
+      "revision": "2026-12-08"
+    },
+    "bad-north": {
+      "version": "1.0.0",
+      "fingerprint": "a0d2a8a9795f80b440a50ea9ae1a89880429492cdf33f99f874a8e0b86f17143",
+      "revision": "2026-12-08"
+    },
+    "below-the-stone": {
+      "version": "1.0.0",
+      "fingerprint": "7a0fc4d6625fb14e2630a84b18488cbb8b0c265b445642e68c522a5e022d8843",
+      "revision": "2026-12-08"
+    },
+    "bendy-and-the-ink-machine": {
+      "version": "1.0.0",
+      "fingerprint": "87c7582ce6c406c400be23ee0202988b6b0ed287ca7abebefa088b3a555a8836",
+      "revision": "2026-12-08"
+    },
+    "berry-bury-berry": {
+      "version": "1.0.0",
+      "fingerprint": "84396d07d40cac93dc3c68132809298cccd73b5395042e141e0209b875068fdb",
+      "revision": "2026-12-08"
+    },
+    "betrayal-beach": {
+      "version": "1.0.0",
+      "fingerprint": "d6ebfbe675d7931536828b83ef2811cd8cb28ee8fdd52bee0c95a0dc918fd6d1",
+      "revision": "2026-12-08"
+    },
+    "block-story": {
+      "version": "1.0.0",
+      "fingerprint": "3b1c0df19984ba03dcb26cc6755252b258c4e2fa8d1e2e2a46959ecfcad72ac1",
+      "revision": "2026-12-08"
+    },
+    "bomb-rush-cyberfunk": {
+      "version": "1.0.0",
+      "fingerprint": "3b8820f108b343ce265027d740f9cad790fc642798f55dacf7cfe5bb1505c5c6",
+      "revision": "2026-12-08"
+    },
+    "book-of-travels": {
+      "version": "1.0.0",
+      "fingerprint": "3250b6e1a9f56218453b5bbdd8a2193dbea97c90c7161a0b5abe981c061fcff2",
+      "revision": "2026-12-08"
+    },
+    "bopl-battle": {
+      "version": "1.0.0",
+      "fingerprint": "556178104394e6d7fa710142244e52e6e2e53f917df3992e9a909b09ae0bb768",
+      "revision": "2026-12-08"
+    },
+    "burglin-gnomes": {
+      "version": "1.0.0",
+      "fingerprint": "10c9b3be32d9632ee6a786429ce0a614c37d92fa2243b62f1b398670382b3fd0",
+      "revision": "2026-12-08"
+    },
+    "carrier-deck": {
+      "version": "1.0.0",
+      "fingerprint": "0eb97a851d5e7add85020027613bf1644b89e18acfcccfeec4f4f3cbcc800384",
+      "revision": "2026-12-08"
+    },
+    "casualties-unknown": {
+      "version": "1.0.0",
+      "fingerprint": "802f0ee755afee2ba90c77c4d771985375826223d89e21ef433b2b37438f0b0e",
+      "revision": "2026-12-08"
+    },
+    "cats-are-liquid": {
+      "version": "1.0.0",
+      "fingerprint": "2116dc6d7faa8c03c132b55bae95f717c30d8b4be99fdab4ad54c0bb871e4aed",
+      "revision": "2026-12-08"
+    },
+    "chill-with-you": {
+      "version": "1.0.0",
+      "fingerprint": "f2275d83dc9550e2343734c2c97acce7fe5ef13579e8f765cfe7e1030515da64",
+      "revision": "2026-12-08"
+    },
+    "chrono-ark": {
+      "version": "1.0.0",
+      "fingerprint": "ab4de99d36a39c1649e5306bc4831d368bd21ee341d12fab1b29b366beff1392",
+      "revision": "2026-12-08"
+    },
+    "cities-skylines-ii": {
+      "version": "1.0.0",
+      "fingerprint": "8a230224be1da365de4bf02589120ff1cf5f072a74763827243ccf016090ba06",
+      "revision": "2026-12-08"
+    },
+    "clover-pit": {
+      "version": "1.0.0",
+      "fingerprint": "31980648a1d0d7a93bbbb8cdd4b69a3d91520661ee4b371dea9cb9d4a87c2e6d",
+      "revision": "2026-12-08"
+    },
+    "content-warning": {
+      "version": "1.0.0",
+      "fingerprint": "18f3038088c9b1d879773ad36b0900699a39ff98b34d958b5b3630261b8d82ad",
+      "revision": "2026-12-08"
+    },
+    "crack": {
+      "version": "1.0.0",
+      "fingerprint": "09159f76e0df82247398e2332fb598c65f67e5ab262dbd112d5b8567e63fb163",
+      "revision": "2026-12-08"
+    },
+    "crashout-crew": {
+      "version": "1.0.0",
+      "fingerprint": "8df562dec3fa3efc07af6b9cfaf58c5112f4dfe75b8ba72107673aa7135477ce",
+      "revision": "2026-12-08"
+    },
+    "crawl": {
+      "version": "1.0.0",
+      "fingerprint": "066773f67a37d9114d930755aaa2df0e1a8c7c825a7a43370e36f24199bbc325",
+      "revision": "2026-12-08"
+    },
+    "crawlspace": {
+      "version": "1.0.0",
+      "fingerprint": "cabb3aa4b0df5ca4cfa7a0325ddc79ecce6bfd8d8e58dfc3a4a7df7d64456047",
+      "revision": "2026-12-08"
+    },
+    "crawlspace-2": {
+      "version": "1.0.0",
+      "fingerprint": "09987f44b8e610b663f4159561195e78d27772260128e56df386adde29c23af5",
+      "revision": "2026-12-08"
+    },
+    "crime-simulator": {
+      "version": "1.0.0",
+      "fingerprint": "b9116565f36f24b433f75a5a64d49cb7c38079fe14ac30fbb0c9d7eacc5fa5ff",
+      "revision": "2026-12-08"
+    },
+    "cult-of-the-lamb": {
+      "version": "1.0.0",
+      "fingerprint": "6f971e9862d6e5edd99e8ee8781708cfa3cd4ab2bf8b5e8a1e5c27607fb70f27",
+      "revision": "2026-12-08"
+    },
+    "cuphead": {
+      "version": "1.0.0",
+      "fingerprint": "c957b56bdcb0c188a0061bd9b5eaaab3384a9d26193616b3e3beda5a8cc12208",
+      "revision": "2026-12-08"
+    },
+    "darkwater": {
+      "version": "1.0.0",
+      "fingerprint": "6994a5e31bde07e53b29d35c209bf71f1d51dc14e754253c02ef49375680eed6",
+      "revision": "2026-12-08"
+    },
+    "depo": {
+      "version": "1.0.0",
+      "fingerprint": "79181e4eb93457e9f5d9d6f1304c5c25219946cde0f6d55579230a7cfc8e2237",
+      "revision": "2026-12-08"
+    },
+    "distance": {
+      "version": "1.0.0",
+      "fingerprint": "bc9128698c838568df164e3c0d3f9cd59e377a98910b80ed54a023a50cb0e940",
+      "revision": "2026-12-08"
+    },
+    "dredge": {
+      "version": "1.0.0",
+      "fingerprint": "510dfc57c86ca2f7e69bef88fee23a4b68b0bf7534a58ddf6f9f728a5a49d5b1",
+      "revision": "2026-12-08"
+    },
+    "dusk": {
+      "version": "1.0.0",
+      "fingerprint": "60ce667731ce1e83be0f2682333f4d9df88288fead1d31d859cccc1fcff4449e",
+      "revision": "2026-12-08"
+    },
+    "easy-delivery-co": {
+      "version": "1.0.0",
+      "fingerprint": "02f8002b6be512d5f555cdb849be487e9f082ebf253965c8cf41fd4caf14c8ad",
+      "revision": "2026-12-08"
+    },
+    "electoral-carnage": {
+      "version": "1.0.0",
+      "fingerprint": "5ce2ce00c2474cd9ac048343211cac548868398b5348a5557a63a39d245da503",
+      "revision": "2026-12-08"
+    },
+    "ena-dream-bbq": {
+      "version": "1.0.0",
+      "fingerprint": "ab5db52701106442f91fecfbe12709da23b64c477f1754d119c31dd980497832",
+      "revision": "2026-12-08"
+    },
+    "enter-the-gungeon": {
+      "version": "1.0.0",
+      "fingerprint": "f5262e27cdf4c7cc44b9ef3a1acf0462d69ab0d4b4412ec3aee7cf2e77e54b68",
+      "revision": "2026-12-08"
+    },
+    "erenshor": {
+      "version": "1.0.0",
+      "fingerprint": "5673ef03741d98d1273bd00d7af8dabb2cedb607330006b8da6b3cc9b11d3537",
+      "revision": "2026-12-08"
+    },
+    "fate-reawakened": {
+      "version": "1.0.0",
+      "fingerprint": "94c72074d0d9cbc67f71ba3c0392673331a2545cf4d3bffd3d502da66c92d64c",
+      "revision": "2026-12-08"
+    },
+    "five-nights-at-freddys-into-the-pit": {
+      "version": "1.0.0",
+      "fingerprint": "ac499523cfa96b294cc12fd7e9b355b1c73eecef8f7788670a43770c2373bb9f",
+      "revision": "2026-12-08"
+    },
+    "for-the-king": {
+      "version": "1.0.0",
+      "fingerprint": "593f2db0f5a2f367df4b1107f2954dd045553fb5ad5128c81a72ada5d884ddcb",
+      "revision": "2026-12-08"
+    },
+    "for-the-king-ii": {
+      "version": "1.0.0",
+      "fingerprint": "bc2d0942ece91be04fa21befa51c62612a5dd0c55c744a8b34511871c5b6e3fa",
+      "revision": "2026-12-08"
+    },
+    "gamble-with-your-friends": {
+      "version": "1.0.0",
+      "fingerprint": "db1a0bda038b7e3b245379fbe67088b994360e50743b7e7b1572c7f9eb2d7152",
+      "revision": "2026-12-08"
+    },
+    "garfield-kart-furious-racing": {
+      "version": "1.0.0",
+      "fingerprint": "fd9d23d13332351b0e8c8c3a0742f7b24d69128a70f3c7f7a9f1f33336fbea80",
+      "revision": "2026-12-08"
+    },
+    "getting-over-it": {
+      "version": "1.0.0",
+      "fingerprint": "8f80c3b6dcef97ab9c6cea266c1fdb71b140835d2b1c7ed0097321e9d2f36b20",
+      "revision": "2026-12-08"
+    },
+    "gladio-mori": {
+      "version": "1.0.0",
+      "fingerprint": "7331a8728cf1443d1f38e6e8946d186c706ad88c513674913a409a0b470a9319",
+      "revision": "2026-12-08"
+    },
+    "gloomwood": {
+      "version": "1.0.0",
+      "fingerprint": "860052f4cbff9f397e8a9cd2f842a4357dc27272082bc60173e1710db5742d98",
+      "revision": "2026-12-08"
+    },
+    "goblin-buster": {
+      "version": "1.0.0",
+      "fingerprint": "5832abd421c82629a970568f8db7ef5ee7cf4e80e383b75e816ef6c2c91c35fa",
+      "revision": "2026-12-08"
+    },
+    "goodbye-volcano-high": {
+      "version": "1.0.0",
+      "fingerprint": "f94bf69e692622474d04660af52e97b6510767319a34937243ae86f2daf07afb",
+      "revision": "2026-12-08"
+    },
+    "graveyard-keeper-2": {
+      "version": "1.0.0",
+      "fingerprint": "cd582746b5bc0b80a8708a606b55e2f11ba7ec08c01806bd7a2d5d8d79371b3b",
+      "revision": "2026-12-08"
+    },
+    "graveyard-orbit": {
+      "version": "1.0.0",
+      "fingerprint": "9be98f922037db4a754b4ef77b8671a2ae2a6f81056b58e96b4b3c6c5f713bd4",
+      "revision": "2026-12-08"
+    },
+    "green-hell-vr": {
+      "version": "1.0.0",
+      "fingerprint": "eed1473eeffd5048aa022d5ea079a033d08bcdde526c32c2bd782e9517905577",
+      "revision": "2026-12-08"
+    },
+    "grey-hack": {
+      "version": "1.0.0",
+      "fingerprint": "d0bf955ec03fd7c9af73b29d72072a368cc48e862555ec97fa24d0f49772e891",
+      "revision": "2026-12-08"
+    },
+    "grilluminati": {
+      "version": "1.0.0",
+      "fingerprint": "d7be3d848db2f909e2e4e2cdf23bc428bd643d71932f3514ac1010e0e501ba00",
+      "revision": "2026-12-08"
+    },
+    "guilty-as-sock": {
+      "version": "1.0.0",
+      "fingerprint": "c43908b3b6b9eceb8cddcf77cd16f9b2b6b786726676683bd6262dd4f6a40d83",
+      "revision": "2026-12-08"
+    },
+    "h3vr": {
+      "version": "1.0.0",
+      "fingerprint": "ca7d672e1a33f270533521b529add2b31ecadffb90e626c33550f14e1c54addf",
+      "revision": "2026-12-08"
+    },
+    "hard-time-3": {
+      "version": "1.0.0",
+      "fingerprint": "352b9706e13d227bf942e13863ac861c494ae9417fe39fe90c7e361034414430",
+      "revision": "2026-12-08"
+    },
+    "holdfast-nations-at-war": {
+      "version": "1.0.0",
+      "fingerprint": "5efb0cade531d29957d5e818fa8350db282b591aa1a16273e6008c85398785cc",
+      "revision": "2026-12-08"
+    },
+    "hollow-knight-silksong": {
+      "version": "1.0.0",
+      "fingerprint": "fc41b1941b1fb863764e791e7c8ef6745fa0fc9f80172a88414dd0ff775751d0",
+      "revision": "2026-12-08"
+    },
+    "hot-lava": {
+      "version": "1.0.0",
+      "fingerprint": "d3b908517be9887da01b960277dfd08e936379a8e4f67a36a7ce0124cbcb3800",
+      "revision": "2026-12-08"
+    },
+    "hotds": {
+      "version": "1.0.0",
+      "fingerprint": "dc7b0bec19467b2b03891cb748e8268a36a899d4706f599e9d954d31892c4481",
+      "revision": "2026-12-08"
+    },
+    "house-of-legacy": {
+      "version": "1.0.0",
+      "fingerprint": "cb05a2b8074c9606d84bba7e54d21118b95121cd35673a976be6dce56224cdf4",
+      "revision": "2026-12-08"
+    },
+    "how-to-fish": {
+      "version": "1.0.0",
+      "fingerprint": "dd1e579fdc0a8b5351ccac83f4358bfb6fcb55a23155e577e8eb94593af69ad0",
+      "revision": "2026-12-08"
+    },
+    "human-fall-flat": {
+      "version": "1.0.0",
+      "fingerprint": "639448cc1dc286bc56b79d06d062dced1d2daffe7a7fafd36db8f0674bd7faa2",
+      "revision": "2026-12-08"
+    },
+    "i-am-your-beast": {
+      "version": "1.0.0",
+      "fingerprint": "2831ae2f18949829a78db59dcdc2ded102a9f531088a5e5d9040c59a85dd676b",
+      "revision": "2026-12-08"
+    },
+    "inscryption": {
+      "version": "1.0.0",
+      "fingerprint": "4a7c265cfad48f8cd02b1c399decea8f445499163f6049262ae2727ab0dcecc1",
+      "revision": "2026-12-08"
+    },
+    "jousting-around": {
+      "version": "1.0.0",
+      "fingerprint": "31c311eb4d6a5e41941e8567243eb3d9342df0ef3685969e5bd66bb4315c0f44",
+      "revision": "2026-12-08"
+    },
+    "jump-scare-mansion": {
+      "version": "1.0.0",
+      "fingerprint": "91990ba995cbeb6fbd7e166a512286a7f320eaaa37ce1d2da935b0366ba11912",
+      "revision": "2026-12-08"
+    },
+    "keywe": {
+      "version": "1.0.0",
+      "fingerprint": "2e257aaabf332d52552e10984e391ef47f9fc8db94c35c66eacf136e9c95ff28",
+      "revision": "2026-12-08"
+    },
+    "last-pirates-die-together": {
+      "version": "1.0.0",
+      "fingerprint": "906906e4e3fef787a89426c6aca9ebf34acff2849d3d08cfab92230571881b08",
+      "revision": "2026-12-08"
+    },
+    "last-train-outta-wormtown": {
+      "version": "1.0.0",
+      "fingerprint": "126faa12873c23c7efe940fefb3b42cfefc7193a7bf81fba55be95ab11d24a4f",
+      "revision": "2026-12-08"
+    },
+    "lazy-witchs-factory": {
+      "version": "1.0.0",
+      "fingerprint": "a09261c00b0c35b10b73e22b5a98885c8bab7f48c01ec3313ed6af43912ad0bf",
+      "revision": "2026-12-08"
+    },
+    "lens-island": {
+      "version": "1.0.0",
+      "fingerprint": "fa8a8d78b5db17bbb5e2538582db85ebc71632d6ee48412ee9136917cf4eaede",
+      "revision": "2026-12-08"
+    },
+    "lethal-company": {
+      "version": "1.0.0",
+      "fingerprint": "534bbf891ff17c8a9672860b04e913d5120823b203ee8d598fd51715eb941bcc",
+      "revision": "2026-12-08"
+    },
+    "lethal-league-blaze": {
+      "version": "1.0.0",
+      "fingerprint": "8cf61086251a61641125fde35f7118bcfbd7ccd581a30b775f2427457211ffa8",
+      "revision": "2026-12-08"
+    },
+    "limitless-survivor": {
+      "version": "1.0.0",
+      "fingerprint": "5dc4ca052171130ed661e82867583bbe3a26d7596366ced6ee157efe9f3588a5",
+      "revision": "2026-12-08"
+    },
+    "little-witch-in-the-woods": {
+      "version": "1.0.0",
+      "fingerprint": "95a634fd12e516887d15a108b122f3afacb9501d53c2bdb437962b17afb4d4ab",
+      "revision": "2026-12-08"
+    },
+    "logic-world": {
+      "version": "1.0.0",
+      "fingerprint": "515bbb828d5c3aa842bf7946dae42650b65d26792a7cdd051b2c58deb1ab7921",
+      "revision": "2026-12-08"
+    },
+    "lootun": {
+      "version": "1.0.0",
+      "fingerprint": "6032be830c97eadb213e11b510b985de0dc98652f5a621f3a9a198b2b05a6d08",
+      "revision": "2026-12-08"
+    },
+    "lost-skies-ic": {
+      "version": "1.0.0",
+      "fingerprint": "0032fd3c74e9cceece1962e8751ab51c74e5e21323560e90b3987fb4644fb65b",
+      "revision": "2026-12-08"
+    },
+    "lucid-cats": {
+      "version": "1.0.0",
+      "fingerprint": "f2d33e93c9313831db999edeebdbe772f5bf284144df3448dc5ae010eadd8462",
+      "revision": "2026-12-08"
+    },
+    "lucky-shot": {
+      "version": "1.0.0",
+      "fingerprint": "e1193c7d44e351366ecd271fdf25ec563cb7c575e2f4418f2fdad76526c8b73e",
+      "revision": "2026-12-08"
+    },
+    "lycans": {
+      "version": "1.0.0",
+      "fingerprint": "a8b02cee85a7e02ae041e7165ae344174813af58666375373037b9bd2d05dbe4",
+      "revision": "2026-12-08"
+    },
+    "mage-arena": {
+      "version": "1.0.0",
+      "fingerprint": "ef7ca9982bb200bfa26007f3e11ce193fad37579d6a691b81b986113edb8aa3b",
+      "revision": "2026-12-08"
+    },
+    "magicite": {
+      "version": "1.0.0",
+      "fingerprint": "3aab5c03428db8162357433829087f5bb790370508421c0b4ef9e4cd8cee472f",
+      "revision": "2026-12-08"
+    },
+    "malteses-fluffy-onsen": {
+      "version": "1.0.0",
+      "fingerprint": "d5ef94ef278e5bf4dce6eeb5049f929037ad8c0b5e4480c72beb7c7854ccfe9f",
+      "revision": "2026-12-08"
+    },
+    "mechanica": {
+      "version": "1.0.0",
+      "fingerprint": "3d5ff22646047b93c2367d9a78187a745e0ad5e2952a6d15780637a99fc6564c",
+      "revision": "2026-12-08"
+    },
+    "meeple-station": {
+      "version": "1.0.0",
+      "fingerprint": "98c94838e89cfeb6b53c8d05341bfe9e8428798543fa8d1818b2964e3e123da5",
+      "revision": "2026-12-08"
+    },
+    "mine-mogul": {
+      "version": "1.0.0",
+      "fingerprint": "0a91276cdd54a910c83469263d0b5b0be54415bf74f15c1b005a143822c88778",
+      "revision": "2026-12-08"
+    },
+    "minigunner": {
+      "version": "1.0.0",
+      "fingerprint": "213674d3b59a450058755ea2ddcf7ec5275feef933d324745d175a7ee10f8ba5",
+      "revision": "2026-12-08"
+    },
+    "modulus-factory-automation": {
+      "version": "1.0.0",
+      "fingerprint": "b81c390a3b647d37a8c63313bf12425b07c356b55d7621b0dd400526e61954d9",
+      "revision": "2026-12-08"
+    },
+    "monster-train-2": {
+      "version": "1.0.0",
+      "fingerprint": "ddd4c7298c477e0394d05ca8770e8fdb6f089070b5f4878e66ff3ccc603ba0d4",
+      "revision": "2026-12-08"
+    },
+    "moonlighter": {
+      "version": "1.0.0",
+      "fingerprint": "d5a966ffffd27cb95a72b909eb05f8b0ac0945f2db5eb58b9cc32d7c07bfae1f",
+      "revision": "2026-12-08"
+    },
+    "muck": {
+      "version": "1.0.0",
+      "fingerprint": "b2d859e8eb13bada4ddaab91b8c0db7ebb40e94c6a10d7ca4d1ce156fb3f19b4",
+      "revision": "2026-12-08"
+    },
+    "my-dream-setup": {
+      "version": "1.0.0",
+      "fingerprint": "7b53cd55661d67274b9f9e56a713b47b5ad51c3f58362e3e82bc7bd5d4634c81",
+      "revision": "2026-12-08"
+    },
+    "mycopunk": {
+      "version": "1.0.0",
+      "fingerprint": "694d506ac18d8e8d4149d9a5a9d214c092419c68d91f12f07098ecb4788fe4df",
+      "revision": "2026-12-08"
+    },
+    "nasb": {
+      "version": "1.0.0",
+      "fingerprint": "85e3466b699f79ad87a1e5484c06cc9f1dbbe93b2b9e4b63c89d685a5bf851a5",
+      "revision": "2026-12-08"
+    },
+    "necropolis": {
+      "version": "1.0.0",
+      "fingerprint": "3f5d02a3f49bd59e67259ddbc38a5363925eb8d84eae33d47292044ffa19951e",
+      "revision": "2026-12-08"
+    },
+    "nine-sols": {
+      "version": "1.0.0",
+      "fingerprint": "3c5bef7cfa6f28472c65107b6d2fb1f2a355fc0dea0d06b9b57bd2c995c9ec15",
+      "revision": "2026-12-08"
+    },
+    "nuclear-option": {
+      "version": "1.0.0",
+      "fingerprint": "f29c82f673789b0fdeb92be59cb892955708d5aadd9a9c1bfd1ab61e434c4374",
+      "revision": "2026-12-08"
+    },
+    "nucleares": {
+      "version": "1.0.0",
+      "fingerprint": "73ef92ea6ef963627eff8590ef9fb48dd412939c1b371b5e174e5208d84c5f19",
+      "revision": "2026-12-08"
+    },
+    "odd-remedy": {
+      "version": "1.0.0",
+      "fingerprint": "3b44f75ac21c41bb34412108e7722a989e1c617f76734418068db63e9d90896c",
+      "revision": "2026-12-08"
+    },
+    "old-market-simulator": {
+      "version": "1.0.0",
+      "fingerprint": "28eea66ad0a6e9eb6499b97b888cbc991f937311178ef0760685fb8d58881bb1",
+      "revision": "2026-12-08"
+    },
+    "on-together": {
+      "version": "1.0.0",
+      "fingerprint": "65eadcc7321c1e520caf39527af61a4ab68ec3cb7ee72457e95e4b04f32a28b5",
+      "revision": "2026-12-08"
+    },
+    "ostranauts": {
+      "version": "1.0.0",
+      "fingerprint": "b1211439fbcf97d34049f73197668dbf003d18c32781907210060ec907402bac",
+      "revision": "2026-12-08"
+    },
+    "paquerette-down-the-bunburrows": {
+      "version": "1.0.0",
+      "fingerprint": "2da22a6ed7e91250c2baccbdebc88613618df54ba8bf0d150238eae76f32f94d",
+      "revision": "2026-12-08"
+    },
+    "paralives": {
+      "version": "1.0.0",
+      "fingerprint": "be0fe4219de9c1bfad981b127b997622bc75d0a910a368559cd611140cb78073",
+      "revision": "2026-12-08"
+    },
+    "peak": {
+      "version": "1.0.0",
+      "fingerprint": "518592324e9235c5071d1f6dc9ba780f9d058b3927bde81ab74f173a75dc3d87",
+      "revision": "2026-12-08"
+    },
+    "peaks-of-yore": {
+      "version": "1.0.0",
+      "fingerprint": "194e88366b6ae2510a3e439c23307cd903304f17da003e947f89260652673a9e",
+      "revision": "2026-12-08"
+    },
+    "peglin": {
+      "version": "1.0.0",
+      "fingerprint": "31305e77829b72cd44d541b953917575a23942b052584ef6fb8399d0c4173666",
+      "revision": "2026-12-08"
+    },
+    "pigface": {
+      "version": "1.0.0",
+      "fingerprint": "3acc4521bd6d3614813d5642c638cafe4579205b9bbe2b9a2ac5ed93682c2d71",
+      "revision": "2026-12-08"
+    },
+    "pikuniku": {
+      "version": "1.0.0",
+      "fingerprint": "decec8106e7c32a8bbfde8d8f245c516c21c684273a67979dc42d22e00433ca9",
+      "revision": "2026-12-08"
+    },
+    "plasma": {
+      "version": "1.0.0",
+      "fingerprint": "9605f84123f6a0941dfde2d0a0041fd8b5c576610427437eedf1ccba2b7f8596",
+      "revision": "2026-12-08"
+    },
+    "potion-craft": {
+      "version": "1.0.0",
+      "fingerprint": "255c61692e84250b300606074296748b583d3f6e7c18308dbc1ee451bf90f694",
+      "revision": "2026-12-08"
+    },
+    "project-arrhythmia": {
+      "version": "1.0.0",
+      "fingerprint": "9357e206d8c9c4ab58a84c34d8047ce8cfde38dbdd0b1b6eb8ad9d08f798ffde",
+      "revision": "2026-12-08"
+    },
+    "pulsar-lost-colony": {
+      "version": "1.0.0",
+      "fingerprint": "e225e2831b8429fc3fac75d05e95d2654034c382c04a7c51bca164fefe07479d",
+      "revision": "2026-12-08"
+    },
+    "pummel-party": {
+      "version": "1.0.0",
+      "fingerprint": "e9af7466d1e5a23d8bdd2216dd757bd22ee790a8107a18315c23b682f9a89030",
+      "revision": "2026-12-08"
+    },
+    "pushing-it-together-sisyphus": {
+      "version": "1.0.0",
+      "fingerprint": "b95bad947150c2eff509e9eeebed6a85fbace6f11627fe8f3938de63be37e5c3",
+      "revision": "2026-12-08"
+    },
+    "raft": {
+      "version": "1.0.0",
+      "fingerprint": "975f10e7a16b50914eb5b2b6f5c084612c4e7af6249a3189f575c74d2f2ae5de",
+      "revision": "2026-12-08"
+    },
+    "ravenfield": {
+      "version": "1.0.0",
+      "fingerprint": "98d4bc15556dea6f259d2f19e5e9dabb3223fdb28a970d07155fe93b436e2ef6",
+      "revision": "2026-12-08"
+    },
+    "re-legend": {
+      "version": "1.0.0",
+      "fingerprint": "7c23d1008a8e2f03dffafc1cea1c32172fada50b46ff867d54932945a5e0afbb",
+      "revision": "2026-12-08"
+    },
+    "receiver-2": {
+      "version": "1.0.0",
+      "fingerprint": "549dab112101233a11e2023ae9af7e3fe4a0d2ba6472fec49b7623384ad09a72",
+      "revision": "2026-12-08"
+    },
+    "return-from-core": {
+      "version": "1.0.0",
+      "fingerprint": "2a7cec3ac4b4d55bb7debc3f845151cf8c7e469adc6f5bc0be8d4eeefde9ec2c",
+      "revision": "2026-12-08"
+    },
+    "return-of-the-obra-dinn": {
+      "version": "1.0.0",
+      "fingerprint": "3f06ae0ac8c36e033643913767d395e6be4205d47c51cf6bcb8f256de2a4f7cf",
+      "revision": "2026-12-08"
+    },
+    "rhythm-doctor": {
+      "version": "1.0.0",
+      "fingerprint": "841400e0912dfaf7442fdcae5434feffd49f6cf2cece2a01a2e601d0892e283d",
+      "revision": "2026-12-08"
+    },
+    "riskofrain2": {
+      "version": "1.0.0",
+      "fingerprint": "0d2844c82f52de9474faa2b08ec4fea26c5e66a5ffc6d642ab3017e9b83697d3",
+      "revision": "2026-12-08"
+    },
+    "sailwind": {
+      "version": "1.0.0",
+      "fingerprint": "b14a63fc2eaabaaf818b8603b3897076a1aff54c8634c6651462235bbce2f7ef",
+      "revision": "2026-12-08"
+    },
+    "saturnalia": {
+      "version": "1.0.0",
+      "fingerprint": "5fcb00b8feb15f02940e15741e9ed2f52df04299ae94078e181693671217114e",
+      "revision": "2026-12-08"
+    },
+    "scam-with-your-friends": {
+      "version": "1.0.0",
+      "fingerprint": "2d4ee1c7dff0dce3b28ffa24f522fc8bea2aeef25a1fbc3b2d545418e4812176",
+      "revision": "2026-12-08"
+    },
+    "screw-drivers": {
+      "version": "1.0.0",
+      "fingerprint": "05af985c940092ab1805d83609a28d719739c824c3620991af1d54b58f84b9fb",
+      "revision": "2026-12-08"
+    },
+    "shadows-over-loathing": {
+      "version": "1.0.0",
+      "fingerprint": "ddef7b3a1e5127c99c895fe9acfefe0f8636c34fc61aceadc6a15d1cd296aec1",
+      "revision": "2026-12-08"
+    },
+    "shapez-2": {
+      "version": "1.0.0",
+      "fingerprint": "d302ad4c7ecf25ef22c85a78b89b3b985d3284b3b12c3d4f9169b485f518a1c9",
+      "revision": "2026-12-08"
+    },
+    "side-effects": {
+      "version": "1.0.0",
+      "fingerprint": "2aeabfee075f0bc07170bf577ff31988d02c0fcad11c5bfd967dff886179fdd1",
+      "revision": "2026-12-08"
+    },
+    "slashers-keep": {
+      "version": "1.0.0",
+      "fingerprint": "d92c3a58c249715269df33da7402d6d6e40599096b4ba477c6a207652702ad4c",
+      "revision": "2026-12-08"
+    },
+    "slipstream-rogue-space": {
+      "version": "1.0.0",
+      "fingerprint": "bb1989126f3826f31cf88594030f3b34640872d73e789e349fea6bfa613d408b",
+      "revision": "2026-12-08"
+    },
+    "slots-and-daggers": {
+      "version": "1.0.0",
+      "fingerprint": "58a96135096b11c7440d161ef15ae643892b9aaaee60da5cfcbc4ad72c9e0f23",
+      "revision": "2026-12-08"
+    },
+    "smushi-come-home": {
+      "version": "1.0.0",
+      "fingerprint": "5f3b2993adaa315f2b1d4136a5a1ffac0624dd0cd6c6c3c20c3e91932a46f6d2",
+      "revision": "2026-12-08"
+    },
+    "songs-of-conquest": {
+      "version": "1.0.0",
+      "fingerprint": "5dfc0564b02970b3c04170ecbedc9b5bbef59114065e4084cec4a6da1393efef",
+      "revision": "2026-12-08"
+    },
+    "stacklands": {
+      "version": "1.0.0",
+      "fingerprint": "179e69425f868ae6f7aeccc78e8dc8f7f2f82588893d9eeaafb62edc052cf1ae",
+      "revision": "2026-12-08"
+    },
+    "starsand": {
+      "version": "1.0.0",
+      "fingerprint": "a202ace6b6d427410ab3e70e49eca751db8855b8db74c73679246a4bcd5790bb",
+      "revision": "2026-12-08"
+    },
+    "stick-fight-the-game": {
+      "version": "1.0.0",
+      "fingerprint": "ac77f2faaa6bb6fce42613e437428997cc2689183521baef2e4252a72179e29b",
+      "revision": "2026-12-08"
+    },
+    "stolen-realm": {
+      "version": "1.0.0",
+      "fingerprint": "bfd06506cb4f50347f5b965ffd058ace342229ab5290f1ab97bb3747575588e2",
+      "revision": "2026-12-08"
+    },
+    "stonewards": {
+      "version": "1.0.0",
+      "fingerprint": "f45bde311138f2591a0cf4ea741da0c72dd0e743f67232d7f2d4834299c76918",
+      "revision": "2026-12-08"
+    },
+    "straftat": {
+      "version": "1.0.0",
+      "fingerprint": "dab87a6d130e700bd219e9e686fa62fb9ea29067458cdf2f999bcef9fd02dd59",
+      "revision": "2026-12-08"
+    },
+    "subnautica": {
+      "version": "1.0.0",
+      "fingerprint": "d7454814a1dbaecfd81e7bcfa7b29f8ba598442bca25ab43828fb1afe299e62b",
+      "revision": "2026-12-08"
+    },
+    "subnautica-below-zero": {
+      "version": "1.0.0",
+      "fingerprint": "ce5b60ca99448efa0a72466bfe8c25e06c8695a95ac55144095d77ae5e2e3e2f",
+      "revision": "2026-12-08"
+    },
+    "subterranauts": {
+      "version": "1.0.0",
+      "fingerprint": "122430ed2fefe54e7badab78906d6d138c2afb7ca52931ec23dfd6cc4b7c0d8f",
+      "revision": "2026-12-08"
+    },
+    "subterror": {
+      "version": "1.0.0",
+      "fingerprint": "db30c4f74ffe3ad9d90a373fede868aadfcc841d4589b301a72b5216ea56d462",
+      "revision": "2026-12-08"
+    },
+    "sulfur": {
+      "version": "1.0.0",
+      "fingerprint": "273c74004bc972d1b09e70eaf91ebbd319acc7e8f259fdaea6b556275b3a0a1d",
+      "revision": "2026-12-08"
+    },
+    "sun-haven": {
+      "version": "1.0.0",
+      "fingerprint": "5bbc9287012d59a7afa2287561c69e5496d087eae243746b1508ab13309d8b37",
+      "revision": "2026-12-08"
+    },
+    "sunkenland": {
+      "version": "1.0.0",
+      "fingerprint": "e28d4c51012fccc211774755d05acdba620535fbf56e4e08f966711c8237fbce",
+      "revision": "2026-12-08"
+    },
+    "super-battle-golf": {
+      "version": "1.0.0",
+      "fingerprint": "ddf684b97ca9d70fbad64d7a3783d602e4224f95c85ae9138c8fba82d160e069",
+      "revision": "2026-12-08"
+    },
+    "super-fantasy-kingdom": {
+      "version": "1.0.0",
+      "fingerprint": "f58f38098830ddc9d68ea53c531b6053ed2103b34191393d522451766dd5325e",
+      "revision": "2026-12-08"
+    },
+    "super-psycho-baseball": {
+      "version": "1.0.0",
+      "fingerprint": "62ba119b49bd6686fe392859c2a78056a80eada236f45cd412b22f03abd546a5",
+      "revision": "2026-12-08"
+    },
+    "supermarket-together": {
+      "version": "1.0.0",
+      "fingerprint": "3f51c88a9c261c0814804cd5ebf14a7b122aa0f4b08c5d38589c642074216f39",
+      "revision": "2026-12-08"
+    },
+    "survival-fountain-of-youth": {
+      "version": "1.0.0",
+      "fingerprint": "fedf0b5888a9b5cfb465bdd238aeb6e66efd51ac2ff79d5a67c811cfbde58da2",
+      "revision": "2026-12-08"
+    },
+    "talespire": {
+      "version": "1.0.0",
+      "fingerprint": "02ab4bf76aa348384b86fba8cb62fdd401a7040ce226de1863d3f751b4960cb0",
+      "revision": "2026-12-08"
+    },
+    "tank-team": {
+      "version": "1.0.0",
+      "fingerprint": "0ce4e97727e09f904008c549295dfd040e516c97dec08d7fb91e2db11942d755",
+      "revision": "2026-12-08"
+    },
+    "tcg-card-shop-simulator": {
+      "version": "1.0.0",
+      "fingerprint": "dc33ac38995dfe9d18ddcde0f14c63ec2949a3aed039f2ddd3171325820bbd5b",
+      "revision": "2026-12-08"
+    },
+    "techtonica": {
+      "version": "1.0.0",
+      "fingerprint": "7b6f15cd25ea1cc8da75376e24abf013ca439203492c658e3ba79c41ab71c0f6",
+      "revision": "2026-12-08"
+    },
+    "the-alto-collection": {
+      "version": "1.0.0",
+      "fingerprint": "81006a1723f9f8ed74223d8630af67d5d96dc393a80944c16c02fb679d9d1527",
+      "revision": "2026-12-08"
+    },
+    "the-farmer-was-replaced": {
+      "version": "1.0.0",
+      "fingerprint": "085bc8c7283d77449a2b711f025c36e45536283b6e663b5f3fa44392fdc8e6a9",
+      "revision": "2026-12-08"
+    },
+    "the-lab": {
+      "version": "1.0.0",
+      "fingerprint": "86cee82f5856b62bd7f7ec2ab0d0b674fa91e705f473e6b21c375bb2a4c47d92",
+      "revision": "2026-12-08"
+    },
+    "the-message-from-deep-space": {
+      "version": "1.0.0",
+      "fingerprint": "175d99e0b830bbebc2e19395d878ad6c0e3a708d402fbc513e706e6065cc7992",
+      "revision": "2026-12-08"
+    },
+    "the-planet-crafter": {
+      "version": "1.0.0",
+      "fingerprint": "db225f714973c4a6b6c69c666e81ed64232103a19283f9f4da8c4d0f892e3903",
+      "revision": "2026-12-08"
+    },
+    "the-sexy-brutale": {
+      "version": "1.0.0",
+      "fingerprint": "7d8664a763c1075b9de80abc2c88be4d7a01c6662cb70e88f95a97e258fa5fbc",
+      "revision": "2026-12-08"
+    },
+    "timberborn": {
+      "version": "1.0.0",
+      "fingerprint": "a7130f63376f14e4e064b4c6103d24938d2bfdc975b71e4b65db0ced917a1537",
+      "revision": "2026-12-08"
+    },
+    "totally-accurate-battle-simulator": {
+      "version": "1.0.0",
+      "fingerprint": "113925aac2dbbf2be33f4c966e7cf342210d4701beefaca04b6e6970c90f6754",
+      "revision": "2026-12-08"
+    },
+    "touhou-lost-branch-of-legend": {
+      "version": "1.0.0",
+      "fingerprint": "5103583d2c5245bdd293c5903eb3f0ca69322f8e06dba9f4af2aea01801cee13",
+      "revision": "2026-12-08"
+    },
+    "trash-day": {
+      "version": "1.0.0",
+      "fingerprint": "a1051cd130bf16c496a73b59723cf3f0c3f6b135fd0b2e3ffe55350e9d5beea2",
+      "revision": "2026-12-08"
+    },
+    "trombone-champ": {
+      "version": "1.0.0",
+      "fingerprint": "645825e96047cd23f383dfbb8c8424f3292338ddddb6ca59ffbeceb4bd5a0f6e",
+      "revision": "2026-12-08"
+    },
+    "tunguska-the-visitation": {
+      "version": "1.0.0",
+      "fingerprint": "75ca9a2acd714f1cf52de036b91a548fe0463834fd9bec1665cc68a453b64b2d",
+      "revision": "2026-12-08"
+    },
+    "ultimate-chicken-horse": {
+      "version": "1.0.0",
+      "fingerprint": "ad728cd2215f502e03d630f0c91624252894bf777f09b9d78e66f93d694f76df",
+      "revision": "2026-12-08"
+    },
+    "ultrakill": {
+      "version": "1.0.0",
+      "fingerprint": "95500479f78c7cc1c4b80185d16fef0af2108adf9755fd3bd235660b0035a4c6",
+      "revision": "2026-12-08"
+    },
+    "unfair-flips": {
+      "version": "1.0.0",
+      "fingerprint": "f47ab0b0bbb79f9c0663396d38ea94e1bd67d7c5947e1caeb56792a52f68ee49",
+      "revision": "2026-12-08"
+    },
+    "vertigo-2": {
+      "version": "1.0.0",
+      "fingerprint": "3b691d0e7cb0df873eadb20c41631ee77bf64483e2321e5dc053633152db1da7",
+      "revision": "2026-12-08"
+    },
+    "very-very-valet": {
+      "version": "1.0.0",
+      "fingerprint": "16f90d8121ea94ac95bebc3e7fe2affca0a02a922a4ad3a392ee7400dfc884b3",
+      "revision": "2026-12-08"
+    },
+    "void-crew": {
+      "version": "1.0.0",
+      "fingerprint": "8d4b11c7238b192618c4a13ebb3b44f82f5d39afae33628b67377732f065ce26",
+      "revision": "2026-12-08"
+    },
+    "voidwrought": {
+      "version": "1.0.0",
+      "fingerprint": "82103f4d01d611a2b3bcd1f5badfc2cf5e9ff72009bcb03eff69afe999306252",
+      "revision": "2026-12-08"
+    },
+    "vtol-vr": {
+      "version": "1.0.0",
+      "fingerprint": "cd2df4ee1eb3a1809b0c1af604c7f93e387792189d66428c6b2bfad4c6a7e915",
+      "revision": "2026-12-08"
+    },
+    "west-of-loathing": {
+      "version": "1.0.0",
+      "fingerprint": "ae6edab87496ebfaa30e0d634a23087cb3ca11f75c7d14ed8f0c0609354cd944",
+      "revision": "2026-12-08"
+    },
+    "whisper-of-the-house": {
+      "version": "1.0.0",
+      "fingerprint": "283ad4b37f299f942fa964f557d408e587f7d63a9a6a14a1f0b73f8ac30c27f4",
+      "revision": "2026-12-08"
+    },
+    "white-knuckle": {
+      "version": "1.0.0",
+      "fingerprint": "6e86d8fed581c8065bb08c2cc3d0767e905582554a5ac889c14ca02d5e688ae9",
+      "revision": "2026-12-08"
+    },
+    "wizard-of-legend": {
+      "version": "1.0.0",
+      "fingerprint": "04b1a371996fc097e6cd2ef780605b419215ad7f861ae0e542ea5af973e7d767",
+      "revision": "2026-12-08"
+    },
+    "wizard-with-a-gun": {
+      "version": "1.0.0",
+      "fingerprint": "9d3d33db9611e788d10f204424457af66e976cf5418615b4279d70dc7bc34427",
+      "revision": "2026-12-08"
+    },
+    "wobbly-life": {
+      "version": "1.0.0",
+      "fingerprint": "aadfedb15d12944c93be72674ef786da813350c525b4a560fcef053f9cf1a349",
+      "revision": "2026-12-08"
+    },
+    "word-play": {
+      "version": "1.0.0",
+      "fingerprint": "45db88562dffada2718bd34e269c7096b97b78936577362b37c69fa9abdcff5a",
+      "revision": "2026-12-08"
+    },
+    "wrestling-empire": {
+      "version": "1.0.0",
+      "fingerprint": "b1480432b116bcd77e1ba439c6adea10f384e37b395cbf4edb80ddd2b2bc7c3a",
+      "revision": "2026-12-08"
+    },
+    "yapyap": {
+      "version": "1.0.0",
+      "fingerprint": "953e8359299eeddc8fa8b3ee5dc12752669c4b9ad2cc61c8b44c69b4e712dbfb",
+      "revision": "2026-12-08"
+    },
+    "zort": {
+      "version": "1.0.0",
+      "fingerprint": "ef3bb407a0696979f772a441e8c1fc0af0f6a44c7afb7ca538ff84c978426f04",
+      "revision": "2026-12-08"
+    }
+  }
+}

@@ -1,0 +1,108 @@
+using Re.GameFamilies.Thunderstore;
+
+namespace Re.GameFamilies.Thunderstore.Tests;
+
+public sealed class ThunderstoreCatalogTests
+{
+    private const string Valid = """
+    {
+      "schema": 1,
+      "kind": "thunderstore-catalog",
+      "source": "thunderstore-ecosystem",
+      "revision": "2026-12-08",
+      "schemaVersion": "0.3.0",
+      "games": [
+        {
+          "id": "valheim",
+          "displayName": "Valheim",
+          "community": "valheim",
+          "support": "curated",
+          "reason": null,
+          "steamAppId": 892970,
+          "loader": "bepinex",
+          "executables": ["valheim.exe", "valheim.x86_64"],
+          "dataFolder": "valheim_Data",
+          "packId": "valheim"
+        },
+        {
+          "id": "brotato",
+          "displayName": "Brotato",
+          "community": "brotato",
+          "support": "catalog",
+          "reason": "loader",
+          "steamAppId": 1942280,
+          "loader": "godotml",
+          "executables": ["Brotato.exe"],
+          "dataFolder": null,
+          "packId": null
+        }
+      ]
+    }
+    """;
+
+    [Fact]
+    public void ParsesAValidCatalogAndFindsById()
+    {
+        var catalog = ThunderstoreCatalog.Parse(Valid);
+
+        Assert.Empty(catalog.Errors);
+        Assert.Equal(2, catalog.Games.Count);
+        Assert.Equal(
+            ThunderstoreCatalogGame.SupportCurated,
+            catalog.Find("valheim")!.Support);
+        Assert.Equal(
+            ThunderstoreCatalogGame.ReasonLoader,
+            catalog.Find("brotato")!.Reason);
+    }
+
+    [Fact]
+    public void RefusesAnUnknownField()
+    {
+        var json = Valid.Replace(
+            "\"schemaVersion\": \"0.3.0\",",
+            "\"schemaVersion\": \"0.3.0\", \"unexpected\": true,",
+            StringComparison.Ordinal);
+
+        var catalog = ThunderstoreCatalog.Parse(json);
+
+        Assert.Contains(catalog.Errors, error => error.Contains("unexpected"));
+        Assert.Empty(catalog.Games);
+    }
+
+    [Fact]
+    public void DropsOneInvalidEntryWithoutHidingTheOthers()
+    {
+        var json = Valid.Replace(
+            "\"support\": \"catalog\",",
+            "\"support\": \"nonsense\",",
+            StringComparison.Ordinal);
+
+        var catalog = ThunderstoreCatalog.Parse(json);
+
+        Assert.Contains(catalog.Errors, error => error.Contains("brotato"));
+        Assert.Single(catalog.Games, game => game.Id == "valheim");
+    }
+
+    [Fact]
+    public void RefusesACatalogOnlyEntryThatNamesAPack()
+    {
+        var json = Valid.Replace(
+            "\"packId\": null",
+            "\"packId\": \"brotato\"",
+            StringComparison.Ordinal);
+
+        var catalog = ThunderstoreCatalog.Parse(json);
+
+        Assert.Contains(catalog.Errors, error => error.Contains("brotato"));
+        Assert.Single(catalog.Games, game => game.Id == "valheim");
+    }
+
+    [Fact]
+    public void EmptyCarriesItsDiagnostics()
+    {
+        var catalog = ThunderstoreCatalog.Empty("missing catalog");
+
+        Assert.Empty(catalog.Games);
+        Assert.Equal(["missing catalog"], catalog.Errors);
+    }
+}

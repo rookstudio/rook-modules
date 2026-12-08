@@ -1,0 +1,5755 @@
+{
+  "schema": 1,
+  "kind": "thunderstore-catalog",
+  "source": "thunderstore-ecosystem",
+  "revision": "2026-12-08",
+  "schemaVersion": "0.3.0",
+  "games": [
+    {
+      "id": "107zxz-inscryption-multiplayer",
+      "displayName": "Inscryption Multiplayer",
+      "community": "107zxz-inscryption-multiplayer",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "2-ship-2-harkinian",
+      "displayName": "2 Ship 2 Harkinian",
+      "community": "2-ship-2-harkinian",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "20-minutes-till-dawn",
+      "displayName": "20 Minutes Till Dawn",
+      "community": "20-minutes-till-dawn",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1966900,
+      "loader": "bepinex",
+      "executables": [
+        "MinutesTillDawn.exe"
+      ],
+      "dataFolder": "MinutesTillDawn_Data",
+      "packId": "20-minutes-till-dawn"
+    },
+    {
+      "id": "9-kings",
+      "displayName": "9 Kings",
+      "community": "9-kings",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2784470,
+      "loader": "bepinex",
+      "executables": [
+        "9Kings.exe"
+      ],
+      "dataFolder": "9Kings_Data",
+      "packId": null
+    },
+    {
+      "id": "a-dance-of-fire-and-ice",
+      "displayName": "A Dance of Fire and Ice",
+      "community": "a-dance-of-fire-and-ice",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 977950,
+      "loader": "umm",
+      "executables": [
+        "A Dance of Fire and Ice.exe"
+      ],
+      "dataFolder": "A Dance of Fire and Ice_Data",
+      "packId": null
+    },
+    {
+      "id": "a-gentlemens-dispute",
+      "displayName": "A Gentlemen\u0027s Dispute",
+      "community": "a-gentlemens-dispute",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2820700,
+      "loader": "bepinex",
+      "executables": [
+        "A Gentlemen\u0027s Dispute.exe",
+        "AGentlemensDispute.app"
+      ],
+      "dataFolder": "A Gentlemen\u0027s Dispute_Data",
+      "packId": "a-gentlemens-dispute"
+    },
+    {
+      "id": "a-little-to-the-left",
+      "displayName": "A Little to the Left",
+      "community": "a-little-to-the-left",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1629520,
+      "loader": "bepinex",
+      "executables": [
+        "A Little To The Left.exe",
+        "A Little To The Left.app"
+      ],
+      "dataFolder": "A Little To The Left_Data",
+      "packId": null
+    },
+    {
+      "id": "a-short-hike",
+      "displayName": "A Short Hike",
+      "community": "a-short-hike",
+      "support": "catalog",
+      "reason": "loader-package",
+      "steamAppId": 1055540,
+      "loader": "bepinex",
+      "executables": [
+        "AShortHike.exe",
+        "AShortHike.app",
+        "AShortHike.x86_64",
+        "AShortHike.x86"
+      ],
+      "dataFolder": "AShortHike_Data",
+      "packId": null
+    },
+    {
+      "id": "a-webbing-journey",
+      "displayName": "A Webbing Journey",
+      "community": "a-webbing-journey",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2073910,
+      "loader": "bepinex",
+      "executables": [
+        "A Webbing Journey.exe",
+        "A Webbing Journey.app",
+        "A Webbing Journey.x86_64"
+      ],
+      "dataFolder": "A Webbing Journey_Data",
+      "packId": "a-webbing-journey"
+    },
+    {
+      "id": "across-the-obelisk",
+      "displayName": "Across the Obelisk",
+      "community": "across-the-obelisk",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1385380,
+      "loader": "bepinex",
+      "executables": [
+        "AcrossTheObelisk.exe"
+      ],
+      "dataFolder": "AcrossTheObelisk_Data",
+      "packId": "across-the-obelisk"
+    },
+    {
+      "id": "aeruta",
+      "displayName": "Aeruta",
+      "community": "aeruta",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2286780,
+      "loader": "bepinex",
+      "executables": [
+        "Aeruta.exe"
+      ],
+      "dataFolder": "Aeruta_Data",
+      "packId": null
+    },
+    {
+      "id": "against",
+      "displayName": "AGAINST",
+      "community": "against",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1584840,
+      "loader": "bepinex",
+      "executables": [
+        "AGAINST.exe"
+      ],
+      "dataFolder": "AGAINST_Data",
+      "packId": "against"
+    },
+    {
+      "id": "against-the-storm",
+      "displayName": "Against the Storm",
+      "community": "against-the-storm",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1336490,
+      "loader": "bepinex",
+      "executables": [
+        "Against the Storm.exe"
+      ],
+      "dataFolder": "Against the Storm_Data",
+      "packId": "against-the-storm"
+    },
+    {
+      "id": "ai-limit",
+      "displayName": "AI LIMIT",
+      "community": "ai-limit",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2407270,
+      "loader": "bepinex",
+      "executables": [
+        "AI-LIMIT.exe"
+      ],
+      "dataFolder": "AI-LIMIT_Data",
+      "packId": null
+    },
+    {
+      "id": "airframe-ultra",
+      "displayName": "Airframe Ultra",
+      "community": "airframe-ultra",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2522120,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "AirframeUltra.exe"
+      ],
+      "dataFolder": "AirframeUltra_Data",
+      "packId": null
+    },
+    {
+      "id": "airport-security-sucks",
+      "displayName": "Airport Security Sucks!",
+      "community": "airport-security-sucks",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 4285690,
+      "loader": "bepinex",
+      "executables": [
+        "Airport Security Sucks!.exe"
+      ],
+      "dataFolder": "Airport Security Sucks!_Data",
+      "packId": null
+    },
+    {
+      "id": "ale-and-tale-tavern",
+      "displayName": "Ale \u0026 Tale Tavern",
+      "community": "ale-and-tale-tavern",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2683150,
+      "loader": "bepinex",
+      "executables": [
+        "Ale and Tale Tavern.exe"
+      ],
+      "dataFolder": "Ale and Tale Tavern_Data",
+      "packId": "ale-and-tale-tavern"
+    },
+    {
+      "id": "aloft",
+      "displayName": "Aloft",
+      "community": "aloft",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1660080,
+      "loader": "bepinex",
+      "executables": [
+        "Aloft.exe"
+      ],
+      "dataFolder": "Aloft_Data",
+      "packId": "aloft"
+    },
+    {
+      "id": "alterum",
+      "displayName": "Alterum",
+      "community": "alterum",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 4424420,
+      "loader": "bepinex",
+      "executables": [
+        "Alterum.exe"
+      ],
+      "dataFolder": "Alterum_Data",
+      "packId": null
+    },
+    {
+      "id": "among-us",
+      "displayName": "Among Us",
+      "community": "among-us",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 945360,
+      "loader": "bepinex",
+      "executables": [
+        "Among Us.exe"
+      ],
+      "dataFolder": "Among Us_Data",
+      "packId": null
+    },
+    {
+      "id": "among-us-3d",
+      "displayName": "Among Us 3D",
+      "community": "among-us-3d",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3168600,
+      "loader": "bepinex",
+      "executables": [
+        "AmongUs3D.exe"
+      ],
+      "dataFolder": "AmongUs3D_Data",
+      "packId": null
+    },
+    {
+      "id": "an-unfinished-game",
+      "displayName": "An Unfinished Game",
+      "community": "an-unfinished-game",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2919990,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "UnfinishedGame.exe"
+      ],
+      "dataFolder": "UnfinishedGame_Data",
+      "packId": null
+    },
+    {
+      "id": "ancient-dungeon-vr",
+      "displayName": "Ancient Dungeon VR",
+      "community": "ancient-dungeon-vr",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1125240,
+      "loader": "none",
+      "executables": [
+        "Ancient_Dungeon.exe"
+      ],
+      "dataFolder": "Ancient_Dungeon_Data",
+      "packId": null
+    },
+    {
+      "id": "aneurism-iv",
+      "displayName": "ANEURISM IV",
+      "community": "aneurism-iv",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2773280,
+      "loader": "bepinex",
+      "executables": [
+        "ANEURISM IV.exe"
+      ],
+      "dataFolder": "ANEURISM IV_Data",
+      "packId": null
+    },
+    {
+      "id": "angry-birds-vr-isle-of-pigs",
+      "displayName": "Angry Birds VR: Isle of Pigs",
+      "community": "angry-birds-vr-isle-of-pigs",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1001140,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "angry-birds-vr-isle-of-pigs.exe"
+      ],
+      "dataFolder": "angry-birds-vr-isle-of-pigs_Data",
+      "packId": null
+    },
+    {
+      "id": "another-crabs-treasure",
+      "displayName": "Another Crab\u0027s Treasure",
+      "community": "another-crabs-treasure",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1887840,
+      "loader": "bepinex",
+      "executables": [
+        "AnotherCrabsTreasure.exe"
+      ],
+      "dataFolder": "AnotherCrabsTreasure_Data",
+      "packId": "another-crabs-treasure"
+    },
+    {
+      "id": "approximately-up",
+      "displayName": "Approximately Up",
+      "community": "approximately-up",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3904850,
+      "loader": "bepinex",
+      "executables": [
+        "ApproximatelyUp.exe"
+      ],
+      "dataFolder": "ApproximatelyUp_Data",
+      "packId": null
+    },
+    {
+      "id": "arcus-chroma",
+      "displayName": "Arcus Chroma",
+      "community": "arcus-chroma",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1447350,
+      "loader": "bepinex",
+      "executables": [
+        "Arcus Chroma.exe"
+      ],
+      "dataFolder": "Arcus Chroma_Data",
+      "packId": "arcus-chroma"
+    },
+    {
+      "id": "aska",
+      "displayName": "ASKA",
+      "community": "aska",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1898300,
+      "loader": "bepinex",
+      "executables": [
+        "Aska.exe"
+      ],
+      "dataFolder": "ASKA_Data",
+      "packId": null
+    },
+    {
+      "id": "astroneer",
+      "displayName": "Astroneer",
+      "community": "astroneer",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 361420,
+      "loader": "shimloader",
+      "executables": [
+        "Astro.exe"
+      ],
+      "dataFolder": "Astro",
+      "packId": null
+    },
+    {
+      "id": "atlyss",
+      "displayName": "ATLYSS",
+      "community": "atlyss",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2768430,
+      "loader": "bepinex",
+      "executables": [
+        "ATLYSS.exe"
+      ],
+      "dataFolder": "ATLYSS_Data",
+      "packId": "atlyss"
+    },
+    {
+      "id": "atomicrops",
+      "displayName": "Atomicrops",
+      "community": "atomicrops",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 757320,
+      "loader": "bepinex",
+      "executables": [
+        "Atomicrops.exe"
+      ],
+      "dataFolder": "Atomicrops_Data",
+      "packId": "atomicrops"
+    },
+    {
+      "id": "atrio-the-dark-wild",
+      "displayName": "Atrio: The Dark Wild",
+      "community": "atrio-the-dark-wild",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1125390,
+      "loader": "bepinex",
+      "executables": [
+        "Atrio.exe"
+      ],
+      "dataFolder": "Atrio_Data",
+      "packId": "atrio-the-dark-wild"
+    },
+    {
+      "id": "baby-steps",
+      "displayName": "Baby Steps",
+      "community": "baby-steps",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1281040,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "BabySteps.exe"
+      ],
+      "dataFolder": "BabySteps_Data",
+      "packId": null
+    },
+    {
+      "id": "back-to-the-dawn",
+      "displayName": "Back to the Dawn",
+      "community": "back-to-the-dawn",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1735700,
+      "loader": "bepinex",
+      "executables": [
+        "Back To The Dawn.exe"
+      ],
+      "dataFolder": "Back To The Dawn_Data",
+      "packId": "back-to-the-dawn"
+    },
+    {
+      "id": "backpack-hero",
+      "displayName": "Backpack Hero",
+      "community": "backpack-hero",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1970580,
+      "loader": "melonloader",
+      "executables": [
+        "Backpack Hero.exe",
+        "linux.x86_64"
+      ],
+      "dataFolder": "Backpack Hero_Data",
+      "packId": null
+    },
+    {
+      "id": "bad-north",
+      "displayName": "Bad North",
+      "community": "bad-north",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 688420,
+      "loader": "bepinex",
+      "executables": [
+        "BadNorth.exe"
+      ],
+      "dataFolder": "BadNorth_Data",
+      "packId": "bad-north"
+    },
+    {
+      "id": "balatro",
+      "displayName": "Balatro",
+      "community": "balatro",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2379780,
+      "loader": "lovely",
+      "executables": [
+        "Balatro.exe"
+      ],
+      "dataFolder": "Balatro_Data",
+      "packId": null
+    },
+    {
+      "id": "banjo-kazooie-nuts-and-bolts-recompiled",
+      "displayName": "Banjo-Kazooie: Nuts \u0026 Bolts Recompiled",
+      "community": "banjo-kazooie-nuts-and-bolts-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "banjo-recompiled",
+      "displayName": "Banjo: Recompiled",
+      "community": "banjo-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "beetleball",
+      "displayName": "Beetleball",
+      "community": "beetleball",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2776270,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Beetleball.exe"
+      ],
+      "dataFolder": "Beetleball_Data",
+      "packId": null
+    },
+    {
+      "id": "below-the-stone",
+      "displayName": "Below the Stone",
+      "community": "below-the-stone",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1170230,
+      "loader": "bepinex",
+      "executables": [
+        "Below The Stone.exe"
+      ],
+      "dataFolder": "Below The Stone_Data",
+      "packId": "below-the-stone"
+    },
+    {
+      "id": "bendy-and-the-ink-machine",
+      "displayName": "Bendy and the Ink Machine",
+      "community": "bendy-and-the-ink-machine",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 622650,
+      "loader": "bepinex",
+      "executables": [
+        "Bendy and the Ink Machine.exe"
+      ],
+      "dataFolder": "Bendy and the Ink Machine_Data",
+      "packId": "bendy-and-the-ink-machine"
+    },
+    {
+      "id": "berry-bury-berry",
+      "displayName": "Berry Bury Berry",
+      "community": "berry-bury-berry",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3370870,
+      "loader": "bepinex",
+      "executables": [
+        "BerryBerryBerryBerryBerryBerryBerryBerryBerry.exe"
+      ],
+      "dataFolder": "BerryBerryBerryBerryBerryBerryBerryBerryBerry_Data",
+      "packId": "berry-bury-berry"
+    },
+    {
+      "id": "beton-brutal",
+      "displayName": "BETON BRUTAL",
+      "community": "beton-brutal",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2330500,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "BetonBrutal.exe"
+      ],
+      "dataFolder": "BetonBrutal_Data",
+      "packId": null
+    },
+    {
+      "id": "betrayal-beach",
+      "displayName": "Betrayal Beach",
+      "community": "betrayal-beach",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2643810,
+      "loader": "bepinex",
+      "executables": [
+        "Betrayal Beach.exe"
+      ],
+      "dataFolder": "Betrayal Beach_Data",
+      "packId": "betrayal-beach"
+    },
+    {
+      "id": "big-ambitions",
+      "displayName": "Big Ambitions",
+      "community": "big-ambitions",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1331550,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Big Ambitions.exe",
+        "Big Ambitions.app"
+      ],
+      "dataFolder": "Big Ambitions_Data",
+      "packId": null
+    },
+    {
+      "id": "big-walk",
+      "displayName": "Big Walk",
+      "community": "big-walk",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1478500,
+      "loader": "bepinex",
+      "executables": [
+        "Big Walk.exe",
+        "Big Walk.app"
+      ],
+      "dataFolder": "Big Walk_Data",
+      "packId": null
+    },
+    {
+      "id": "bigfoot",
+      "displayName": "BIGFOOT",
+      "community": "bigfoot",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 509980,
+      "loader": "shimloader",
+      "executables": [
+        "Bigfoot.exe"
+      ],
+      "dataFolder": "Bigfoot",
+      "packId": null
+    },
+    {
+      "id": "block-story",
+      "displayName": "Block Story",
+      "community": "block-story",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 270110,
+      "loader": "bepinex",
+      "executables": [
+        "Block Story.exe"
+      ],
+      "dataFolder": "Block Story_Data",
+      "packId": "block-story"
+    },
+    {
+      "id": "bloons-td-6",
+      "displayName": "BloonsTD6",
+      "community": "bloons-td-6",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 960090,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "BloonsTD6.exe"
+      ],
+      "dataFolder": "BloonsTD6_Data",
+      "packId": null
+    },
+    {
+      "id": "blue-prince",
+      "displayName": "Blue Prince",
+      "community": "blue-prince",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1569580,
+      "loader": "bepinex",
+      "executables": [
+        "BLUE PRINCE.exe",
+        "BLUE PRINCE.app"
+      ],
+      "dataFolder": "BLUE PRINCE_Data",
+      "packId": null
+    },
+    {
+      "id": "bomb-rush-cyberfunk",
+      "displayName": "Bomb Rush Cyberfunk",
+      "community": "bomb-rush-cyberfunk",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1353230,
+      "loader": "bepinex",
+      "executables": [
+        "Bomb Rush Cyberfunk.exe"
+      ],
+      "dataFolder": "Bomb Rush Cyberfunk_Data",
+      "packId": "bomb-rush-cyberfunk"
+    },
+    {
+      "id": "bombanana",
+      "displayName": "BOMBANANA!",
+      "community": "bombanana",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 4656000,
+      "loader": "bepinex",
+      "executables": [
+        "BOMBANANA.exe",
+        "BOMBANANA.app"
+      ],
+      "dataFolder": "BOMBANANA_Data",
+      "packId": null
+    },
+    {
+      "id": "bomberman-64-recompiled",
+      "displayName": "Bomberman 64: Recompiled",
+      "community": "bomberman-64-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "bonelab",
+      "displayName": "BONELAB",
+      "community": "bonelab",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1592190,
+      "loader": "melonloader",
+      "executables": [
+        "BONELAB_Steam_Windows64.exe",
+        "BONELAB_Oculus_Windows64.exe"
+      ],
+      "dataFolder": "BONELAB_Steam_Windows64",
+      "packId": null
+    },
+    {
+      "id": "boneworks",
+      "displayName": "BONEWORKS",
+      "community": "boneworks",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 823500,
+      "loader": "melonloader",
+      "executables": [
+        "BONEWORKS.exe",
+        "Boneworks_Oculus_Windows64.exe"
+      ],
+      "dataFolder": "BONEWORKS_Data",
+      "packId": null
+    },
+    {
+      "id": "book-of-travels",
+      "displayName": "Book of Travels",
+      "community": "book-of-travels",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1152340,
+      "loader": "bepinex",
+      "executables": [
+        "BookOfTravels.exe",
+        "BookOfTravels.app",
+        "BookOfTravels.x86_64"
+      ],
+      "dataFolder": "BookOfTravels_Data",
+      "packId": "book-of-travels"
+    },
+    {
+      "id": "bopl-battle",
+      "displayName": "Bopl Battle",
+      "community": "bopl-battle",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1686940,
+      "loader": "bepinex",
+      "executables": [
+        "BoplBattle.exe"
+      ],
+      "dataFolder": "BoplBattle_Data",
+      "packId": "bopl-battle"
+    },
+    {
+      "id": "broforce",
+      "displayName": "Broforce",
+      "community": "broforce",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 274190,
+      "loader": "umm",
+      "executables": [
+        "Broforce_beta.exe"
+      ],
+      "dataFolder": "Broforce_beta_Data",
+      "packId": null
+    },
+    {
+      "id": "brotato",
+      "displayName": "Brotato",
+      "community": "brotato",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1942280,
+      "loader": "godotml",
+      "executables": [
+        "Brotato.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "brutalistick-vr",
+      "displayName": "BRUTALISTICK VR",
+      "community": "brutalistick-vr",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2669380,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "BrutalistickVR.exe"
+      ],
+      "dataFolder": "BrutalistickVR_Data",
+      "packId": null
+    },
+    {
+      "id": "burglin-gnomes",
+      "displayName": "Burglin\u0027 Gnomes",
+      "community": "burglin-gnomes",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3844970,
+      "loader": "bepinex",
+      "executables": [
+        "Gnomium.exe"
+      ],
+      "dataFolder": "Gnomium_Data",
+      "packId": "burglin-gnomes"
+    },
+    {
+      "id": "cairn",
+      "displayName": "Cairn",
+      "community": "cairn",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1588550,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Cairn.exe"
+      ],
+      "dataFolder": "Cairn_Data",
+      "packId": null
+    },
+    {
+      "id": "carrier-deck",
+      "displayName": "Carrier Deck",
+      "community": "carrier-deck",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 580720,
+      "loader": "bepinex",
+      "executables": [
+        "CD.exe"
+      ],
+      "dataFolder": "CD_Data",
+      "packId": "carrier-deck"
+    },
+    {
+      "id": "cast-n-chill",
+      "displayName": "Cast n Chill",
+      "community": "cast-n-chill",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3483740,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "castnchill.exe",
+        "Cast n Chill.app"
+      ],
+      "dataFolder": "castnchill_Data",
+      "packId": null
+    },
+    {
+      "id": "castle-story",
+      "displayName": "Castle Story",
+      "community": "castle-story",
+      "support": "catalog",
+      "reason": "store",
+      "steamAppId": null,
+      "loader": "bepinex",
+      "executables": [
+        "Castle Story.exe"
+      ],
+      "dataFolder": "Castle Story_Data",
+      "packId": null
+    },
+    {
+      "id": "castlevania-symphony-of-the-night-recompiled",
+      "displayName": "Castlevania: Symphony of the Night Recompiled",
+      "community": "castlevania-symphony-of-the-night-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "casualties-unknown",
+      "displayName": "Casualties: Unknown",
+      "community": "casualties-unknown",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4576490,
+      "loader": "bepinex",
+      "executables": [
+        "CasualtiesUnknown.exe"
+      ],
+      "dataFolder": "CasualtiesUnknown_Data",
+      "packId": "casualties-unknown"
+    },
+    {
+      "id": "cat-mail-co",
+      "displayName": "Cat Mail Co.",
+      "community": "cat-mail-co",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 4380490,
+      "loader": "bepinex",
+      "executables": [
+        "CatMailCo.exe",
+        "CatMailCo-OSX-Universal.app"
+      ],
+      "dataFolder": "CatMailCo_Data",
+      "packId": null
+    },
+    {
+      "id": "cats-are-liquid",
+      "displayName": "Cats are Liquid - A Better Place",
+      "community": "cats-are-liquid",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1188080,
+      "loader": "bepinex",
+      "executables": [
+        "CaL-ABP-Windows.exe",
+        "CaL-ABP-Linux.x86_64",
+        "CaL-ABP-macOS.app"
+      ],
+      "dataFolder": "CaL-ABP-Windows_Data",
+      "packId": "cats-are-liquid"
+    },
+    {
+      "id": "cave-crawlers",
+      "displayName": "Cave Crawlers",
+      "community": "cave-crawlers",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2143030,
+      "loader": "bepinex",
+      "executables": [
+        "Cave Crawlers.exe"
+      ],
+      "dataFolder": "Cave Crawlers_Data",
+      "packId": null
+    },
+    {
+      "id": "chill-with-you",
+      "displayName": "Chill with You : Lo-Fi Story",
+      "community": "chill-with-you",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3548580,
+      "loader": "bepinex",
+      "executables": [
+        "Chill With You.exe"
+      ],
+      "dataFolder": "Chill With You_Data",
+      "packId": "chill-with-you"
+    },
+    {
+      "id": "chrono-ark",
+      "displayName": "Chrono Ark",
+      "community": "chrono-ark",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1188930,
+      "loader": "bepinex",
+      "executables": [
+        "ChronoArk.exe"
+      ],
+      "dataFolder": "ChronoArk_Data",
+      "packId": "chrono-ark"
+    },
+    {
+      "id": "cities-skylines-ii",
+      "displayName": "Cities: Skylines II",
+      "community": "cities-skylines-ii",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 949230,
+      "loader": "bepinex",
+      "executables": [
+        "Cities2.exe"
+      ],
+      "dataFolder": "CitiesSkylines2_Data",
+      "packId": "cities-skylines-ii"
+    },
+    {
+      "id": "clover-pit",
+      "displayName": "CloverPit",
+      "community": "clover-pit",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3314790,
+      "loader": "bepinex",
+      "executables": [
+        "CloverPit.exe"
+      ],
+      "dataFolder": "CloverPit_Data",
+      "packId": "clover-pit"
+    },
+    {
+      "id": "cobalt-core",
+      "displayName": "Cobalt Core",
+      "community": "cobalt-core",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "content-warning",
+      "displayName": "Content Warning",
+      "community": "content-warning",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2881650,
+      "loader": "bepinex",
+      "executables": [
+        "Content Warning.exe"
+      ],
+      "dataFolder": "Content Warning_Data",
+      "packId": "content-warning"
+    },
+    {
+      "id": "core-keeper",
+      "displayName": "Core Keeper",
+      "community": "core-keeper",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1621690,
+      "loader": "bepinex",
+      "executables": [
+        "CoreKeeper.exe"
+      ],
+      "dataFolder": "CoreKeeper_Data",
+      "packId": null
+    },
+    {
+      "id": "crab-game",
+      "displayName": "Crab Game",
+      "community": "crab-game",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1782210,
+      "loader": "bepinex",
+      "executables": [
+        "Crab Game.exe",
+        "Crab Game.x86_64"
+      ],
+      "dataFolder": "Crab Game_Data",
+      "packId": null
+    },
+    {
+      "id": "crack",
+      "displayName": "CRACK",
+      "community": "crack",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4312190,
+      "loader": "bepinex",
+      "executables": [
+        "CRACK.exe",
+        "CRACK.app",
+        "CRACK.x86_64"
+      ],
+      "dataFolder": "CRACK_Data",
+      "packId": "crack"
+    },
+    {
+      "id": "crashout-crew",
+      "displayName": "Crashout Crew",
+      "community": "crashout-crew",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3583210,
+      "loader": "bepinex",
+      "executables": [
+        "CrashoutCrew.exe"
+      ],
+      "dataFolder": "CrashoutCrew_Data",
+      "packId": "crashout-crew"
+    },
+    {
+      "id": "crawl",
+      "displayName": "Crawl",
+      "community": "crawl",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 293780,
+      "loader": "bepinex",
+      "executables": [
+        "Crawl.exe",
+        "Crawl.x86",
+        "Crawl.x86_64",
+        "Crawl.app"
+      ],
+      "dataFolder": "Crawl_Data",
+      "packId": "crawl"
+    },
+    {
+      "id": "crawlspace",
+      "displayName": "Crawlspace",
+      "community": "crawlspace",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1787860,
+      "loader": "bepinex",
+      "executables": [
+        "Crawlspace.exe"
+      ],
+      "dataFolder": "Crawlspace_Data",
+      "packId": "crawlspace"
+    },
+    {
+      "id": "crawlspace-2",
+      "displayName": "Crawlspace 2",
+      "community": "crawlspace-2",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2258670,
+      "loader": "bepinex",
+      "executables": [
+        "VRFighter.exe"
+      ],
+      "dataFolder": "VRFighter_Data",
+      "packId": "crawlspace-2"
+    },
+    {
+      "id": "crime-simulator",
+      "displayName": "Crime Simulator",
+      "community": "crime-simulator",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2737070,
+      "loader": "bepinex",
+      "executables": [
+        "Crime Simulator.exe"
+      ],
+      "dataFolder": "Crime Simulator_Data",
+      "packId": "crime-simulator"
+    },
+    {
+      "id": "cryo",
+      "displayName": "CRYO",
+      "community": "cryo",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2564910,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Cryo.exe"
+      ],
+      "dataFolder": "Cryo_Data",
+      "packId": null
+    },
+    {
+      "id": "cult-of-pin",
+      "displayName": "Cult of PiN",
+      "community": "cult-of-pin",
+      "support": "catalog",
+      "reason": "loader-layout",
+      "steamAppId": 3144340,
+      "loader": "bepinex",
+      "executables": [
+        "CultOfPin.exe",
+        "CultOfPin.x86_64",
+        "CultOfPin.app"
+      ],
+      "dataFolder": "CultOfPin_Data",
+      "packId": null
+    },
+    {
+      "id": "cult-of-the-lamb",
+      "displayName": "Cult of the Lamb",
+      "community": "cult-of-the-lamb",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1313140,
+      "loader": "bepinex",
+      "executables": [
+        "Cult Of The Lamb.exe"
+      ],
+      "dataFolder": "Cult Of The Lamb_Data",
+      "packId": "cult-of-the-lamb"
+    },
+    {
+      "id": "cuphead",
+      "displayName": "Cuphead",
+      "community": "cuphead",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 268910,
+      "loader": "bepinex",
+      "executables": [
+        "Cuphead.exe",
+        "Cuphead.app"
+      ],
+      "dataFolder": "Cuphead_Data",
+      "packId": "cuphead"
+    },
+    {
+      "id": "cursed-words",
+      "displayName": "Cursed Words",
+      "community": "cursed-words",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3856460,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Cursed Words.exe"
+      ],
+      "dataFolder": "Cursed Words_Data",
+      "packId": null
+    },
+    {
+      "id": "dale-dawson-stationery-supplies",
+      "displayName": "Dale \u0026 Dawson Stationery Supplies",
+      "community": "dale-dawson-stationery-supplies",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2920570,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "DDSS.exe"
+      ],
+      "dataFolder": "DDSS_Data",
+      "packId": null
+    },
+    {
+      "id": "darkwater",
+      "displayName": "Darkwater",
+      "community": "darkwater",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 619540,
+      "loader": "bepinex",
+      "executables": [
+        "Darkwater.exe"
+      ],
+      "dataFolder": "Darkwater_Data",
+      "packId": "darkwater"
+    },
+    {
+      "id": "deadly-delivery",
+      "displayName": "Deadly Delivery",
+      "community": "deadly-delivery",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3743090,
+      "loader": "bepinex",
+      "executables": [
+        "Deadly Delivery.exe"
+      ],
+      "dataFolder": "Deadly Delivery_Data",
+      "packId": null
+    },
+    {
+      "id": "deep-rock-galactic-survivor",
+      "displayName": "Deep Rock Galactic: Survivor",
+      "community": "deep-rock-galactic-survivor",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2321470,
+      "loader": "bepinex",
+      "executables": [
+        "DRG Survivor.exe"
+      ],
+      "dataFolder": "DRG Survivor_Data",
+      "packId": null
+    },
+    {
+      "id": "def-jam-fight-for-ny-recompiled",
+      "displayName": "Def Jam: Fight for NY Recompiled",
+      "community": "def-jam-fight-for-ny-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "depo",
+      "displayName": "DEPO : Death Epileptic Pixel Origins",
+      "community": "depo",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1091320,
+      "loader": "bepinex",
+      "executables": [
+        "DEPO.exe"
+      ],
+      "dataFolder": "DEPO_Data",
+      "packId": "depo"
+    },
+    {
+      "id": "dice-kingdoms",
+      "displayName": "Dice Kingdoms",
+      "community": "dice-kingdoms",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1501690,
+      "loader": "bepinex",
+      "executables": [
+        "Dice-Kingdoms.exe"
+      ],
+      "dataFolder": "Dice-Kingdoms_Data",
+      "packId": null
+    },
+    {
+      "id": "dicey-dungeons",
+      "displayName": "Dicey Dungeons",
+      "community": "dicey-dungeons",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "dinosaur-planet-recompiled",
+      "displayName": "Dinosaur Planet: Recompiled",
+      "community": "dinosaur-planet-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "disco-elysium",
+      "displayName": "Disco Elysium",
+      "community": "disco-elysium",
+      "support": "catalog",
+      "reason": "loader-package",
+      "steamAppId": 632470,
+      "loader": "bepinex",
+      "executables": [
+        "disco.exe"
+      ],
+      "dataFolder": "disco_Data",
+      "packId": null
+    },
+    {
+      "id": "distance",
+      "displayName": "Distance",
+      "community": "distance",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 233610,
+      "loader": "bepinex",
+      "executables": [
+        "Distance.exe"
+      ],
+      "dataFolder": "Distance_Data",
+      "packId": "distance"
+    },
+    {
+      "id": "dome-keeper",
+      "displayName": "Dome Keeper",
+      "community": "dome-keeper",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1637320,
+      "loader": "godotml",
+      "executables": [
+        "domekeeper.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "dread-hunger",
+      "displayName": "Dread Hunger",
+      "community": "dread-hunger",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1418630,
+      "loader": "shimloader",
+      "executables": [
+        "DreadHunger.exe"
+      ],
+      "dataFolder": "DreadHunger",
+      "packId": null
+    },
+    {
+      "id": "dredge",
+      "displayName": "DREDGE",
+      "community": "dredge",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1562430,
+      "loader": "bepinex",
+      "executables": [
+        "DREDGE.exe"
+      ],
+      "dataFolder": "DREDGE_Data",
+      "packId": "dredge"
+    },
+    {
+      "id": "ducks-can-drive",
+      "displayName": "Ducks Can Drive",
+      "community": "ducks-can-drive",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2472840,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Ducks Can Drive.exe",
+        "DuckDrive.x86_64",
+        "Ducks Can Drive.app"
+      ],
+      "dataFolder": "Ducks Can Drive_Data",
+      "packId": null
+    },
+    {
+      "id": "dusk",
+      "displayName": "DUSK",
+      "community": "dusk",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 519860,
+      "loader": "bepinex",
+      "executables": [
+        "Dusk.exe"
+      ],
+      "dataFolder": "Dusk_Data",
+      "packId": "dusk"
+    },
+    {
+      "id": "dyson-sphere-program",
+      "displayName": "Dyson Sphere Program",
+      "community": "dyson-sphere-program",
+      "support": "catalog",
+      "reason": "loader-package",
+      "steamAppId": 1366540,
+      "loader": "bepinex",
+      "executables": [
+        "DSPGAME.exe"
+      ],
+      "dataFolder": "DSPGAME_Data",
+      "packId": null
+    },
+    {
+      "id": "easy-delivery-co",
+      "displayName": "Easy Delivery Co",
+      "community": "easy-delivery-co",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3293010,
+      "loader": "bepinex",
+      "executables": [
+        "EasyDeliveryCo.exe"
+      ],
+      "dataFolder": "EasyDeliveryCo_Data",
+      "packId": "easy-delivery-co"
+    },
+    {
+      "id": "electoral-carnage",
+      "displayName": "Electoral Carnage",
+      "community": "electoral-carnage",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3706810,
+      "loader": "bepinex",
+      "executables": [
+        "Electoral Carnage.exe",
+        "Electoral Carnage.app"
+      ],
+      "dataFolder": "Electoral Carnage_Data",
+      "packId": "electoral-carnage"
+    },
+    {
+      "id": "ena-dream-bbq",
+      "displayName": "ENA: Dream BBQ",
+      "community": "ena-dream-bbq",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2134320,
+      "loader": "bepinex",
+      "executables": [
+        "ENA-4-DreamBBQ.exe"
+      ],
+      "dataFolder": "ENA-4-DreamBBQ_Data",
+      "packId": "ena-dream-bbq"
+    },
+    {
+      "id": "endless-space-2",
+      "displayName": "Endless Space 2",
+      "community": "endless-space-2",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "enter-the-gungeon",
+      "displayName": "Enter the Gungeon",
+      "community": "enter-the-gungeon",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 311690,
+      "loader": "bepinex",
+      "executables": [
+        "EtG.exe"
+      ],
+      "dataFolder": "EtG_Data",
+      "packId": "enter-the-gungeon"
+    },
+    {
+      "id": "erenshor",
+      "displayName": "Erenshor",
+      "community": "erenshor",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2382520,
+      "loader": "bepinex",
+      "executables": [
+        "Erenshor.exe"
+      ],
+      "dataFolder": "Erenshor_Data",
+      "packId": "erenshor"
+    },
+    {
+      "id": "escape-from-playtime",
+      "displayName": "Escape from Playtime",
+      "community": "escape-from-playtime",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2087540,
+      "loader": "shimloader",
+      "executables": [
+        "EscapeFromPlaytime.exe"
+      ],
+      "dataFolder": "EscapeFromPlaytime",
+      "packId": null
+    },
+    {
+      "id": "everything-is-crab",
+      "displayName": "Everything is Crab",
+      "community": "everything-is-crab",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3526710,
+      "loader": "bepinex",
+      "executables": [
+        "Everything is Crab.exe"
+      ],
+      "dataFolder": "Everything is Crab_Data",
+      "packId": null
+    },
+    {
+      "id": "factory-planner",
+      "displayName": "Factory Planner",
+      "community": "factory-planner",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3679930,
+      "loader": "bepinex",
+      "executables": [
+        "Factory Planner.exe"
+      ],
+      "dataFolder": "Factory Planner_Data",
+      "packId": null
+    },
+    {
+      "id": "fate-reawakened",
+      "displayName": "FATE: Reawakened",
+      "community": "fate-reawakened",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3030720,
+      "loader": "bepinex",
+      "executables": [
+        "FateReawakened.exe",
+        "fate.app"
+      ],
+      "dataFolder": "FateReawakened_Data",
+      "packId": "fate-reawakened"
+    },
+    {
+      "id": "five-nights-at-freddys-into-the-pit",
+      "displayName": "Five Nights at Freddy\u0027s: Into the Pit",
+      "community": "five-nights-at-freddys-into-the-pit",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2638370,
+      "loader": "bepinex",
+      "executables": [
+        "Five Nights at Freddy\u0027s Into the Pit.exe",
+        "FNaFIntoThePit.exe"
+      ],
+      "dataFolder": "Five Nights at Freddy\u0027s Into the Pit_Data",
+      "packId": "five-nights-at-freddys-into-the-pit"
+    },
+    {
+      "id": "flipping-is-hard",
+      "displayName": "Flipping is Hard",
+      "community": "flipping-is-hard",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3826670,
+      "loader": "bepinex",
+      "executables": [
+        "Flipping is Hard.exe"
+      ],
+      "dataFolder": "Flipping is Hard_Data",
+      "packId": null
+    },
+    {
+      "id": "football-manager-26",
+      "displayName": "Football Manager 26",
+      "community": "football-manager-26",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3551340,
+      "loader": "bepinex",
+      "executables": [
+        "fm.exe"
+      ],
+      "dataFolder": "fm_Data",
+      "packId": null
+    },
+    {
+      "id": "for-the-king",
+      "displayName": "For The King",
+      "community": "for-the-king",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 527230,
+      "loader": "bepinex",
+      "executables": [
+        "FTK.exe"
+      ],
+      "dataFolder": "FTK_Data",
+      "packId": "for-the-king"
+    },
+    {
+      "id": "for-the-king-ii",
+      "displayName": "For The King II",
+      "community": "for-the-king-ii",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1676840,
+      "loader": "bepinex",
+      "executables": [
+        "For The King II.exe"
+      ],
+      "dataFolder": "For The King II_Data",
+      "packId": "for-the-king-ii"
+    },
+    {
+      "id": "forsaken-frontiers",
+      "displayName": "Forsaken Frontiers",
+      "community": "forsaken-frontiers",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2810780,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Forsaken Frontiers.exe"
+      ],
+      "dataFolder": "Forsaken Frontiers_Data",
+      "packId": null
+    },
+    {
+      "id": "frozen-ship",
+      "displayName": "Frozen Ship",
+      "community": "frozen-ship",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3423990,
+      "loader": "bepinex",
+      "executables": [
+        "FrozenShip.exe"
+      ],
+      "dataFolder": "FrozenShip_Data",
+      "packId": null
+    },
+    {
+      "id": "frukt",
+      "displayName": "FRUKT",
+      "community": "frukt",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3880400,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "FRUKT.exe"
+      ],
+      "dataFolder": "FRUKT_Data",
+      "packId": null
+    },
+    {
+      "id": "gamble-with-your-friends",
+      "displayName": "Gamble With Your Friends",
+      "community": "gamble-with-your-friends",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3892270,
+      "loader": "bepinex",
+      "executables": [
+        "Gamble With Your Friends.exe"
+      ],
+      "dataFolder": "Gamble With Your Friends_Data",
+      "packId": "gamble-with-your-friends"
+    },
+    {
+      "id": "gang-beasts",
+      "displayName": "Gang Beasts",
+      "community": "gang-beasts",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 285900,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Gang Beasts.exe"
+      ],
+      "dataFolder": "Gang Beasts_Data",
+      "packId": null
+    },
+    {
+      "id": "garfield-kart-furious-racing",
+      "displayName": "Garfield Kart - Furious Racing",
+      "community": "garfield-kart-furious-racing",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1085510,
+      "loader": "bepinex",
+      "executables": [
+        "Garfield Kart Furious Racing.exe"
+      ],
+      "dataFolder": "GarfieldKartFuriousRacing_Data",
+      "packId": "garfield-kart-furious-racing"
+    },
+    {
+      "id": "gatekeeper",
+      "displayName": "Gatekeeper",
+      "community": "gatekeeper",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2106670,
+      "loader": "bepinex",
+      "executables": [
+        "Gatekeeper.exe"
+      ],
+      "dataFolder": "Gatekeeper_Data",
+      "packId": null
+    },
+    {
+      "id": "gear-blocks",
+      "displayName": "GearBlocks",
+      "community": "gear-blocks",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "getting-over-it",
+      "displayName": "Getting Over It with Bennett Foddy",
+      "community": "getting-over-it",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 240720,
+      "loader": "bepinex",
+      "executables": [
+        "GettingOverIt.exe",
+        "GettingOverIt.app",
+        "GettingOverIt.x86_64"
+      ],
+      "dataFolder": "GettingOverIt_Data",
+      "packId": "getting-over-it"
+    },
+    {
+      "id": "gladio-mori",
+      "displayName": "Gladio Mori",
+      "community": "gladio-mori",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2689120,
+      "loader": "bepinex",
+      "executables": [
+        "Gladio Mori.exe"
+      ],
+      "dataFolder": "Gladio Mori_Data",
+      "packId": "gladio-mori"
+    },
+    {
+      "id": "gloomwood",
+      "displayName": "Gloomwood",
+      "community": "gloomwood",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1150760,
+      "loader": "bepinex",
+      "executables": [
+        "Gloomwood.exe"
+      ],
+      "dataFolder": "Gloomwood_Data",
+      "packId": "gloomwood"
+    },
+    {
+      "id": "goat-simulator-3",
+      "displayName": "Goat Simulator 3",
+      "community": "goat-simulator-3",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 850190,
+      "loader": "shimloader",
+      "executables": [
+        "Goat2.exe"
+      ],
+      "dataFolder": "Goat2",
+      "packId": null
+    },
+    {
+      "id": "goblin-buster",
+      "displayName": "Goblin Buster: Incremental Tower Defense",
+      "community": "goblin-buster",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2482250,
+      "loader": "bepinex",
+      "executables": [
+        "Goblin Buster.exe"
+      ],
+      "dataFolder": "Goblin Buster_Data",
+      "packId": "goblin-buster"
+    },
+    {
+      "id": "goblin-cleanup",
+      "displayName": "Goblin Cleanup",
+      "community": "goblin-cleanup",
+      "support": "catalog",
+      "reason": "loader-layout",
+      "steamAppId": 2748340,
+      "loader": "bepinex",
+      "executables": [
+        "Goblin Cleanup.exe"
+      ],
+      "dataFolder": "Goblin Cleanup_Data",
+      "packId": null
+    },
+    {
+      "id": "goodbye-volcano-high",
+      "displayName": "Goodbye Volcano High",
+      "community": "goodbye-volcano-high",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1310330,
+      "loader": "bepinex",
+      "executables": [
+        "Goodbye Volcano High.exe"
+      ],
+      "dataFolder": "Goodbye Volcano High_Data",
+      "packId": "goodbye-volcano-high"
+    },
+    {
+      "id": "gorebox",
+      "displayName": "GoreBox",
+      "community": "gorebox",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2027330,
+      "loader": "bepinex",
+      "executables": [
+        "GoreBox.exe"
+      ],
+      "dataFolder": "GoreBox_Data",
+      "packId": null
+    },
+    {
+      "id": "gorilla-tag",
+      "displayName": "Gorilla Tag",
+      "community": "gorilla-tag",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1533390,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Gorilla Tag.exe"
+      ],
+      "dataFolder": "Gorilla Tag_Data",
+      "packId": null
+    },
+    {
+      "id": "grain-rot",
+      "displayName": "Grain Rot",
+      "community": "grain-rot",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 4450620,
+      "loader": "shimloader",
+      "executables": [
+        "Helden.exe"
+      ],
+      "dataFolder": "Helden",
+      "packId": null
+    },
+    {
+      "id": "granny-chapter-two",
+      "displayName": "Granny: Chapter Two",
+      "community": "granny-chapter-two",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1205040,
+      "loader": "bepinex",
+      "executables": [
+        "Granny Chapter Two.exe"
+      ],
+      "dataFolder": "Granny Chapter Two_Data",
+      "packId": null
+    },
+    {
+      "id": "graveyard-keeper-2",
+      "displayName": "Graveyard Keeper 2",
+      "community": "graveyard-keeper-2",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4358690,
+      "loader": "bepinex",
+      "executables": [
+        "GraveyardKeeper2.exe"
+      ],
+      "dataFolder": "GraveyardKeeper2_Data",
+      "packId": "graveyard-keeper-2"
+    },
+    {
+      "id": "graveyard-orbit",
+      "displayName": "Graveyard Orbit",
+      "community": "graveyard-orbit",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4654120,
+      "loader": "bepinex",
+      "executables": [
+        "GraveyardOrbit.exe"
+      ],
+      "dataFolder": "GraveyardOrbit_Data",
+      "packId": "graveyard-orbit"
+    },
+    {
+      "id": "green-hell-vr",
+      "displayName": "Green Hell VR",
+      "community": "green-hell-vr",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1782330,
+      "loader": "bepinex",
+      "executables": [
+        "GHVR.exe"
+      ],
+      "dataFolder": "GHVR_Data",
+      "packId": "green-hell-vr"
+    },
+    {
+      "id": "grey-hack",
+      "displayName": "Grey Hack",
+      "community": "grey-hack",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 605230,
+      "loader": "bepinex",
+      "executables": [
+        "Grey Hack.exe"
+      ],
+      "dataFolder": "Grey Hack_Data",
+      "packId": "grey-hack"
+    },
+    {
+      "id": "grilluminati",
+      "displayName": "Grilluminati",
+      "community": "grilluminati",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 5368860,
+      "loader": "bepinex",
+      "executables": [
+        "grilluminati.exe"
+      ],
+      "dataFolder": "grilluminati_Data",
+      "packId": "grilluminati"
+    },
+    {
+      "id": "grime",
+      "displayName": "GRIME",
+      "community": "grime",
+      "support": "catalog",
+      "reason": "loader-layout",
+      "steamAppId": 1123050,
+      "loader": "bepinex",
+      "executables": [
+        "GRIME.exe",
+        "GRIME.app"
+      ],
+      "dataFolder": "GRIME_Data",
+      "packId": null
+    },
+    {
+      "id": "gtfo",
+      "displayName": "GTFO",
+      "community": "gtfo",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 493520,
+      "loader": "bepinex",
+      "executables": [
+        "GTFO.exe"
+      ],
+      "dataFolder": "GTFO_Data",
+      "packId": null
+    },
+    {
+      "id": "guilty-as-sock",
+      "displayName": "Guilty as Sock!",
+      "community": "guilty-as-sock",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3400930,
+      "loader": "bepinex",
+      "executables": [
+        "StandaloneWindows64.exe"
+      ],
+      "dataFolder": "StandaloneWindows64_Data",
+      "packId": "guilty-as-sock"
+    },
+    {
+      "id": "gunfire-reborn",
+      "displayName": "Gunfire Reborn",
+      "community": "gunfire-reborn",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "gunman-contracts-stand-alone",
+      "displayName": "Gunman Contracts - Stand Alone",
+      "community": "gunman-contracts-stand-alone",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2421750,
+      "loader": "bepinex",
+      "executables": [
+        "GunmanContracts.exe"
+      ],
+      "dataFolder": "GunmanContracts_Data",
+      "packId": null
+    },
+    {
+      "id": "h3vr",
+      "displayName": "H3VR",
+      "community": "h3vr",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 450540,
+      "loader": "bepinex",
+      "executables": [
+        "h3vr.exe"
+      ],
+      "dataFolder": "h3vr_Data",
+      "packId": "h3vr"
+    },
+    {
+      "id": "hades-ii",
+      "displayName": "Hades II",
+      "community": "hades-ii",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1145350,
+      "loader": "return-of-modding",
+      "executables": [
+        "Hades2.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "hands-over",
+      "displayName": "HANDS OVER",
+      "community": "hands-over",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 4661070,
+      "loader": "bepinex",
+      "executables": [
+        "Hands Over.exe"
+      ],
+      "dataFolder": "Hands Over_Data",
+      "packId": null
+    },
+    {
+      "id": "hard-bullet",
+      "displayName": "Hard Bullet",
+      "community": "hard-bullet",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1294760,
+      "loader": "melonloader",
+      "executables": [
+        "Hard Bullet.exe"
+      ],
+      "dataFolder": "Hard Bullet_Data",
+      "packId": null
+    },
+    {
+      "id": "hard-time-3",
+      "displayName": "Hard Time III",
+      "community": "hard-time-3",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3009850,
+      "loader": "bepinex",
+      "executables": [
+        "Hard Time III.exe"
+      ],
+      "dataFolder": "Hard Time III_Data",
+      "packId": "hard-time-3"
+    },
+    {
+      "id": "harvest-moon-64-recompiled",
+      "displayName": "Harvest Moon 64 Recompiled",
+      "community": "harvest-moon-64-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "holdfast-nations-at-war",
+      "displayName": "Holdfast: Nations At War",
+      "community": "holdfast-nations-at-war",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 589290,
+      "loader": "bepinex",
+      "executables": [
+        "Holdfast NaW.exe"
+      ],
+      "dataFolder": "Holdfast NaW_Data",
+      "packId": "holdfast-nations-at-war"
+    },
+    {
+      "id": "hollow-knight-silksong",
+      "displayName": "Hollow Knight: Silksong",
+      "community": "hollow-knight-silksong",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1030300,
+      "loader": "bepinex",
+      "executables": [
+        "Hollow Knight Silksong.exe",
+        "Hollow Knight Silksong.app",
+        "Hollow Knight Silksong"
+      ],
+      "dataFolder": "Hollow Knight Silksong_Data",
+      "packId": "hollow-knight-silksong"
+    },
+    {
+      "id": "home-safety-hotline",
+      "displayName": "Home Safety Hotline",
+      "community": "home-safety-hotline",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2357910,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Home Safety Hotline.exe"
+      ],
+      "dataFolder": "Home Safety Hotline_Data",
+      "packId": null
+    },
+    {
+      "id": "hot-lava",
+      "displayName": "Hot Lava",
+      "community": "hot-lava",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 382560,
+      "loader": "bepinex",
+      "executables": [
+        "hotlava.exe"
+      ],
+      "dataFolder": "hotlava_Data",
+      "packId": "hot-lava"
+    },
+    {
+      "id": "hotds",
+      "displayName": "House of the Dying Sun",
+      "community": "hotds",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 283160,
+      "loader": "bepinex",
+      "executables": [
+        "dyingsun.exe"
+      ],
+      "dataFolder": "dyingsun_Data",
+      "packId": "hotds"
+    },
+    {
+      "id": "house-of-legacy",
+      "displayName": "House of Legacy",
+      "community": "house-of-legacy",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2503770,
+      "loader": "bepinex",
+      "executables": [
+        "House of Legacy.exe"
+      ],
+      "dataFolder": "House of Legacy_Data",
+      "packId": "house-of-legacy"
+    },
+    {
+      "id": "how-to-fish",
+      "displayName": "How to Fish",
+      "community": "how-to-fish",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4001890,
+      "loader": "bepinex",
+      "executables": [
+        "How to Fish.exe"
+      ],
+      "dataFolder": "How to Fish_Data",
+      "packId": "how-to-fish"
+    },
+    {
+      "id": "human-fall-flat",
+      "displayName": "Human Fall Flat",
+      "community": "human-fall-flat",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 477160,
+      "loader": "bepinex",
+      "executables": [
+        "Human.exe"
+      ],
+      "dataFolder": "Human_Data",
+      "packId": "human-fall-flat"
+    },
+    {
+      "id": "hytale",
+      "displayName": "Hytale",
+      "community": "hytale",
+      "support": "catalog",
+      "reason": "compiled-module",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "i-am-your-beast",
+      "displayName": "I Am Your Beast",
+      "community": "i-am-your-beast",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1876590,
+      "loader": "bepinex",
+      "executables": [
+        "I Am Your Beast.exe"
+      ],
+      "dataFolder": "I Am Your Beast_Data",
+      "packId": "i-am-your-beast"
+    },
+    {
+      "id": "in-falsus",
+      "displayName": "In Falsus",
+      "community": "in-falsus",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3971950,
+      "loader": "bepinex",
+      "executables": [
+        "infalsus.exe"
+      ],
+      "dataFolder": "infalsus_Data",
+      "packId": null
+    },
+    {
+      "id": "in-silence",
+      "displayName": "In Silence",
+      "community": "in-silence",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "inferno-protocol",
+      "displayName": "Inferno Protocol",
+      "community": "inferno-protocol",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3908940,
+      "loader": "bepinex",
+      "executables": [
+        "Inferno Protocol.exe"
+      ],
+      "dataFolder": "Inferno Protocol_Data",
+      "packId": null
+    },
+    {
+      "id": "inscryption",
+      "displayName": "Inscryption",
+      "community": "inscryption",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1092790,
+      "loader": "bepinex",
+      "executables": [
+        "Inscryption.exe"
+      ],
+      "dataFolder": "Inscryption_Data",
+      "packId": "inscryption"
+    },
+    {
+      "id": "inside-the-backrooms",
+      "displayName": "Inside The Backrooms",
+      "community": "inside-the-backrooms",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1987080,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Inside the Backrooms.exe"
+      ],
+      "dataFolder": "Inside the Backrooms_Data",
+      "packId": null
+    },
+    {
+      "id": "iracing-arcade",
+      "displayName": "iRacing Arcade",
+      "community": "iracing-arcade",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3226450,
+      "loader": "bepinex",
+      "executables": [
+        "iracing-arcade.exe"
+      ],
+      "dataFolder": "iracing-arcade_Data",
+      "packId": null
+    },
+    {
+      "id": "iron-nest",
+      "displayName": "IRON NEST: Heavy Turret Simulator",
+      "community": "iron-nest",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2950790,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Iron Nest Heavy Turret Simulator.exe"
+      ],
+      "dataFolder": "Iron Nest Heavy Turret Simulator_Data",
+      "packId": null
+    },
+    {
+      "id": "ironstrike",
+      "displayName": "IRONSTRIKE",
+      "community": "ironstrike",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3233230,
+      "loader": "bepinex",
+      "executables": [
+        "Ironstrike.exe"
+      ],
+      "dataFolder": "Ironstrike_Data",
+      "packId": null
+    },
+    {
+      "id": "island-market-simulator",
+      "displayName": "Island Market Simulator",
+      "community": "island-market-simulator",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3391510,
+      "loader": "bepinex",
+      "executables": [
+        "Island Market Simulator.exe",
+        "IslandMarketSimulator.x86_64"
+      ],
+      "dataFolder": "Island Market Simulator_Data",
+      "packId": null
+    },
+    {
+      "id": "jousting-around",
+      "displayName": "Jousting Around",
+      "community": "jousting-around",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4983950,
+      "loader": "bepinex",
+      "executables": [
+        "Jousting Around.exe",
+        "Jousting Around.app",
+        "Jousting Around.x86_64"
+      ],
+      "dataFolder": "Jousting Around_Data",
+      "packId": "jousting-around"
+    },
+    {
+      "id": "jump-scare-mansion",
+      "displayName": "Spooky\u0027s Jump Scare Mansion: HD Renovation",
+      "community": "jump-scare-mansion",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 577690,
+      "loader": "bepinex",
+      "executables": [
+        "SpookyUnity.exe",
+        "SpookyUnity.app"
+      ],
+      "dataFolder": "SpookyUnity_Data",
+      "packId": "jump-scare-mansion"
+    },
+    {
+      "id": "jump-space",
+      "displayName": "Jump Space",
+      "community": "jump-space",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1757300,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Jump Space.exe"
+      ],
+      "dataFolder": "Jump Space_Data",
+      "packId": null
+    },
+    {
+      "id": "kerbal-space-program-2",
+      "displayName": "Kerbal Space Program 2",
+      "community": "kerbal-space-program-2",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "keywe",
+      "displayName": "KeyWe",
+      "community": "keywe",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1242980,
+      "loader": "bepinex",
+      "executables": [
+        "KeyWe.exe"
+      ],
+      "dataFolder": "KeyWe_Data",
+      "packId": "keywe"
+    },
+    {
+      "id": "labyrinthine",
+      "displayName": "Labyrinthine",
+      "community": "labyrinthine",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1302240,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Labyrinthine.exe"
+      ],
+      "dataFolder": "Labyrinthine_Data",
+      "packId": null
+    },
+    {
+      "id": "last-pirates-die-together",
+      "displayName": "Last Pirates: Die Together",
+      "community": "last-pirates-die-together",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4317790,
+      "loader": "bepinex",
+      "executables": [
+        "Last Pirates Die Together.exe"
+      ],
+      "dataFolder": "Last Pirates Die Together_Data",
+      "packId": "last-pirates-die-together"
+    },
+    {
+      "id": "last-train-outta-wormtown",
+      "displayName": "Last Train Outta\u0027 Wormtown",
+      "community": "last-train-outta-wormtown",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2318480,
+      "loader": "bepinex",
+      "executables": [
+        "Last Train Out Of WormTown.exe"
+      ],
+      "dataFolder": "Last Train Out Of WormTown_Data",
+      "packId": "last-train-outta-wormtown"
+    },
+    {
+      "id": "lazy-witchs-factory",
+      "displayName": "Lazy Witch\u0027s Factory",
+      "community": "lazy-witchs-factory",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3971650,
+      "loader": "bepinex",
+      "executables": [
+        "LazyWitchsFactory.exe"
+      ],
+      "dataFolder": "LazyWitchsFactory_Data",
+      "packId": "lazy-witchs-factory"
+    },
+    {
+      "id": "lens-island",
+      "displayName": "Len\u0027s Island",
+      "community": "lens-island",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1335830,
+      "loader": "bepinex",
+      "executables": [
+        "Len\u0027s Island.exe"
+      ],
+      "dataFolder": "Len\u0027s Island_Data",
+      "packId": "lens-island"
+    },
+    {
+      "id": "lethal-company",
+      "displayName": "Lethal Company",
+      "community": "lethal-company",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1966720,
+      "loader": "bepinex",
+      "executables": [
+        "Lethal Company.exe"
+      ],
+      "dataFolder": "Lethal Company_Data",
+      "packId": "lethal-company"
+    },
+    {
+      "id": "lethal-league-blaze",
+      "displayName": "Lethal League Blaze",
+      "community": "lethal-league-blaze",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 553310,
+      "loader": "bepinex",
+      "executables": [
+        "LLBlaze.exe",
+        "LLBlaze.x86_64",
+        "LLBlaze.x86",
+        "LLBlaze.app"
+      ],
+      "dataFolder": "LLBlaze_Data",
+      "packId": "lethal-league-blaze"
+    },
+    {
+      "id": "limitless-survivor",
+      "displayName": "Limitless Survivor",
+      "community": "limitless-survivor",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4438540,
+      "loader": "bepinex",
+      "executables": [
+        "Limitless Survivor.exe"
+      ],
+      "dataFolder": "Limitless Survivor_Data",
+      "packId": "limitless-survivor"
+    },
+    {
+      "id": "little-witch-in-the-woods",
+      "displayName": "Little Witch in the Woods",
+      "community": "little-witch-in-the-woods",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1594940,
+      "loader": "bepinex",
+      "executables": [
+        "LWIW.exe",
+        "LWIW.app"
+      ],
+      "dataFolder": "LWIW_Data",
+      "packId": "little-witch-in-the-woods"
+    },
+    {
+      "id": "lizards-must-die",
+      "displayName": "Lizards Must Die",
+      "community": "lizards-must-die",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "logic-world",
+      "displayName": "Logic World",
+      "community": "logic-world",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1054340,
+      "loader": "bepinex",
+      "executables": [
+        "Logic_World.exe"
+      ],
+      "dataFolder": "Logic_World_Data",
+      "packId": "logic-world"
+    },
+    {
+      "id": "lootun",
+      "displayName": "Lootun",
+      "community": "lootun",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1960270,
+      "loader": "bepinex",
+      "executables": [
+        "Lootun.exe"
+      ],
+      "dataFolder": "Lootun_Data",
+      "packId": "lootun"
+    },
+    {
+      "id": "lost-skies",
+      "displayName": "Lost Skies",
+      "community": "lost-skies",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1931180,
+      "loader": "bepinex",
+      "executables": [
+        "LostSkies.exe"
+      ],
+      "dataFolder": "LostSkies_Data",
+      "packId": null
+    },
+    {
+      "id": "lost-skies-ic",
+      "displayName": "Lost Skies Island Creator",
+      "community": "lost-skies-ic",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2102670,
+      "loader": "bepinex",
+      "executables": [
+        "IslandCreator.exe"
+      ],
+      "dataFolder": "IslandCreator_Data",
+      "packId": "lost-skies-ic"
+    },
+    {
+      "id": "lucid-cats",
+      "displayName": "Lucid Cats",
+      "community": "lucid-cats",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4778540,
+      "loader": "bepinex",
+      "executables": [
+        "LucidCats.exe"
+      ],
+      "dataFolder": "LucidCats_Data",
+      "packId": "lucid-cats"
+    },
+    {
+      "id": "lucky-shot",
+      "displayName": "Lucky Shot",
+      "community": "lucky-shot",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4092940,
+      "loader": "bepinex",
+      "executables": [
+        "LuckyShot.exe",
+        "LuckyShot.app"
+      ],
+      "dataFolder": "LuckyShot_Data",
+      "packId": "lucky-shot"
+    },
+    {
+      "id": "lumentale-memories-of-trey",
+      "displayName": "LumenTale: Memories of Trey",
+      "community": "lumentale-memories-of-trey",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2261430,
+      "loader": "bepinex",
+      "executables": [
+        "LumenTale Memories of Trey.exe"
+      ],
+      "dataFolder": "LumenTale Memories of Trey_Data",
+      "packId": null
+    },
+    {
+      "id": "lycans",
+      "displayName": "Lycans",
+      "community": "lycans",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2596100,
+      "loader": "bepinex",
+      "executables": [
+        "Lycans.exe"
+      ],
+      "dataFolder": "Lycans_Data",
+      "packId": "lycans"
+    },
+    {
+      "id": "madness-melee",
+      "displayName": "Madness Melee",
+      "community": "madness-melee",
+      "support": "catalog",
+      "reason": "store",
+      "steamAppId": null,
+      "loader": "bepinex",
+      "executables": [
+        "MadnessMelee.exe"
+      ],
+      "dataFolder": "MadnessMelee_Data",
+      "packId": null
+    },
+    {
+      "id": "mage-arena",
+      "displayName": "Mage Arena",
+      "community": "mage-arena",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3716600,
+      "loader": "bepinex",
+      "executables": [
+        "MageArena.exe"
+      ],
+      "dataFolder": "MageArena_Data",
+      "packId": "mage-arena"
+    },
+    {
+      "id": "magicite",
+      "displayName": "Magicite",
+      "community": "magicite",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 268750,
+      "loader": "bepinex",
+      "executables": [
+        "Magicite.exe"
+      ],
+      "dataFolder": "Magicite_Data",
+      "packId": "magicite"
+    },
+    {
+      "id": "magicraft",
+      "displayName": "Magicraft",
+      "community": "magicraft",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2103140,
+      "loader": "bepinex",
+      "executables": [
+        "Magicraft.exe"
+      ],
+      "dataFolder": "Magicraft_Data",
+      "packId": null
+    },
+    {
+      "id": "make-way",
+      "displayName": "Make Way",
+      "community": "make-way",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1445790,
+      "loader": "bepinex",
+      "executables": [
+        "Make Way.exe"
+      ],
+      "dataFolder": "Make Way_Data",
+      "packId": null
+    },
+    {
+      "id": "malteses-fluffy-onsen",
+      "displayName": "Maltese\u0027s Fluffy Onsen",
+      "community": "malteses-fluffy-onsen",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3404470,
+      "loader": "bepinex",
+      "executables": [
+        "AnimalSpa.exe"
+      ],
+      "dataFolder": "AnimalSpa_Data",
+      "packId": "malteses-fluffy-onsen"
+    },
+    {
+      "id": "meccha-chameleon",
+      "displayName": "MECCHA CHAMELEON",
+      "community": "meccha-chameleon",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 4704690,
+      "loader": "shimloader",
+      "executables": [
+        "PenguinHotel.exe"
+      ],
+      "dataFolder": "Chameleon",
+      "packId": null
+    },
+    {
+      "id": "mechanica",
+      "displayName": "Mechanica",
+      "community": "mechanica",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1226990,
+      "loader": "bepinex",
+      "executables": [
+        "Mechanica.exe"
+      ],
+      "dataFolder": "Mechanica_Data",
+      "packId": "mechanica"
+    },
+    {
+      "id": "medievil-recompiled",
+      "displayName": "MediEvil Recompiled",
+      "community": "medievil-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "meeple-station",
+      "displayName": "Meeple Station",
+      "community": "meeple-station",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 900010,
+      "loader": "bepinex",
+      "executables": [
+        "Meeple Station.exe"
+      ],
+      "dataFolder": "MeepleStation_Data",
+      "packId": "meeple-station"
+    },
+    {
+      "id": "mega-man-64-recompiled",
+      "displayName": "Mega Man 64: Recompiled",
+      "community": "mega-man-64-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "megabonk",
+      "displayName": "Megabonk",
+      "community": "megabonk",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3405340,
+      "loader": "bepinex",
+      "executables": [
+        "Megabonk.exe",
+        "Megabonk.x86_64"
+      ],
+      "dataFolder": "Megabonk_Data",
+      "packId": null
+    },
+    {
+      "id": "mewgenics",
+      "displayName": "Mewgenics",
+      "community": "mewgenics",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "mimesis",
+      "displayName": "Mimesis",
+      "community": "mimesis",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2827200,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "MIMESIS.exe"
+      ],
+      "dataFolder": "MIMESIS_Data",
+      "packId": null
+    },
+    {
+      "id": "mine-mogul",
+      "displayName": "MineMogul",
+      "community": "mine-mogul",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3846120,
+      "loader": "bepinex",
+      "executables": [
+        "MineMogul.exe"
+      ],
+      "dataFolder": "MineMogul_Data",
+      "packId": "mine-mogul"
+    },
+    {
+      "id": "minigunner",
+      "displayName": "Minigunner",
+      "community": "minigunner",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1778200,
+      "loader": "bepinex",
+      "executables": [
+        "Minigunner.exe"
+      ],
+      "dataFolder": "Minigunner_Data",
+      "packId": "minigunner"
+    },
+    {
+      "id": "minos",
+      "displayName": "MINOS",
+      "community": "minos",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3181650,
+      "loader": "shimloader",
+      "executables": [
+        "Minos.exe"
+      ],
+      "dataFolder": "Minos",
+      "packId": null
+    },
+    {
+      "id": "mio-memories-in-orbit",
+      "displayName": "MIO: Memories in Orbit",
+      "community": "mio-memories-in-orbit",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1672810,
+      "loader": "mio",
+      "executables": [
+        "mio.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "mirrors-edge",
+      "displayName": "Mirror\u0027s Edge",
+      "community": "mirrors-edge",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "miside",
+      "displayName": "MiSide",
+      "community": "miside",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2527500,
+      "loader": "bepinex",
+      "executables": [
+        "MiSideFull.exe"
+      ],
+      "dataFolder": "MiSideFull_Data",
+      "packId": null
+    },
+    {
+      "id": "miside-zero",
+      "displayName": "MiSide: Zero",
+      "community": "miside-zero",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": null,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "MiSide Zero.exe"
+      ],
+      "dataFolder": "MiSide Zero_Data",
+      "packId": null
+    },
+    {
+      "id": "modulus-factory-automation",
+      "displayName": "Modulus: Factory Automation",
+      "community": "modulus-factory-automation",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2779120,
+      "loader": "bepinex",
+      "executables": [
+        "Modulus.exe"
+      ],
+      "dataFolder": "Modulus_Data",
+      "packId": "modulus-factory-automation"
+    },
+    {
+      "id": "monster-train-2",
+      "displayName": "Monster Train 2",
+      "community": "monster-train-2",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2742830,
+      "loader": "bepinex",
+      "executables": [
+        "MonsterTrain2.exe"
+      ],
+      "dataFolder": "MonsterTrain2_Data",
+      "packId": "monster-train-2"
+    },
+    {
+      "id": "moonlighter",
+      "displayName": "Moonlighter",
+      "community": "moonlighter",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 606150,
+      "loader": "bepinex",
+      "executables": [
+        "Moonlighter.exe",
+        "Moonlighter.app",
+        "Moonlighter.x86",
+        "Moonlighter.x86_64"
+      ],
+      "dataFolder": "Moonlighter_Data",
+      "packId": "moonlighter"
+    },
+    {
+      "id": "movie-battles-2",
+      "displayName": "Movie Battles II",
+      "community": "movie-battles-2",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "muck",
+      "displayName": "Muck",
+      "community": "muck",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1625450,
+      "loader": "bepinex",
+      "executables": [
+        "Muck.exe",
+        "Muck.x86_64"
+      ],
+      "dataFolder": "Muck_Data",
+      "packId": "muck"
+    },
+    {
+      "id": "my-dream-setup",
+      "displayName": "My Dream Setup",
+      "community": "my-dream-setup",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2200780,
+      "loader": "bepinex",
+      "executables": [
+        "MDS.exe"
+      ],
+      "dataFolder": "MDS_Data",
+      "packId": "my-dream-setup"
+    },
+    {
+      "id": "my-winter-car",
+      "displayName": "My Winter Car",
+      "community": "my-winter-car",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "mycopunk",
+      "displayName": "Mycopunk",
+      "community": "mycopunk",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3247750,
+      "loader": "bepinex",
+      "executables": [
+        "Mycopunk.exe"
+      ],
+      "dataFolder": "Mycopunk_Data",
+      "packId": "mycopunk"
+    },
+    {
+      "id": "nasb",
+      "displayName": "Nickelodeon All\u2011Star Brawl",
+      "community": "nasb",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1414850,
+      "loader": "bepinex",
+      "executables": [
+        "Nickelodeon All-Star Brawl.exe"
+      ],
+      "dataFolder": "Nickelodeon All-Star Brawl_Data",
+      "packId": "nasb"
+    },
+    {
+      "id": "nearly-dead",
+      "displayName": "Nearly Dead",
+      "community": "nearly-dead",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1268900,
+      "loader": "bepinex",
+      "executables": [
+        "Nearly Dead.exe"
+      ],
+      "dataFolder": "Nearly Dead_Data",
+      "packId": null
+    },
+    {
+      "id": "necropolis",
+      "displayName": "Necropolis",
+      "community": "necropolis",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 384490,
+      "loader": "bepinex",
+      "executables": [
+        "Necropolis.exe"
+      ],
+      "dataFolder": "Necropolis_Data",
+      "packId": "necropolis"
+    },
+    {
+      "id": "nine-sols",
+      "displayName": "Nine Sols",
+      "community": "nine-sols",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1809540,
+      "loader": "bepinex",
+      "executables": [
+        "NineSols.exe"
+      ],
+      "dataFolder": "Nine Sols_Data",
+      "packId": "nine-sols"
+    },
+    {
+      "id": "nivalis-nights",
+      "displayName": "Nivalis Nights",
+      "community": "nivalis-nights",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1488490,
+      "loader": "bepinex",
+      "executables": [
+        "Nivalis Nights.exe"
+      ],
+      "dataFolder": "Nivalis Nights_Data",
+      "packId": null
+    },
+    {
+      "id": "northstar",
+      "displayName": "Titanfall 2",
+      "community": "northstar",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1237970,
+      "loader": "northstar",
+      "executables": [
+        "NorthstarLauncher.exe",
+        "Titanfall2.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "nuclear-option",
+      "displayName": "Nuclear Option",
+      "community": "nuclear-option",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2168680,
+      "loader": "bepinex",
+      "executables": [
+        "NuclearOption.exe"
+      ],
+      "dataFolder": "NuclearOption_Data",
+      "packId": "nuclear-option"
+    },
+    {
+      "id": "nucleares",
+      "displayName": "Nucleares",
+      "community": "nucleares",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1428420,
+      "loader": "bepinex",
+      "executables": [
+        "Nucleares.exe"
+      ],
+      "dataFolder": "Nucleares_Data",
+      "packId": "nucleares"
+    },
+    {
+      "id": "odd-remedy",
+      "displayName": "Odd Remedy",
+      "community": "odd-remedy",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1745680,
+      "loader": "bepinex",
+      "executables": [
+        "OddRemedy.exe"
+      ],
+      "dataFolder": "OddRemedy_Data",
+      "packId": "odd-remedy"
+    },
+    {
+      "id": "offscreen",
+      "displayName": "Offscreen",
+      "community": "offscreen",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3702990,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Offscreen.exe"
+      ],
+      "dataFolder": "Offscreen_Data",
+      "packId": null
+    },
+    {
+      "id": "old-market-simulator",
+      "displayName": "Old Market Simulator",
+      "community": "old-market-simulator",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2878420,
+      "loader": "bepinex",
+      "executables": [
+        "Old Market Simulator.exe"
+      ],
+      "dataFolder": "Old Market Simulator_Data",
+      "packId": "old-market-simulator"
+    },
+    {
+      "id": "on-together",
+      "displayName": "On-Together: Virtual Co-Working",
+      "community": "on-together",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3707400,
+      "loader": "bepinex",
+      "executables": [
+        "On-Together.exe",
+        "OnTogether.exe"
+      ],
+      "dataFolder": "On-Together_Data",
+      "packId": "on-together"
+    },
+    {
+      "id": "ostranauts",
+      "displayName": "Ostranauts",
+      "community": "ostranauts",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1022980,
+      "loader": "bepinex",
+      "executables": [
+        "Ostranauts.exe"
+      ],
+      "dataFolder": "Ostranauts_Data",
+      "packId": "ostranauts"
+    },
+    {
+      "id": "outward",
+      "displayName": "Outward",
+      "community": "outward",
+      "support": "catalog",
+      "reason": "loader-layout",
+      "steamAppId": 794260,
+      "loader": "bepinex",
+      "executables": [
+        "Outward.exe"
+      ],
+      "dataFolder": "Outward_Data",
+      "packId": null
+    },
+    {
+      "id": "over-the-hill",
+      "displayName": "Over the Hill",
+      "community": "over-the-hill",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2929250,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "over the hill.exe",
+        "over the hill.x86_64"
+      ],
+      "dataFolder": "over the hill_Data",
+      "packId": null
+    },
+    {
+      "id": "pac-man-world-re-pac",
+      "displayName": "PAC-MAN WORLD Re-PAC",
+      "community": "pac-man-world-re-pac",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1859470,
+      "loader": "bepinex",
+      "executables": [
+        "PAC-MAN WORLD Re-PAC.exe"
+      ],
+      "dataFolder": "PAC-MAN WORLD Re-PAC_Data",
+      "packId": null
+    },
+    {
+      "id": "painting-vr",
+      "displayName": "Painting VR",
+      "community": "painting-vr",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1905940,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "PaintingVr.exe"
+      ],
+      "dataFolder": "PaintingVr_Data",
+      "packId": null
+    },
+    {
+      "id": "pair-a-dice",
+      "displayName": "Pair A Dice",
+      "community": "pair-a-dice",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2842150,
+      "loader": "godotml",
+      "executables": [
+        "PairADice.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "palworld",
+      "displayName": "Palworld",
+      "community": "palworld",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1623730,
+      "loader": "shimloader",
+      "executables": [
+        "Palworld.exe"
+      ],
+      "dataFolder": "Pal",
+      "packId": null
+    },
+    {
+      "id": "panicore",
+      "displayName": "Panicore",
+      "community": "panicore",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2695940,
+      "loader": "shimloader",
+      "executables": [
+        "Panicore.exe"
+      ],
+      "dataFolder": "Panicore",
+      "packId": null
+    },
+    {
+      "id": "paper-animal-adventure",
+      "displayName": "Paper Animal Adventure",
+      "community": "paper-animal-adventure",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1982120,
+      "loader": "bepinex",
+      "executables": [
+        "Paper Animal Adventure.exe"
+      ],
+      "dataFolder": "Paper Animal Adventure_Data",
+      "packId": null
+    },
+    {
+      "id": "papers-please",
+      "displayName": "Papers, Please",
+      "community": "papers-please",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 239030,
+      "loader": "bepinex",
+      "executables": [
+        "PapersPlease.exe",
+        "PapersPlease.app",
+        "PapersPlease"
+      ],
+      "dataFolder": "PapersPlease_Data",
+      "packId": null
+    },
+    {
+      "id": "paquerette-down-the-bunburrows",
+      "displayName": "Paquerette Down the Bunburrows",
+      "community": "paquerette-down-the-bunburrows",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1628610,
+      "loader": "bepinex",
+      "executables": [
+        "Paquerette Down the Bunburrows.exe"
+      ],
+      "dataFolder": "Paquerette Down the Bunburrows_Data",
+      "packId": "paquerette-down-the-bunburrows"
+    },
+    {
+      "id": "paradiddle",
+      "displayName": "Paradiddle",
+      "community": "paradiddle",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "paralives",
+      "displayName": "Paralives",
+      "community": "paralives",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1118520,
+      "loader": "bepinex",
+      "executables": [
+        "Paralives.exe",
+        "Paralives.app"
+      ],
+      "dataFolder": "Paralives_Data",
+      "packId": "paralives"
+    },
+    {
+      "id": "patapon-1-2-replay",
+      "displayName": "PATAPON 1\u002B2 REPLAY",
+      "community": "patapon-1-2-replay",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2383200,
+      "loader": "bepinex",
+      "executables": [
+        "PATAPON12_REPLAY.exe"
+      ],
+      "dataFolder": "PATAPON12_REPLAY_Data",
+      "packId": null
+    },
+    {
+      "id": "patch-quest",
+      "displayName": "Patch Quest",
+      "community": "patch-quest",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1347970,
+      "loader": "melonloader",
+      "executables": [
+        "Patch Quest.exe"
+      ],
+      "dataFolder": "PatchQuest_Data",
+      "packId": null
+    },
+    {
+      "id": "peak",
+      "displayName": "PEAK",
+      "community": "peak",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3527290,
+      "loader": "bepinex",
+      "executables": [
+        "PEAK.exe"
+      ],
+      "dataFolder": "PEAK_Data",
+      "packId": "peak"
+    },
+    {
+      "id": "peaks-of-yore",
+      "displayName": "Peaks of Yore",
+      "community": "peaks-of-yore",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2236070,
+      "loader": "bepinex",
+      "executables": [
+        "Peaks of Yore.exe"
+      ],
+      "dataFolder": "Peaks of Yore_Data",
+      "packId": "peaks-of-yore"
+    },
+    {
+      "id": "peglin",
+      "displayName": "Peglin",
+      "community": "peglin",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1296610,
+      "loader": "bepinex",
+      "executables": [
+        "Peglin.exe"
+      ],
+      "dataFolder": "Peglin_Data",
+      "packId": "peglin"
+    },
+    {
+      "id": "permafrost",
+      "displayName": "Permafrost",
+      "community": "permafrost",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2254990,
+      "loader": "shimloader",
+      "executables": [
+        "Permafrost.exe"
+      ],
+      "dataFolder": "Permafrost",
+      "packId": null
+    },
+    {
+      "id": "phasmophobia",
+      "displayName": "Phasmophobia",
+      "community": "phasmophobia",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "pigface",
+      "displayName": "PIGFACE",
+      "community": "pigface",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3341650,
+      "loader": "bepinex",
+      "executables": [
+        "Pigface.exe"
+      ],
+      "dataFolder": "Pigface_Data",
+      "packId": "pigface"
+    },
+    {
+      "id": "pikuniku",
+      "displayName": "Pikuniku",
+      "community": "pikuniku",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 572890,
+      "loader": "bepinex",
+      "executables": [
+        "Pikuniku.exe",
+        "Pikuniku.app",
+        "Pikuniku.x86_64",
+        "Pikuniku.x86"
+      ],
+      "dataFolder": "Pikuniku_Data",
+      "packId": "pikuniku"
+    },
+    {
+      "id": "pit-of-goblin",
+      "displayName": "Pit of Goblin",
+      "community": "pit-of-goblin",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3253530,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Pit of Goblin.exe"
+      ],
+      "dataFolder": "Pit of Goblin_Data",
+      "packId": null
+    },
+    {
+      "id": "plasma",
+      "displayName": "Plasma",
+      "community": "plasma",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1409160,
+      "loader": "bepinex",
+      "executables": [
+        "Plasma.exe"
+      ],
+      "dataFolder": "Plasma_Data",
+      "packId": "plasma"
+    },
+    {
+      "id": "pokemon-snap-recompiled",
+      "displayName": "Pok\u00E9mon Snap: Recompiled",
+      "community": "pokemon-snap-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "pokemon-xd-gale-of-darkness-pc-port",
+      "displayName": "Pok\u00E9mon XD: Gale of Darkness PC Port",
+      "community": "pokemon-xd-gale-of-darkness-pc-port",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "potion-craft",
+      "displayName": "Potion Craft",
+      "community": "potion-craft",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1210320,
+      "loader": "bepinex",
+      "executables": [
+        "Potion Craft.exe"
+      ],
+      "dataFolder": "Potion Craft_Data",
+      "packId": "potion-craft"
+    },
+    {
+      "id": "project-arrhythmia",
+      "displayName": "Afterbeat",
+      "community": "project-arrhythmia",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 440310,
+      "loader": "bepinex",
+      "executables": [
+        "Project Arrhythmia.exe"
+      ],
+      "dataFolder": "Project Arrhythmia_Data",
+      "packId": "project-arrhythmia"
+    },
+    {
+      "id": "project-eclipse",
+      "displayName": "Project Eclipse",
+      "community": "project-eclipse",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "project-gorgon",
+      "displayName": "Project Gorgon",
+      "community": "project-gorgon",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 342940,
+      "loader": "bepinex",
+      "executables": [
+        "WindowsPlayer.exe",
+        "ProjectGorgon"
+      ],
+      "dataFolder": "WindowsPlayer_Data",
+      "packId": null
+    },
+    {
+      "id": "pulsar-lost-colony",
+      "displayName": "Pulsar: Lost Colony",
+      "community": "pulsar-lost-colony",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 252870,
+      "loader": "bepinex",
+      "executables": [
+        "PULSAR_LostColony.exe"
+      ],
+      "dataFolder": "PULSAR_LostColony_Data",
+      "packId": "pulsar-lost-colony"
+    },
+    {
+      "id": "pummel-party",
+      "displayName": "Pummel Party",
+      "community": "pummel-party",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 880940,
+      "loader": "bepinex",
+      "executables": [
+        "PummelParty.exe"
+      ],
+      "dataFolder": "PummelParty_Data",
+      "packId": "pummel-party"
+    },
+    {
+      "id": "pushing-it-together-sisyphus",
+      "displayName": "Pushing it! Together - Sisyphus Co-op",
+      "community": "pushing-it-together-sisyphus",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3298460,
+      "loader": "bepinex",
+      "executables": [
+        "Pushing it! Together.exe"
+      ],
+      "dataFolder": "Pushing it! Together_Data",
+      "packId": "pushing-it-together-sisyphus"
+    },
+    {
+      "id": "puttler",
+      "displayName": "Puttler",
+      "community": "puttler",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3198680,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Puttler.exe"
+      ],
+      "dataFolder": "Puttler_Data",
+      "packId": null
+    },
+    {
+      "id": "r5flowstate",
+      "displayName": "R5Flowstate",
+      "community": "r5flowstate",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "r5reloaded",
+      "displayName": "R5Reloaded",
+      "community": "r5reloaded",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "r5valkyrie",
+      "displayName": "R5Valkyrie",
+      "community": "r5valkyrie",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "raft",
+      "displayName": "Raft",
+      "community": "raft",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 648800,
+      "loader": "bepinex",
+      "executables": [
+        "Raft.exe"
+      ],
+      "dataFolder": "Raft_Data",
+      "packId": "raft"
+    },
+    {
+      "id": "random-access-mayhem",
+      "displayName": "RAM: Random Access Mayhem",
+      "community": "random-access-mayhem",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2256450,
+      "loader": "godotml",
+      "executables": [
+        "RAM.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "ravenfield",
+      "displayName": "Ravenfield",
+      "community": "ravenfield",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 636480,
+      "loader": "bepinex",
+      "executables": [
+        "ravenfield.exe"
+      ],
+      "dataFolder": "ravenfield_Data",
+      "packId": "ravenfield"
+    },
+    {
+      "id": "re-legend",
+      "displayName": "Re:Legend",
+      "community": "re-legend",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 823950,
+      "loader": "bepinex",
+      "executables": [
+        "ReLegend.exe"
+      ],
+      "dataFolder": "Relegend_Data",
+      "packId": "re-legend"
+    },
+    {
+      "id": "rebellion-2",
+      "displayName": "Rebellion 2",
+      "community": "rebellion-2",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "reblue",
+      "displayName": "re:Blue",
+      "community": "reblue",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "receiver-2",
+      "displayName": "Receiver 2",
+      "community": "receiver-2",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1129310,
+      "loader": "bepinex",
+      "executables": [
+        "Receiver2.exe"
+      ],
+      "dataFolder": "Receiver2_Data",
+      "packId": "receiver-2"
+    },
+    {
+      "id": "repo",
+      "displayName": "R.E.P.O.",
+      "community": "repo",
+      "support": "curated",
+      "reason": null,
+      "steamAppId": 3241660,
+      "loader": "bepinex",
+      "executables": [
+        "REPO.exe"
+      ],
+      "dataFolder": "REPO_Data",
+      "packId": "repo"
+    },
+    {
+      "id": "reskate",
+      "displayName": "ReSkate",
+      "community": "reskate",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "resonite",
+      "displayName": "Resonite",
+      "community": "resonite",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 2519830,
+      "loader": "bepisloader",
+      "executables": [
+        "Resonite.exe"
+      ],
+      "dataFolder": "Resonite_Data",
+      "packId": null
+    },
+    {
+      "id": "restreet",
+      "displayName": "ReStreet",
+      "community": "restreet",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "return-from-core",
+      "displayName": "Return From Core",
+      "community": "return-from-core",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2171630,
+      "loader": "bepinex",
+      "executables": [
+        "Return From Core.exe"
+      ],
+      "dataFolder": "Return From Core_Data",
+      "packId": "return-from-core"
+    },
+    {
+      "id": "return-of-the-obra-dinn",
+      "displayName": "Return of the Obra Dinn",
+      "community": "return-of-the-obra-dinn",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 653530,
+      "loader": "bepinex",
+      "executables": [
+        "ObraDinn.exe"
+      ],
+      "dataFolder": "ObraDinn_Data",
+      "packId": "return-of-the-obra-dinn"
+    },
+    {
+      "id": "rhythm-doctor",
+      "displayName": "Rhythm Doctor",
+      "community": "rhythm-doctor",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 774181,
+      "loader": "bepinex",
+      "executables": [
+        "Rhythm Doctor.exe",
+        "Rhythm Doctor.app",
+        "Rhythm Doctor"
+      ],
+      "dataFolder": "Rhythm Doctor_Data",
+      "packId": "rhythm-doctor"
+    },
+    {
+      "id": "risk-of-rain-returns",
+      "displayName": "Risk of Rain Returns",
+      "community": "risk-of-rain-returns",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 1337520,
+      "loader": "return-of-modding",
+      "executables": [
+        "Risk of Rain Returns.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "riskofrain2",
+      "displayName": "Risk of Rain 2",
+      "community": "riskofrain2",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 632360,
+      "loader": "bepinex",
+      "executables": [
+        "Risk of Rain 2.exe"
+      ],
+      "dataFolder": "Risk of Rain 2_Data",
+      "packId": "riskofrain2"
+    },
+    {
+      "id": "roadside-research",
+      "displayName": "Roadside Research",
+      "community": "roadside-research",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3643170,
+      "loader": "bepinex",
+      "executables": [
+        "Roadside Research.exe"
+      ],
+      "dataFolder": "Roadside Research_Data",
+      "packId": null
+    },
+    {
+      "id": "rogue-genesia",
+      "displayName": "Rogue : Genesia",
+      "community": "rogue-genesia",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2067920,
+      "loader": "bepinex",
+      "executables": [
+        "Rogue Genesia.exe"
+      ],
+      "dataFolder": "Rogue Genesia_Data",
+      "packId": null
+    },
+    {
+      "id": "rogue-tower",
+      "displayName": "Rogue Tower",
+      "community": "rogue-tower",
+      "support": "catalog",
+      "reason": "loader-package",
+      "steamAppId": 1843760,
+      "loader": "bepinex",
+      "executables": [
+        "Rogue Tower.exe"
+      ],
+      "dataFolder": "Rogue Tower_Data",
+      "packId": null
+    },
+    {
+      "id": "romestead",
+      "displayName": "Romestead",
+      "community": "romestead",
+      "support": "catalog",
+      "reason": "facts",
+      "steamAppId": 1805320,
+      "loader": "bepinex",
+      "executables": [
+        "Romestead.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "rounds",
+      "displayName": "ROUNDS",
+      "community": "rounds",
+      "support": "catalog",
+      "reason": "loader-layout",
+      "steamAppId": 1557740,
+      "loader": "bepinex",
+      "executables": [
+        "Rounds.exe"
+      ],
+      "dataFolder": "Rounds_Data",
+      "packId": null
+    },
+    {
+      "id": "rumble",
+      "displayName": "RUMBLE",
+      "community": "rumble",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 890550,
+      "loader": "melonloader",
+      "executables": [
+        "RUMBLE.exe"
+      ],
+      "dataFolder": "RUMBLE_Data",
+      "packId": null
+    },
+    {
+      "id": "rv-there-yet",
+      "displayName": "RV There Yet?",
+      "community": "rv-there-yet",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3949040,
+      "loader": "shimloader",
+      "executables": [
+        "Ride.exe"
+      ],
+      "dataFolder": "Ride",
+      "packId": null
+    },
+    {
+      "id": "sailwind",
+      "displayName": "Sailwind",
+      "community": "sailwind",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1764530,
+      "loader": "bepinex",
+      "executables": [
+        "Sailwind.exe"
+      ],
+      "dataFolder": "Sailwind_Data",
+      "packId": "sailwind"
+    },
+    {
+      "id": "saturnalia",
+      "displayName": "Saturnalia",
+      "community": "saturnalia",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 916350,
+      "loader": "bepinex",
+      "executables": [
+        "Saturnalia.exe",
+        "Saturnalia.app"
+      ],
+      "dataFolder": "Saturnalia_Data",
+      "packId": "saturnalia"
+    },
+    {
+      "id": "scam-with-your-friends",
+      "displayName": "Scam With Your Friends",
+      "community": "scam-with-your-friends",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4954910,
+      "loader": "bepinex",
+      "executables": [
+        "Scam With Your Friends.exe"
+      ],
+      "dataFolder": "Scam With Your Friends_Data",
+      "packId": "scam-with-your-friends"
+    },
+    {
+      "id": "schedule-i",
+      "displayName": "Schedule I",
+      "community": "schedule-i",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3164500,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Schedule I.exe"
+      ],
+      "dataFolder": "Schedule I_Data",
+      "packId": null
+    },
+    {
+      "id": "scrap-mechanic",
+      "displayName": "Scrap Mechanic",
+      "community": "scrap-mechanic",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 387990,
+      "loader": "rivet",
+      "executables": [
+        "ScrapMechanic.exe"
+      ],
+      "dataFolder": "Data",
+      "packId": null
+    },
+    {
+      "id": "screw-drivers",
+      "displayName": "Screw Drivers",
+      "community": "screw-drivers",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1279510,
+      "loader": "bepinex",
+      "executables": [
+        "Screw Drivers.exe"
+      ],
+      "dataFolder": "Screw Drivers_Data",
+      "packId": "screw-drivers"
+    },
+    {
+      "id": "shadows-of-doubt",
+      "displayName": "Shadows of Doubt",
+      "community": "shadows-of-doubt",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 986130,
+      "loader": "bepinex",
+      "executables": [
+        "Shadows of Doubt.exe"
+      ],
+      "dataFolder": "ShadowsofDoubt_Data",
+      "packId": null
+    },
+    {
+      "id": "shadows-over-loathing",
+      "displayName": "Shadows Over Loathing",
+      "community": "shadows-over-loathing",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1939160,
+      "loader": "bepinex",
+      "executables": [
+        "Shadows Over Loathing.exe"
+      ],
+      "dataFolder": "ShadowsOverLoathing_Data",
+      "packId": "shadows-over-loathing"
+    },
+    {
+      "id": "shapez-2",
+      "displayName": "Shapez 2",
+      "community": "shapez-2",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2162800,
+      "loader": "bepinex",
+      "executables": [
+        "shapez 2.exe"
+      ],
+      "dataFolder": "shapez 2_Data",
+      "packId": "shapez-2"
+    },
+    {
+      "id": "shift-at-midnight",
+      "displayName": "Shift At Midnight",
+      "community": "shift-at-midnight",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3722330,
+      "loader": "bepinex",
+      "executables": [
+        "ShiftAtMidnight.exe"
+      ],
+      "dataFolder": "ShiftAtMidnight_Data",
+      "packId": null
+    },
+    {
+      "id": "ship-of-harkinian",
+      "displayName": "Ship of Harkinian",
+      "community": "ship-of-harkinian",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "side-effects",
+      "displayName": "SIDE EFFECTS",
+      "community": "side-effects",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3799100,
+      "loader": "bepinex",
+      "executables": [
+        "Side Effects.exe"
+      ],
+      "dataFolder": "Side Effects_Data",
+      "packId": "side-effects"
+    },
+    {
+      "id": "sineus-arena-survivors",
+      "displayName": "Sineus Arena Survivors",
+      "community": "sineus-arena-survivors",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 4227400,
+      "loader": "bepinex",
+      "executables": [
+        "SineusArena.exe"
+      ],
+      "dataFolder": "SineusArena_Data",
+      "packId": null
+    },
+    {
+      "id": "skul-the-hero-slayer",
+      "displayName": "Skul: The Hero Slayer",
+      "community": "skul-the-hero-slayer",
+      "support": "catalog",
+      "reason": "loader-layout",
+      "steamAppId": 1147560,
+      "loader": "bepinex",
+      "executables": [
+        "Skul.exe"
+      ],
+      "dataFolder": "Skul_Data",
+      "packId": null
+    },
+    {
+      "id": "slashers-keep",
+      "displayName": "Slasher\u0027s Keep",
+      "community": "slashers-keep",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 598060,
+      "loader": "bepinex",
+      "executables": [
+        "SlashersKeep.exe"
+      ],
+      "dataFolder": "SlashersKeep_Data",
+      "packId": "slashers-keep"
+    },
+    {
+      "id": "sledding-game",
+      "displayName": "Sledding Game",
+      "community": "sledding-game",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3438850,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Sledding Game.exe"
+      ],
+      "dataFolder": "Sledding Game_Data",
+      "packId": null
+    },
+    {
+      "id": "slip-skid",
+      "displayName": "Slip \u0026 Skid",
+      "community": "slip-skid",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2651350,
+      "loader": "bepinex",
+      "executables": [
+        "Slip \u0026 Skid.exe",
+        "Slip \u0026 Skid"
+      ],
+      "dataFolder": "Slip \u0026 Skid_Data",
+      "packId": null
+    },
+    {
+      "id": "slipstream-rogue-space",
+      "displayName": "Slipstream: Rogue Space",
+      "community": "slipstream-rogue-space",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2765860,
+      "loader": "bepinex",
+      "executables": [
+        "Slipstream_Win.exe"
+      ],
+      "dataFolder": "Slipstream_Win_Data",
+      "packId": "slipstream-rogue-space"
+    },
+    {
+      "id": "slots-and-daggers",
+      "displayName": "Slots \u0026 Daggers",
+      "community": "slots-and-daggers",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3631290,
+      "loader": "bepinex",
+      "executables": [
+        "Slots and Daggers.exe",
+        "Slots and Daggers.app"
+      ],
+      "dataFolder": "Slots and Daggers_Data",
+      "packId": "slots-and-daggers"
+    },
+    {
+      "id": "smash-64-recompiled",
+      "displayName": "Smash 64 Recompiled",
+      "community": "smash-64-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "smushi-come-home",
+      "displayName": "Smushi Come Home",
+      "community": "smushi-come-home",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1740300,
+      "loader": "bepinex",
+      "executables": [
+        "Smushi Come Home.exe"
+      ],
+      "dataFolder": "Smushi Come Home_Data",
+      "packId": "smushi-come-home"
+    },
+    {
+      "id": "socom-legacy",
+      "displayName": "SOCOM Legacy",
+      "community": "socom-legacy",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "songs-of-conquest",
+      "displayName": "Songs of Conquest",
+      "community": "songs-of-conquest",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 867210,
+      "loader": "bepinex",
+      "executables": [
+        "SongsOfConquest.exe"
+      ],
+      "dataFolder": "SongsOfConquest_Data",
+      "packId": "songs-of-conquest"
+    },
+    {
+      "id": "sons-of-the-forest",
+      "displayName": "Sons Of The Forest",
+      "community": "sons-of-the-forest",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1326470,
+      "loader": "bepinex",
+      "executables": [
+        "SonsOfTheForest.exe"
+      ],
+      "dataFolder": "SonsOfTheForest_Data",
+      "packId": null
+    },
+    {
+      "id": "soulcalibur-vi",
+      "displayName": "SOULCALIBUR VI",
+      "community": "soulcalibur-vi",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 544750,
+      "loader": "shimloader",
+      "executables": [
+        "SoulcaliburVI.exe"
+      ],
+      "dataFolder": "SoulcaliburVI",
+      "packId": null
+    },
+    {
+      "id": "soulstone-survivors",
+      "displayName": "Soulstone Survivors",
+      "community": "soulstone-survivors",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2066020,
+      "loader": "bepinex",
+      "executables": [
+        "Soulstone Survivors.exe",
+        "Soulstone-Survivors.x86_64",
+        "Soulstone-Survivors.app"
+      ],
+      "dataFolder": "Soulstone Survivors_Data",
+      "packId": null
+    },
+    {
+      "id": "space-cat-digger",
+      "displayName": "Space Cat Digger",
+      "community": "space-cat-digger",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 5291170,
+      "loader": "bepinex",
+      "executables": [
+        "Space Cat Digger Demo.exe"
+      ],
+      "dataFolder": "Space Cat Digger Demo_Data",
+      "packId": null
+    },
+    {
+      "id": "spaghetti-kart",
+      "displayName": "Spaghetti Kart",
+      "community": "spaghetti-kart",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "stacklands",
+      "displayName": "Stacklands",
+      "community": "stacklands",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1948280,
+      "loader": "bepinex",
+      "executables": [
+        "Stacklands.exe"
+      ],
+      "dataFolder": "Stacklands_Data",
+      "packId": "stacklands"
+    },
+    {
+      "id": "starfox-64-recompiled",
+      "displayName": "Starfox 64: Recompiled",
+      "community": "starfox-64-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "starsand",
+      "displayName": "Starsand",
+      "community": "starsand",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1380220,
+      "loader": "bepinex",
+      "executables": [
+        "Starsand.exe"
+      ],
+      "dataFolder": "Starsand_Data",
+      "packId": "starsand"
+    },
+    {
+      "id": "starship",
+      "displayName": "Starship",
+      "community": "starship",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "stick-fight-the-game",
+      "displayName": "Stick Fight: The Game",
+      "community": "stick-fight-the-game",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 674940,
+      "loader": "bepinex",
+      "executables": [
+        "StickFight.exe"
+      ],
+      "dataFolder": "StickFight_Data",
+      "packId": "stick-fight-the-game"
+    },
+    {
+      "id": "stolen-realm",
+      "displayName": "Stolen Realm",
+      "community": "stolen-realm",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1330000,
+      "loader": "bepinex",
+      "executables": [
+        "Stolen Realm.exe"
+      ],
+      "dataFolder": "Stolen Realm_Data",
+      "packId": "stolen-realm"
+    },
+    {
+      "id": "stonewards",
+      "displayName": "Stonewards",
+      "community": "stonewards",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4502710,
+      "loader": "bepinex",
+      "executables": [
+        "Stonewards.exe"
+      ],
+      "dataFolder": "Stonewards_Data",
+      "packId": "stonewards"
+    },
+    {
+      "id": "straftat",
+      "displayName": "STRAFTAT",
+      "community": "straftat",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2386720,
+      "loader": "bepinex",
+      "executables": [
+        "STRAFTAT.exe"
+      ],
+      "dataFolder": "STRAFTAT_Data",
+      "packId": "straftat"
+    },
+    {
+      "id": "subnautica",
+      "displayName": "Subnautica",
+      "community": "subnautica",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 264710,
+      "loader": "bepinex",
+      "executables": [
+        "Subnautica.exe"
+      ],
+      "dataFolder": "Subnautica_Data",
+      "packId": "subnautica"
+    },
+    {
+      "id": "subnautica-below-zero",
+      "displayName": "Subnautica: Below Zero",
+      "community": "subnautica-below-zero",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 848450,
+      "loader": "bepinex",
+      "executables": [
+        "SubnauticaZero.exe"
+      ],
+      "dataFolder": "SubnauticaZero_Data",
+      "packId": "subnautica-below-zero"
+    },
+    {
+      "id": "subterranauts",
+      "displayName": "Subterranauts",
+      "community": "subterranauts",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3075800,
+      "loader": "bepinex",
+      "executables": [
+        "Subterranauts.exe"
+      ],
+      "dataFolder": "Subterranauts_Data",
+      "packId": "subterranauts"
+    },
+    {
+      "id": "subterror",
+      "displayName": "Subterror",
+      "community": "subterror",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2846060,
+      "loader": "bepinex",
+      "executables": [
+        "Subterror.exe"
+      ],
+      "dataFolder": "Subterror_Data",
+      "packId": "subterror"
+    },
+    {
+      "id": "sulfur",
+      "displayName": "SULFUR",
+      "community": "sulfur",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2124120,
+      "loader": "bepinex",
+      "executables": [
+        "Sulfur.exe"
+      ],
+      "dataFolder": "Sulfur_Data",
+      "packId": "sulfur"
+    },
+    {
+      "id": "sun-haven",
+      "displayName": "Sun Haven",
+      "community": "sun-haven",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1432860,
+      "loader": "bepinex",
+      "executables": [
+        "Sun Haven.exe"
+      ],
+      "dataFolder": "SunHaven_Data",
+      "packId": "sun-haven"
+    },
+    {
+      "id": "sunkenland",
+      "displayName": "Sunkenland",
+      "community": "sunkenland",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2080690,
+      "loader": "bepinex",
+      "executables": [
+        "Sunkenland.exe"
+      ],
+      "dataFolder": "Sunkenland_Data",
+      "packId": "sunkenland"
+    },
+    {
+      "id": "super-battle-golf",
+      "displayName": "Super Battle Golf",
+      "community": "super-battle-golf",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4069520,
+      "loader": "bepinex",
+      "executables": [
+        "Super Battle Golf.exe"
+      ],
+      "dataFolder": "Super Battle Golf_Data",
+      "packId": "super-battle-golf"
+    },
+    {
+      "id": "super-fantasy-kingdom",
+      "displayName": "Super Fantasy Kingdom",
+      "community": "super-fantasy-kingdom",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2289750,
+      "loader": "bepinex",
+      "executables": [
+        "Super Fantasy Kingdom.exe"
+      ],
+      "dataFolder": "Super Fantasy Kingdom_Data",
+      "packId": "super-fantasy-kingdom"
+    },
+    {
+      "id": "super-mario-3d-world",
+      "displayName": "Super Mario 3D World",
+      "community": "super-mario-3d-world",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "super-psycho-baseball",
+      "displayName": "Super Psycho Baseball",
+      "community": "super-psycho-baseball",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2216960,
+      "loader": "bepinex",
+      "executables": [
+        "SuperPsychoBaseball.exe"
+      ],
+      "dataFolder": "SuperPsychoBaseball_Data",
+      "packId": "super-psycho-baseball"
+    },
+    {
+      "id": "superhot",
+      "displayName": "SUPERHOT",
+      "community": "superhot",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": null,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "SH.exe"
+      ],
+      "dataFolder": "SH_Data",
+      "packId": null
+    },
+    {
+      "id": "superhot-mind-control-delete",
+      "displayName": "SUPERHOT: MIND CONTROL DELETE",
+      "community": "superhot-mind-control-delete",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": null,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "SHMCD.exe"
+      ],
+      "dataFolder": "SHMCD_Data",
+      "packId": null
+    },
+    {
+      "id": "superhot-vr",
+      "displayName": "SUPERHOT VR",
+      "community": "superhot-vr",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 617830,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "SUPERHOT_VR.exe",
+        "SUPERHOTVR.exe"
+      ],
+      "dataFolder": "SUPERHOT_VR_Data",
+      "packId": null
+    },
+    {
+      "id": "supermarket-together",
+      "displayName": "Supermarket Together",
+      "community": "supermarket-together",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2709570,
+      "loader": "bepinex",
+      "executables": [
+        "Supermarket Together.exe"
+      ],
+      "dataFolder": "Supermarket Together_Data",
+      "packId": "supermarket-together"
+    },
+    {
+      "id": "survival-fountain-of-youth",
+      "displayName": "Survival: Fountain of Youth",
+      "community": "survival-fountain-of-youth",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1967630,
+      "loader": "bepinex",
+      "executables": [
+        "Survival Fountain of Youth.exe"
+      ],
+      "dataFolder": "Survival Fountain of Youth_Data",
+      "packId": "survival-fountain-of-youth"
+    },
+    {
+      "id": "sushiamo",
+      "displayName": "Sushiamo",
+      "community": "sushiamo",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "talespire",
+      "displayName": "TaleSpire",
+      "community": "talespire",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 720620,
+      "loader": "bepinex",
+      "executables": [
+        "TaleSpire.exe"
+      ],
+      "dataFolder": "TaleSpire_Data",
+      "packId": "talespire"
+    },
+    {
+      "id": "tank-team",
+      "displayName": "Tank Team",
+      "community": "tank-team",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2587450,
+      "loader": "bepinex",
+      "executables": [
+        "Tank Team.exe"
+      ],
+      "dataFolder": "Tank Team_Data",
+      "packId": "tank-team"
+    },
+    {
+      "id": "tcg-card-shop-simulator",
+      "displayName": "TCG Card Shop Simulator",
+      "community": "tcg-card-shop-simulator",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3070070,
+      "loader": "bepinex",
+      "executables": [
+        "Card Shop Simulator.exe"
+      ],
+      "dataFolder": "Card Shop Simulator_Data",
+      "packId": "tcg-card-shop-simulator"
+    },
+    {
+      "id": "techtonica",
+      "displayName": "Techtonica",
+      "community": "techtonica",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1457320,
+      "loader": "bepinex",
+      "executables": [
+        "Techtonica.exe"
+      ],
+      "dataFolder": "Techtonica_Data",
+      "packId": "techtonica"
+    },
+    {
+      "id": "the-alto-collection",
+      "displayName": "The Alto Collection",
+      "community": "the-alto-collection",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2837600,
+      "loader": "bepinex",
+      "executables": [
+        "The Alto Collection.exe",
+        "The Alto Collection.app"
+      ],
+      "dataFolder": "The Alto Collection_Data",
+      "packId": "the-alto-collection"
+    },
+    {
+      "id": "the-choicer-voicer",
+      "displayName": "The Choicer Voicer",
+      "community": "the-choicer-voicer",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "the-farmer-was-replaced",
+      "displayName": "The Farmer Was Replaced",
+      "community": "the-farmer-was-replaced",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2060160,
+      "loader": "bepinex",
+      "executables": [
+        "TheFarmerWasReplaced.exe"
+      ],
+      "dataFolder": "TheFarmerWasReplaced_Data",
+      "packId": "the-farmer-was-replaced"
+    },
+    {
+      "id": "the-lab",
+      "displayName": "The Lab",
+      "community": "the-lab",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 450390,
+      "loader": "bepinex",
+      "executables": [
+        "TheLab.exe"
+      ],
+      "dataFolder": "TheLab_Data",
+      "packId": "the-lab"
+    },
+    {
+      "id": "the-message-from-deep-space",
+      "displayName": "The Message from Deep Space",
+      "community": "the-message-from-deep-space",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 4080030,
+      "loader": "bepinex",
+      "executables": [
+        "The Message From Deep Space.exe",
+        "TMFDS.app"
+      ],
+      "dataFolder": "The Message From Deep Space_Data",
+      "packId": "the-message-from-deep-space"
+    },
+    {
+      "id": "the-ouroboros-king",
+      "displayName": "The Ouroboros King",
+      "community": "the-ouroboros-king",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": 2096510,
+      "loader": "bepinex",
+      "executables": [
+        "The Ouroboros King.exe"
+      ],
+      "dataFolder": "The Ouroboros King_Data",
+      "packId": null
+    },
+    {
+      "id": "the-planet-crafter",
+      "displayName": "The Planet Crafter",
+      "community": "the-planet-crafter",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1284190,
+      "loader": "bepinex",
+      "executables": [
+        "Planet Crafter.exe"
+      ],
+      "dataFolder": "ThePlanetCrafter_Data",
+      "packId": "the-planet-crafter"
+    },
+    {
+      "id": "the-sexy-brutale",
+      "displayName": "The Sexy Brutale",
+      "community": "the-sexy-brutale",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 552590,
+      "loader": "bepinex",
+      "executables": [
+        "game.exe"
+      ],
+      "dataFolder": "game_Data",
+      "packId": "the-sexy-brutale"
+    },
+    {
+      "id": "the-spell-brigade",
+      "displayName": "The Spell Brigade",
+      "community": "the-spell-brigade",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2904000,
+      "loader": "bepinex",
+      "executables": [
+        "TheSpellBrigade.exe"
+      ],
+      "dataFolder": "TheSpellBrigade_Data",
+      "packId": null
+    },
+    {
+      "id": "thronefall",
+      "displayName": "Thronefall",
+      "community": "thronefall",
+      "support": "catalog",
+      "reason": "loader-layout",
+      "steamAppId": 2239150,
+      "loader": "bepinex",
+      "executables": [
+        "Thronefall.exe"
+      ],
+      "dataFolder": "Thronefall_Data",
+      "packId": null
+    },
+    {
+      "id": "timberborn",
+      "displayName": "Timberborn",
+      "community": "timberborn",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1062090,
+      "loader": "bepinex",
+      "executables": [
+        "Timberborn.exe"
+      ],
+      "dataFolder": "Timberborn_Data",
+      "packId": "timberborn"
+    },
+    {
+      "id": "tiny-rogues",
+      "displayName": "Tiny Rogues",
+      "community": "tiny-rogues",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2088570,
+      "loader": "bepinex",
+      "executables": [
+        "Tiny Rogues.exe"
+      ],
+      "dataFolder": "Tiny Rogues_Data",
+      "packId": null
+    },
+    {
+      "id": "tiny-terrys-turbo-trip",
+      "displayName": "Tiny Terry\u0027s Turbo Trip",
+      "community": "tiny-terrys-turbo-trip",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 2238040,
+      "loader": "bepinex",
+      "executables": [
+        "Tiny Terry\u0027s Turbo Trip.exe"
+      ],
+      "dataFolder": "Tiny Terry\u0027s Turbo Trip_Data",
+      "packId": null
+    },
+    {
+      "id": "totally-accurate-battle-simulator",
+      "displayName": "TABS",
+      "community": "totally-accurate-battle-simulator",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 508440,
+      "loader": "bepinex",
+      "executables": [
+        "TotallyAccurateBattleSimulator.exe"
+      ],
+      "dataFolder": "TotallyAccurateBattleSimulator_Data",
+      "packId": "totally-accurate-battle-simulator"
+    },
+    {
+      "id": "touhou-lost-branch-of-legend",
+      "displayName": "TouhouLostBranchOfLegend",
+      "community": "touhou-lost-branch-of-legend",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1140150,
+      "loader": "bepinex",
+      "executables": [
+        "LBoL.exe"
+      ],
+      "dataFolder": "LBoL_Data",
+      "packId": "touhou-lost-branch-of-legend"
+    },
+    {
+      "id": "trash-day",
+      "displayName": "Trash Day",
+      "community": "trash-day",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3314580,
+      "loader": "bepinex",
+      "executables": [
+        "Trash.exe"
+      ],
+      "dataFolder": "Trash_Data",
+      "packId": "trash-day"
+    },
+    {
+      "id": "trombone-champ",
+      "displayName": "Trombone Champ",
+      "community": "trombone-champ",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1059990,
+      "loader": "bepinex",
+      "executables": [
+        "TromboneChamp.exe"
+      ],
+      "dataFolder": "TromboneChamp_Data",
+      "packId": "trombone-champ"
+    },
+    {
+      "id": "trust-your-gut",
+      "displayName": "Trust Your Gut",
+      "community": "trust-your-gut",
+      "support": "catalog",
+      "reason": "loader-package",
+      "steamAppId": 4066520,
+      "loader": "bepinex",
+      "executables": [
+        "Trust Your Gut.exe"
+      ],
+      "dataFolder": "Trust Your Gut_Data",
+      "packId": null
+    },
+    {
+      "id": "tunguska-the-visitation",
+      "displayName": "Tunguska: The Visitation",
+      "community": "tunguska-the-visitation",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1601970,
+      "loader": "bepinex",
+      "executables": [
+        "Tunguska.exe"
+      ],
+      "dataFolder": "Tunguska_Data",
+      "packId": "tunguska-the-visitation"
+    },
+    {
+      "id": "ultimate-chicken-horse",
+      "displayName": "Ultimate Chicken Horse",
+      "community": "ultimate-chicken-horse",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 386940,
+      "loader": "bepinex",
+      "executables": [
+        "UltimateChickenHorse.exe"
+      ],
+      "dataFolder": "UltimateChickenHorse_Data",
+      "packId": "ultimate-chicken-horse"
+    },
+    {
+      "id": "ultrakill",
+      "displayName": "ULTRAKILL",
+      "community": "ultrakill",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1229490,
+      "loader": "bepinex",
+      "executables": [
+        "ULTRAKILL.exe"
+      ],
+      "dataFolder": "ULTRAKILL_Data",
+      "packId": "ultrakill"
+    },
+    {
+      "id": "underrail",
+      "displayName": "UnderRail",
+      "community": "underrail",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "unfair-flips",
+      "displayName": "Unfair Flips",
+      "community": "unfair-flips",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3925760,
+      "loader": "bepinex",
+      "executables": [
+        "Unfair Flips.exe"
+      ],
+      "dataFolder": "Unfair Flips_Data",
+      "packId": "unfair-flips"
+    },
+    {
+      "id": "v-rising",
+      "displayName": "V Rising",
+      "community": "v-rising",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1604030,
+      "loader": "bepinex",
+      "executables": [
+        "VRising.exe"
+      ],
+      "dataFolder": "VRising_Data",
+      "packId": null
+    },
+    {
+      "id": "valheim",
+      "displayName": "Valheim",
+      "community": "valheim",
+      "support": "curated",
+      "reason": null,
+      "steamAppId": 892970,
+      "loader": "bepinex",
+      "executables": [
+        "valheim.exe",
+        "valheim.x86_64"
+      ],
+      "dataFolder": "valheim_Data",
+      "packId": "valheim"
+    },
+    {
+      "id": "vampire-crawlers",
+      "displayName": "Vampire Crawlers",
+      "community": "vampire-crawlers",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3265700,
+      "loader": "bepinex",
+      "executables": [
+        "Vampire Crawlers.exe",
+        "Vampire Crawlers.app"
+      ],
+      "dataFolder": "Vampire Crawlers_Data",
+      "packId": null
+    },
+    {
+      "id": "vellum",
+      "displayName": "Vellum",
+      "community": "vellum",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 917950,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Vellum.exe"
+      ],
+      "dataFolder": "Vellum_Data",
+      "packId": null
+    },
+    {
+      "id": "vertigo-2",
+      "displayName": "Vertigo 2",
+      "community": "vertigo-2",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 843390,
+      "loader": "bepinex",
+      "executables": [
+        "vertigo2.exe"
+      ],
+      "dataFolder": "vertigo2_Data",
+      "packId": "vertigo-2"
+    },
+    {
+      "id": "very-very-valet",
+      "displayName": "Very Very Valet",
+      "community": "very-very-valet",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1448840,
+      "loader": "bepinex",
+      "executables": [
+        "VeryVeryValet_Release.exe"
+      ],
+      "dataFolder": "VeryVeryValet_Release_Data",
+      "packId": "very-very-valet"
+    },
+    {
+      "id": "vigil",
+      "displayName": "Vigil",
+      "community": "vigil",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3817090,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Vigil.exe"
+      ],
+      "dataFolder": "Vigil_Data",
+      "packId": null
+    },
+    {
+      "id": "viva-pinata-trouble-in-paradise-recompiled",
+      "displayName": "Viva Pi\u00F1ata: Trouble in Paradise Recompiled",
+      "community": "viva-pinata-trouble-in-paradise-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "voices-of-the-void",
+      "displayName": "Voices of the Void",
+      "community": "voices-of-the-void",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": null,
+      "loader": "shimloader",
+      "executables": [
+        "VotV.exe"
+      ],
+      "dataFolder": "VotV",
+      "packId": null
+    },
+    {
+      "id": "void-crew",
+      "displayName": "Void Crew",
+      "community": "void-crew",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1063420,
+      "loader": "bepinex",
+      "executables": [
+        "Void Crew.exe"
+      ],
+      "dataFolder": "VoidCrew_Data",
+      "packId": "void-crew"
+    },
+    {
+      "id": "voidwrought",
+      "displayName": "Voidwrought",
+      "community": "voidwrought",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2014550,
+      "loader": "bepinex",
+      "executables": [
+        "Voidwrought.exe"
+      ],
+      "dataFolder": "Voidwrought_Data",
+      "packId": "voidwrought"
+    },
+    {
+      "id": "voodoo-fishin",
+      "displayName": "Voodoo Fishin\u0027",
+      "community": "voodoo-fishin",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3071240,
+      "loader": "bepinex",
+      "executables": [
+        "Voodoo Fishin\u0027.exe"
+      ],
+      "dataFolder": "Voodoo Fishin\u0027_Data",
+      "packId": null
+    },
+    {
+      "id": "vtol-vr",
+      "displayName": "VTOL VR",
+      "community": "vtol-vr",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 667970,
+      "loader": "bepinex",
+      "executables": [
+        "VTOLVR.exe"
+      ],
+      "dataFolder": "VTOLVR_Data",
+      "packId": "vtol-vr"
+    },
+    {
+      "id": "wanderburg",
+      "displayName": "Wanderburg",
+      "community": "wanderburg",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3624140,
+      "loader": "recursive-melonloader",
+      "executables": [
+        "Wanderburg.exe"
+      ],
+      "dataFolder": "Wanderburg_Data",
+      "packId": null
+    },
+    {
+      "id": "waterpark-simulator",
+      "displayName": "Waterpark Simulator",
+      "community": "waterpark-simulator",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 3293260,
+      "loader": "bepinex",
+      "executables": [
+        "WaterparkSimulator.exe"
+      ],
+      "dataFolder": "WaterparkSimulator_Data",
+      "packId": null
+    },
+    {
+      "id": "we-love-katamari-reroll-royal-reverie",
+      "displayName": "We Love Katamari REROLL\u002B Royal Reverie",
+      "community": "we-love-katamari-reroll-royal-reverie",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1730700,
+      "loader": "bepinex",
+      "executables": [
+        "WLKRR.exe"
+      ],
+      "dataFolder": "WeLoveKatamariRerollRoyalReverie_Data",
+      "packId": null
+    },
+    {
+      "id": "webfishing",
+      "displayName": "WEBFISHING",
+      "community": "webfishing",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3146520,
+      "loader": "gdweave",
+      "executables": [
+        "webfishing.exe"
+      ],
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "west-of-loathing",
+      "displayName": "West of Loathing",
+      "community": "west-of-loathing",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 597220,
+      "loader": "bepinex",
+      "executables": [
+        "West of Loathing.exe"
+      ],
+      "dataFolder": "WestofLoathing_Data",
+      "packId": "west-of-loathing"
+    },
+    {
+      "id": "whisper-of-the-house",
+      "displayName": "Whisper of the House",
+      "community": "whisper-of-the-house",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 2589500,
+      "loader": "bepinex",
+      "executables": [
+        "Whisper of the House.exe",
+        "Whisper of the House.app"
+      ],
+      "dataFolder": "Whisper of the House_Data",
+      "packId": "whisper-of-the-house"
+    },
+    {
+      "id": "white-knuckle",
+      "displayName": "White Knuckle",
+      "community": "white-knuckle",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3195790,
+      "loader": "bepinex",
+      "executables": [
+        "White Knuckle.exe"
+      ],
+      "dataFolder": "White Knuckle_Data",
+      "packId": "white-knuckle"
+    },
+    {
+      "id": "wildfrost",
+      "displayName": "Wildfrost",
+      "community": "wildfrost",
+      "support": "catalog",
+      "reason": "loader-version",
+      "steamAppId": 1811990,
+      "loader": "bepinex",
+      "executables": [
+        "Wildfrost.exe"
+      ],
+      "dataFolder": "Wildfrost_Data",
+      "packId": null
+    },
+    {
+      "id": "will-you-snail",
+      "displayName": "Will You Snail",
+      "community": "will-you-snail",
+      "support": "catalog",
+      "reason": "unlisted",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "windrose",
+      "displayName": "Windrose",
+      "community": "windrose",
+      "support": "catalog",
+      "reason": "loader",
+      "steamAppId": 3041230,
+      "loader": "shimloader",
+      "executables": [
+        "Windrose.exe"
+      ],
+      "dataFolder": "R5",
+      "packId": null
+    },
+    {
+      "id": "wizard-of-legend",
+      "displayName": "Wizard of Legend",
+      "community": "wizard-of-legend",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 445980,
+      "loader": "bepinex",
+      "executables": [
+        "WizardOfLegend.exe"
+      ],
+      "dataFolder": "WizardOfLegend_Data",
+      "packId": "wizard-of-legend"
+    },
+    {
+      "id": "wizard-with-a-gun",
+      "displayName": "Wizard With A Gun",
+      "community": "wizard-with-a-gun",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1150530,
+      "loader": "bepinex",
+      "executables": [
+        "wizardwithagun.exe"
+      ],
+      "dataFolder": "wizardwithagun_Data",
+      "packId": "wizard-with-a-gun"
+    },
+    {
+      "id": "wobbly-life",
+      "displayName": "Wobbly Life",
+      "community": "wobbly-life",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1211020,
+      "loader": "bepinex",
+      "executables": [
+        "Wobbly Life.exe"
+      ],
+      "dataFolder": "Wobbly Life_Data",
+      "packId": "wobbly-life"
+    },
+    {
+      "id": "word-play",
+      "displayName": "Word Play",
+      "community": "word-play",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3586660,
+      "loader": "bepinex",
+      "executables": [
+        "Word Play.exe"
+      ],
+      "dataFolder": "Word Play_Data",
+      "packId": "word-play"
+    },
+    {
+      "id": "wrestling-empire",
+      "displayName": "Wrestling Empire",
+      "community": "wrestling-empire",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 1620340,
+      "loader": "bepinex",
+      "executables": [
+        "Wrestling Empire.exe"
+      ],
+      "dataFolder": "Wrestling Empire_Data",
+      "packId": "wrestling-empire"
+    },
+    {
+      "id": "yapyap",
+      "displayName": "YAPYAP",
+      "community": "yapyap",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3834090,
+      "loader": "bepinex",
+      "executables": [
+        "yapyap.exe"
+      ],
+      "dataFolder": "yapyap_Data",
+      "packId": "yapyap"
+    },
+    {
+      "id": "zelda-64-recompiled",
+      "displayName": "Zelda 64: Recompiled",
+      "community": "zelda-64-recompiled",
+      "support": "catalog",
+      "reason": "instances",
+      "steamAppId": null,
+      "loader": null,
+      "executables": null,
+      "dataFolder": null,
+      "packId": null
+    },
+    {
+      "id": "zort",
+      "displayName": "Zort",
+      "community": "zort",
+      "support": "pack",
+      "reason": null,
+      "steamAppId": 3121110,
+      "loader": "bepinex",
+      "executables": [
+        "Zort.exe"
+      ],
+      "dataFolder": "Zort_Data",
+      "packId": "zort"
+    }
+  ]
+}

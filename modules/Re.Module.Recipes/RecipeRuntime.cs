@@ -52,15 +52,22 @@ internal sealed record RecipeLaunchPlan(
 /// neutral status records. It names no game; every game fact comes from a pack.</summary>
 internal sealed class RecipeRuntime
 {
+    private static readonly TimeSpan SteamDiscoveryLifetime = TimeSpan.FromSeconds(3);
+
     private readonly ProductPaths _paths;
     private readonly ModuleOptions _options;
     private readonly HttpClient _http;
     private readonly IProcessQuery? _processes;
+    private readonly uint[] _appIds;
+    private readonly object _steamGate = new();
+    private SteamEnvironment? _steam;
+    private DateTimeOffset? _steamAt;
 
     public RecipeRuntime(
         ProductPaths paths,
         ModuleOptions options,
         PackCatalog catalog,
+        ThunderstoreCatalog gameCatalog,
         HttpClient http,
         IProcessQuery? processes,
         bool allowEffects)
@@ -68,12 +75,21 @@ internal sealed class RecipeRuntime
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        GameCatalog = gameCatalog ?? throw new ArgumentNullException(nameof(gameCatalog));
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _processes = processes;
         AllowEffects = allowEffects;
+        _appIds = catalog.Packs
+            .Where(pack => pack.Game.Stores.Count > 0)
+            .Select(pack => pack.Game.Stores[0].AppId)
+            .Distinct()
+            .ToArray();
     }
 
     public PackCatalog Catalog { get; }
+
+    /// <summary>Every Thunderstore game the generated catalog knows, with its pack support.</summary>
+    public ThunderstoreCatalog GameCatalog { get; }
 
     public bool AllowEffects { get; }
 
@@ -106,10 +122,22 @@ internal sealed class RecipeRuntime
         Root: _options.Setting("RL_STEAM_ROOT")
             ?? _options.Setting("RELIB_STEAM_ROOT"));
 
+    /// <summary>One Steam library read shared by every card in a status batch. A short lifetime
+    /// keeps a fresh install visible without making two hundred packs scan Steam two hundred
+    /// times in one overview.</summary>
     public SteamEnvironment? Discover(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        return SteamEnvironment.Discover([pack.Game.Stores[0].AppId], SteamOptions());
+        lock (_steamGate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (_steamAt is not { } at || now - at > SteamDiscoveryLifetime)
+            {
+                _steam = SteamEnvironment.Discover(_appIds, SteamOptions());
+                _steamAt = now;
+            }
+            return _steam;
+        }
     }
 
     public bool IsRunning(GamePack pack)
@@ -131,11 +159,14 @@ internal sealed class RecipeRuntime
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(layout);
         var running = IsRunning(pack);
+        var wrapper = string.IsNullOrWhiteSpace(pack.Loader.RootFolder)
+            ? pack.Loader.Package.Name
+            : pack.Loader.RootFolder;
         return new BepInExLoader(
             layout,
             new BepInExLoaderOptions(
                 pack.DisplayName,
-                pack.Loader.Package.Name,
+                wrapper,
                 pack.Loader.TopLevelFiles,
                 pack.Loader.AllowedPaths)
             {
@@ -172,7 +203,7 @@ internal sealed class RecipeRuntime
             : allProfiles.FirstOrDefault(profile => string.Equals(
                 profile.Name, activeName, StringComparison.Ordinal));
         var enabled = active?.Enabled ?? 0;
-        var running = IsRunning(pack);
+        var running = app is { FullyInstalled: true } && IsRunning(pack);
         return new RecipePackStatus(
             pack,
             environment is not null,

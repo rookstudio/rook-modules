@@ -187,6 +187,62 @@ public sealed class PackCatalogTests
     }
 
     [Fact]
+    public void AGeneratedPackMayOmitStorage()
+    {
+        var pack = ValidPack() with
+        {
+            Storage = null,
+            Requires = ValidPack().Requires with
+            {
+                Primitives =
+                [
+                    .. ValidPack().Requires.Primitives
+                        .Where(primitive => primitive != "unity.local-low"),
+                ],
+            },
+        };
+
+        pack.Validate().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void StorageWithoutThePrimitiveIsRefused()
+    {
+        var pack = ValidPack() with
+        {
+            Requires = ValidPack().Requires with
+            {
+                Primitives =
+                [
+                    .. ValidPack().Requires.Primitives
+                        .Where(primitive => primitive != "unity.local-low"),
+                ],
+            },
+        };
+
+        pack.Validate().Should().Contain(
+            error => error.Contains("storage requires the unity.local-low primitive"));
+    }
+
+    [Fact]
+    public void TheLoaderWrapperMayDifferFromThePackageName()
+    {
+        var pack = ValidPack() with
+        {
+            Loader = ValidPack().Loader with { RootFolder = "BepInExPack" },
+        };
+
+        pack.Validate().Should().NotContain(error => error.Contains("loader.rootFolder"));
+
+        var unsafePack = pack with
+        {
+            Loader = pack.Loader with { RootFolder = "a/b" },
+        };
+        unsafePack.Validate().Should().Contain(
+            error => error.Contains("loader.rootFolder"));
+    }
+
+    [Fact]
     public void ValidationReportsMissingSectionsWithoutThrowing()
     {
         var pack = ValidPack() with { Loader = null! };
@@ -219,6 +275,7 @@ public sealed class PackCatalogTests
                 Configuration = new Dictionary<string, string>(),
             },
             catalog,
+            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
             http,
             processes: null,
             allowEffects: catalog.IsTrusted);

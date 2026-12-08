@@ -16,11 +16,11 @@ export MSBUILDDISABLENODEREUSE=1
 
 cd "$(dirname "$0")"
 
-# 143 tests: 9 in Re.Module.Accounts.Tests, 37 in Re.Module.Discord.Tests, 54 in
-# Re.Module.Library.Tests, 25 in Re.Module.Netplay.Tests and 18 in Re.Module.Steam.Tests. Raise
-# this with new coverage; lower it only when tests were removed deliberately, in a commit that says
-# why.
-MIN_TESTS=140
+# 383 tests across 9 projects, including the generated Thunderstore supply (31 in
+# Re.Module.Recipes.Tests, 42 in the Thunderstore family, 39 in the BepInEx family and 10 in
+# Re.Tool.EcosystemSync.Tests). Raise this with new coverage; lower it only when tests were removed
+# deliberately, in a commit that says why.
+MIN_TESTS=383
 SOLUTION=rook-modules.slnx
 CONTRACT_SOURCE=../rook/src/Re.Module.Contracts/ModuleContracts.cs
 
@@ -37,6 +37,10 @@ dotnet build "$SOLUTION" --configuration Release --nologo -warnaserror || fail '
 step 'pack index'
 command -v python3 >/dev/null || fail 'python3 is required to verify the pack index'
 ./scripts/build-pack-index.py --check || fail 'pack index is stale'
+
+step 'Thunderstore game supply'
+dotnet run --project tools/Re.Tool.EcosystemSync --configuration Release --no-build -- check \
+    || fail 'the generated game supply is stale; run scripts/ecosystem-refresh.sh'
 
 step 'test'
 log=$(mktemp)

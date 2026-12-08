@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Re.Tool.EcosystemSync</AssemblyName>
+    <RootNamespace>Re.Tool.EcosystemSync</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\modules\Re.Module.Recipes\Re.Module.Recipes.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.BepInEx\Re.GameFamilies.BepInEx.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.Thunderstore\Re.GameFamilies.Thunderstore.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+  </ItemGroup>
+</Project>

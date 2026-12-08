@@ -34,6 +34,7 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         {
             "recipe/recipe.packs.list" => Packs(invocation),
             "recipe/recipe.packs.validate" => Validate(invocation),
+            "recipe/recipe.catalog" => Catalog(invocation),
             "recipe/recipe.status" => Status(invocation, ct),
             "recipe/recipe.loader.install" => await LoaderInstallAsync(invocation, ct).ConfigureAwait(false),
             "recipe/recipe.loader.remove" => await LoaderRemoveAsync(invocation, ct).ConfigureAwait(false),
@@ -101,6 +102,29 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 pack.Source.Community,
                 pack.Provenance))
             .ToArray();
+    }
+
+    private object Catalog(DynamicCommandInvocation invocation)
+    {
+        var query = Text(invocation.Values, "query")?.Trim();
+        var support = Text(invocation.Values, "support")?.Trim();
+        var games = runtime.GameCatalog.Games
+            .Where(game => string.IsNullOrEmpty(support)
+                || string.Equals(game.Support, support, StringComparison.OrdinalIgnoreCase))
+            .Where(game => string.IsNullOrEmpty(query)
+                || game.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || game.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Select(game => new RecipeCatalogRow(
+                game.Id,
+                game.DisplayName,
+                game.Community,
+                game.Support,
+                game.Reason,
+                game.SteamAppId,
+                game.Loader,
+                game.PackId))
+            .ToArray();
+        return new RecipeCatalogView(games, runtime.GameCatalog.Errors);
     }
 
     private object Validate(DynamicCommandInvocation invocation)
@@ -665,6 +689,10 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
     [
         Decl("recipe/recipe.packs.list", "List bundled game packs", "recipe.pack-list@1"),
         Decl("recipe/recipe.packs.validate", "Validate bundled game packs", "recipe.validation@1"),
+        Decl("recipe/recipe.catalog", "List every Thunderstore game and its pack support",
+            "recipe.catalog@1",
+            Arg("query", "Filter by id or display name", required: false),
+            OptionDecl("support", "Only pack, curated or catalog entries")),
         Decl("recipe/recipe.status", "Show local pack status", "recipe.status@1",
             Arg("id", "Pack id, or omit for every pack", required: false,
                 completer: "recipe.pack-id")),
@@ -783,6 +811,30 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         CompleterTypeName: null,
         Dependencies: null,
         IdTypeName: null);
+}
+
+internal sealed record RecipeCatalogRow(
+    string Id,
+    string DisplayName,
+    string Community,
+    string Support,
+    string? Reason,
+    uint? SteamAppId,
+    string? Loader,
+    string? PackId);
+
+internal sealed record RecipeCatalogView(
+    IReadOnlyList<RecipeCatalogRow> Games,
+    IReadOnlyList<string> Errors) : IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        .. Games.Select(game => new ResultField(
+            "Game",
+            $"{game.DisplayName} ({game.Id}) — {game.Support}"
+                + (game.Reason is null ? string.Empty : $": {game.Reason}"))),
+        .. Errors.Select(error => new ResultField("Error", error)),
+    ];
 }
 
 internal sealed record RecipePackRow(

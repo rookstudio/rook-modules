@@ -70,7 +70,12 @@ The first implementation slice is in this repository:
 - `libs/Re.GameFamilies.Thunderstore` — verified downloads, identity and size checks, resolver.
 - `modules/Re.Module.Recipes` — strict embedded packs, live cards, `rl recipe ...` commands.
 - `rook-core`/`rook` — `IDynamicCommandSource` and the Respect command bridge.
-- Packs: `modules/Re.Module.Recipes/packs/repo.json` and `valheim.json`.
+- `tools/Re.Tool.EcosystemSync` — the pinned-snapshot generator that turns the Thunderstore
+  ecosystem schema into the pack supply, the game catalog and loader pins.
+- `modules/Re.Module.Recipes/catalog` — the generated catalog of every Thunderstore game plus
+  the committed snapshot, loader pins, generator state and reviewed overrides.
+- Packs: 204 embedded packs. R.E.P.O. and Valheim remain curated (direct launch, save anchors);
+  every other supported BepInEx 5 + Steam game is generated data.
 
 Effectful operations (loader install/remove, profile writes, package installs, Steam handoff) are
 enabled only when the signed embedded `packs/index.json` matches every pack's id, version and
@@ -189,23 +194,35 @@ data-driven, but both keep loader installation, placement and launch mechanics c
 ### 5.2 Vendoring rules
 
 - The runtime MUST NOT fetch the live ecosystem schema.
-- A pinned snapshot MUST be vendored at build time, with its source revision recorded.
-- A sync tool MUST extract only the fields Rook consumes and produce a normalized upstream block.
-- CI MUST compare the vendored snapshot with the pinned upstream revision and fail on drift.
+- A pinned snapshot is vendored in `modules/Re.Module.Recipes/catalog/ecosystem.json`: only the
+  fields Rook consumes, the schema version, the HTTP `Last-Modified` revision and the SHA-256 of
+  the fetched document.
+- `tools/Re.Tool.EcosystemSync` is the only writer of that snapshot, `catalog/loaders.json`,
+  `catalog/state.json`, the generated `packs/*.json` and `catalog/thunderstore.json`.
+- `scripts/ecosystem-refresh.sh` fetches the live schema, resolves loader packages, rebuilds the
+  supply and rebuilds `packs/index.json`. It is a reviewed release step, not a runtime path.
+- `ecosystem-sync check` (part of `gate.sh`) proves the committed supply is byte-for-byte what the
+  committed snapshot, loader pins, overrides and curated packs produce. A hand-edited pack or a
+  stale state file fails the gate.
 - Upstream changes MUST NOT silently alter launch, storage, install or trust behavior; a pack
-  change is a reviewed release.
+  change is a reviewed release and every loader archive is pinned by exact version and SHA-256.
 - Upstream `installRules` are a **design source** for compiled primitives, not a runtime pack field.
-- Upstream `packageIndex` URLs MUST be reduced to a community slug; the source adapter owns URLs.
-- Upstream `autolistPackageIds` and `modloaderPackages` seed a curated loader-package allowlist;
-  they do not grant trust.
+- Upstream `packageIndex` URLs are reduced to a community slug; the source adapter owns URLs.
+- Upstream `autolistPackageIds` and `modloaderPackages` seed the loader-package choice; they do
+  not grant trust.
 - Upstream metadata is untrusted relative to Rook; the signed pack/index is the trust anchor.
 
 ### 5.3 Fields consumed
 
-`label`, `meta.displayName`, `distributions[]`, `r2modman[].steamFolderName`,
-`r2modman[].dataFolderName`, `r2modman[].exeNames`, `r2modman[].packageLoader`,
-`r2modman[].packageIndex`, `r2modman[].internalFolderName`, `r2modman[].settingsIdentifier`,
-`autolistPackageIds`, `modloaderPackages`.
+`label`, `meta.displayName`, `distributions[]`, `r2modman[].dataFolderName`,
+`r2modman[].exeNames`, `r2modman[].packageLoader`, `r2modman[].gameInstanceType`,
+`r2modman[].internalFolderName`, `r2modman[].meta.displayName`,
+`communities[].displayName`, `communities[].listed`, `communities[].autolistPackageIds`,
+`modloaderPackages[].packageId/rootFolder/loader`, `schemaVersion`.
+
+The schema's `communities` object is not the game list: large communities such as Valheim and
+Risk of Rain 2 are absent from it while their `games` entry, package index and live listing exist.
+The generator therefore uses every game entry with an r2modman instance, plus every community.
 
 Not consumed at runtime: categories, sections, assets, modpacks, community descriptions, legacy
 profiles, arbitrary install rules.
@@ -325,11 +342,13 @@ profiles, arbitrary install rules.
 | `source.community` | Thunderstore community slug; runtime owns base URLs/hosts. |
 | `loader.primitive` | Closed enum; `bepinex5.loader` in v1. |
 | `loader.package` | Owner/name/version/sha256; curated allowlist; exact version; no latest auto-update. The SHA-256 is of the exact Thunderstore archive. |
+| `loader.rootFolder` | Optional archive wrapper. Empty means the package name, which curated packs use. Generated packs carry the schema's root folder because community reuploads can wrap BepInEx under a different folder (for example `BepInExPack` inside `BepInEx-BepInExPack_Alto`). |
 | `loader.topLevelFiles` | Exact root files the loader owns beside the executable. Must be a subset of `allowedPaths`; `.exe` is refused. |
 | `loader.allowedPaths` | Complete file allowlist; every archive file after wrapper stripping and root-document filtering must match exactly. Paths are normalized, ordinal, and confined to top-level files, `BepInEx/` or `doorstop_libs/`. |
 | `profile.primitive` | Closed enum; `bepinex.content-profile` in v1. |
+| `storage` | Optional. `null` means the pack makes no save-data claim; it is the generated default because the ecosystem schema does not publish Unity company/product. When present, `primitive` is `unity.local-low` in v1 and `requires.primitives` MUST list `unity.local-low`. |
 | `storage.primitive` | Closed enum; `unity.local-low` in v1. |
-| `storage.company` / `product` | Single path tokens (no `/`, `\`, `..`, NUL); runtime composes the absolute path. |
+| `storage.company` / `product` | Single path tokens (no `/`, `\`, `..`, NUL); runtime composes the absolute path. Only verified values belong here (curated packs and `catalog/overrides.json` storage entries). |
 | `launch.default` | MUST be present in `launch.modes`. |
 | `launch.modes` | Closed enum: `steam-handoff`, `direct`, `direct-script`. Only modes supported by the family and runtime are accepted. |
 | `share` | `null` in v1. Future: `{ "primitive": "bepinex.profile-document" }`. |
@@ -344,7 +363,8 @@ Packs MUST NOT contain:
 - absolute paths, `~`, `%VAR%`, `$VAR`, `..`, drive/UNC paths, arbitrary writable roots;
 - `hosts`, URLs, download endpoints, redirect allowlists;
 - free-form `args`, `environment`, `runner`, `executable` paths, `workingDir`, pre/post hooks;
-- `stripPrefix`, loader wrapper names, loader file lists, marker paths;
+- `stripPrefix`, loader wrapper names other than the closed `loader.rootFolder` token, loader file
+  lists outside the exact allowlist, marker paths;
 - `profiles.link`, content root lists, install routes, tracking methods, globs/regex;
 - `execute`, `wine`, `write_file`, `chmodx`, scripts, shell commands;
 - user-defined permissions/capabilities that claim authority;
@@ -627,6 +647,7 @@ route is stable even though adding a pack adds no command class. The implemented
 ```text
 rl recipe packs list
 rl recipe packs validate
+rl recipe catalog [<query>] [--support pack|curated|catalog]
 rl recipe status [<id>]
 rl recipe play <id> [--allow-launch] [--args ...]
 rl recipe loader install <id> --allow-network --allow-write [--force]
@@ -639,6 +660,12 @@ rl recipe profiles create <id> <name> --yes
 rl recipe profiles use <id> <name> --yes [--adopt]
 rl recipe profiles delete <id> <name> --yes
 ```
+
+`rl recipe catalog` lists every Thunderstore game the generated catalog knows (412 at the pinned
+2026-12-08 revision), including games without a pack and the reason: another loader family, a
+BepInEx generation this family does not install, no Steam distribution, missing executable or
+data-folder facts, no loader package, an unlisted community, or an existing compiled module. The
+filter is a substring over the id and display name; `--support` narrows to one support tier.
 
 Search/enable/disable/outdated/update and profile export/import remain roadmap items; they are not
 part of the shipped surface. The profile create/use/delete commands require the effects gate and a
@@ -753,9 +780,13 @@ public sealed record DynamicCommandDiagnostic(
 
 ### 12.1 Official packs
 
-- Runtime module package contains `packs/index.json` and `packs/<family>/<id>.json`.
-- The pack index lists `id`, `version`, `family`, `path`, `sha256` for every pack.
-- The module signature covers the index and every pack file.
+- Runtime module package contains `packs/index.json`, `packs/<id>.json` and
+  `catalog/thunderstore.json`.
+- The pack index lists `id`, `version`, `sha256` for every pack; `scripts/build-pack-index.py` is
+  its only writer and the gate refuses a stale index. The index accepts up to 1024 packs.
+- Generated packs are produced by `tools/Re.Tool.EcosystemSync`; curated packs are listed in
+  `catalog/overrides.json` and never rewritten by the generator.
+- The module signature covers the index, every pack file and the catalog.
 - **v2 is sufficient only for read-only/status packs.** Effectful packs require v3 (full manifest
   coverage) or an equivalent signed pack index anchored outside the module directory. The
   recommended path is v3 before effectful shipping.
@@ -860,7 +891,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G9 | Duplicate game id static module vs pack silently shadows | Medium | Yes | `rook` composition | Composition-level conflict refusal |
 | G10 | No dynamic command bridge (`rl <game>`) | Feature | No | `rook` | Optional service bridge in parallel |
 | G11 | No pack logo asset pipeline (FetchArt is pixels only) | Low | No | runtime | Signed 32×32 sprite JSON v1; image helper later |
-| G12 | No upstream sync/vendor tooling | Medium | Yes | family/tooling | Pinned snapshot + sync/CI drift check |
+| G12 | No upstream sync/vendor tooling | Medium | No (closed) | family/tooling | Closed: `tools/Re.Tool.EcosystemSync` + committed snapshot/pins/state + `ecosystem-sync check` in the gate + `scripts/ecosystem-refresh.sh` |
 | G13 | No data-only package kind | Feature | No | `rook` | Deferred; one runtime module v1 |
 | G14 | Share/netplay registries are add-only; live add needs restart | Low | No | `rook` | Restart v1; provider seam later |
 | G15 | Loader removal trusts hash ledger; tampered record can list game files | High | Yes | family library | Allowlist-restricted removal + protected record |
@@ -881,8 +912,19 @@ Thunderstore → download; shared profile → adapter; user → consent.
   required), **G9** (catalog/dynamic duplicate refusal; compiled-module vs pack composition check
   still required), **G17** (`repo`/`valheim` keys and the same profile/loader documents; a
   differential migration test is still required).
+- Closed in this slice: **G12** (the generator, the pinned snapshot, the loader pins and the
+  byte-for-byte `check` in `gate.sh`). The supply is 204 packs (202 generated, R.E.P.O. and
+  Valheim curated) and a 412-game catalog; a refresh is a reviewed diff, and every loader archive
+  is pinned by exact version and SHA-256.
 - Still blocking separately shipped effectful packs: the remaining parts of **G4**, **G5**, **G6**,
-  **G9**, **G12** and **G17**. Embedded official packs are bound to the signed module index.
+  **G9** and **G17**. Embedded official packs are bound to the signed module index.
+
+Family boundaries the generated catalog states explicitly instead of guessing: BepInEx 6 IL2CPP
+packs (`loader-version`), custom loader layouts outside `BepInEx/` and `doorstop_libs/`
+(`loader-layout`), MelonLoader/Northstar and other loader families (`loader`), non-Steam games
+(`store`), missing exe/data facts (`facts`), unresolvable loader packages (`loader-package`),
+unlisted communities (`unlisted`) and games owned by a compiled module (`compiled-module`). Each
+becomes a future primitive or family, never a pack field.
 - `RL_RECIPE_EFFECTS=0` is an explicit read-only opt-out; it is no longer required to enable
   effectful operations for the embedded official packs.
 - Production signing, custody and the cross-repository release gaps are tracked in

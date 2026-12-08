@@ -10,6 +10,8 @@
   <ItemGroup>
     <Using Include="Re.Product" />
     <InternalsVisibleTo Include="Re.Module.Recipes.Tests" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
@@ -26,5 +28,6 @@
   <ItemGroup>
     <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="packs\*.json" />
+    <EmbeddedResource Include="catalog\thunderstore.json" />
   </ItemGroup>
 </Project>

@@ -8,6 +8,7 @@ primitives; it contains no scripts, paths, hosts or install rules. This module n
 ```text
 rl recipe packs list
 rl recipe packs validate
+rl recipe catalog [QUERY] [--support pack|curated|catalog]
 rl recipe status [PACK]
 rl recipe loader install PACK --allow-network --allow-write
 rl recipe loader remove PACK --allow-write
@@ -29,3 +30,24 @@ prerequisites and the remaining gaps are in
 
 Bundled packs live in `packs/`; they are embedded in the module assembly and covered by the module
 signature. The loader allowlist is part of each pack and is enforced exactly.
+
+## Generated Thunderstore supply
+
+`packs/*.json` is generated for every Thunderstore game this family can install: a Steam app, a
+BepInEx 5 loader archive, an executable and a data folder. `catalog/thunderstore.json` lists every
+Thunderstore game (412 at the 2026-12-08 schema revision), including games without a pack and why
+(`loader`, `loader-version`, `loader-layout`, `store`, `facts`, `loader-package`, `unlisted`,
+`compiled-module`, `instances`). `rl recipe catalog` reads it.
+
+R.E.P.O. and Valheim are curated packs, listed in `catalog/overrides.json`; the generator never
+rewrites them. Everything else is generated from the pinned snapshot in
+`catalog/ecosystem.json`. Refresh the supply deliberately:
+
+```bash
+scripts/ecosystem-refresh.sh   # fetch schema, re-pin loaders, rebuild packs + index
+./gate.sh                      # proves the committed supply matches its inputs
+```
+
+`gate.sh` runs `ecosystem-sync check`, so a hand-edited pack, a stale `catalog/state.json` or a
+missing pack is a gate failure, not a silent drift. Do not edit generated packs by hand; change the
+overrides or the generator instead.
