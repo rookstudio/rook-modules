@@ -71,17 +71,80 @@ public sealed class BepInExLoaderArchiveTests
     }
 
     [Fact]
-    public void RefusesAnAmbiguousDerivedWrapper()
+    public void SeveralTopLevelFoldersMeanAnUnwrappedPackage()
     {
         var zip = TestArchives.ZipBytes(
-            ("One/BepInEx/core/BepInEx.Preloader.dll", [1]),
-            ("Two/winhttp.dll", [2]));
+            ("BepInEx/core/BepInEx.Preloader.dll", [1]),
+            ("Other/file.dll", [2]),
+            ("winhttp.dll", [3]));
 
-        var exception = Assert.Throws<InvalidDataException>(() =>
-        {
-            _ = BepInExLoaderArchive.Read(zip);
-        });
+        var content = BepInExLoaderArchive.Read(zip);
 
-        Assert.Contains("more than one wrapper", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, content.RootFolder);
+        Assert.Contains("Other/file.dll", content.AllowedPaths);
+    }
+}
+
+public sealed class BepInExLoaderGenerationTests
+{
+    [Fact]
+    public void ReadsABepInEx6ArchiveAndNormalizesBackslashes()
+    {
+        var zip = TestArchives.ZipBytes(
+            ("BepInExPack\\BepInEx\\core\\BepInEx.Preloader.Core.dll", [1]),
+            ("BepInExPack\\BepInEx\\core\\BepInEx.Core.dll", [2]),
+            ("BepInExPack\\dotnet\\hostpolicy.dll", [3]),
+            ("BepInExPack\\winhttp.dll", [4]),
+            ("LICENSE", [5]));
+
+        var content = BepInExLoaderArchive.Read(
+            zip, null, "BepInEx/core/BepInEx.Preloader.Core.dll");
+
+        Assert.Equal("BepInExPack", content.RootFolder);
+        Assert.Equal(
+            new[]
+            {
+                "BepInEx/core/BepInEx.Core.dll",
+                "BepInEx/core/BepInEx.Preloader.Core.dll",
+                "dotnet/hostpolicy.dll",
+                "winhttp.dll",
+            },
+            content.AllowedPaths);
+        Assert.Equal(new[] { "winhttp.dll" }, content.TopLevelFiles);
+    }
+
+    [Fact]
+    public void DerivesAnUnwrappedLoaderPackage()
+    {
+        var zip = TestArchives.ZipBytes(
+            ("BepInEx/core/BepInEx.Preloader.dll", [1]),
+            ("doorstop_config.ini", [2]),
+            ("winhttp.dll", [3]),
+            ("README.md", [4]));
+
+        var content = BepInExLoaderArchive.Read(zip);
+
+        Assert.Equal(string.Empty, content.RootFolder);
+        Assert.Equal(
+            new[]
+            {
+                "BepInEx/core/BepInEx.Preloader.dll",
+                "doorstop_config.ini",
+                "winhttp.dll",
+            },
+            content.AllowedPaths);
+    }
+
+    [Fact]
+    public void ReadsAnUnwrappedPackageWhenTheWrapperIsExplicitlyEmpty()
+    {
+        var zip = TestArchives.ZipBytes(
+            ("BepInEx/core/BepInEx.Preloader.dll", [1]),
+            ("doorstop_config.ini", [2]));
+
+        var content = BepInExLoaderArchive.Read(zip, string.Empty);
+
+        Assert.Equal(string.Empty, content.RootFolder);
+        Assert.Contains("BepInEx/core/BepInEx.Preloader.dll", content.AllowedPaths);
     }
 }

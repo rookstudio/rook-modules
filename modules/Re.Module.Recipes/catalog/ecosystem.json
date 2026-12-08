@@ -2786,7 +2786,7 @@
         1366540
       ],
       "autolistPackageIds": [],
-      "loaderPackage": null,
+      "loaderPackage": "xiaoye97-BepInEx",
       "loader": "bepinex",
       "instances": [
         {

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lens-island",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Len\u0027s Island",
   "aliases": [
     "LensIsland"
@@ -52,6 +52,8 @@
       "sha256": "9581e9af2d1141ad53233a49e25633a2fb45894ffde62fed5ed7b2624ce49b53"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -83,7 +85,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

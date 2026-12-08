@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "dredge",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "DREDGE",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "222fe6ae8b35e5d6e91eba77199d14497555f80339161ca307a24af79b8fc444"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -79,7 +81,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

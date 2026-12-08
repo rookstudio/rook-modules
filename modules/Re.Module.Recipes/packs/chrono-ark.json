@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "chrono-ark",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Chrono Ark",
   "aliases": [
     "ChronoArk"
@@ -52,6 +52,8 @@
       "sha256": "90ed8fa25e8b5bc886481889eece1a980ba93ae2e2548cb0b5e21ebbbe0fd282"
     },
     "rootFolder": "BepInExPack_Chrono_Ark",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

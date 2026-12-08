@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "timberborn",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Timberborn",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "b24d30987d76f00f4df86659c3ec0004c5ca4f04f5cfb160344118903d7fbefe"
     },
     "rootFolder": "BepInExPack_Timberborn",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "start_game_bepinex.sh",
@@ -85,7 +87,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

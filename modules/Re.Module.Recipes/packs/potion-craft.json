@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "potion-craft",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Potion Craft",
   "aliases": [
     "PotionCraft"
@@ -52,6 +52,8 @@
       "sha256": "d53ef5f1a457d084930d66e49d09ec3e02f3a3a418a3866469cc0bbafca949a6"
     },
     "rootFolder": "BepInExPack_PotionCraft",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

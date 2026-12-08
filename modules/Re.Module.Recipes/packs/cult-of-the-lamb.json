@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cult-of-the-lamb",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Cult of the Lamb",
   "aliases": [
     "COTL"
@@ -52,6 +52,8 @@
       "sha256": "99856440548c62b0c253aee25da220595ac01b902ee8c94132930049d967b609"
     },
     "rootFolder": "BepInExPack_CultOfTheLamb",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "run_bepinex.sh",
@@ -85,7 +87,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

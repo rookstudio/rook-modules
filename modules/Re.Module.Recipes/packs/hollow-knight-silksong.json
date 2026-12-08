@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "hollow-knight-silksong",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Hollow Knight: Silksong",
   "aliases": [
     "HollowKnightSilksong"
@@ -56,6 +56,8 @@
       "sha256": "a343275c6953ff12233e059d6d406fbdb9faf795fa695f12d5e7ad5c70fb6da7"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -95,7 +97,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

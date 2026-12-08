@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "talespire",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "TaleSpire",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "fcb9c880af1b01408d86c72ac7db1ea6777c611db58b99d532a127dc424aac6c"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -83,7 +85,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

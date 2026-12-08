@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "sunkenland",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Sunkenland",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "fa8c78a6c19be4bad92744f37ebab21f9342a35052237a5a382dae7fc6229119"
     },
     "rootFolder": "BepInExPack_Sunkenland",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -79,7 +81,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

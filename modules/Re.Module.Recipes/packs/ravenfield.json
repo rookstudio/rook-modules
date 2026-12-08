@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ravenfield",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Ravenfield",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "7b04de035c5994c078a3c928bed36ffb9054bd5312220465b392a856d080d35b"
     },
     "rootFolder": "BepInExPack_Ravenfield",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "run_bepinex.sh",
@@ -85,7 +87,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

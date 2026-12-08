@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "wizard-of-legend",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Wizard of Legend",
   "aliases": [
     "WizardOfLegend"
@@ -52,6 +52,8 @@
       "sha256": "b1af36ae2fc7146f2fac813628cc226d62cf77cbbe9d651e32cc17746470a715"
     },
     "rootFolder": "BepInExPack_of_Legend",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

@@ -17,7 +17,19 @@ internal static class BepInExArchive
         ArgumentNullException.ThrowIfNull(bytes);
         try
         {
-            return Archives.ReadAll(bytes, limits);
+            // Thunderstore zips are expected to use '/', but some community reuploads contain
+            // Windows-style separators. Normalize them once so every mapping and allowlist sees
+            // the same relative path, and keep directory entries recognizable.
+            return Archives.ReadAll(bytes, limits)
+                .Select(entry => entry.Path.Contains('\\')
+                    ? entry with
+                    {
+                        Path = entry.Path.Replace('\\', '/'),
+                        IsDirectory = entry.IsDirectory
+                            || entry.Path.EndsWith('\\'),
+                    }
+                    : entry)
+                .ToArray();
         }
         catch (Exception exception) when (exception is PathSafetyException
             or ArchiveLimitException)
@@ -70,5 +82,6 @@ internal static class BepInExArchive
             || path.Equals("changelog.txt", StringComparison.OrdinalIgnoreCase)
             || path.Equals("changelog.md", StringComparison.OrdinalIgnoreCase)
             || path.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("icon.", StringComparison.OrdinalIgnoreCase));
+            || path.StartsWith("icon.", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("license", StringComparison.OrdinalIgnoreCase));
 }

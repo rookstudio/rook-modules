@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "20-minutes-till-dawn",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "20 Minutes Till Dawn",
   "aliases": [
     "20MinutesTillDawn"
@@ -52,6 +52,8 @@
       "sha256": "f65439c7e869e18264b289ef14ae87592db29bda3c2dbedbc4fbca4d34ece9f2"
     },
     "rootFolder": "BepInExPack_20MTD",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

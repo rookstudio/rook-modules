@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "arcus-chroma",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Arcus Chroma",
   "aliases": [
     "ArcusChroma"
@@ -52,6 +52,8 @@
       "sha256": "f99b6302b6bdca5bab26f275c261cca448b29bbac34eaa5cbebb42c4246fb244"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -83,7 +85,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

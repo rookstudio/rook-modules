@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "human-fall-flat",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Human Fall Flat",
   "aliases": [
     "HumanFallFlat"
@@ -52,6 +52,8 @@
       "sha256": "5e3aa90017346438b6e3f8584b0e5484441572af8e216863dc4fed78d386a093"
     },
     "rootFolder": "BepInExPack_HumanFallFlat",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -83,7 +85,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

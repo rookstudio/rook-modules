@@ -12,9 +12,6 @@ namespace Re.GameFamilies.BepInEx;
 /// directory; content directories belong to the profile store.</summary>
 public sealed class BepInExLoader
 {
-    private const string LoaderOwnedBepInExDirectory = "BepInEx";
-    private const string LoaderOwnedDoorstopDirectory = "doorstop_libs";
-
     /// <summary>The hidden directory under the game root that holds a staged installation.</summary>
     internal const string StagingDirectoryName = ".relauncher-loader-staging";
 
@@ -718,12 +715,7 @@ public sealed class BepInExLoader
                 unknown.Add(relative);
             }
         }
-        var loaderDirectories = new[]
-        {
-            LoaderOwnedBepInExDirectory,
-            LoaderOwnedDoorstopDirectory,
-        };
-        foreach (var directoryName in loaderDirectories)
+        foreach (var directoryName in _options.AllowedRoots)
         {
             var directory = Path.Combine(game, directoryName);
             if (!Directory.Exists(directory) || IsLink(directory))

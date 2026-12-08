@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "peak",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "PEAK",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "a71432613ab0b2f560046bc341d949c9d853b4f5d5223ab5e7f2ef1f113522e7"
     },
     "rootFolder": "BepInExPack_PEAK",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

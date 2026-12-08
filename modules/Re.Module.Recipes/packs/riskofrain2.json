@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "riskofrain2",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Risk of Rain 2",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "8a98c3cfa83c920d21c447e0b7606c8a26ab218c35c478394a1fb080efbdb527"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

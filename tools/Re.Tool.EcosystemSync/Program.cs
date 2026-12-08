@@ -272,9 +272,7 @@ internal static class Program
                 continue;
             if (PackBuilder.Select(game).Reason is not null)
                 continue;
-            var packageId = overridesById.TryGetValue(game.Id, out var overridden)
-                ? overridden
-                : game.LoaderPackage;
+            var packageId = PackBuilder.LoaderPackage(game, overridesById);
             if (!string.IsNullOrWhiteSpace(packageId))
                 required.Add(packageId);
         }

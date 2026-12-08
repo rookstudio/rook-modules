@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "mechanica",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Mechanica",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "cf7432a78db5585f437129251f3e5cbc03ba72536c04de2936b2752f097f4d45"
     },
     "rootFolder": "BepInExPack_MECHANICA",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -79,7 +81,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

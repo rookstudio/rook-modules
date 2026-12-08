@@ -488,3 +488,43 @@ public sealed class BepInExLoaderTests
         public void Dispose() => _temp.Dispose();
     }
 }
+
+public sealed class BepInExLoaderOptionsTests
+{
+    [Fact]
+    public void AcceptsAdditionalReviewedRoots()
+    {
+        var options = new BepInExLoaderOptions(
+            "BepInEx 6",
+            "BepInExPack",
+            ["winhttp.dll"],
+            ["dotnet/hostpolicy.dll", "winhttp.dll"],
+            ["BepInEx", "doorstop_libs", "dotnet"]);
+
+        Assert.Equal(["BepInEx", "doorstop_libs", "dotnet"], options.AllowedRoots);
+    }
+
+    [Fact]
+    public void RefusesAPathOutsideTheDeclaredRoots()
+    {
+        Action create = () => _ = new BepInExLoaderOptions(
+            "Loader",
+            "Pack",
+            ["winhttp.dll"],
+            ["dotnet/hostpolicy.dll", "winhttp.dll"]);
+
+        Assert.Throws<ArgumentException>(create);
+    }
+
+    [Fact]
+    public void AcceptsAnUnwrappedArchive()
+    {
+        var options = new BepInExLoaderOptions(
+            "Loader",
+            string.Empty,
+            ["winhttp.dll"],
+            ["BepInEx/core/BepInEx.Preloader.dll", "winhttp.dll"]);
+
+        Assert.Equal(string.Empty, options.LoaderName);
+    }
+}

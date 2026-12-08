@@ -70,9 +70,9 @@ Done:
 
 ### P2 — effectful v1
 
-The Thunderstore supply closed the tooling part of PR-3: `tools/Re.Tool.EcosystemSync` generates 202
-packs plus the 412-game catalog from the pinned schema, and `gate.sh` refuses a hand-edited or
-stale supply. Close PR-1, PR-2, the release-operations part of PR-3, PR-4 and PR-8. The pack runtime must not write or launch based only on
+The Thunderstore supply closed the tooling part of PR-3: `tools/Re.Tool.EcosystemSync` generates
+314 packs (BepInEx 5/6 and recursive MelonLoader) plus the 412-game catalog from the pinned schema,
+and `gate.sh` refuses a hand-edited or stale supply. Close PR-1, PR-2, the release-operations part of PR-3, PR-4 and PR-8. The pack runtime must not write or launch based only on
 `RL_RECIPE_EFFECTS`; the signed pack index and revocation state become the admission gate. The old
 `repo`/`valheim` fixture must prove migration parity before this phase is called done.
 

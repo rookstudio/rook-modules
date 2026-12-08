@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nasb",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Nickelodeon All\u2011Star Brawl",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "ef1ce4bda56ef46c0ce586a417283806df4fbc36e51feb55e15720a16ce356da"
     },
     "rootFolder": "BepInExPack_NASB",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -79,7 +81,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

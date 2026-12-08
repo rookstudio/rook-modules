@@ -34,10 +34,14 @@ signature. The loader allowlist is part of each pack and is enforced exactly.
 ## Generated Thunderstore supply
 
 `packs/*.json` is generated for every Thunderstore game this family can install: a Steam app, a
-BepInEx 5 loader archive, an executable and a data folder. `catalog/thunderstore.json` lists every
-Thunderstore game (412 at the 2026-12-08 schema revision), including games without a pack and why
-(`loader`, `loader-version`, `loader-layout`, `store`, `facts`, `loader-package`, `unlisted`,
-`compiled-module`, `instances`). `rl recipe catalog` reads it.
+BepInEx 5/6 or recursive MelonLoader loader archive, an executable and a data folder.
+`catalog/thunderstore.json` lists every Thunderstore game (412 at the 2026-12-08 schema revision),
+including games without a pack and why (`loader`, `install-rules`, `loader-layout`, `store`,
+`facts`, `loader-package`, `unlisted`, `compiled-module`, `instances`). `rl recipe catalog` reads
+it. Generated supply: 316 packs (314 generated + 2 curated), 278 BepInEx games and 36 recursive
+MelonLoader games. Classic MelonLoader remains catalog-only because it needs per-community install
+rules; the recursive layout maps `UserData/` to `UserData/<Namespace-Name>/` and everything else to
+`Mods/<Namespace-Name>/`.
 
 R.E.P.O. and Valheim are curated packs, listed in `catalog/overrides.json`; the generator never
 rewrites them. Everything else is generated from the pinned snapshot in

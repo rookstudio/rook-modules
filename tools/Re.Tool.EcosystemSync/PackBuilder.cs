@@ -14,13 +14,13 @@ internal sealed record PackSelection(SnapshotInstance? Instance, uint AppId, str
 /// makes no network call; a pack that fails the runtime validator is not written.</summary>
 internal static class PackBuilder
 {
+    private const string MelonLoaderPackage = "LavaGang-MelonLoader";
+
     private static readonly string[] BasePrimitives =
     [
         "steam.discover",
         "steam.handoff",
-        "bepinex5.loader",
         "thunderstore.source",
-        "bepinex.content-profile",
     ];
 
     /// <summary>Picks the BepInEx game instance or names the first blocking reason.</summary>
@@ -33,16 +33,23 @@ internal static class PackBuilder
         var candidates = instances
             .Where(instance => instance is not null
                 && instance.Type == "game"
-                && instance.Loader == "bepinex")
+                && instance.Loader is "bepinex" or "recursive-melonloader")
+            .OrderBy(instance => instance.Loader == "bepinex" ? 0 : 1)
             .ToArray();
         if (candidates.Length == 0)
         {
+            var classicMelon = instances.Any(instance => instance is not null
+                && instance.Type == "game"
+                && instance.Loader == "melonloader");
             return new PackSelection(
                 null,
                 0,
-                instances.Any(instance => instance is not null && instance.Type == "game")
-                    ? ThunderstoreCatalogGame.ReasonLoader
-                    : ThunderstoreCatalogGame.ReasonInstances);
+                classicMelon
+                    ? ThunderstoreCatalogGame.ReasonInstallRules
+                    : instances.Any(instance => instance is not null
+                        && instance.Type == "game")
+                        ? ThunderstoreCatalogGame.ReasonLoader
+                        : ThunderstoreCatalogGame.ReasonInstances);
         }
         var instance = candidates
             .OrderByDescending(candidate => candidate.SteamAppIds.Count > 0)
@@ -94,14 +101,20 @@ internal static class PackBuilder
             && !string.Equals(internalFolder, game.Id, StringComparison.OrdinalIgnoreCase)
                 ? new[] { internalFolder }
                 : null;
-        var primitives = new List<string>(BasePrimitives);
+        var melonLoader = pin.Primitive == "melonloader.loader";
+        var profilePrimitive = melonLoader
+            ? "melonloader.content-profile"
+            : "bepinex.content-profile";
+        var primitives = new List<string> { BasePrimitives[0], BasePrimitives[1], pin.Primitive };
+        primitives.AddRange(BasePrimitives.Skip(2));
+        primitives.Add(profilePrimitive);
         if (storage is not null)
             primitives.Add("unity.local-low");
         var pack = new GamePack
         {
             Schema = GamePack.SupportedSchema,
             Kind = GamePack.KindName,
-            Family = GamePack.FamilyName,
+            Family = melonLoader ? GamePack.MelonLoaderFamilyName : GamePack.FamilyName,
             Id = game.Id,
             Version = version,
             DisplayName = game.DisplayName,
@@ -128,7 +141,7 @@ internal static class PackBuilder
             Source = new PackSource { Kind = "thunderstore", Community = game.Id },
             Loader = new PackLoader
             {
-                Primitive = "bepinex5.loader",
+                Primitive = pin.Primitive,
                 Package = new PackLoaderPackage
                 {
                     Owner = pin.Owner,
@@ -137,10 +150,16 @@ internal static class PackBuilder
                     Sha256 = pin.Sha256,
                 },
                 RootFolder = pin.RootFolder,
+                Unwrapped = pin.Unwrapped,
+                ExtraRoots = pin.ExtraRoots,
                 TopLevelFiles = pin.TopLevelFiles,
                 AllowedPaths = pin.AllowedPaths,
             },
-            Profile = new PackProfile { Primitive = "bepinex.content-profile" },
+            Profile = new PackProfile
+            {
+                Primitive = profilePrimitive,
+                Variant = melonLoader ? "recursive" : string.Empty,
+            },
             Storage = storage is null
                 ? null
                 : new PackStorage
@@ -194,5 +213,24 @@ internal static class PackBuilder
             .Where(instance => instance is not null)
             .OrderBy(instance => instance.Type == "game" ? 0 : 1)
             .ThenBy(instance => instance.Loader == "bepinex" ? 0 : 1)
+            .ThenBy(instance => instance.Loader == "recursive-melonloader" ? 0 : 1)
             .FirstOrDefault();
+
+    /// <summary>The loader package a selected game needs. MelonLoader has one canonical package
+    /// even though the ecosystem schema's loader list names no MelonLoader entry.</summary>
+    public static string? LoaderPackage(
+        SnapshotGame game,
+        IReadOnlyDictionary<string, string>? overrides)
+    {
+        if (overrides is not null && overrides.TryGetValue(game.Id, out var overridden)
+            && !string.IsNullOrWhiteSpace(overridden))
+        {
+            return overridden;
+        }
+        if (!string.IsNullOrWhiteSpace(game.LoaderPackage))
+            return game.LoaderPackage;
+        return PrimaryInstance(game)?.Loader == "recursive-melonloader"
+            ? MelonLoaderPackage
+            : null;
+    }
 }

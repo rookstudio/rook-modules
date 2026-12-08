@@ -378,7 +378,7 @@ public sealed class PackCatalogTests
                 Sha256 = new string('a', 64),
             },
             TopLevelFiles = ["doorstop.ini"],
-            AllowedPaths = ["doorstop.ini"],
+            AllowedPaths = ["BepInEx/core/BepInEx.Preloader.dll", "doorstop.ini"],
         },
         Profile = new PackProfile { Primitive = "bepinex.content-profile" },
         Storage = new PackStorage
@@ -388,6 +388,157 @@ public sealed class PackCatalogTests
             Product = "Game",
         },
         Launch = new PackLaunch { Default = "steam-handoff", Modes = ["steam-handoff"] },
+        Provenance = "official-signed",
+    };
+}
+
+public sealed class LoaderFamilyValidationTests
+{
+    [Fact]
+    public void ABepInEx6PackOwnsDotnetAndItsPreloader()
+    {
+        var v5 = ValidPack();
+        var pack = v5 with
+        {
+            Requires = v5.Requires with
+            {
+                Primitives = v5.Requires.Primitives
+                    .Select(primitive => primitive == "bepinex5.loader" ? "bepinex6.loader" : primitive)
+                    .ToArray(),
+            },
+            Loader = v5.Loader with
+            {
+                Primitive = "bepinex6.loader",
+                AllowedPaths =
+                [
+                    "BepInEx/core/BepInEx.Preloader.Core.dll",
+                    "dotnet/hostpolicy.dll",
+                    "doorstop.ini",
+                ],
+            },
+        };
+
+        pack.Validate().Should().BeEmpty();
+
+        var withoutPreloader = pack with
+        {
+            Loader = pack.Loader with
+            {
+                AllowedPaths = ["dotnet/hostpolicy.dll", "doorstop.ini"],
+            },
+        };
+        withoutPreloader.Validate().Should().Contain(
+            error => error.Contains("BepInEx.Preloader.Core.dll"));
+    }
+
+    [Fact]
+    public void ReviewedExtraRootsAreAcceptedAndUnknownOnesAreRefused()
+    {
+        var v5 = ValidPack();
+        var pack = v5 with
+        {
+            Loader = v5.Loader with
+            {
+                ExtraRoots = ["mono"],
+                AllowedPaths =
+                [
+                    "BepInEx/core/BepInEx.Preloader.dll",
+                    "doorstop.ini",
+                    "mono/Managed/mscorlib.dll",
+                ],
+            },
+        };
+
+        pack.Validate().Should().BeEmpty();
+
+        var unknown = pack with
+        {
+            Loader = pack.Loader with
+            {
+                ExtraRoots = ["elsewhere"],
+                AllowedPaths = [.. pack.Loader.AllowedPaths, "elsewhere/file.dll"],
+            },
+        };
+        unknown.Validate().Should().Contain(error => error.Contains("elsewhere"));
+    }
+
+    [Fact]
+    public void AnUnwrappedPackMustNotNameARootFolder()
+    {
+        var v5 = ValidPack();
+        var unwrapped = v5 with
+        {
+            Loader = v5.Loader with
+            {
+                Unwrapped = true,
+                RootFolder = string.Empty,
+            },
+        };
+
+        unwrapped.Validate().Should().BeEmpty();
+
+        var named = unwrapped with
+        {
+            Loader = unwrapped.Loader with { RootFolder = "BepInExPack" },
+        };
+        named.Validate().Should().Contain(
+            error => error.Contains("loader.unwrapped requires an empty"));
+    }
+
+    private static GamePack ValidPack() => new()
+    {
+        Schema = 1,
+        Kind = GamePack.KindName,
+        Family = GamePack.FamilyName,
+        Id = "x",
+        Version = "1.0.0",
+        DisplayName = "X",
+        Upstream = new PackUpstream
+        {
+            Source = "thunderstore-ecosystem",
+            Revision = "2026-12-08",
+            Label = "x",
+        },
+        Requires = new PackRequires
+        {
+            MinRuntime = 1,
+            Primitives =
+            [
+                "steam.discover",
+                "steam.handoff",
+                "bepinex5.loader",
+                "thunderstore.source",
+                "bepinex.content-profile",
+            ],
+        },
+        Game = new PackGame
+        {
+            Stores = [new PackStore { Kind = "steam", AppId = 1 }],
+            ProcessNames = ["x"],
+            Executables = ["x.exe"],
+            UserDataFolder = "x_Data",
+            StorageKey = "x",
+        },
+        Source = new PackSource { Kind = "thunderstore", Community = "x" },
+        Loader = new PackLoader
+        {
+            Primitive = "bepinex5.loader",
+            Package = new PackLoaderPackage
+            {
+                Owner = "Owner",
+                Name = "Loader",
+                Version = "1.0.0",
+                Sha256 = new string('a', 64),
+            },
+            TopLevelFiles = ["doorstop.ini"],
+            AllowedPaths = ["BepInEx/core/BepInEx.Preloader.dll", "doorstop.ini"],
+        },
+        Profile = new PackProfile { Primitive = "bepinex.content-profile" },
+        Launch = new PackLaunch
+        {
+            Default = "steam-handoff",
+            Modes = ["steam-handoff"],
+        },
         Provenance = "official-signed",
     };
 }

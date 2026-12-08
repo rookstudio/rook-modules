@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "green-hell-vr",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Green Hell VR",
   "aliases": [
     "GreenHellVR"
@@ -52,6 +52,8 @@
       "sha256": "05304168d958550ede62e928d895716d83de25559b50654b35277d6aa35f5858"
     },
     "rootFolder": "BepInExPack_GHVR",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -82,7 +84,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

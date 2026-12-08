@@ -119,8 +119,10 @@ internal sealed class RecipeRuntime
         string.IsNullOrWhiteSpace(id) ? null : Catalog.Find(id.Trim());
 
     public SteamDiscoveryOptions SteamOptions() => new(
-        Root: _options.Setting("RL_STEAM_ROOT")
-            ?? _options.Setting("RELIB_STEAM_ROOT"));
+        Root: DeclaredSetting("RL_STEAM_ROOT") ?? DeclaredSetting("RELIB_STEAM_ROOT"));
+
+    private string? DeclaredSetting(string name) =>
+        _options.DeclaredSettings.Contains(name) ? _options.Setting(name) : null;
 
     /// <summary>One Steam library read shared by every card in a status batch. A short lifetime
     /// keeps a fresh install visible without making two hundred packs scan Steam two hundred
@@ -159,31 +161,58 @@ internal sealed class RecipeRuntime
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(layout);
         var running = IsRunning(pack);
-        var wrapper = string.IsNullOrWhiteSpace(pack.Loader.RootFolder)
-            ? pack.Loader.Package.Name
-            : pack.Loader.RootFolder;
+        var wrapper = pack.Loader.Unwrapped
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(pack.Loader.RootFolder)
+                ? pack.Loader.Package.Name
+                : pack.Loader.RootFolder;
+        var (preloader, baseRoots) = pack.Loader.Primitive switch
+        {
+            "bepinex6.loader" => (
+                "BepInEx/core/BepInEx.Preloader.Core.dll",
+                new[] { "BepInEx", "doorstop_libs", "dotnet" }),
+            "melonloader.loader" => (
+                "MelonLoader/net6/MelonLoader.dll",
+                new[] { "MelonLoader" }),
+            _ => (
+                "BepInEx/core/BepInEx.Preloader.dll",
+                new[] { "BepInEx", "doorstop_libs" }),
+        };
+        var roots = baseRoots.Concat(pack.Loader.ExtraRoots).ToArray();
         return new BepInExLoader(
             layout,
             new BepInExLoaderOptions(
                 pack.DisplayName,
                 wrapper,
                 pack.Loader.TopLevelFiles,
-                pack.Loader.AllowedPaths)
+                pack.Loader.AllowedPaths,
+                roots)
             {
+                PreloaderRelativePath = preloader,
                 IsGameRunning = () => running || IsRunning(pack),
             });
     }
 
-    public BepInExContentProfiles Profiles(GamePack pack, BepInExLayout layout, BepInExLoader loader)
+    public IRecipeProfiles Profiles(
+        GamePack pack,
+        BepInExLayout layout,
+        BepInExLoader loader)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(loader);
-        return new BepInExContentProfiles(
+        if (pack.Family == GamePack.MelonLoaderFamilyName)
+        {
+            return new MelonLoaderContentProfiles(
+                layout,
+                new DirectBepInExProfileWriter(layout),
+                isGameRunning: () => IsRunning(pack));
+        }
+        return new BepInExRecipeProfiles(new BepInExContentProfiles(
             layout,
             loader,
             new DirectBepInExProfileWriter(layout),
-            isGameRunning: () => IsRunning(pack));
+            isGameRunning: () => IsRunning(pack)));
     }
 
     public RecipePackStatus Inspect(GamePack pack, CancellationToken ct = default)
@@ -370,6 +399,9 @@ internal sealed class RecipeRuntime
     public ThunderstoreClient CreateClient(GamePack pack) =>
         new(ThunderstoreCommunity.Default(pack.Source.Community));
 
+    internal static string LoaderLabel(GamePack pack) =>
+        pack.Family == GamePack.MelonLoaderFamilyName ? "MelonLoader" : "BepInEx";
+
     public HttpClient Http => _http;
 
     public ProductPaths Paths => _paths;
@@ -422,7 +454,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
             new("Steam detected", status.SteamFound, null),
             new($"{pack.DisplayName} installed", status.Installed,
                 status.Installed ? null : $"rl recipe status {pack.Id}"),
-            new("BepInEx loader installed", status.Loader.Installed,
+            new($"{RecipeRuntime.LoaderLabel(pack)} installed", status.Loader.Installed,
                 status.Loader.Installed
                     ? null
                     : $"rl recipe loader install {pack.Id} --allow-network --allow-write"),
@@ -436,9 +468,9 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
             : !status.Installed
                 ? $"Steam found; {pack.DisplayName} is not installed"
                 : !status.Loader.Installed
-                    ? $"{pack.DisplayName} is installed; BepInEx is not"
+                    ? $"{pack.DisplayName} is installed; {RecipeRuntime.LoaderLabel(pack)} is not"
                     : status.ActiveProfile is null
-                        ? "BepInEx is installed; no profile is active"
+                        ? $"{RecipeRuntime.LoaderLabel(pack)} is installed; no profile is active"
                         : $"Ready; {status.EnabledMods} package(s) enabled in "
                             + $"'{status.ActiveProfile.Name}'"
                             + (status.Running ? " (game running)" : string.Empty);

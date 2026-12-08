@@ -28,10 +28,11 @@ The work is split into three layers:
 | Shared family libraries | `rook-modules/libs/Re.GameFamilies.*` | BepInEx loader, Thunderstore client/spec/resolver, safe archive/path, profile store/linker, package matcher |
 | Recipe runtime | `rook-modules/modules/Re.Module.Recipes` | Load/validate packs, register dynamic cards/adapters, expose generic operations and commands |
 
-Typical Steam + BepInEx + Thunderstore games live only in the single `recipes` materializer as
-data packs; they do not get a `rook-games/games/<id>` module. R.E.P.O. and Valheim are curated
-packs on that path; the other 202 packs are generated from the pinned ecosystem snapshot, and the
-catalog names every game the family cannot yet express. A game gets a compiled module only when it
+Typical Steam + BepInEx/MelonLoader + Thunderstore games live only in the single `recipes`
+materializer as data packs; they do not get a `rook-games/games/<id>` module. R.E.P.O. and Valheim
+are curated packs on that path; the other 312 packs are generated from the pinned ecosystem
+snapshot (278 BepInEx and 36 recursive MelonLoader), and the catalog names every game the family
+cannot yet express. A game gets a compiled module only when it
 needs behavior the closed family cannot express (Minecraft Java, Hytale, SS14, a dedicated
 protocol, a custom installer, another loader family, or a native path that is not a primitive).
 
@@ -41,7 +42,8 @@ Shipping an effectful runtime is still gated on the security requirements in §1
 
 In scope for this specification:
 
-- one closed `bepinex-thunderstore/v1` family, starting with R.E.P.O. and later Valheim;
+- two closed families: `bepinex-thunderstore/v1` (BepInEx 5 and 6) and
+  `melonloader-thunderstore/v1` (recursive MelonLoader), starting with R.E.P.O. and later Valheim;
 - shared BepInEx/Thunderstore family libraries;
 - a compiled extension runtime that loads signed packs;
 - dynamic game cards, generic operations and a `rl recipe ...` command tree;
@@ -74,8 +76,9 @@ The first implementation slice is in this repository:
   ecosystem schema into the pack supply, the game catalog and loader pins.
 - `modules/Re.Module.Recipes/catalog` — the generated catalog of every Thunderstore game plus
   the committed snapshot, loader pins, generator state and reviewed overrides.
-- Packs: 204 embedded packs. R.E.P.O. and Valheim remain curated (direct launch, save anchors);
-  every other supported BepInEx 5 + Steam game is generated data.
+- Packs: 316 embedded packs (314 generated, R.E.P.O. and Valheim curated). Generated packs cover
+  278 BepInEx 5/6 games and 36 recursive MelonLoader games; classic MelonLoader needs
+  per-community install rules and stays catalog-only (`install-rules`).
 
 Effectful operations (loader install/remove, profile writes, package installs, Steam handoff) are
 enabled only when the signed embedded `packs/index.json` matches every pack's id, version and
@@ -340,7 +343,7 @@ profiles, arbitrary install rules.
 | `game.userDataFolder` | Basename/token; used for discovery/evidence, not as a writable path. |
 | `game.storageKey` | Rook-owned launcher data subdirectory key; strict token; runtime computes path. It MUST be stable and MUST match the existing compiled module's key during migration (`repo`, `valheim`). Upstream `internalFolderName` is a reference, not this value. |
 | `source.community` | Thunderstore community slug; runtime owns base URLs/hosts. |
-| `loader.primitive` | Closed enum; `bepinex5.loader` in v1. |
+| `loader.primitive` | Closed enum: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`. |
 | `loader.package` | Owner/name/version/sha256; curated allowlist; exact version; no latest auto-update. The SHA-256 is of the exact Thunderstore archive. |
 | `loader.rootFolder` | Optional archive wrapper. Empty means the package name, which curated packs use. Generated packs carry the schema's root folder because community reuploads can wrap BepInEx under a different folder (for example `BepInExPack` inside `BepInEx-BepInExPack_Alto`). |
 | `loader.topLevelFiles` | Exact root files the loader owns beside the executable. Must be a subset of `allowedPaths`; `.exe` is refused. |
@@ -459,7 +462,8 @@ Closed and versioned. A new family requires a new compiled primitive set and a s
 
 | Family | Status | Games | Primitives |
 |---|---|---|---|
-| `bepinex-thunderstore/v1` | First | R.E.P.O., Valheim, Lethal Company, Risk of Rain 2 | Steam, BepInEx 5 loader, Thunderstore, BepInEx profile, Steam/direct launch |
+| `bepinex-thunderstore/v1` | First | 278 generated games, plus R.E.P.O. and Valheim | Steam, BepInEx 5/6 loader, Thunderstore, BepInEx profile, Steam/direct launch |
+| `melonloader-thunderstore/v1` | Second | 36 generated recursive MelonLoader games | Steam, MelonLoader 0.7+ loader, Thunderstore, recursive `Mods`/`UserData` profile, Steam launch |
 | `steam-workshop-enabled/v1` | Later | Terraria (tModLoader + Workshop) | Steam, Workshop download/wait, enabled-list activation, profile set, Steam launch |
 | `local-loadorder/v1` | Later | RimWorld | Local discovery, direct launch, local mod scan, load-order profile, share load-order |
 | `steam-pak/v1` | Not near-term | DRG | Compiled UE4 pak/hook integrator; not data |
@@ -489,16 +493,35 @@ The runtime MUST contain no family-specific game names. Family code lives in
 - Pack cannot supply arguments/environment.
 - Refuses while the game is running and when Steam/game is absent.
 
-### 8.3 `bepinex5.loader`
+### 8.3 `bepinex5.loader` and `bepinex6.loader`
 
 - Input: pinned package owner/name/version/sha256; variant selected by the family/runtime
   (`windows-proxy` for R.E.P.O., `native-script` for Valheim when that primitive exists).
-- Owns wrapper stripping, required marker (`BepInEx/core/BepInEx.Preloader.dll`), top-level
-  files, exact file allowlist, hash ledger, idempotence, removal by matched hashes.
+- Owns wrapper stripping (or an unwrapped archive), required marker (`BepInEx/core/BepInEx.Preloader.dll`
+  for 5, `BepInEx/core/BepInEx.Preloader.Core.dll` for 6), top-level files, exact file allowlist,
+  hash ledger, idempotence, removal by matched hashes.
+- BepInEx 6 additionally owns `dotnet/`; reviewed extra roots (`mono`, corlibs, Unity-version
+  folders) are a closed compiled set, not a pack field.
 - MUST NOT write any file outside the loader allowlist; MUST NOT overwrite game executables or
   start scripts; MUST stage and commit atomically.
 - MUST verify archive digest and every written file hash.
 - Loader core/doorstop stays in the game directory; content directories are profile-linked.
+
+### 8.3a `melonloader.loader`
+
+- Input: pinned `LavaGang-MelonLoader` archive (0.7+), unwrapped layout `MelonLoader/` plus
+  top-level `version.dll`.
+- Required marker: `MelonLoader/net6/MelonLoader.dll`; exact file allowlist and hash ledger as
+  above.
+- Loader files stay beside the game executable; `Mods/` and `UserData/` are profile content.
+
+### 8.3b `melonloader.content-profile`
+
+- Owns `Mods/` and `UserData/` profile roots, active pointer, adoption, links and ownership hashes.
+- Recursive mapping mirrors r2modman: `UserData/...` becomes
+  `UserData/<Namespace-Name>/...`; everything else becomes `Mods/<Namespace-Name>/...`.
+- Classic MelonLoader needs per-community install rules and is refused as `install-rules` rather
+  than approximated.
 
 ### 8.4 `thunderstore.source`
 
@@ -662,9 +685,10 @@ rl recipe profiles delete <id> <name> --yes
 ```
 
 `rl recipe catalog` lists every Thunderstore game the generated catalog knows (412 at the pinned
-2026-12-08 revision), including games without a pack and the reason: another loader family, a
-BepInEx generation this family does not install, no Steam distribution, missing executable or
-data-folder facts, no loader package, an unlisted community, or an existing compiled module. The
+2026-12-08 revision), including games without a pack and the reason: another loader family,
+classic MelonLoader install rules, a custom loader layout, no Steam distribution, missing
+executable or data-folder facts, no loader package, an unlisted community, or an existing compiled
+module. The
 filter is a substring over the id and display name; `--support` narrows to one support tier.
 
 Search/enable/disable/outdated/update and profile export/import remain roadmap items; they are not
@@ -913,18 +937,18 @@ Thunderstore → download; shared profile → adapter; user → consent.
   still required), **G17** (`repo`/`valheim` keys and the same profile/loader documents; a
   differential migration test is still required).
 - Closed in this slice: **G12** (the generator, the pinned snapshot, the loader pins and the
-  byte-for-byte `check` in `gate.sh`). The supply is 204 packs (202 generated, R.E.P.O. and
+  byte-for-byte `check` in `gate.sh`). The supply is 316 packs (314 generated, R.E.P.O. and
   Valheim curated) and a 412-game catalog; a refresh is a reviewed diff, and every loader archive
   is pinned by exact version and SHA-256.
 - Still blocking separately shipped effectful packs: the remaining parts of **G4**, **G5**, **G6**,
   **G9** and **G17**. Embedded official packs are bound to the signed module index.
 
-Family boundaries the generated catalog states explicitly instead of guessing: BepInEx 6 IL2CPP
-packs (`loader-version`), custom loader layouts outside `BepInEx/` and `doorstop_libs/`
-(`loader-layout`), MelonLoader/Northstar and other loader families (`loader`), non-Steam games
-(`store`), missing exe/data facts (`facts`), unresolvable loader packages (`loader-package`),
-unlisted communities (`unlisted`) and games owned by a compiled module (`compiled-module`). Each
-becomes a future primitive or family, never a pack field.
+Family boundaries the generated catalog states explicitly instead of guessing: classic MelonLoader
+packages that need per-community install rules (`install-rules`), custom loader layouts outside
+the closed roots (`loader-layout`), Northstar/Shimloader/other loader families (`loader`),
+non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader packages
+(`loader-package`), unlisted communities (`unlisted`) and games owned by a compiled module
+(`compiled-module`). Each becomes a future primitive or family, never a pack field.
 - `RL_RECIPE_EFFECTS=0` is an explicit read-only opt-out; it is no longer required to enable
   effectful operations for the embedded official packs.
 - Production signing, custody and the cross-repository release gaps are tracked in

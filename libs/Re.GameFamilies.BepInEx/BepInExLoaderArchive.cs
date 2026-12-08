@@ -26,43 +26,57 @@ public static class BepInExLoaderArchive
     /// omitted it is derived from the archive, which must then have exactly one root folder.</summary>
     /// <param name="zip">The complete loader package bytes.</param>
     /// <param name="rootFolder">The wrapper folder the package uses, or null to derive it.</param>
+    /// <param name="preloader">The preloader the family requires; defaults to the BepInEx 5 path.
+    /// A BepInEx 6 pack passes <c>BepInEx/core/BepInEx.Preloader.Core.dll</c>.</param>
     /// <exception cref="InvalidDataException">The archive is not a regular-file zip, carries an
-    /// entry outside the wrapper, or lacks the preloader.</exception>
-    public static BepInExLoaderArchiveContent Read(byte[] zip, string? rootFolder = null)
+    /// entry outside the wrapper, or lacks the required preloader.</exception>
+    public static BepInExLoaderArchiveContent Read(
+        byte[] zip,
+        string? rootFolder = null,
+        string? preloader = null)
     {
         ArgumentNullException.ThrowIfNull(zip);
         var entries = BepInExArchive.Read(zip);
         BepInExArchive.RequireFiles(entries);
-        var wrapper = string.IsNullOrWhiteSpace(rootFolder)
+        // null derives the wrapper; an explicit empty wrapper means the package is unwrapped.
+        var wrapper = rootFolder is null
             ? DeriveRootFolder(entries)
             : rootFolder.Trim().TrimEnd('/');
-        if (!PathSafety.TryFileStem(wrapper, 128, out var reason))
+        if (wrapper.Length > 0 && !PathSafety.TryFileStem(wrapper, 128, out var reason))
             throw new ArgumentException(reason, nameof(rootFolder));
 
-        var prefix = wrapper + "/";
+        var prefix = wrapper.Length == 0 ? null : wrapper + "/";
         var files = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
             if (entry.IsDirectory)
                 continue;
             var path = entry.Path;
-            if (string.Equals(path, wrapper, StringComparison.Ordinal) || path.Length == 0)
-                continue;
-            if (path.StartsWith(prefix, StringComparison.Ordinal))
+            if (prefix is null)
             {
-                path = path[prefix.Length..];
-                if (path.Length == 0 || BepInExArchive.IsRootDocumentation(path))
+                if (BepInExArchive.IsRootDocumentation(path))
                     continue;
-            }
-            else if (BepInExArchive.IsRootDocumentation(path))
-            {
-                // Loader packages may carry README/manifest/icon outside the wrapper folder.
-                continue;
             }
             else
             {
-                throw new InvalidDataException(
-                    $"Loader archive entry '{entry.Path}' is outside the '{wrapper}' wrapper.");
+                if (string.Equals(path, wrapper, StringComparison.Ordinal) || path.Length == 0)
+                    continue;
+                if (path.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    path = path[prefix.Length..];
+                    if (path.Length == 0 || BepInExArchive.IsRootDocumentation(path))
+                        continue;
+                }
+                else if (BepInExArchive.IsRootDocumentation(path))
+                {
+                    // Loader packages may carry README/manifest/icon outside the wrapper folder.
+                    continue;
+                }
+                else
+                {
+                    throw new InvalidDataException(
+                        $"Loader archive entry '{entry.Path}' is outside the '{wrapper}' wrapper.");
+                }
             }
             if (!files.Add(path))
                 throw new InvalidDataException($"Loader archive contains '{path}' more than once.");
@@ -71,13 +85,16 @@ public static class BepInExLoaderArchive
         if (files.Count == 0)
         {
             throw new InvalidDataException(
-                $"Loader archive has no files under the '{wrapper}' wrapper.");
+                wrapper.Length == 0
+                    ? "Loader archive has no files."
+                    : $"Loader archive has no files under the '{wrapper}' wrapper.");
         }
         var allowed = files.Order(StringComparer.Ordinal).ToArray();
-        if (!allowed.Contains(PreloaderPath, StringComparer.Ordinal))
+        var required = string.IsNullOrWhiteSpace(preloader) ? PreloaderPath : preloader;
+        if (!allowed.Contains(required, StringComparer.Ordinal))
         {
             throw new InvalidDataException(
-                $"Loader archive has no '{PreloaderPath}'; it is not a usable BepInEx 5 pack.");
+                $"Loader archive has no '{required}'; it is not a usable loader pack.");
         }
         var topLevel = allowed
             .Where(path => !path.Contains('/', StringComparison.Ordinal))
@@ -92,18 +109,20 @@ public static class BepInExLoaderArchive
 
     private static string DeriveRootFolder(IReadOnlyList<ArchiveEntryData> entries)
     {
-        var roots = entries
+        var paths = entries
             .Where(entry => !entry.IsDirectory && !BepInExArchive.IsRootDocumentation(entry.Path))
-            .Select(entry => entry.Path.Split('/', 2)[0])
-            .Where(root => root.Length > 0)
+            .Select(entry => entry.Path)
+            .ToArray();
+        if (paths.Length == 0)
+            throw new InvalidDataException("Loader archive has no files.");
+        var roots = paths
+            .Select(path => path.Contains('/', StringComparison.Ordinal)
+                ? path.Split('/', 2)[0]
+                : string.Empty)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        if (roots.Length == 1)
-            return roots[0];
-        throw new InvalidDataException(
-            roots.Length == 0
-                ? "Loader archive has no files to derive a wrapper folder from."
-                : "Loader archive has more than one wrapper folder: "
-                    + string.Join(", ", roots.Take(5)));
+        // Every file under one folder is a wrapped package; any top-level file or a second
+        // folder means the package is unwrapped.
+        return roots.Length == 1 && roots[0].Length > 0 ? roots[0] : string.Empty;
     }
 }

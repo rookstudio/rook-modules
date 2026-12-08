@@ -16,11 +16,11 @@ export MSBUILDDISABLENODEREUSE=1
 
 cd "$(dirname "$0")"
 
-# 383 tests across 9 projects, including the generated Thunderstore supply (31 in
+# 397 tests across 9 projects, including the generated Thunderstore supply (31 in
 # Re.Module.Recipes.Tests, 42 in the Thunderstore family, 39 in the BepInEx family and 10 in
 # Re.Tool.EcosystemSync.Tests). Raise this with new coverage; lower it only when tests were removed
 # deliberately, in a commit that says why.
-MIN_TESTS=383
+MIN_TESTS=397
 SOLUTION=rook-modules.slnx
 CONTRACT_SOURCE=../rook/src/Re.Module.Contracts/ModuleContracts.cs
 

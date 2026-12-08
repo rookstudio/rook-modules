@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "against",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "AGAINST",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "7d3b07dbf94e289e2961edf2b2b2b5bc8b655e27eb9db85a3906759484a8f6c0"
     },
     "rootFolder": "BepInExPack_AGAINST",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "winhttp.dll"
@@ -79,7 +81,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

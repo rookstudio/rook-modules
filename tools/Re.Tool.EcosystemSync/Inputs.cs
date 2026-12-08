@@ -67,6 +67,10 @@ internal sealed record LoaderPin
     public string Version { get; init; } = string.Empty;
     public string Sha256 { get; init; } = string.Empty;
     public string RootFolder { get; init; } = string.Empty;
+    public bool Unwrapped { get; init; }
+    public string Primitive { get; init; } = string.Empty;
+    public string Preloader { get; init; } = string.Empty;
+    public IReadOnlyList<string> ExtraRoots { get; init; } = [];
     public string Status { get; init; } = StatusSupported;
     public string? Reason { get; init; }
     public IReadOnlyList<string> TopLevelFiles { get; init; } = [];
@@ -90,7 +94,9 @@ internal sealed record LoaderPin
         {
             errors.Add("sha256 is not lower-case SHA-256");
         }
-        if (!PathSafety.TryFileStem(RootFolder, 128, out _))
+        if (Unwrapped && RootFolder.Length > 0)
+            errors.Add("an unwrapped pin must not name a root folder");
+        if (!Unwrapped && !PathSafety.TryFileStem(RootFolder, 128, out _))
             errors.Add($"rootFolder '{RootFolder}' is not a single path token");
         if (!string.Equals(Status, StatusSupported, StringComparison.Ordinal)
             && !string.Equals(Status, StatusUnsupported, StringComparison.Ordinal))
@@ -99,6 +105,32 @@ internal sealed record LoaderPin
             errors.Add("a supported pin needs allowedPaths and topLevelFiles");
         if (!IsSupported && string.IsNullOrWhiteSpace(Reason))
             errors.Add("an unsupported pin needs a reason");
+        var baseRoots = PackLoader.LoaderBaseRoots(Primitive);
+        if (IsSupported)
+        {
+            if (baseRoots is null)
+                errors.Add($"loader primitive '{Primitive}' is not supported");
+            var expectedPreloader = PackLoader.LoaderPreloader(Primitive);
+            if (!string.Equals(Preloader, expectedPreloader, StringComparison.Ordinal))
+                errors.Add($"preloader '{Preloader}' is not '{expectedPreloader}' for {Primitive}");
+        }
+        var extraRoots = new HashSet<string>(StringComparer.Ordinal);
+        string? previousRoot = null;
+        foreach (var root in ExtraRoots)
+        {
+            if (!PackLoader.IsExtraRoot(root))
+            {
+                errors.Add($"extra root '{root}' is not reviewed");
+                continue;
+            }
+            if (!extraRoots.Add(root))
+                errors.Add($"extra root '{root}' is duplicated");
+            if (previousRoot is not null && string.CompareOrdinal(previousRoot, root) > 0)
+                errors.Add($"extraRoots are not sorted at '{root}'");
+            previousRoot = root;
+            if (baseRoots?.Contains(root, StringComparer.Ordinal) == true)
+                errors.Add($"extra root '{root}' is already a base root");
+        }
 
         var allowed = new HashSet<string>(StringComparer.Ordinal);
         string? previous = null;
@@ -115,17 +147,20 @@ internal sealed record LoaderPin
                 errors.Add($"allowed path '{path}' is duplicated");
             if (IsSupported
                 && path.Contains('/', StringComparison.Ordinal)
-                && !path.StartsWith("BepInEx/", StringComparison.Ordinal)
-                && !path.StartsWith("doorstop_libs/", StringComparison.Ordinal))
+                && !UnderRoot(path, baseRoots)
+                && !UnderRoot(path, extraRoots))
             {
-                errors.Add($"loader path '{path}' is outside BepInEx/ and doorstop_libs/");
+                errors.Add($"loader path '{path}' is outside the declared loader roots");
             }
             if (previous is not null && string.CompareOrdinal(previous, path) > 0)
                 errors.Add($"allowedPaths are not sorted at '{path}'");
             previous = path;
         }
-        if (allowed.Count > 0 && !allowed.Contains(BepInExLoaderArchive.PreloaderPath, StringComparer.Ordinal))
-            errors.Add($"allowedPaths lacks '{BepInExLoaderArchive.PreloaderPath}'");
+        if (IsSupported && allowed.Count > 0
+            && !allowed.Contains(Preloader, StringComparer.Ordinal))
+        {
+            errors.Add($"allowedPaths lacks the preloader '{Preloader}'");
+        }
 
         var top = new HashSet<string>(StringComparer.Ordinal);
         previous = null;
@@ -140,12 +175,18 @@ internal sealed record LoaderPin
                 errors.Add($"top-level file '{path}' is duplicated");
             if (!allowed.Contains(path))
                 errors.Add($"top-level file '{path}' is not in allowedPaths");
+            if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                errors.Add($"top-level file '{path}' is an executable");
             if (previous is not null && string.CompareOrdinal(previous, path) > 0)
                 errors.Add($"topLevelFiles are not sorted at '{path}'");
             previous = path;
         }
         return errors;
     }
+
+    private static bool UnderRoot(string path, IEnumerable<string>? roots) =>
+        roots is not null
+        && roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal));
 }
 
 /// <summary>Hand-maintained exceptions the generator is not allowed to guess: curated pack ids,

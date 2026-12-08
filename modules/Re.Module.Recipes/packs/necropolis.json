@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "necropolis",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Necropolis",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "ffeffc9e92c39857c582e87b65b02083df10103c8ca4ceecf64ede325406fef5"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

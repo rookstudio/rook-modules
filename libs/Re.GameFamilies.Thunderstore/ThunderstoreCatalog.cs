@@ -51,6 +51,10 @@ public sealed record ThunderstoreCatalogGame
     /// <summary>A loader archive whose files fall outside the closed BepInEx/doorstop layout.</summary>
     public const string ReasonLoaderLayout = "loader-layout";
 
+    /// <summary>A game whose mod placement needs per-community install rules this pack family
+    /// deliberately does not express (for example classic MelonLoader).</summary>
+    public const string ReasonInstallRules = "install-rules";
+
     /// <summary>The pack id (the Thunderstore community label).</summary>
     public string Id { get; init; } = string.Empty;
 
@@ -139,6 +143,7 @@ public sealed class ThunderstoreCatalog
         ThunderstoreCatalogGame.ReasonLoaderOverlap,
         ThunderstoreCatalogGame.ReasonLoaderVersion,
         ThunderstoreCatalogGame.ReasonLoaderLayout,
+        ThunderstoreCatalogGame.ReasonInstallRules,
     ];
 
     private readonly Dictionary<string, ThunderstoreCatalogGame> _byId;

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "peglin",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Peglin",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "004e021bc4f059f549b665dad92860465d08379a8aaee9ce91f1272a84f0f0dd"
     },
     "rootFolder": "BepInExPack_Peglin",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "run_bepinex.sh",
@@ -85,7 +87,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

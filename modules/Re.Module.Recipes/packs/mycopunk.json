@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "mycopunk",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Mycopunk",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "3bc2455ac96a7b1dbe164b0eb82ef9334bacf6c95ea42ad07a34e03079be4a6e"
     },
     "rootFolder": "BepInExPack_Mycopunk",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -81,7 +83,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

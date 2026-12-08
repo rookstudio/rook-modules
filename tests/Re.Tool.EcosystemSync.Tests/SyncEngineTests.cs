@@ -146,12 +146,50 @@ public sealed class SyncEngineTests
         catalog["unlisted"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonUnlisted);
         catalog["store"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonStore);
         catalog["facts"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonFacts);
-        catalog["loader"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonLoader);
+        catalog["loader"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonInstallRules);
         catalog["no-instances"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonInstances);
         catalog["no-package"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonLoaderPackage);
         catalog["unsupported-generation"].Reason.Should()
             .Be(ThunderstoreCatalogGame.ReasonLoaderVersion);
         catalog["valheim"].Support.Should().Be(ThunderstoreCatalogGame.SupportPack);
+    }
+
+    [Fact]
+    public void BuildsARecursiveMelonLoaderPackFromTheCanonicalPackage()
+    {
+        var snapshot = Snapshot() with
+        {
+            Games =
+            [
+                Game("melon") with
+                {
+                    Loader = "recursive-melonloader",
+                    LoaderPackage = null,
+                    Instances =
+                    [
+                        Instance() with { Loader = "recursive-melonloader" },
+                    ],
+                },
+            ],
+        };
+        var loaders = Loaders() with { Packages = [MelonPin()] };
+
+        var result = Build(snapshot, loaders, Overrides());
+
+        result.PackCount.Should().Be(1);
+        var pack = ParsePack(result.Packs["melon"]);
+        pack.Family.Should().Be(GamePack.MelonLoaderFamilyName);
+        pack.Loader.Primitive.Should().Be("melonloader.loader");
+        pack.Loader.Unwrapped.Should().BeTrue();
+        $"{pack.Loader.Package.Owner}-{pack.Loader.Package.Name}".Should().Be("LavaGang-MelonLoader");
+        pack.Loader.TopLevelFiles.Should().Equal("version.dll");
+        pack.Profile.Primitive.Should().Be("melonloader.content-profile");
+        pack.Profile.Variant.Should().Be("recursive");
+        pack.Requires.Primitives.Should().Contain("melonloader.loader");
+        pack.Requires.Primitives.Should().Contain("melonloader.content-profile");
+        pack.Validate().Should().BeEmpty();
+        ThunderstoreCatalog.Parse(result.Catalog).Games.Single().Support
+            .Should().Be(ThunderstoreCatalogGame.SupportPack);
     }
 
     [Fact]
@@ -367,6 +405,8 @@ public sealed class SyncEngineTests
                 Version = "5.4.2360",
                 Sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 RootFolder = "BepInExPack_Valheim",
+                Primitive = "bepinex5.loader",
+                Preloader = "BepInEx/core/BepInEx.Preloader.dll",
                 TopLevelFiles = ["doorstop_config.ini"],
                 AllowedPaths =
                 [
@@ -374,6 +414,25 @@ public sealed class SyncEngineTests
                     "doorstop_config.ini",
                 ],
             },
+        ],
+    };
+
+    private static LoaderPin MelonPin() => new()
+    {
+        PackageId = "LavaGang-MelonLoader",
+        Owner = "LavaGang",
+        Name = "MelonLoader",
+        Version = "0.7.3",
+        Sha256 = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        RootFolder = string.Empty,
+        Unwrapped = true,
+        Primitive = "melonloader.loader",
+        Preloader = "MelonLoader/net6/MelonLoader.dll",
+        TopLevelFiles = ["version.dll"],
+        AllowedPaths =
+        [
+            "MelonLoader/net6/MelonLoader.dll",
+            "version.dll",
         ],
     };
 

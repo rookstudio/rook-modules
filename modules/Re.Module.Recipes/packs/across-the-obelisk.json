@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "across-the-obelisk",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Across the Obelisk",
   "aliases": [
     "AcrossTheObelisk"
@@ -52,6 +52,8 @@
       "sha256": "6f9fa57153b35288db883874086877fbf1fc1c6e11a41c048181ff738c17e22e"
     },
     "rootFolder": "BepInExPack_AcrossTheObelisk",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "run_bepinex.sh",
@@ -85,7 +87,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-alto-collection",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "The Alto Collection",
   "aliases": [
     "TheAltoCollection"
@@ -54,6 +54,8 @@
       "sha256": "b68dcdcadbb100dbf6c9d679070b0cc556bbbeda8096ebad6f5f855f992b281e"
     },
     "rootFolder": "BepInExPack",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",
       "doorstop_config.ini",
@@ -85,7 +87,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

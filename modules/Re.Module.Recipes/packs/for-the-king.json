@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "for-the-king",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "For The King",
   "aliases": [
     "ForTheKing"
@@ -52,6 +52,8 @@
       "sha256": "c95019cfcd36129dd2af735be27bc9738894560d5915a194832d54d21eeadbdb"
     },
     "rootFolder": "BepInExPack_ForTheKing",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "run_bepinex.sh",
@@ -87,7 +89,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

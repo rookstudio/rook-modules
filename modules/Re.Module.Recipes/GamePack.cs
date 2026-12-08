@@ -12,6 +12,7 @@ internal sealed record GamePack
 {
     public const string KindName = "game-pack";
     public const string FamilyName = "bepinex-thunderstore/v1";
+    public const string MelonLoaderFamilyName = "melonloader-thunderstore/v1";
     internal const int SupportedSchema = 1;
     internal const int SupportedRuntime = 1;
 
@@ -41,12 +42,18 @@ internal sealed record GamePack
     public bool IsEffectfulSupported =>
         Provenance == "official-signed"
         && Source is { Kind: "thunderstore" }
-        && Loader is { Primitive: "bepinex5.loader" }
-        && Profile is { Primitive: "bepinex.content-profile" }
         && Requires is { Primitives: { } primitives }
-        && primitives.Contains("bepinex5.loader", StringComparer.Ordinal)
-        && primitives.Contains("bepinex.content-profile", StringComparer.Ordinal)
-        && primitives.Contains("thunderstore.source", StringComparer.Ordinal);
+        && primitives.Contains("thunderstore.source", StringComparer.Ordinal)
+        && (Family == MelonLoaderFamilyName
+            ? Loader is { Primitive: "melonloader.loader" }
+                && Profile is { Primitive: "melonloader.content-profile" }
+                && primitives.Contains("melonloader.loader", StringComparer.Ordinal)
+                && primitives.Contains("melonloader.content-profile", StringComparer.Ordinal)
+            : Loader is { Primitive: "bepinex5.loader" or "bepinex6.loader" }
+                && Profile is { Primitive: "bepinex.content-profile" }
+                && (primitives.Contains("bepinex5.loader", StringComparer.Ordinal)
+                    || primitives.Contains("bepinex6.loader", StringComparer.Ordinal))
+                && primitives.Contains("bepinex.content-profile", StringComparer.Ordinal));
 
     public IReadOnlyList<string> Validate()
     {
@@ -61,8 +68,8 @@ internal sealed record GamePack
             errors.Add($"schema {Schema} is not {SupportedSchema}");
         if (Kind != KindName)
             errors.Add($"kind '{Kind}' is not '{KindName}'");
-        if (Family != FamilyName)
-            errors.Add($"family '{Family}' is not '{FamilyName}'");
+        if (Family is not (FamilyName or MelonLoaderFamilyName))
+            errors.Add($"family '{Family}' is not a supported family");
         if (!Regex.IsMatch(Id, "^[a-z0-9][a-z0-9-]{0,63}$"))
             errors.Add($"id '{Id}' is not a lowercase pack id");
         if (!IsVersion(Version))
@@ -90,8 +97,11 @@ internal sealed record GamePack
             "steam.discover",
             "steam.handoff",
             "bepinex5.loader",
+            "bepinex6.loader",
+            "melonloader.loader",
             "thunderstore.source",
             "bepinex.content-profile",
+            "melonloader.content-profile",
             "unity.local-low",
             "launch.direct",
             "launch.direct-script",
@@ -115,6 +125,18 @@ internal sealed record GamePack
             errors.Add($"source.community '{Source.Community}' is not a community slug");
 
         errors.AddRange(Loader.Validate());
+        if (Requires.Primitives is not null
+            && !Requires.Primitives.Contains(Loader.Primitive, StringComparer.Ordinal))
+        {
+            errors.Add(
+                $"requires.primitives does not list the loader primitive '{Loader.Primitive}'");
+        }
+        if (Requires.Primitives is not null
+            && !Requires.Primitives.Contains(Profile.Primitive, StringComparer.Ordinal))
+        {
+            errors.Add(
+                $"requires.primitives does not list the profile primitive '{Profile.Primitive}'");
+        }
         var executables = new HashSet<string>(
             Game.Executables ?? [],
             StringComparer.OrdinalIgnoreCase);
@@ -123,8 +145,19 @@ internal sealed record GamePack
             if (executables.Contains(top))
                 errors.Add($"loader top-level file '{top}' is a game executable");
         }
-        if (Profile.Primitive != "bepinex.content-profile")
+        if (Profile.Primitive is not ("bepinex.content-profile" or "melonloader.content-profile"))
             errors.Add($"profile.primitive '{Profile.Primitive}' is not supported");
+        if (Family == MelonLoaderFamilyName)
+        {
+            if (Profile.Variant != "recursive")
+                errors.Add(
+                    $"profile.variant '{Profile.Variant}' is not recursive; classic MelonLoader "
+                    + "needs per-community install rules");
+        }
+        else if (!string.IsNullOrEmpty(Profile.Variant))
+        {
+            errors.Add("profile.variant is only meaningful for the MelonLoader family");
+        }
         if (Storage is { } storage)
         {
             if (storage.Primitive != "unity.local-low")
@@ -294,6 +327,14 @@ internal sealed record PackLoader
     /// <summary>The archive wrapper folder. Empty means the package name, which is what curated
     /// packs use; generated packs carry the schema's root folder when it differs.</summary>
     public string RootFolder { get; init; } = string.Empty;
+
+    /// <summary>True when the loader archive has no wrapper folder; its files sit at the archive
+    /// root. RootFolder must then be empty.</summary>
+    public bool Unwrapped { get; init; }
+
+    /// <summary>Reviewed loader-owned directories beyond the primitive's base roots, such as a
+    /// stripped-corlib folder. Only a closed set and a Unity version pattern are accepted.</summary>
+    public IReadOnlyList<string> ExtraRoots { get; init; } = [];
     public IReadOnlyList<string> TopLevelFiles { get; init; } = [];
     public IReadOnlyList<string> AllowedPaths { get; init; } = [];
 
@@ -305,20 +346,46 @@ internal sealed record PackLoader
             errors.Add("loader package, allowedPaths or topLevelFiles is missing");
             return errors;
         }
-        if (Primitive != "bepinex5.loader")
+        var baseRoots = LoaderBaseRoots(Primitive);
+        if (baseRoots is null)
             errors.Add($"loader.primitive '{Primitive}' is not supported");
+        var preloader = LoaderPreloader(Primitive);
         if (!GamePack.IsSlug(Package.Owner) || !GamePack.IsSlug(Package.Name))
             errors.Add("loader package owner/name are not tokens");
         if (!Regex.IsMatch(Package.Version, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"))
             errors.Add("loader package version is not semantic version text");
         if (!Regex.IsMatch(Package.Sha256, "^[0-9a-fA-F]{64}$"))
             errors.Add("loader package sha256 is not 64 hex characters");
-        if (!string.IsNullOrEmpty(RootFolder) && !GamePack.IsFileStem(RootFolder))
+        if (Unwrapped && !string.IsNullOrEmpty(RootFolder))
+            errors.Add("loader.unwrapped requires an empty loader.rootFolder");
+        if (!Unwrapped && !string.IsNullOrEmpty(RootFolder) && !GamePack.IsFileStem(RootFolder))
             errors.Add($"loader.rootFolder '{RootFolder}' is not a single path token");
+        var extraRoots = new HashSet<string>(StringComparer.Ordinal);
+        string? previousExtra = null;
+        foreach (var root in ExtraRoots)
+        {
+            if (root is null || !IsExtraRoot(root))
+            {
+                errors.Add($"loader.extraRoots entry '{root}' is not a reviewed loader root");
+                continue;
+            }
+            if (!extraRoots.Add(root))
+                errors.Add($"loader.extraRoots entry '{root}' is duplicated");
+            if (previousExtra is not null && string.CompareOrdinal(previousExtra, root) > 0)
+                errors.Add($"loader.extraRoots is not sorted at '{root}'");
+            previousExtra = root;
+            if (baseRoots?.Contains(root, StringComparer.Ordinal) == true)
+                errors.Add($"loader.extraRoots entry '{root}' is already a base root");
+        }
         if (AllowedPaths.Count == 0)
             errors.Add("loader.allowedPaths is empty");
         if (TopLevelFiles.Count == 0)
             errors.Add("loader.topLevelFiles is empty");
+        if (preloader is not null && AllowedPaths.Count > 0
+            && !AllowedPaths.Contains(preloader, StringComparer.Ordinal))
+        {
+            errors.Add($"loader.allowedPaths lacks the {Primitive} preloader '{preloader}'");
+        }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in AllowedPaths)
@@ -338,11 +405,11 @@ internal sealed record PackLoader
             if (!seen.Add(normalized))
                 errors.Add($"loader path '{normalized}' is duplicated");
             if (!TopLevelFiles.Contains(normalized, StringComparer.Ordinal)
-                && !normalized.StartsWith("BepInEx/", StringComparison.Ordinal)
-                && !normalized.StartsWith("doorstop_libs/", StringComparison.Ordinal))
+                && !IsUnderRoot(normalized, baseRoots)
+                && !IsUnderRoot(normalized, extraRoots))
             {
                 errors.Add(
-                    $"loader path '{normalized}' is outside BepInEx/, doorstop_libs/ and topLevelFiles");
+                    $"loader path '{normalized}' is outside the declared loader roots");
             }
         }
         var topSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -366,6 +433,40 @@ internal sealed record PackLoader
         }
         return errors;
     }
+
+    private static readonly string[] ReviewedExtraRoots =
+    [
+        "corlibs",
+        "mono",
+        "mono_fix",
+        "UnstrippedCorlib",
+        "unstripped-libs",
+        "unstripped_corlib",
+    ];
+
+    internal static bool IsExtraRoot(string value) =>
+        ReviewedExtraRoots.Contains(value, StringComparer.Ordinal)
+        || Regex.IsMatch(value, "^[0-9]{4}\\.[0-9]+\\.[0-9]+$");
+
+    internal static string[]? LoaderBaseRoots(string primitive) => primitive switch
+    {
+        "bepinex5.loader" => ["BepInEx", "doorstop_libs"],
+        "bepinex6.loader" => ["BepInEx", "doorstop_libs", "dotnet"],
+        "melonloader.loader" => ["MelonLoader"],
+        _ => null,
+    };
+
+    internal static string? LoaderPreloader(string primitive) => primitive switch
+    {
+        "bepinex5.loader" => "BepInEx/core/BepInEx.Preloader.dll",
+        "bepinex6.loader" => "BepInEx/core/BepInEx.Preloader.Core.dll",
+        "melonloader.loader" => "MelonLoader/net6/MelonLoader.dll",
+        _ => null,
+    };
+
+    private static bool IsUnderRoot(string path, IEnumerable<string>? roots) =>
+        roots is not null
+        && roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal));
 }
 
 internal sealed record PackLoaderPackage
@@ -379,6 +480,9 @@ internal sealed record PackLoaderPackage
 internal sealed record PackProfile
 {
     public string Primitive { get; init; } = string.Empty;
+
+    /// <summary>The MelonLoader profile layout: recursive (0.7+) or classic.</summary>
+    public string Variant { get; init; } = string.Empty;
 }
 
 internal sealed record PackStorage

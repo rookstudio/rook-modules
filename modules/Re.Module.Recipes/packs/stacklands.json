@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "stacklands",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Stacklands",
   "aliases": null,
   "upstream": {
@@ -50,6 +50,8 @@
       "sha256": "ba859b5252cf3fa92c66ba3a4f253b936e6e75ea50e4339ac580c345c5f129a7"
     },
     "rootFolder": "BepInExPack_Stacklands",
+    "unwrapped": false,
+    "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",
       "run_bepinex.sh",
@@ -85,7 +87,8 @@
     ]
   },
   "profile": {
-    "primitive": "bepinex.content-profile"
+    "primitive": "bepinex.content-profile",
+    "variant": ""
   },
   "storage": null,
   "launch": {

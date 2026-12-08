@@ -8,7 +8,8 @@
     "hytale": "compiled-module"
   },
   "loaders": {
-    "bombanana": "Bombanana_Modding-BepInExPack_BOMBANANA"
+    "bombanana": "Bombanana_Modding-BepInExPack_BOMBANANA",
+    "rogue-tower": "bbepis-BepInEx_Rogue_Tower"
   },
   "storage": {}
 }

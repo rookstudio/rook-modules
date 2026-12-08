@@ -118,9 +118,7 @@ internal static class SyncEngine
                 catalogOnly++;
                 continue;
             }
-            var packageId = loaderOverrides.TryGetValue(game.Id, out var overridden)
-                ? overridden
-                : game.LoaderPackage;
+            var packageId = PackBuilder.LoaderPackage(game, loaderOverrides);
             if (string.IsNullOrWhiteSpace(packageId))
             {
                 rows.Add(row with

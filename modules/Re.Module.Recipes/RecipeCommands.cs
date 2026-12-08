@@ -302,8 +302,15 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 continue;
             }
             var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
-            var files = await Task.Run(() => BepInExPackageMapper.Map(
-                download.Bytes, version.Namespace, version.Name, warnings), ct)
+            var files = await Task.Run(() => pack.Family == GamePack.MelonLoaderFamilyName
+                    ? MelonLoaderPackageMapper.Map(
+                        download.Bytes,
+                        version.Namespace,
+                        version.Name,
+                        pack.Profile.Variant,
+                        warnings)
+                    : BepInExPackageMapper.Map(
+                        download.Bytes, version.Namespace, version.Name, warnings), ct)
                 .ConfigureAwait(false);
             if (files.Count == 0)
             {
@@ -619,7 +626,7 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             warning);
     }
 
-    private BepInExContentProfiles ProfilesFor(GamePack pack)
+    private IRecipeProfiles ProfilesFor(GamePack pack)
     {
         var status = runtime.Inspect(pack);
         var layout = runtime.Layout(pack, status.App);
@@ -696,12 +703,12 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         Decl("recipe/recipe.status", "Show local pack status", "recipe.status@1",
             Arg("id", "Pack id, or omit for every pack", required: false,
                 completer: "recipe.pack-id")),
-        Decl("recipe/recipe.loader.install", "Install a pack's BepInEx loader", "recipe.loader@1",
+        Decl("recipe/recipe.loader.install", "Install a pack's loader", "recipe.loader@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             FlagDecl("allow-network", "Allow the loader download"),
             FlagDecl("allow-write", "Allow writing loader files"),
             FlagDecl("force", "Take ownership of existing loader files")),
-        Decl("recipe/recipe.loader.remove", "Remove a pack's BepInEx loader", "recipe.loader@1",
+        Decl("recipe/recipe.loader.remove", "Remove a pack's loader", "recipe.loader@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             FlagDecl("allow-write", "Allow deleting loader files")),
         Decl("recipe/recipe.mods.list", "List packages in the active profile", "recipe.mod-list@1",
