@@ -22,7 +22,7 @@ cd "$(dirname "$0")"
 # deliberately, in a commit that says why.
 MIN_TESTS=416
 SOLUTION=rook-modules.slnx
-CONTRACT_SOURCE=../rook/src/Re.Module.Contracts/ModuleContracts.cs
+CONTRACT_SOURCE=${RookRoot:-../rook}/src/Re.Module.Contracts/ModuleContracts.cs
 
 fail() { printf '\n\033[31mGATE FAILED\033[0m — %s\n' "$1" >&2; exit 1; }
 step() { printf '\n\033[1m» %s\033[0m\n' "$1"; }
