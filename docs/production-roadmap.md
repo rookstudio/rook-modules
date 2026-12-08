@@ -133,7 +133,7 @@ Verification must use the embedded anchors, not a development key override:
 ```bash
 rl module registry verify --registry rook-registry/index.json
 RL_MODULE_TRUST_MODE=pinned rl module verify \
-  rook-registry/registries/recipes/packages/recipes-1.0.1.tar.gz
+  rook-registry/registries/recipes/packages/recipes-1.0.2.tar.gz
 RL_MODULE_TRUST_MODE=pinned rl --help   # bundled accounts/sharing must be `signed`
 ```
 

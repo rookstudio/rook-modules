@@ -69,7 +69,7 @@ rl recipe catalog valheim
 rl recipe status repo
 ```
 
-A local build can be installed from `artifacts/modules/recipes-1.0.1.tar.gz` after signing it.
+A local build can be installed from `artifacts/modules/recipes-1.0.2.tar.gz` after signing it.
 `RL_REQUIRE_SIGNED_MODULES=1 scripts/package-module.sh recipes` refuses to produce a release archive
 without `RL_MODULE_SIGNING_KEY`. Effectful loader/profile/mod/play commands are enabled for the
 embedded official packs only when the signed digest index matches every pack; `RL_RECIPE_EFFECTS=0`
