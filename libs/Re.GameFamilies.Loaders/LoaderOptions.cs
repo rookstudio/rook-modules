@@ -112,6 +112,10 @@ public sealed class LoaderOptions
     /// <summary>The loader configuration file a new profile copies.</summary>
     public string ConfigRelativePath { get; init; } = "BepInEx/config/BepInEx.cfg";
 
+    /// <summary>Directories no loader write or deletion may touch, such as the game's own save
+    /// directory. Empty when the pack declares no separate user-data root.</summary>
+    public IReadOnlyList<string> SealedRoots { get; init; } = [];
+
     private static string[] NormalizeRoots(
         IReadOnlyCollection<string>? roots,
         string parameter)

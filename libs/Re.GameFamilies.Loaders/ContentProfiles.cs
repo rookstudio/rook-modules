@@ -674,7 +674,7 @@ public sealed class ContentProfiles : IContentProfiles
         var managed = manifest.Files
             .Select(file => file.Path)
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories))
+        foreach (var file in EnumerateFilesWithoutLinks(target))
         {
             var relative = Path.GetRelativePath(game, file).Replace('\\', '/');
             if (!managed.Contains(relative))
@@ -695,7 +695,7 @@ public sealed class ContentProfiles : IContentProfiles
             _layout.LauncherRoot,
             "backups",
             $"adopt-{profile}-{content}-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}");
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        foreach (var file in EnumerateFilesWithoutLinks(source))
         {
             var relative = Path.GetRelativePath(source, file);
             var target = Path.Combine(destination, relative);
@@ -722,9 +722,21 @@ public sealed class ContentProfiles : IContentProfiles
     {
         if (!Directory.Exists(root))
             return;
-        foreach (var directory in Directory
-                     .EnumerateDirectories(root, "*", SearchOption.AllDirectories)
-                     .OrderByDescending(path => path.Length))
+        var directories = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var directory = pending.Pop();
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                if (IsLink(child))
+                    continue;
+                directories.Add(child);
+                pending.Push(child);
+            }
+        }
+        foreach (var directory in directories.OrderByDescending(path => path.Length))
         {
             if (Directory.Exists(directory)
                 && !Directory.EnumerateFileSystemEntries(directory).Any())
@@ -733,6 +745,31 @@ public sealed class ContentProfiles : IContentProfiles
             }
         }
     }
+
+    private static IEnumerable<string> EnumerateFilesWithoutLinks(string root)
+    {
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var directory = pending.Pop();
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                if (!IsLink(child))
+                    pending.Push(child);
+            }
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                if (!IsLink(file))
+                    yield return file;
+            }
+        }
+    }
+
+    private static bool IsLink(string path) =>
+        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+        || new FileInfo(path).LinkTarget is not null
+        || new DirectoryInfo(path).LinkTarget is not null;
 
     private void EnsureProfileDirectories(string name)
     {
@@ -790,7 +827,4 @@ public sealed class ContentProfiles : IContentProfiles
     private static string ProfileTarget(string name, string relative) =>
         $"profiles/{name}/{relative}";
 
-    private static bool IsLink(string path) =>
-        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
-        || new DirectoryInfo(path).LinkTarget is not null;
 }

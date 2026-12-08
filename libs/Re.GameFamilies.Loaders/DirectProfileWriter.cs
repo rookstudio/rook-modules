@@ -9,13 +9,16 @@ namespace Re.GameFamilies.Loaders;
 public sealed class DirectProfileWriter : IProfileWriter
 {
     private readonly string _root;
+    private readonly IReadOnlyList<string> _seals;
 
     /// <summary>Creates the writer over one layout.</summary>
     /// <param name="layout">The layout whose launcher root bounds every write.</param>
-    public DirectProfileWriter(LoaderLayout layout)
+    /// <param name="sealedRoots">Directories no profile write may touch.</param>
+    public DirectProfileWriter(LoaderLayout layout, IEnumerable<string>? sealedRoots = null)
     {
         ArgumentNullException.ThrowIfNull(layout);
         _root = Path.GetFullPath(layout.LauncherRoot);
+        _seals = (sealedRoots ?? []).ToArray();
     }
 
     /// <inheritdoc />
@@ -23,24 +26,24 @@ public sealed class DirectProfileWriter : IProfileWriter
     {
         ArgumentNullException.ThrowIfNull(change);
         ContentProfiles.ValidateName(change.ProfileName);
+        using var set = new ConfinedFileSet(_root, _seals);
         foreach (var write in change.Writes)
         {
             ArgumentNullException.ThrowIfNull(write);
-            var target = Target(change.ProfileName, write.RelativePath);
-            if (IsUnderLink(write.RelativePath))
+            var relative = Target(change.ProfileName, write.RelativePath);
+            if (IsUnderLink(relative))
             {
                 throw new PathSafetyException(
                     $"'{write.RelativePath}' would be written through a symbolic link.");
             }
-            await AtomicFile
-                .WriteAsync(target, write.Content, ct: ct)
-                .ConfigureAwait(false);
+            set.Write(relative, write.Content);
         }
         foreach (var deletion in change.Deletes)
         {
-            var target = Target(change.ProfileName, deletion.Path);
-            if (IsUnderLink(deletion.Path))
+            var relative = Target(change.ProfileName, deletion.Path);
+            if (IsUnderLink(relative))
                 continue;
+            var target = PathSafety.CombineWithin(_root, relative);
             if (!File.Exists(target) || IsLink(target))
                 continue;
             if (!string.Equals(
@@ -50,11 +53,12 @@ public sealed class DirectProfileWriter : IProfileWriter
             {
                 continue;
             }
-            File.Delete(target);
+            set.Remove(relative);
         }
+        await set.CommitAsync(ct).ConfigureAwait(false);
     }
 
-    private string Target(string profileName, string relativePath)
+    private static string Target(string profileName, string relativePath)
     {
         var relative = PathSafety.Relative(relativePath);
         var prefix = $"profiles/{profileName}/";
@@ -68,7 +72,7 @@ public sealed class DirectProfileWriter : IProfileWriter
                 $"'{relative}' is outside profile '{profileName}'; a profile change may only "
                 + "touch its own directory or the active-profile marker.");
         }
-        return PathSafety.CombineWithin(_root, relative);
+        return relative;
     }
 
     private bool IsUnderLink(string relativePath)
@@ -78,15 +82,19 @@ public sealed class DirectProfileWriter : IProfileWriter
         for (var index = 0; index < segments.Length - 1; index++)
         {
             current = Path.Combine(current, segments[index]);
-            if (!Directory.Exists(current))
-                return false;
             if (IsLink(current))
                 return true;
+            if (!Directory.Exists(current))
+                return false;
         }
         return false;
     }
 
-    private static bool IsLink(string path) =>
-        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
-        || new DirectoryInfo(path).LinkTarget is not null;
+    private static bool IsLink(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+            return new DirectoryInfo(path).LinkTarget is not null;
+        return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+            || new DirectoryInfo(path).LinkTarget is not null;
+    }
 }

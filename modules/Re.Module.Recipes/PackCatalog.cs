@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Re.GameKit;
 
 namespace Re.Module.Recipes;
 
@@ -121,6 +122,7 @@ internal sealed class PackCatalog
         var expected = index?.Packs?.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         foreach (var (name, bytes) in documents)
         {
+            string? entrySha = null;
             try
             {
                 var json = Encoding.UTF8.GetString(bytes);
@@ -157,8 +159,13 @@ internal sealed class PackCatalog
                         errors.Add($"{name}: pack '{pack.Id}' digest does not match the signed index.");
                         continue;
                     }
+                    entrySha = digest;
                 }
-                packs.Add(pack);
+                packs.Add(pack with
+                {
+                    Trusted = entrySha is not null,
+                    AdmissionDigest = entrySha,
+                });
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -175,6 +182,191 @@ internal sealed class PackCatalog
         }
 
         return Build(packs, errors, isTrusted: expected is not null && errors.Count == 0);
+    }
+
+    /// <summary>Loads one separately shipped feed. The host verifies the detached signature over
+    /// the exact index bytes before this method trusts any entry; each pack document must match its
+    /// indexed digest and identity, and a revoked pack is refused. A missing directory is an empty
+    /// feed, not an error.</summary>
+    public static PackCatalog LoadExternal(
+        string directory,
+        Re.Product.IPackAdmission? admission)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        if (!Directory.Exists(directory))
+            return new PackCatalog([], [], isTrusted: true);
+        var errors = new List<string>();
+        if (admission is null)
+        {
+            errors.Add("an external pack feed needs a host that verifies its signed index");
+            return new PackCatalog([], errors, isTrusted: false);
+        }
+        var indexPath = Path.Combine(directory, "index.json");
+        var signaturePath = Path.Combine(directory, "index.sig");
+        if (!File.Exists(indexPath) || !File.Exists(signaturePath))
+        {
+            errors.Add(
+                $"external pack feed '{directory}' needs index.json and index.sig");
+            return new PackCatalog([], errors, isTrusted: false);
+        }
+
+        byte[] indexBytes;
+        string signature;
+        try
+        {
+            indexBytes = File.ReadAllBytes(indexPath);
+            signature = File.ReadAllText(signaturePath).Trim();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            errors.Add($"external pack index could not be read: {exception.Message}");
+            return new PackCatalog([], errors, isTrusted: false);
+        }
+
+        if (admission.VerifyDocument(indexBytes, signature) is { } signatureError)
+        {
+            errors.Add($"external pack index signature is not accepted: {signatureError}");
+            return new PackCatalog([], errors, isTrusted: false);
+        }
+
+        PackIndex? index;
+        try
+        {
+            index = JsonSerializer.Deserialize<PackIndex>(
+                Encoding.UTF8.GetString(indexBytes), PackIndexJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            errors.Add($"external pack index is not readable: {exception.Message}");
+            return new PackCatalog([], errors, isTrusted: false);
+        }
+        if (index is null)
+        {
+            errors.Add("external pack index is empty");
+            return new PackCatalog([], errors, isTrusted: false);
+        }
+        var validation = index.Validate(requireFile: true);
+        if (validation.Count > 0)
+        {
+            errors.Add("external pack index: " + string.Join("; ", validation));
+            return new PackCatalog([], errors, isTrusted: false);
+        }
+
+        var packs = new List<GamePack>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in index.Packs!)
+        {
+            var path = Path.Combine(directory, entry.File!);
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                errors.Add($"{entry.Id}: pack file could not be read: {exception.Message}");
+                continue;
+            }
+            var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            if (!string.Equals(digest, entry.Sha256, StringComparison.Ordinal))
+            {
+                errors.Add($"{entry.Id}: pack digest does not match the signed index");
+                continue;
+            }
+            if (admission.RevocationReason(entry.Id, entry.Version, digest) is { } revocation)
+            {
+                errors.Add($"{entry.Id}: {revocation}");
+                continue;
+            }
+            try
+            {
+                var pack = JsonSerializer.Deserialize<GamePack>(
+                    Encoding.UTF8.GetString(bytes), GamePackJson.Options)
+                    ?? throw new InvalidDataException("the pack document is empty");
+                var errorsHere = pack.Validate();
+                if (errorsHere.Count > 0)
+                {
+                    errors.Add($"{entry.Id}: {string.Join("; ", errorsHere)}");
+                    continue;
+                }
+                if (!string.Equals(pack.Id, entry.Id, StringComparison.Ordinal)
+                    || !string.Equals(pack.Version, entry.Version, StringComparison.Ordinal))
+                {
+                    errors.Add($"{entry.Id}: pack identity does not match the signed index");
+                    continue;
+                }
+                if (!seen.Add(pack.Id))
+                {
+                    errors.Add($"{entry.Id}: duplicate pack id in the external feed");
+                    continue;
+                }
+                if (!string.Equals(pack.Game.StorageKey, pack.Id, StringComparison.Ordinal))
+                {
+                    errors.Add(
+                        $"{entry.Id}: external pack storageKey '{pack.Game.StorageKey}' must "
+                        + "equal its id");
+                    continue;
+                }
+                if (packs.Any(existing => string.Equals(
+                        existing.Game.StorageKey, pack.Game.StorageKey, StringComparison.Ordinal)))
+                {
+                    errors.Add(
+                        $"{entry.Id}: storageKey '{pack.Game.StorageKey}' is already owned by "
+                        + "another external pack");
+                    continue;
+                }
+                packs.Add(pack with
+                {
+                    Trusted = true,
+                    AdmissionDigest = digest,
+                    External = true,
+                });
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                errors.Add($"{entry.Id}: {exception.Message}");
+            }
+        }
+
+        return new PackCatalog(
+            packs.OrderBy(pack => pack.Id, StringComparer.Ordinal).ToArray(),
+            errors,
+            isTrusted: errors.Count == 0);
+    }
+
+    /// <summary>Merges an embedded catalog with a separately shipped one. The embedded pack wins a
+    /// duplicate id and the collision is a diagnostic, so no pack can silently shadow another.</summary>
+    public static PackCatalog Combine(PackCatalog embedded, PackCatalog external)
+    {
+        ArgumentNullException.ThrowIfNull(embedded);
+        ArgumentNullException.ThrowIfNull(external);
+        var packs = embedded.Packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
+        var errors = new List<string>(embedded.Errors);
+        errors.AddRange(external.Errors);
+        var storageKeys = embedded.Packs
+            .Select(pack => pack.Game.StorageKey)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var pack in external.Packs)
+        {
+            if (!packs.TryAdd(pack.Id, pack))
+            {
+                errors.Add(
+                    $"pack '{pack.Id}' is present in the embedded and external feeds; the "
+                    + "embedded pack stays.");
+                continue;
+            }
+            if (!storageKeys.Add(pack.Game.StorageKey))
+            {
+                packs.Remove(pack.Id);
+                errors.Add(
+                    $"pack '{pack.Id}' uses storage root '{pack.Game.StorageKey}', which another "
+                    + "pack already owns; the external pack is refused.");
+            }
+        }
+        return new PackCatalog(
+            packs.Values.OrderBy(pack => pack.Id, StringComparer.Ordinal).ToArray(),
+            errors,
+            isTrusted: embedded.IsTrusted && external.IsTrusted);
     }
 
     private static PackCatalog Build(

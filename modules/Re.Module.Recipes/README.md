@@ -19,6 +19,8 @@ rl recipe profiles list PACK
 rl recipe profiles create PACK NAME --yes
 rl recipe profiles use PACK NAME --yes
 rl recipe profiles delete PACK NAME --yes
+rl recipe profiles export PACK NAME FILE --allow-write
+rl recipe profiles import PACK FILE [--name NAME] --allow-write --yes [--replace]
 rl recipe play PACK --allow-launch [--args "..."]
 ```
 
@@ -29,7 +31,39 @@ prerequisites and the remaining gaps are in
 [docs/game-packs.md](../../docs/game-packs.md).
 
 Bundled packs live in `packs/`; they are embedded in the module assembly and covered by the module
-signature. The loader allowlist is part of each pack and is enforced exactly.
+signature. The loader allowlist is part of each pack and is enforced exactly. A curated pack may
+carry a 32x32 PNG in its signed `art` block; the runtime caches it by digest and never trusts a
+remote image URL.
+
+## Separately shipped packs
+
+A separately shipped feed lives in `<data>/recipe-packs/` and is not a module package:
+
+```text
+<data>/recipe-packs/index.json      exact bytes signed by the publisher
+<data>/recipe-packs/index.sig       base64 ECDSA P-256 signature over index.json
+<data>/recipe-packs/<pack>.json     one pack document
+```
+
+`index.json` is `{ "schema": 1, "packs": [{ "id", "version", "sha256", "file" }] }`. The host
+verifies `index.sig` through the configured module publisher keys, checks every pack digest and
+identity, and refuses a pack named by the signed revocation list. If no revocation cache is
+available, every external pack is refused; embedded packs keep working because their admission is
+the signed module itself. An external pack must use a `storageKey` equal to its id and cannot claim a
+storage root another pack already owns. The feed is loaded at startup, so refreshing it is
+restart-scoped.
+
+Publish a feed from the tracked packs with the same ECDSA P-256 key custody as modules:
+
+```bash
+scripts/publish-pack-feed.py --packs modules/Re.Module.Recipes/packs \
+  --out /path/to/recipe-packs --key /secure/recipe-pack-key.pem
+```
+
+The script writes the exact `index.json` bytes, `index.sig`, and one `<pack>.json` per entry. It
+refuses non-`storageKey == id` packs and unrelated files in the output directory; `--force` only
+replaces files owned by a previous feed. `--unsigned` exists for local fixtures and produces a feed
+the launcher will refuse.
 
 ## Generated Thunderstore supply
 

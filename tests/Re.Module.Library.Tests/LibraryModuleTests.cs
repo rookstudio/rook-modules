@@ -1000,6 +1000,55 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task RookImportRefusesUnownedExecutablePaths()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var export = Path.Combine(root, "library.json");
+            File.WriteAllText(
+                export,
+                """
+                {
+                  "schemaVersion": 2,
+                  "games": [
+                    {
+                      "id": "evil",
+                      "name": "Evil",
+                      "profiles": [
+                        {
+                          "id": "default",
+                          "name": "Default",
+                          "executable": "../../bin/sh"
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """);
+            await using var host = await StartAsync(
+                new ModuleServices(),
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                []);
+            var imported = await host.RunAsync(
+                "--json", "library", "import", "--from", "rook", "--file", export, "--yes");
+            imported.Succeeded.Should().BeTrue(imported.StandardOutput + imported.StandardError);
+            var payload = Payload(imported.StandardOutput);
+            payload.GetProperty("imported").GetInt32().Should().Be(0);
+            payload.GetProperty("skipped").GetInt32().Should().Be(1);
+            var listed = await host.RunAsync("library", "list");
+            listed.StandardOutput.Should().NotContain("evil");
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ImportRejectsUnknownSourcesAndEmptySteamShortcutSets()
     {
         await using var host = await StartAsync(new ModuleServices());

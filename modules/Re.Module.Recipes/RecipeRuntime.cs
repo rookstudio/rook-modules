@@ -7,6 +7,7 @@ using Re.Platform;
 using Re.Platform.Local;
 using Re.Product;
 using Re.Steam;
+using Re.Vocab.Core;
 
 namespace Re.Module.Recipes;
 
@@ -63,10 +64,21 @@ internal sealed class RecipeRuntime
 {
     private static readonly TimeSpan SteamDiscoveryLifetime = TimeSpan.FromSeconds(3);
 
+    private static readonly string[] SafeEnvironmentNames =
+    [
+        "APPDATA", "COMSPEC", "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "HOME", "LANG",
+        "LC_ALL", "LC_CTYPE", "LOCALAPPDATA", "LOGNAME", "PATH", "PATHEXT", "PULSE_SERVER",
+        "SystemRoot", "TEMP", "TMP", "TMPDIR", "TZ", "USER", "USERPROFILE",
+        "WAYLAND_DISPLAY", "WINDIR", "XAUTHORITY", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+    ];
+
     private readonly ProductPaths _paths;
     private readonly ModuleOptions _options;
     private readonly HttpClient _http;
     private readonly IProcessQuery? _processes;
+    private readonly IPackAdmission? _admission;
+    private readonly IGameStatusRegistry? _games;
     private readonly uint[] _appIds;
     private readonly object _steamGate = new();
     private SteamEnvironment? _steam;
@@ -79,7 +91,9 @@ internal sealed class RecipeRuntime
         ThunderstoreCatalog gameCatalog,
         HttpClient http,
         IProcessQuery? processes,
-        bool allowEffects)
+        bool allowEffects,
+        IPackAdmission? admission = null,
+        IGameStatusRegistry? games = null)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -88,6 +102,8 @@ internal sealed class RecipeRuntime
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _processes = processes;
         AllowEffects = allowEffects;
+        _admission = admission;
+        _games = games;
         _appIds = catalog.Packs
             .Where(pack => pack.Game.Stores.Count > 0)
             .Select(pack => pack.Game.Stores[0].AppId)
@@ -110,11 +126,26 @@ internal sealed class RecipeRuntime
     public string? EffectfulRefusal(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
+        if (_games?.StaticIds.Contains(pack.EcosystemId, StringComparer.Ordinal) == true)
+        {
+            return $"Game id '{pack.EcosystemId}' is owned by a compiled module, so pack "
+                + $"'{pack.Id}' cannot act on it. Remove the pack or the compiled module.";
+        }
+        if (!pack.Trusted)
+        {
+            return $"Pack '{pack.Id}' is not admitted by a signed pack index, so it cannot write "
+                + "or launch. Repair or reinstall the recipes module.";
+        }
+        if (pack.External
+            && _admission?.RevocationReason(
+                pack.Id, pack.Version, pack.AdmissionDigest ?? string.Empty) is { } revocation)
+        {
+            return $"Pack '{pack.Id}' {revocation}.";
+        }
         if (!AllowEffects)
         {
-            return "Effectful recipes are disabled because the embedded pack index is missing, "
-                + "stale or does not match this signed module. Repair or reinstall the recipes "
-                + "module; set RL_RECIPE_EFFECTS=0 to opt out explicitly.";
+            return "Effectful recipes are disabled for this composition. Repair the signed pack "
+                + "index or unset RL_RECIPE_EFFECTS=0.";
         }
         if (!pack.IsEffectfulSupported)
         {
@@ -197,6 +228,7 @@ internal sealed class RecipeRuntime
             {
                 PreloaderRelativePath = family.Preloader,
                 IsGameRunning = () => running || IsRunning(pack),
+                SealedRoots = SealedRoots(pack),
             });
     }
 
@@ -209,7 +241,7 @@ internal sealed class RecipeRuntime
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(loader);
         var family = LoaderFamilies.Require(pack.Loader.Primitive);
-        var writer = new DirectProfileWriter(layout);
+        var writer = new DirectProfileWriter(layout, SealedRoots(pack));
         if (family.ProfileVariant == "recursive")
         {
             return new ContentProfiles(
@@ -273,6 +305,23 @@ internal sealed class RecipeRuntime
     /// executable is chosen from the pack: an <c>.exe</c> on Windows, an extensionless binary
     /// elsewhere. With the loader installed, a declared script becomes the program and the game
     /// executable its first argument.</summary>
+    /// <summary>The process environment a direct launch may inherit. The launcher's own environment
+    /// is not copied: only platform display, locale, home and temp variables survive, plus the
+    /// Steam identity the plan supplies. Loader/preload hooks (LD_PRELOAD, BASH_ENV, DYLD_*,
+    /// PYTHONPATH and similar) never reach the game.</summary>
+    public static IReadOnlyDictionary<string, string> SafeEnvironment(
+        Func<string, string?>? read = null)
+    {
+        read ??= Environment.GetEnvironmentVariable;
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in SafeEnvironmentNames)
+        {
+            if (read(name) is { } value)
+                values[name] = value;
+        }
+        return values;
+    }
+
     internal static RecipeLaunchPlan? PlanDirect(
         GamePack pack,
         string? gameDirectory,
@@ -423,9 +472,80 @@ internal sealed class RecipeRuntime
     internal static string LoaderLabel(GamePack pack) =>
         LoaderFamilies.Find(pack.Loader.Primitive)?.Label ?? "loader";
 
+    /// <summary>The game's own user-data roots, computed from the pack's semantic storage anchors.
+    /// They are sealed against every loader and profile write and never accepted from a pack as an
+    /// absolute path.</summary>
+    public IReadOnlyList<string> SealedRoots(GamePack pack)
+    {
+        if (pack.Storage is not { } storage)
+            return [];
+        try
+        {
+            return [LocalLow(storage.Company, storage.Product)];
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    private static string LocalLow(string company, string product)
+    {
+        var home = Environment.GetEnvironmentVariable("HOME")
+            ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(home))
+            throw new IOException("The current user's home directory is unavailable.");
+        if (OperatingSystem.IsWindows())
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var parent = string.IsNullOrWhiteSpace(local)
+                ? Path.Combine(home, "AppData")
+                : Path.GetDirectoryName(local) ?? Path.Combine(home, "AppData");
+            return Path.GetFullPath(Path.Combine(parent, "LocalLow", company, product));
+        }
+        if (OperatingSystem.IsMacOS())
+            return Path.GetFullPath(Path.Combine(
+                home, "Library", "Application Support", $"unity.{company}.{product}"));
+        var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        if (string.IsNullOrWhiteSpace(config))
+            config = Path.Combine(home, ".config");
+        return Path.GetFullPath(Path.Combine(config, "unity3d", company, product));
+    }
+
     public HttpClient Http => _http;
 
     public ProductPaths Paths => _paths;
+
+    /// <summary>The cached file a surface may draw for this pack, or null when the pack ships no
+    /// art or the cache cannot be written. The bytes are the signed pack bytes; a digest mismatch
+    /// is repaired from the pack rather than trusted from the cache.</summary>
+    public ImageRef? Art(GamePack pack)
+    {
+        if (pack.Art is not { } art)
+            return null;
+        try
+        {
+            var bytes = Convert.FromBase64String(art.Data);
+            var directory = Path.Combine(_paths.Cache, "pack-art");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"{pack.Id}-{art.Sha256}.png");
+            if (!File.Exists(path)
+                || !string.Equals(
+                    AtomicFile.Sha256File(path), art.Sha256, StringComparison.Ordinal))
+            {
+                AtomicFile.Write(path, bytes);
+            }
+            return new ImageRef(ImageRole.Icon, path) { FallbackSeed = pack.Id };
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or FormatException)
+        {
+            return null;
+        }
+    }
 }
 
 internal sealed record RecipeInstallResult(
@@ -452,10 +572,19 @@ internal sealed class RecipeGameStatusProvider(RecipeRuntime runtime) : IGameSta
         foreach (var pack in runtime.Packs)
         {
             ct.ThrowIfCancellationRequested();
-            // Status is an action list, not a catalogue: a pack with no Steam install and no
-            // launcher layout cannot have a next step yet. `rl recipe catalog` still lists it.
-            if (runtime.HasLocalContent(pack))
-                games.Add(new RecipeGameStatus(runtime, pack));
+            try
+            {
+                // Status is an action list, not a catalogue: a pack with no Steam install and no
+                // launcher layout cannot have a next step yet. `rl recipe catalog` still lists it.
+                if (runtime.HasLocalContent(pack))
+                    games.Add(new RecipeGameStatus(runtime, pack));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // One unreadable pack must not hide every other card. The failed pack keeps a
+                // diagnostic card so the surface can name what is wrong and the family survives.
+                games.Add(RecipeGameStatus.Failed(pack, exception.Message));
+            }
         }
         await Task.CompletedTask.ConfigureAwait(false);
         return games;
@@ -472,7 +601,30 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
 
     public async Task<GameStatus> InspectAsync(CancellationToken ct = default)
     {
-        var status = runtime.Inspect(pack, ct);
+        if (_failure is { } failure)
+            return Failure(Id, DisplayName, failure);
+        try
+        {
+            return Inspect(pack, runtime.Inspect(pack, ct));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return Failure(Id, DisplayName, exception.Message);
+        }
+    }
+
+    internal static RecipeGameStatus Failed(GamePack pack, string message) =>
+        new(pack, runtime: null!, message);
+
+    private RecipeGameStatus(GamePack pack, RecipeRuntime runtime, string failure)
+        : this(runtime, pack) => _failure = failure;
+
+    private readonly string? _failure;
+
+    private GameStatus Inspect(GamePack pack, RecipePackStatus status)
+    {
+        if (_failure is not null)
+            return Failure(Id, DisplayName, _failure);
         var steps = new List<ReadinessStep>
         {
             new("Steam detected", status.SteamFound, null),
@@ -537,6 +689,22 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
                 ["family"] = pack.Family,
                 ["packId"] = pack.Id,
             },
+            Image = runtime.Art(pack),
         };
     }
+
+    private static GameStatus Failure(string id, string displayName, string message) =>
+        new(
+            id,
+            displayName,
+            Ready: false,
+            "The pack could not be read.",
+            [new ReadinessStep("Pack state readable", false, "rl recipe packs validate")],
+            "rl recipe packs validate")
+        {
+            Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["error"] = message,
+            },
+        };
 }

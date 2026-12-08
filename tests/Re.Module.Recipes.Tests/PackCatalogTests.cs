@@ -32,6 +32,74 @@ public sealed class PackCatalogTests
     }
 
     [Fact]
+    public void CuratedPacksCarryAValidatedSignedIcon()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        foreach (var id in new[] { "repo", "valheim" })
+        {
+            var art = catalog.Find(id)!.Art;
+            art.Should().NotBeNull();
+            art!.Validate().Should().BeEmpty();
+            art.Kind.Should().Be(PackArt.KindName);
+            art.Data.Should().NotBeNullOrWhiteSpace();
+        }
+    }
+
+    [Fact]
+    public void EmbeddedPackIgnoresExternalAdmissionRevocation()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var runtime = new RecipeRuntime(
+            new ProductPaths("data", "config", "cache"),
+            new ModuleOptions(false, null, new Dictionary<string, string>()),
+            catalog,
+            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            new HttpClient(),
+            processes: null,
+            allowEffects: true,
+            admission: new RevokingAdmission());
+        var repo = catalog.Find("repo")!;
+
+        runtime.EffectfulRefusal(repo).Should().BeNull();
+
+        var external = repo with
+        {
+            Trusted = true,
+            External = true,
+            AdmissionDigest = new string('a', 64),
+        };
+        runtime.EffectfulRefusal(external).Should().Contain("revoked");
+    }
+
+    private sealed class RevokingAdmission : Re.Product.IPackAdmission
+    {
+        public string? VerifyDocument(byte[] document, string? signatureBase64) => null;
+
+        public string? RevocationReason(string id, string version, string sha256) =>
+            "is revoked by the test fixture";
+    }
+
+    [Fact]
+    public void DirectLaunchEnvironmentExcludesLoaderHooks()
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["PATH"] = "/usr/bin",
+            ["HOME"] = "/home/tester",
+            ["LD_PRELOAD"] = "/tmp/evil.so",
+            ["BASH_ENV"] = "/tmp/evil.sh",
+            ["DYLD_INSERT_LIBRARIES"] = "/tmp/evil.dylib",
+            ["PYTHONPATH"] = "/tmp/evil",
+        };
+
+        var safe = RecipeRuntime.SafeEnvironment(name => values.GetValueOrDefault(name));
+
+        safe.Should().Contain("PATH", "/usr/bin");
+        safe.Should().Contain("HOME", "/home/tester");
+        safe.Keys.Should().NotContain(["LD_PRELOAD", "BASH_ENV", "DYLD_INSERT_LIBRARIES", "PYTHONPATH"]);
+    }
+
+    [Fact]
     public void ValheimDirectScriptPlanUsesTheLoaderScript()
     {
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
