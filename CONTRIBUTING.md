@@ -4,6 +4,23 @@ Official non-game modules are built through `scripts/package-module.sh`, which s
 assemblies and records provenance. Set `RL_MODULE_SIGNING_KEY` for a signed release; unsigned
 packages are accepted only under permissive trust.
 
+Rook is in active development and the module host contract is stabilizing. These modules are
+first-party; external module development is experimental and not a supported workflow yet. Read
+[`rook/STATUS.md`](https://github.com/rookstudio/rook/blob/main/STATUS.md) before relying on a
+package version as a compatibility guarantee.
+
+## Contributions at this stage
+
+| Kind of contribution | Current policy |
+|---|---|
+| Reproducible bug reports | Welcome. |
+| Compatibility testing | Welcome; name the platform, game and result. |
+| Documentation fixes | Welcome. |
+| Fixes to an existing module | Welcome; open an issue first if the change crosses a shared contract. |
+| A new official module | Discuss before implementing; most game-family support belongs in a data pack. |
+| Shared contract or SDK changes | Discuss first; they need a recorded decision and an ADR. |
+| Large architectural pull requests | Discuss first. |
+
 ```bash
 dotnet build modules/Re.Module.Accounts.Microsoft
 dotnet build modules/Re.Module.Accounts.ElyBy

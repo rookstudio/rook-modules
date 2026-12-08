@@ -31,6 +31,9 @@ internal sealed record GamePack
     public PackProfile Profile { get; init; } = new();
     public PackStorage? Storage { get; init; }
     public PackLaunch Launch { get; init; } = new();
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PackArt? Art { get; init; }
     public JsonElement? Share { get; init; }
     public JsonElement? Netplay { get; init; }
     public string Provenance { get; init; } = string.Empty;
@@ -38,9 +41,27 @@ internal sealed record GamePack
     [JsonIgnore]
     public string EcosystemId => $"eco:{Id}";
 
+    /// <summary>True only when the pack's bytes were admitted by a signed source: the embedded
+    /// index covered by the module signature, or a separately shipped index whose detached
+    /// signature the host verified. Never read from the pack document.</summary>
+    [JsonIgnore]
+    public bool Trusted { get; init; }
+
+    /// <summary>The SHA-256 the admitting index recorded for this document. Null for an untrusted
+    /// pack; a revocation check uses it to match one exact version.</summary>
+    [JsonIgnore]
+    public string? AdmissionDigest { get; init; }
+
+    /// <summary>True only for a pack loaded from a separately shipped feed. Embedded packs are
+    /// admitted by the module signature and use module-level revocation; external packs use the
+    /// host pack-admission port.</summary>
+    [JsonIgnore]
+    public bool External { get; init; }
+
     [JsonIgnore]
     public bool IsEffectfulSupported =>
-        Provenance == "official-signed"
+        Trusted
+        && Provenance == "official-signed"
         && Source is { Kind: "thunderstore" }
         && Requires is { Primitives: { } primitives }
         && primitives.Contains("thunderstore.source", StringComparer.Ordinal)
@@ -244,6 +265,8 @@ internal sealed record GamePack
                 errors.Add("direct launch lacks a launch primitive");
         }
 
+        if (Art is { } art)
+            errors.AddRange(art.Validate());
         if (Share is { } share && share.ValueKind != JsonValueKind.Null)
             errors.Add("share is not null in recipe v1");
         if (Netplay is { } netplay && netplay.ValueKind != JsonValueKind.Null)
@@ -513,6 +536,78 @@ internal sealed record PackLaunch
     public string Default { get; init; } = string.Empty;
     public IReadOnlyList<string> Modes { get; init; } = [];
     public string? Script { get; init; }
+}
+
+/// <summary>The one signed pack-art primitive: a 32x32 RGBA PNG carried as data inside the signed
+/// pack. A surface that can draw renders the cached file; a surface that cannot skips it. There is
+/// no remote image URL and no pack-supplied path.</summary>
+internal sealed record PackArt
+{
+    public const string KindName = "png32/v1";
+    public const int ExpectedSize = 32;
+    public const int MaximumEncodedBytes = 64 * 1024;
+
+    public string Kind { get; init; } = string.Empty;
+    public int Width { get; init; }
+    public int Height { get; init; }
+    public string Sha256 { get; init; } = string.Empty;
+    public string Data { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (Kind != KindName)
+            errors.Add($"art.kind '{Kind}' is not '{KindName}'");
+        if (Width != ExpectedSize || Height != ExpectedSize)
+            errors.Add($"art size {Width}x{Height} is not {ExpectedSize}x{ExpectedSize}");
+        if (!Regex.IsMatch(Sha256, "^[0-9a-f]{64}$"))
+            errors.Add("art.sha256 is not lowercase SHA-256");
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(Data);
+        }
+        catch (FormatException)
+        {
+            errors.Add("art.data is not base64");
+            return errors;
+        }
+        if (bytes.Length > MaximumEncodedBytes)
+            errors.Add($"art.data is larger than {MaximumEncodedBytes} bytes");
+        if (!LooksLikePng(bytes, out var width, out var height))
+        {
+            errors.Add("art.data is not a PNG image");
+        }
+        else if (width != ExpectedSize || height != ExpectedSize)
+        {
+            errors.Add($"art.data is {width}x{height}, not {ExpectedSize}x{ExpectedSize}");
+        }
+        if (!string.Equals(
+                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)),
+                Sha256,
+                StringComparison.Ordinal))
+        {
+            errors.Add("art.data does not match art.sha256");
+        }
+        return errors;
+    }
+
+    private static bool LooksLikePng(ReadOnlySpan<byte> bytes, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        ReadOnlySpan<byte> signature = [137, 80, 78, 71, 13, 10, 26, 10];
+        if (bytes.Length < 24 || !bytes[..8].SequenceEqual(signature))
+            return false;
+        if (System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes[8..]) != 13
+            || !bytes.Slice(12, 4).SequenceEqual("IHDR"u8))
+        {
+            return false;
+        }
+        width = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes[16..]);
+        height = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes[20..]);
+        return width > 0 && height > 0;
+    }
 }
 
 /// <summary>The shared strict reader for pack documents. Unknown members are refused, so a

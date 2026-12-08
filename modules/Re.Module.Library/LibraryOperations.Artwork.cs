@@ -319,7 +319,77 @@ internal sealed partial class LibraryOperations
         && !string.IsNullOrWhiteSpace(game.Name)
         && game.DefaultProfile is { } profile
         && IsValidId(profile.Id)
-        && !string.IsNullOrWhiteSpace(profile.Executable);
+        && IsOwnedProfile(profile);
+
+    /// <summary>An imported recipe may name only absolute, existing, non-link files and directories
+    /// it will launch or enter. A relative path, a traversing segment, a reparse point or a missing
+    /// target is refused at import rather than trusted until launch time.</summary>
+    private static bool IsOwnedProfile(LocalLaunchProfile profile)
+    {
+        if (!IsOwnedFile(profile.Executable))
+            return false;
+        if (!string.IsNullOrWhiteSpace(profile.WorkingDirectory)
+            && !IsOwnedDirectory(profile.WorkingDirectory))
+            return false;
+        if (!string.IsNullOrWhiteSpace(profile.Prefix)
+            && (!IsAbsoluteSafe(profile.Prefix)
+                || (Directory.Exists(profile.Prefix) && IsLink(profile.Prefix))))
+            return false;
+        if (!string.IsNullOrWhiteSpace(profile.Runner)
+            && !string.Equals(profile.Runner, LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)
+            && (Path.IsPathRooted(profile.Runner)
+                || profile.Runner.Contains('/')
+                || profile.Runner.Contains('\\'))
+            && !IsOwnedFile(profile.Runner))
+        {
+            return false;
+        }
+        foreach (var (key, value) in profile.EnvironmentOrEmpty)
+        {
+            if (string.IsNullOrWhiteSpace(key)
+                || key.Contains('=', StringComparison.Ordinal)
+                || key.Contains('\0', StringComparison.Ordinal)
+                || value.Contains('\0', StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool IsOwnedFile(string path) =>
+        IsAbsoluteSafe(path) && File.Exists(path) && !IsLink(path);
+
+    private static bool IsOwnedDirectory(string path) =>
+        IsAbsoluteSafe(path) && Directory.Exists(path) && !IsLink(path);
+
+    private static bool IsAbsoluteSafe(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)
+            || path.Contains('\0', StringComparison.Ordinal)
+            || !Path.IsPathRooted(path))
+        {
+            return false;
+        }
+        try
+        {
+            _ = Path.GetFullPath(path);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            return false;
+        }
+        return !path.Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Any(segment => segment is "." or "..");
+    }
+
+    private static bool IsLink(string path) =>
+        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+        || new FileInfo(path).LinkTarget is not null
+        || new DirectoryInfo(path).LinkTarget is not null;
 
     private static string ImportDetail(LocalGame game, string? detail)
     {

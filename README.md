@@ -1,8 +1,15 @@
 # Rook Modules
 
-Official non-game modules for Rook, published independently from the base launcher. This repository
-currently owns the account providers, the generic Steam surface, the local game library, netplay
-and optional Discord Rich Presence:
+Official non-game modules for Rook, published independently from the base launcher.
+
+> **Project status: active development.** Rook is early-stage and the module host contract is
+> stabilizing. External module development is experimental and not a supported workflow at this
+> stage. Read [`rook/STATUS.md`](https://github.com/rookstudio/rook/blob/main/STATUS.md) and the
+> [support matrix](https://github.com/rookstudio/rook/blob/main/docs/support-matrix.md) before
+> relying on a compatibility or support claim.
+
+This repository currently owns the account providers, the generic Steam surface, the local game
+library, netplay and optional Discord Rich Presence:
 
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
@@ -16,11 +23,12 @@ and optional Discord Rich Presence:
 - `recipes` — data-driven game packs for closed families of similar games (BepInEx +
   Thunderstore first). One extension loads signed packs and contributes live cards and
   `rl recipe ...` commands. The generated supply covers every Thunderstore game the family can
-  install (202 generated packs plus curated R.E.P.O. and Valheim) and lists all 412 games with
-  their support reason; `scripts/ecosystem-refresh.sh` refreshes it from the pinned schema and
-  `gate.sh` rejects a hand-edited or stale supply. Effectful operations are enabled only for a
-  signed module whose embedded pack digest index matches every pack; `RL_RECIPE_EFFECTS=0` is a
-  read-only opt-out. The design and gap register are in [docs/game-packs.md](docs/game-packs.md).
+  install (314 generated packs plus curated R.E.P.O. and Valheim, 316 total) and lists all 412
+  games with their support reason; `scripts/ecosystem-refresh.sh` refreshes it from the pinned
+  schema and `gate.sh` rejects a hand-edited or stale supply. Effectful operations are enabled only
+  for a signed module whose embedded pack digest index matches every pack; `RL_RECIPE_EFFECTS=0`
+  is a read-only opt-out. The design and gap register are in
+  [docs/game-packs.md](docs/game-packs.md).
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
   recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
   read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
@@ -29,8 +37,9 @@ and optional Discord Rich Presence:
 All are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
 the official account-provider set. The Steam and local-library modules are generic: they take an
-app id or a local recipe and never name a game in the launcher. Third-party providers can ship from
-their own repositories.
+app id or a local recipe and never name a game in the launcher. The module architecture is public,
+but external module development is experimental at this stage; third-party providers may ship from
+their own repositories without a compatibility or official-registry guarantee.
 
 ## Design notes
 
@@ -69,7 +78,7 @@ rl recipe catalog valheim
 rl recipe status repo
 ```
 
-A local build can be installed from `artifacts/modules/recipes-1.0.2.tar.gz` after signing it.
+A local build can be installed from `artifacts/modules/recipes-1.1.0.tar.gz` after signing it.
 `RL_REQUIRE_SIGNED_MODULES=1 scripts/package-module.sh recipes` refuses to produce a release archive
 without `RL_MODULE_SIGNING_KEY`. Effectful loader/profile/mod/play commands are enabled for the
 embedded official packs only when the signed digest index matches every pack; `RL_RECIPE_EFFECTS=0`
@@ -79,13 +88,9 @@ Steam handoff when its pack declares the mode.
 
 The `discord` module publishes the active game from the platform play ledger. It ships with Rook's
 public Discord application id and needs the launcher daemon; pass an id only to use another Discord
-application:
+application. The signed central index publishes the entry:
 
 ```bash
-# Development build: the staged archive is unsigned until the release key runs.
-rl module install ./rook-modules/registries/discord/packages/discord-1.0.0.tar.gz --replace
-
-# After the signed central index is rebuilt with the Discord child registry:
 rl module registry install discord
 rl discord enable                       # built-in Rook application id
 rl discord join --enable                # publish a live netplay invite
@@ -93,6 +98,13 @@ rl discord status
 rl discord join                         # show a pending invite
 rl discord join --yes                   # join after explicit consent
 rl discord disable
+```
+
+A development build can install the staged archive directly; it is unsigned until the release key
+runs:
+
+```bash
+rl module install ./rook-modules/registries/discord/packages/discord-1.0.0.tar.gz --replace
 ```
 
 The module speaks Discord's local IPC directly. It sets `details`/`state`/`start` from the current
@@ -239,8 +251,9 @@ are cached with `ROOK_NET_RELAY_REVOCATIONS_CACHE=<file>` when set, otherwise
 `<platform cache root>/rook/netplay/relay-revocations.json` for 15 minutes. A configured or
 derived revocation source that is missing, malformed, expired, unsigned, signed by the wrong key,
 unreachable without a fresh cache, or whose fresh cache no longer verifies refuses host/join with
-`netplay.relay-revocations`; it never silently keeps a revoked relay or falls through to hints.
-When every directory entry is revoked, resolution falls through to invite hints. With no
+`netplay.relay-revocations`; it never silently keeps a revoked relay, and it does not fall back to
+invite hints when the revocation source itself is unusable. When the source is valid but every
+directory entry is revoked, resolution falls through to invite hints. With no
 revocation file, URL, or derivable sibling, directory behavior is unchanged. A revocation list is
 release metadata, not live relay proof: its tests and the registry path use generated keys and
 local listeners rather than a live relay.
@@ -552,6 +565,7 @@ the same checkout.
 cargo xwin build --release --locked --manifest-path net/Cargo.toml \
   --target x86_64-pc-windows-msvc
 ./scripts/package-module.sh
+./scripts/publish-pack-feed.py --out artifacts/recipe-packs --key "$PACK_SIGNING_KEY"
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
 ./scripts/build-registry.py --dir registries/steam --name 'Rook Steam games'
 ./scripts/build-registry.py --dir registries/library --name 'Rook local game library'
@@ -562,12 +576,13 @@ Packages are written to `artifacts/modules/`; generated registries live at
 `registries/accounts/registry.json`, `registries/steam/registry.json`,
 `registries/library/registry.json` and `registries/netplay/registry.json`. Publish each registry and its `packages/` directory together.
 Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
-unsigned packages are accepted only under permissive trust.
+unsigned packages are accepted under permissive trust, the default, while pinned trust refuses
+them.
 
-Every module here builds against module contract 2 (`Re.Module.Contracts` / `Re.Module.Sdk`
-`1.0.0`) and declares `"minHostApi": 2`. A contract-1 binary is refused at admission (its PE
-reference is checked before load), so a release on this line requires rebuilding the module
-against contract 2.
+Every module here builds against host contract 2 (`ModuleContract.Version` 2; packages version
+1.0.0, assembly 2.0.0.0) and declares `"minHostApi": 2`. A contract-1 binary is refused at
+admission (its PE reference is checked before load), so a release on this line requires rebuilding
+the module against contract 2.
 
 The `Modules` workflow builds and tests every provider, runs the four sidecar unit tests, builds both
 netplay sidecars and packages every archive on push. A `modules-v*` tag runs the `Modules Release`
@@ -578,8 +593,8 @@ separately so a package release cannot move the public index as a side effect.
 Verify a local package before publishing:
 
 ```bash
-rl module verify artifacts/modules/accounts.microsoft-2.0.0.tar.gz
-rl module verify artifacts/modules/steam-2.0.1.tar.gz
+rl module verify artifacts/modules/accounts.microsoft-1.0.0.tar.gz
+rl module verify artifacts/modules/steam-1.0.0.tar.gz
 rl module registry verify --registry registries/accounts/registry.json
 rl module registry verify --registry registries/steam/registry.json
 ```
@@ -591,7 +606,7 @@ the copies under `registries/<registry>/packages/`, not the staging directories.
 A user installs the provider explicitly:
 
 ```bash
-rl module install /path/to/accounts.microsoft-2.0.0.tar.gz
+rl module install /path/to/accounts.microsoft-1.0.0.tar.gz
 # or, with a local/community registry:
 rl module registry install accounts.microsoft --registry <registry-url>
 # the default source serves the official entry:

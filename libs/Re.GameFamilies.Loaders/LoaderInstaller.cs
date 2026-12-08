@@ -449,11 +449,14 @@ public sealed class LoaderInstaller
         };
         await SafeFiles.WriteJsonAtomicAsync(TransactionFile, staged, ct)
             .ConfigureAwait(false);
-        foreach (var (relative, content) in files)
+        using (var stagedFiles = new ConfinedFileSet(staging, _options.SealedRoots))
         {
-            ct.ThrowIfCancellationRequested();
-            var path = SafeFiles.CombineChecked(staging, relative);
-            await SafeFiles.WriteAtomicAsync(path, content, ct).ConfigureAwait(false);
+            foreach (var (relative, content) in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                stagedFiles.Write(relative, content);
+            }
+            await stagedFiles.CommitAsync(ct).ConfigureAwait(false);
         }
 
         VerifyStaging(staging, manifest);
@@ -573,6 +576,7 @@ public sealed class LoaderInstaller
         RequireExactFileSet(manifest.Files.Select(file => file.Path));
 
         var staging = StagingDirectory(game);
+        using var committed = new ConfinedFileSet(game, _options.SealedRoots);
         foreach (var file in manifest.Files)
         {
             if (!_allowed.ContainsKey(file.Path))
@@ -593,8 +597,7 @@ public sealed class LoaderInstaller
                     throw new InvalidDataException(
                         $"The staged loader file '{file.Path}' does not match its recorded hash.");
                 }
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Move(staged, destination, overwrite: true);
+                committed.Write(file.Path, File.ReadAllBytes(staged));
             }
             else if (!File.Exists(destination)
                 || !string.Equals(
@@ -625,10 +628,11 @@ public sealed class LoaderInstaller
                     file.Sha256,
                     StringComparison.Ordinal))
             {
-                File.Delete(path);
+                committed.Remove(file.Path);
             }
         }
 
+        committed.Commit();
         SafeFiles.WriteAtomic(
             _layout.LoaderFile,
             JsonSerializer.SerializeToUtf8Bytes(manifest, SafeFiles.JsonOptions));
@@ -755,15 +759,19 @@ public sealed class LoaderInstaller
         for (var index = 0; index < segments.Length - 1; index++)
         {
             current = Path.Combine(current, segments[index]);
-            if (!File.Exists(current) && !Directory.Exists(current))
-                return false;
             if (IsLink(current))
                 return true;
+            if (!File.Exists(current) && !Directory.Exists(current))
+                return false;
         }
         return false;
     }
 
-    private static bool IsLink(string path) =>
-        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
-        || new DirectoryInfo(path).LinkTarget is not null;
+    private static bool IsLink(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+            return new DirectoryInfo(path).LinkTarget is not null;
+        return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+            || new DirectoryInfo(path).LinkTarget is not null;
+    }
 }

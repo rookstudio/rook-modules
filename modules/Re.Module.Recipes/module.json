@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "id": "recipes",
   "assembly": "Re.Module.Recipes.dll",
   "entry": "Re.Module.Recipes.RecipesModule",

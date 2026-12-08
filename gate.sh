@@ -16,11 +16,11 @@ export MSBUILDDISABLENODEREUSE=1
 
 cd "$(dirname "$0")"
 
-# 404 tests across 9 projects, including the generated Thunderstore supply (41 in
+# 416 tests across 9 projects, including the generated Thunderstore supply (52 in
 # Re.Module.Recipes.Tests, 42 in the Thunderstore family, 49 in the loaders family and 11 in
 # Re.Tool.EcosystemSync.Tests). Raise this with new coverage; lower it only when tests were removed
 # deliberately, in a commit that says why.
-MIN_TESTS=404
+MIN_TESTS=416
 SOLUTION=rook-modules.slnx
 CONTRACT_SOURCE=../rook/src/Re.Module.Contracts/ModuleContracts.cs
 
@@ -37,6 +37,14 @@ dotnet build "$SOLUTION" --configuration Release --nologo -warnaserror || fail '
 step 'pack index'
 command -v python3 >/dev/null || fail 'python3 is required to verify the pack index'
 ./scripts/build-pack-index.py --check || fail 'pack index is stale'
+feed=$(mktemp -d)
+./scripts/publish-pack-feed.py --out "$feed" --unsigned >/dev/null \
+    || fail 'external pack feed publisher failed'
+[ ! -e "$feed/index.sig" ] || fail 'unsigned feed wrote a signature'
+jq -r '.packs[] | "\(.sha256)  \(.file)"' "$feed/index.json" \
+    | (cd "$feed" && sha256sum --check --status -) \
+    || fail 'external pack feed digests do not match'
+rm -rf "$feed"
 
 step 'Thunderstore game supply'
 dotnet run --project tools/Re.Tool.EcosystemSync --configuration Release --no-build -- check \

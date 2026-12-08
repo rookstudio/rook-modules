@@ -5,7 +5,9 @@
   "id": "repo",
   "version": "1.0.0",
   "displayName": "R.E.P.O.",
-  "aliases": ["repo"],
+  "aliases": [
+    "repo"
+  ],
   "upstream": {
     "source": "thunderstore-ecosystem",
     "revision": "2026-12-05",
@@ -23,9 +25,19 @@
     ]
   },
   "game": {
-    "stores": [{ "kind": "steam", "appId": 3241660 }],
-    "processNames": ["REPO", "REPO.exe"],
-    "executables": ["REPO.exe"],
+    "stores": [
+      {
+        "kind": "steam",
+        "appId": 3241660
+      }
+    ],
+    "processNames": [
+      "REPO",
+      "REPO.exe"
+    ],
+    "executables": [
+      "REPO.exe"
+    ],
     "userDataFolder": "REPO_Data",
     "storageKey": "repo"
   },
@@ -41,7 +53,11 @@
       "version": "5.4.2305",
       "sha256": "f99b6302b6bdca5bab26f275c261cca448b29bbac34eaa5cbebb42c4246fb244"
     },
-    "topLevelFiles": [".doorstop_version", "doorstop_config.ini", "winhttp.dll"],
+    "topLevelFiles": [
+      ".doorstop_version",
+      "doorstop_config.ini",
+      "winhttp.dll"
+    ],
     "allowedPaths": [
       ".doorstop_version",
       "BepInEx/config/BepInEx.cfg",
@@ -77,9 +93,18 @@
   },
   "launch": {
     "default": "steam-handoff",
-    "modes": ["steam-handoff"]
+    "modes": [
+      "steam-handoff"
+    ]
   },
   "share": null,
   "netplay": null,
-  "provenance": "official-signed"
+  "provenance": "official-signed",
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4aed009bfb551ef0095cea8bf41366d649a6a4f4c352d1cdcca79dbcd99d13cd",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAATklEQVR42mM44WbzfyAxA4iIUtbAiXNMrfBifHoJ6R91wKgDRh0AdwCtLCCkf9QBow4YdcDgccBoSTjqgFEHjDpgtCQcdcCoAwbcAQOJAcTaP0JVJf1fAAAAAElFTkSuQmCC"
+  }
 }

@@ -109,5 +109,12 @@
   },
   "share": null,
   "netplay": null,
-  "provenance": "official-signed"
+  "provenance": "official-signed",
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "cb3ffbfaea0f04e5cd5b82fe49ace1fed92cadde99605cd9988c2cabe999bc5c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAT0lEQVR42mN4tiXq/0BiBhCxIEoXJ96UY48X49NLSP+oA0YdMOoAuANoZQEh/aMOGHXAqAMGjwNGS8JRB4w6YNQBoyXhqANGHTDgDhhIDABsDlrASkDt0AAAAABJRU5ErkJggg=="
+  }
 }

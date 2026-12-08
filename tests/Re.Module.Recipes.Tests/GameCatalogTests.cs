@@ -46,6 +46,15 @@ public sealed class GameCatalogTests
     }
 
     [Fact]
+    public void EveryEmbeddedPackOwnsItsOwnStorageKey()
+    {
+        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Packs;
+
+        packs.Should().OnlyContain(pack => pack.Game.StorageKey == pack.Id);
+        packs.Select(pack => pack.Game.StorageKey).Should().OnlyHaveUniqueItems();
+    }
+
+    [Fact]
     public void EveryEmbeddedPackBuildsTheLoaderOptionsItDeclares()
     {
         var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);

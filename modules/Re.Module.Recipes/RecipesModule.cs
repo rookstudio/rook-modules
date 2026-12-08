@@ -30,11 +30,17 @@ public sealed class RecipesModule : ILauncherModule
         var options = services.Require<ModuleOptions>();
         var http = services.Require<HttpClient>();
         var processes = services.Find<IProcessQuery>();
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var admission = services.Find<IPackAdmission>();
+        var external = PackCatalog.LoadExternal(
+            Path.Combine(paths.Data, "recipe-packs"),
+            admission);
+        var catalog = PackCatalog.Combine(embedded, external);
         var gameCatalog = CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly);
-        var allowEffects = catalog.IsTrusted
+        var allowEffects = catalog.Packs.Any(pack => pack.Trusted)
             && !string.Equals(
                 options.Setting("RL_RECIPE_EFFECTS"), "0", StringComparison.Ordinal);
+        var registry = services.Find<IGameStatusRegistry>();
         var runtime = new RecipeRuntime(
             paths,
             options,
@@ -42,14 +48,15 @@ public sealed class RecipesModule : ILauncherModule
             gameCatalog,
             http,
             processes,
-            allowEffects);
+            allowEffects,
+            admission,
+            registry);
 
         var source = new RecipeCommandSource(runtime);
         if (services.Find<DynamicCommandSourceRegistry>() is { } sources)
             sources.Add(source);
         else
             services.Provide<IDynamicCommandSource>(source);
-        var registry = services.Find<IGameStatusRegistry>();
         if (registry is not null)
         {
             registry.AddProvider(new RecipeGameStatusProvider(runtime));

@@ -16,13 +16,20 @@ public sealed class RecipeCommandSourceTests
         var commands = await source.GetCommandsAsync();
 
         commands.Select(command => command.Id.Value).Should().Contain(
-            "recipe/recipe.loader.install", "recipe/recipe.play", "recipe/recipe.status");
+            "recipe/recipe.loader.install",
+            "recipe/recipe.play",
+            "recipe/recipe.profiles.export",
+            "recipe/recipe.profiles.import",
+            "recipe/recipe.status");
         var install = commands.Single(command => command.Id.Value == "recipe/recipe.loader.install");
         install.Params.Where(parameter => parameter.Kind == ParamKind.Argument)
             .Select(parameter => parameter.Position).Should().Equal(0);
         install.Params.Single(parameter => parameter.Name == "allow-network")
             .Effect.Should().Be(ParamEffect.Network);
         install.Params.Single(parameter => parameter.Name == "allow-write")
+            .Effect.Should().Be(ParamEffect.Write);
+        commands.Single(command => command.Id.Value == "recipe/recipe.profiles.import")
+            .Params.Single(parameter => parameter.Name == "yes")
             .Effect.Should().Be(ParamEffect.Write);
     }
 

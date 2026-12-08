@@ -1,10 +1,11 @@
 # Game packs: specification and direction
 
-Status: **implemented foundation, embedded effectful packs enabled**. This document is the design
-contract for data-driven game support (“game packs”). The shared libraries, dynamic command bridge,
-read-only runtime and embedded official packs exist; loader/profile/mod/play writes are enabled only
-when the signed embedded digest index matches every pack. Separately shipped packs still need the
-trust-anchor work below.
+Status: **implemented foundation, embedded effectful packs enabled, active development**. This
+document is the design contract for data-driven game support (“game packs”). The shared libraries,
+dynamic command bridge, read-only runtime and embedded official packs exist; loader/profile/mod/play
+writes are enabled only when the signed embedded digest index matches every pack. Separately shipped
+packs still need the trust-anchor work below. The pack schema and contracts may change between
+releases.
 
 Audience: launcher platform, `rook-games`, `rook-modules`, security review, release engineering.
 
@@ -820,6 +821,10 @@ public sealed record DynamicCommandDiagnostic(
 - The registry entry pins the module archive SHA-256.
 - The installer verifies archive digest, signature, revocation, dependencies, then transactionally
   installs.
+- A separately shipped external feed is published with
+  `scripts/publish-pack-feed.py --out <dir> --key <p256.pem>`; it writes `index.json`, a detached
+  `index.sig`, and one `<pack>.json` per entry. The feed is signed pack data, not a new package kind.
+  The publisher refuses external packs whose `storageKey` differs from their id.
 - Update/rollback retain the previous signed generation; rollback re-verifies signature and
   revocation.
 
@@ -917,10 +922,10 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G8 | One provider for all packs loses family on one exception | Medium | No | runtime | Per-pack provider/catch + diagnostic |
 | G9 | Duplicate game id static module vs pack silently shadows | Medium | Yes | `rook` composition | Composition-level conflict refusal |
 | G10 | No dynamic command bridge (`rl <game>`) | Feature | No | `rook` | Optional service bridge in parallel |
-| G11 | No pack logo asset pipeline (FetchArt is pixels only) | Low | No | runtime | Signed 32×32 sprite JSON v1; image helper later |
+| G11 | No pack logo asset pipeline (FetchArt is pixels only) | Low | No | runtime | Closed: signed `art` block carries a 32×32 PNG; the runtime caches it by digest |
 | G12 | No upstream sync/vendor tooling | Medium | No (closed) | family/tooling | Closed: `tools/Re.Tool.EcosystemSync` + committed snapshot/pins/state + `ecosystem-sync check` in the gate + `scripts/ecosystem-refresh.sh` |
-| G13 | No data-only package kind | Feature | No | `rook` | Deferred; one runtime module v1 |
-| G14 | Share/netplay registries are add-only; live add needs restart | Low | No | `rook` | Restart v1; provider seam later |
+| G13 | No data-only package kind | Feature | No | `rook` | Closed by decision: one signed runtime; a separately shipped feed is signed data, not a package kind |
+| G14 | Share/netplay registries are add-only; live add needs restart | Low | No | `rook` | Closed at registry level (`Remove`); a new module generation still needs the daemon swap/restart |
 | G15 | Loader removal trusts hash ledger; tampered record can list game files | High | Yes | family library | Allowlist-restricted removal + protected record |
 | G16 | Profile import file ownership not validated | Medium | No (import is local) | runtime/family | Validate paths/hashes/links/seals |
 | G17 | Pack runtime uses a different launcher data key/profile/loader document than the compiled module | High | Yes for migration/parity | runtime/family | Reuse `repo`/`valheim` keys and the same documents; add migration parity test |
@@ -929,22 +934,33 @@ Thunderstore → download; shared profile → adapter; user → consent.
 
 ### 14.1 Status in this slice
 
-- Closed at the library/runtime level: **G1** (exact loader allowlist and digest), **G2**
-  (manual redirects, pinned origins, caps, response/archive identity, SHA-256), **G15**
-  (allowlist-restricted removal), **G10** (dynamic command bridge).
-- Partial: **G4** (the embedded pack/index digest is covered by the module signature; a separate
-  signed pack index and v3 manifest are still required for packs shipped outside the module),
-  **G5** (module revocation is checked by the host; pack-level revocation for separately shipped
-  packs is still open), **G6** (`PathSafety` plus no-symlink direct writer; kernel seals still
-  required), **G9** (catalog/dynamic duplicate refusal; compiled-module vs pack composition check
-  still required), **G17** (`repo`/`valheim` keys and the same profile/loader documents; a
-  differential migration test is still required).
-- Closed in this slice: **G12** (the generator, the pinned snapshot, the loader pins and the
-  byte-for-byte `check` in `gate.sh`). The supply is 316 packs (314 generated, R.E.P.O. and
-  Valheim curated) and a 412-game catalog; a refresh is a reviewed diff, and every loader archive
-  is pinned by exact version and SHA-256.
-- Still blocking separately shipped effectful packs: the remaining parts of **G4**, **G5**, **G6**,
-  **G9** and **G17**. Embedded official packs are bound to the signed module index.
+- Closed at the library/runtime level: **G1** (exact loader allowlist, digest and staged commit),
+  **G2** (manual redirects, pinned origins, caps, response/archive identity, SHA-256), **G3**
+  (attachment policy refuses executables, loader cores and launcher control documents before an
+  adapter sees them), **G4** (signature version 3 binds the manifest declarations the loader acts
+  on and the file set is compared ordinally), **G5** (module revocation is loaded from the verified
+  cache before module admission; a separately shipped pack is checked against pack-level revocation
+  through the host admission port), **G6** (family writes use `ConfinedFileSet`; the configured root
+  is trusted, every segment below it is opened no-follow, and declared user-data roots are sealed),
+  **G7** (the install mapping is compiled per family; install rules are never a pack field), **G8**
+  (one failed pack produces a diagnostic card and the other packs keep their cards), **G9**
+  (static/provider collisions are recorded and a pack effect is refused when a compiled module owns
+  the same id), **G10** (dynamic command bridge), **G11** (a signed 32x32 PNG carried in the pack
+  and cached by digest), **G12** (the generator, pinned snapshot, loader pins and byte-for-byte
+  `check` in `gate.sh`), **G15** (allowlist-restricted removal), **G16** (portable recipe profile
+  archives validate paths, digests and package ownership before writing; the local library import
+  refuses relative, traversing, missing or link launch paths), and **G17** (the migration fixture
+  reads the old `repo`/`valheim` loader/profile documents at the same data key and profile paths).
+- Closed by decision, not by a new code path: **G13** (data-only package kind). The runtime stays one
+  signed `recipes` extension. A separately shipped feed is signed pack data under
+  `<data>/recipe-packs/` with a detached `index.sig`; it is not a new module/package kind and cannot
+  execute code. **G14** (live registries): share, netplay, party and server-browser registries now
+  support removal, but loading a new module generation still requires the daemon's generation swap;
+  a pack refresh is restart-scoped.
+- Still release-operations work, not a code gap: running `scripts/publish-pack-feed.py` and its
+  revocation snapshot from the signed release job (PR-6/PR-1), and the scheduled upstream drift
+  review (PR-3). Embedded official packs are bound to the signed module index and are usable without
+  an external feed.
 
 Family boundaries the generated catalog states explicitly instead of guessing: classic MelonLoader
 packages that need per-community install rules (`install-rules`), custom loader layouts outside

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Re.GameKit;
 
 namespace Re.Module.Recipes;
 
@@ -13,7 +14,7 @@ internal sealed record PackIndex
     public int Schema { get; init; }
     public IReadOnlyList<PackIndexEntry>? Packs { get; init; }
 
-    public IReadOnlyList<string> Validate()
+    public IReadOnlyList<string> Validate(bool requireFile = false)
     {
         var errors = new List<string>();
         if (Schema != SupportedSchema)
@@ -40,6 +41,12 @@ internal sealed record PackIndex
                 errors.Add($"pack index version '{entry.Version}' is not semantic version text");
             if (!IsSha256(entry.Sha256))
                 errors.Add($"pack index digest for '{entry.Id}' is not lowercase SHA-256");
+            if (requireFile
+                && (string.IsNullOrWhiteSpace(entry.File)
+                    || !PathSafety.TryFileStem(entry.File, 128, out _)))
+            {
+                errors.Add($"pack index file for '{entry.Id}' is not a safe basename");
+            }
             if (!seen.Add(entry.Id))
                 errors.Add($"pack index lists '{entry.Id}' more than once");
         }
@@ -57,6 +64,10 @@ internal sealed record PackIndexEntry
     public string Id { get; init; } = string.Empty;
     public string Version { get; init; } = string.Empty;
     public string Sha256 { get; init; } = string.Empty;
+
+    /// <summary>The pack document's basename for a separately shipped feed. Embedded packs are
+    /// resources and leave it empty.</summary>
+    public string? File { get; init; }
 }
 
 internal static class PackIndexJson

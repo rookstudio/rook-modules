@@ -45,6 +45,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             "recipe/recipe.profiles.create" => ProfilesCreate(invocation),
             "recipe/recipe.profiles.use" => ProfilesUse(invocation),
             "recipe/recipe.profiles.delete" => ProfilesDelete(invocation),
+            "recipe/recipe.profiles.export" => ProfilesExport(invocation),
+            "recipe/recipe.profiles.import" => await ProfilesImportAsync(invocation, ct).ConfigureAwait(false),
             "recipe/recipe.play" => await PlayAsync(invocation, ct).ConfigureAwait(false),
             _ => RecipeActionResult.Failed($"Unknown recipe command '{invocation.CommandId}'."),
         };
@@ -510,6 +512,132 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         }
     }
 
+    private object ProfilesExport(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (!Flag(invocation.Values, "allow-write"))
+            return RecipeActionResult.Failed("Exporting a profile needs --allow-write.");
+        var name = Text(invocation.Values, "name");
+        var file = Text(invocation.Values, "file");
+        if (string.IsNullOrWhiteSpace(name))
+            return RecipeActionResult.Failed("Name a profile.");
+        if (string.IsNullOrWhiteSpace(file))
+            return RecipeActionResult.Failed("Name a destination archive file.");
+        try
+        {
+            var context = runtime.InspectContext(pack);
+            var document = context.Profiles.Read(name);
+            var archive = RecipeProfileArchive.Capture(pack, name, document, context.Layout);
+            var target = Path.GetFullPath(file);
+            var directory = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+            AtomicFile.Write(
+                target,
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                    archive, RecipeProfileArchiveJson.Options));
+            return new RecipeProfileArchiveView(
+                true,
+                "exported",
+                name,
+                archive.Packages?.Count ?? 0,
+                archive.Files?.Count ?? 0,
+                target);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or UnauthorizedAccessException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private async Task<object> ProfilesImportAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal);
+        if (!Flag(invocation.Values, "allow-write"))
+            return RecipeActionResult.Failed("Importing a profile needs --allow-write.");
+        if (!Flag(invocation.Values, "yes"))
+            return RecipeActionResult.Failed("Importing a profile needs --yes.");
+        var file = Text(invocation.Values, "file");
+        if (string.IsNullOrWhiteSpace(file))
+            return RecipeActionResult.Failed("Name a source archive file.");
+        try
+        {
+            var bytes = File.ReadAllBytes(Path.GetFullPath(file));
+            if (bytes.LongLength > RecipeProfileArchive.MaximumTotalBytes * 2)
+            {
+                return RecipeActionResult.Failed(
+                    "The archive is larger than the portable profile limit.");
+            }
+            var archive = System.Text.Json.JsonSerializer.Deserialize<RecipeProfileArchive>(
+                bytes, RecipeProfileArchiveJson.Options)
+                ?? throw new InvalidDataException("The profile archive is empty.");
+            var requestedName = Text(invocation.Values, "name");
+            var name = string.IsNullOrWhiteSpace(requestedName) ? archive.Name : requestedName;
+            var errors = archive.Validate(pack.Id, pack.Family, name);
+            if (errors.Count > 0)
+                return RecipeActionResult.Failed(string.Join("; ", errors));
+
+            var context = runtime.InspectContext(pack);
+            var profiles = context.Profiles;
+            var existing = profiles.List().FirstOrDefault(profile => string.Equals(
+                profile.Name, name, StringComparison.Ordinal));
+            if (existing is not null)
+            {
+                if (!Flag(invocation.Values, "replace"))
+                {
+                    return RecipeActionResult.Failed(
+                        $"Profile '{name}' already exists. Re-run with --replace to replace it.");
+                }
+                if (existing.Active)
+                {
+                    return RecipeActionResult.Failed(
+                        $"Profile '{name}' is active. Switch to another profile before replacing it.");
+                }
+                profiles.Delete(name);
+            }
+
+            profiles.Create(name);
+            var decoded = archive.DecodeFiles();
+            var writes = decoded
+                .Select(file => new ProfileFileWrite(
+                    $"profiles/{name}/{file.Key}", file.Value))
+                .ToList();
+            var document = new ProfileDocument(archive.Packages!) { Name = name };
+            writes.Add(new ProfileFileWrite(
+                $"profiles/{name}/profile.json",
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                    document, AtomicFile.JsonOptions)));
+            await profiles.ApplyAsync(new ProfileChange(name, writes, []), ct)
+                .ConfigureAwait(false);
+            return new RecipeProfileArchiveView(
+                true,
+                "imported",
+                name,
+                archive.Packages?.Count ?? 0,
+                archive.Files?.Count ?? 0,
+                Path.GetFullPath(file));
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or UnauthorizedAccessException
+            or System.Text.Json.JsonException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
     private async Task<object> PlayAsync(
         DynamicCommandInvocation invocation,
         CancellationToken ct)
@@ -565,6 +693,9 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             };
             foreach (var argument in plan.Arguments)
                 start.ArgumentList.Add(argument);
+            start.Environment.Clear();
+            foreach (var (key, value) in RecipeRuntime.SafeEnvironment())
+                start.Environment[key] = value;
             foreach (var (key, value) in plan.Environment)
                 start.Environment[key] = value;
             try
@@ -739,6 +870,20 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("name", "Profile name", dependencies: ["id"]),
             FlagDecl("yes", "Confirm the deletion", ParamEffect.Delete)),
+        Decl("recipe/recipe.profiles.export", "Export one profile with its owned bytes",
+            "recipe.profile-archive@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("name", "Profile name", dependencies: ["id"]),
+            Arg("file", "Destination .rlprofile file"),
+            FlagDecl("allow-write", "Allow writing the archive file")),
+        Decl("recipe/recipe.profiles.import", "Import one profile archive",
+            "recipe.profile-archive@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("file", "Source .rlprofile file"),
+            OptionDecl("name", "Target profile name; defaults to the archive name"),
+            FlagDecl("allow-write", "Allow creating profile files"),
+            FlagDecl("replace", "Replace an existing profile"),
+            FlagDecl("yes", "Confirm the import", ParamEffect.Write)),
         Decl("recipe/recipe.play", "Preview or start a game", "recipe.play@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             FlagDecl("allow-launch", "Ask Steam to start the game"),

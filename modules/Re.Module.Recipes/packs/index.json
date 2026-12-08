@@ -1099,7 +1099,7 @@
     {
       "id": "repo",
       "version": "1.0.0",
-      "sha256": "7127c87c3704161ecd30c1302ccf8bab05c242937d4e36279cd628c88238f247"
+      "sha256": "ec05e0b39794212ee36cfe40ecafc0898c160ea304a589e268d6e9810b88dee6"
     },
     {
       "id": "return-from-core",
@@ -1464,7 +1464,7 @@
     {
       "id": "valheim",
       "version": "1.0.0",
-      "sha256": "662f6b7b9c8defe508bbf31acb37f2c33713e855fb4d0e0d0a9b62c95790e02f"
+      "sha256": "335e22133388dfaac1a06d95ba613288cb7a41124329ac92aa325956c0b2fc15"
     },
     {
       "id": "vampire-crawlers",
