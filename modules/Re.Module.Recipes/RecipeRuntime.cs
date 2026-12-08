@@ -189,6 +189,67 @@ internal sealed class RecipeRuntime
         return ProcessProbe.IsRunning(_processes, pack.Game.ProcessNames);
     }
 
+    /// <summary>The only Wine-prefix mutation a BepInEx proxy needs under Proton. It is a no-op
+    /// for native Linux launches and for loaders that do not use <c>winhttp.dll</c>.</summary>
+    public WineDllOverrideResult? EnsureWineRuntime(GamePack pack, RecipePackStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(status);
+        if (!OperatingSystem.IsLinux()
+            || status.App is not { } app
+            || !string.Equals(pack.Launch.Default, "steam-handoff", StringComparison.Ordinal)
+            || !pack.Loader.TopLevelFiles.Contains("winhttp.dll", StringComparer.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var prefix = Path.Combine(
+            app.LibraryRoot,
+            "steamapps",
+            "compatdata",
+            app.AppId.ToString(CultureInfo.InvariantCulture),
+            "pfx");
+        try
+        {
+            return WineDllOverrides.Ensure(prefix, "winhttp", "native,builtin");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new WineDllOverrideResult(
+                false, false, $"Could not prepare the Wine prefix: {exception.Message}");
+        }
+    }
+
+    /// <summary>Removes only the override this launcher recorded; a manual value is left alone.</summary>
+    public WineDllOverrideResult? RemoveWineRuntime(GamePack pack, RecipePackStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(status);
+        if (!OperatingSystem.IsLinux()
+            || status.App is not { } app
+            || !string.Equals(pack.Launch.Default, "steam-handoff", StringComparison.Ordinal)
+            || !pack.Loader.TopLevelFiles.Contains("winhttp.dll", StringComparer.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var prefix = Path.Combine(
+            app.LibraryRoot,
+            "steamapps",
+            "compatdata",
+            app.AppId.ToString(CultureInfo.InvariantCulture),
+            "pfx");
+        try
+        {
+            return WineDllOverrides.Remove(prefix, "winhttp");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new WineDllOverrideResult(
+                false, false, $"Could not clean the Wine prefix: {exception.Message}");
+        }
+    }
+
     public string LayoutRoot(GamePack pack) =>
         Path.Combine(_paths.Data, pack.Game.StorageKey);
 
@@ -428,13 +489,16 @@ internal sealed class RecipeRuntime
         var loader = Loader(pack, layout);
         var result = await loader.InstallAsync(download.Bytes, package.Version, force, ct)
             .ConfigureAwait(false);
+        var warnings = new List<string>(result.Warnings);
+        if (EnsureWineRuntime(pack, status) is { } wine && (!wine.Succeeded || wine.Changed))
+            warnings.Add("Wine runtime: " + wine.Detail);
         return new RecipeInstallResult(
             true,
             false,
             result.AlreadyInstalled
                 ? "The loader was already installed."
                 : $"Installed the loader ({result.Written} file(s), {result.Removed} removed).",
-            result.Warnings,
+            warnings,
             result.State.Version);
     }
 
@@ -457,11 +521,14 @@ internal sealed class RecipeRuntime
         var layout = Layout(pack, status.App);
         var loader = Loader(pack, layout);
         var result = await loader.RemoveAsync(ct).ConfigureAwait(false);
+        var warnings = new List<string>(result.Warnings);
+        if (RemoveWineRuntime(pack, status) is { } wine && (!wine.Succeeded || wine.Changed))
+            warnings.Add("Wine runtime: " + wine.Detail);
         return new RecipeInstallResult(
             true,
             false,
             $"Removed {result.Deleted} loader file(s).",
-            result.Warnings,
+            warnings,
             null);
     }
 

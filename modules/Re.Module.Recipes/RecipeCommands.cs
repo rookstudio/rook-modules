@@ -288,6 +288,9 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 owners[file.Path] = package.Key;
 
         var warnings = new List<string>(resolution.Warnings);
+        if (runtime.EnsureWineRuntime(pack, status) is { } wine
+            && (!wine.Succeeded || wine.Changed))
+            warnings.Add("Wine runtime: " + wine.Detail);
         var prepared = new List<(ThunderstorePackageVersion Version, IReadOnlyList<PackageFile> Files)>();
         foreach (var version in resolution.Versions)
         {
