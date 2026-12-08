@@ -189,6 +189,39 @@ internal sealed class RecipeRuntime
         return ProcessProbe.IsRunning(_processes, pack.Game.ProcessNames);
     }
 
+    /// <summary>Loader archives can arrive without Unix execute bits. A direct-script game
+    /// needs its declared script executable; the owner already has read access.</summary>
+    public static string? MakeLaunchScriptExecutable(GamePack pack, RecipePackStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(status);
+        if (OperatingSystem.IsWindows()
+            || string.IsNullOrWhiteSpace(pack.Launch.Script)
+            || string.IsNullOrWhiteSpace(status.GameDirectory))
+        {
+            return null;
+        }
+
+        var script = Path.Combine(status.GameDirectory, pack.Launch.Script);
+        if (!File.Exists(script))
+            return script;
+        try
+        {
+            var mode = File.GetUnixFileMode(script);
+            File.SetUnixFileMode(script, mode
+                | UnixFileMode.UserExecute
+                | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherExecute);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or PlatformNotSupportedException)
+        {
+            return script;
+        }
+    }
+
     /// <summary>The only Wine-prefix mutation a BepInEx proxy needs under Proton. It is a no-op
     /// for native Linux launches and for loaders that do not use <c>winhttp.dll</c>.</summary>
     public WineDllOverrideResult? EnsureWineRuntime(GamePack pack, RecipePackStatus status)
@@ -490,6 +523,8 @@ internal sealed class RecipeRuntime
         var result = await loader.InstallAsync(download.Bytes, package.Version, force, ct)
             .ConfigureAwait(false);
         var warnings = new List<string>(result.Warnings);
+        if (MakeLaunchScriptExecutable(pack, status) is { } scriptError)
+            warnings.Add($"Could not make '{pack.Launch.Script}' executable: {scriptError}");
         if (EnsureWineRuntime(pack, status) is { } wine && (!wine.Succeeded || wine.Changed))
             warnings.Add("Wine runtime: " + wine.Detail);
         return new RecipeInstallResult(

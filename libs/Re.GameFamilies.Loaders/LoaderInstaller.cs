@@ -99,6 +99,10 @@ public sealed class LoaderInstaller
         {
             foreach (var file in manifest.Files ?? [])
             {
+                // BepInEx rewrites its config on first launch; it is user state, not loader
+                // integrity. An old manifest may still carry it.
+                if (string.Equals(file.Path, ManagedConfigPath, StringComparison.Ordinal))
+                    continue;
                 if (!_allowed.ContainsKey(file.Path))
                 {
                     tampered.Add(file.Path);
@@ -118,6 +122,7 @@ public sealed class LoaderInstaller
 
             var managed = (manifest.Files ?? [])
                 .Select(file => file.Path)
+                .Append(ManagedConfigPath)
                 .ToHashSet(StringComparer.Ordinal);
             extra = UnknownFiles(game, managed)
                 .Where(relative => !IsUnderLink(game, relative)
@@ -283,6 +288,7 @@ public sealed class LoaderInstaller
             .Select(file => _allowed.TryGetValue(file.Path, out var canonical)
                 ? canonical
                 : file.Path)
+            .Append(ManagedConfigPath)
             .ToHashSet(StringComparer.Ordinal);
         var unknown = UnknownFiles(game, managed);
         if (unknown.Count > 0 && !force)
@@ -296,8 +302,11 @@ public sealed class LoaderInstaller
         var deletions = new List<LoaderFile>();
         foreach (var file in previousFiles)
         {
-            if (file is null || files.ContainsKey(file.Path))
+            if (file is null || files.ContainsKey(file.Path)
+                || string.Equals(file.Path, ManagedConfigPath, StringComparison.Ordinal))
+            {
                 continue;
+            }
             if (!_allowed.ContainsKey(file.Path))
             {
                 warnings.Add(
@@ -657,6 +666,8 @@ public sealed class LoaderInstaller
         else
             File.Delete(path);
     }
+
+    private string ManagedConfigPath => Normalize(_options.ConfigRelativePath);
 
     private void ValidateConfiguration()
     {

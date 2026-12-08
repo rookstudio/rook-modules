@@ -682,6 +682,12 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             }
             if (runtime.EffectfulRefusal(pack) is { } refusal)
                 return RecipeActionResult.Failed(refusal);
+            if (plan.Mode == "direct-script"
+                && RecipeRuntime.MakeLaunchScriptExecutable(pack, status) is { } scriptError)
+            {
+                return RecipeActionResult.Failed(
+                    $"Could not make the launch script executable: {scriptError}");
+            }
             if (!IsRegularFile(plan.Program)
                 || plan.Mode == "direct-script"
                 && !IsRegularFile(Path.Combine(status.GameDirectory!, plan.Arguments[0])))

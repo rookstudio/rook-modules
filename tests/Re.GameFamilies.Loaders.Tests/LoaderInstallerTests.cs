@@ -32,7 +32,7 @@ public sealed class LoaderInstallerTests
         Assert.Equal(0, result.Removed);
         Assert.False(result.AlreadyInstalled);
         Assert.True(result.State.Installed);
-        Assert.Equal(6, result.State.FileCount);
+        Assert.Equal(Allowed.Length, result.State.FileCount);
         Assert.Equal("1.0.0", result.State.Version);
         foreach (var relative in Allowed)
             Assert.True(File.Exists(Path.Combine(fixture.Game, relative)), relative);
@@ -41,6 +41,25 @@ public sealed class LoaderInstallerTests
         Assert.NotNull(manifest);
         Assert.Equal(Allowed.Length, manifest.Files.Count);
         Assert.All(manifest.Files, file => Assert.Equal(64, file.Sha256.Length));
+    }
+
+    [Fact]
+    public void Inspect_accepts_a_config_rewritten_by_the_loader()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: null);
+        fixture.Loader.InstallAsync(zip, "1.0.0", force: false, default)
+            .GetAwaiter()
+            .GetResult();
+
+        File.WriteAllText(
+            Path.Combine(fixture.Game, "BepInEx", "config", "BepInEx.cfg"),
+            "rewritten by BepInEx");
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.True(state.Installed, state.Detail);
+        Assert.Empty(state.TamperedFiles);
     }
 
     [Fact]
