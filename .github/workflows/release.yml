@@ -29,8 +29,8 @@ jobs:
       RookRoot: ${{ github.workspace }}/rook
       CoreRoot: ${{ github.workspace }}/rook-core
       RespectRoot: ${{ github.workspace }}/respect
-      ReLibAuthMicrosoftRoot: ${{ github.workspace }}/libs/relib
-      ReLibAuthElyByRoot: ${{ github.workspace }}/libs/relib
+      ReLibAuthMicrosoftRoot: ${{ github.workspace }}/libs/ReLib
+      ReLibAuthElyByRoot: ${{ github.workspace }}/libs/ReLib
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: rookstudio/ReLib
-          path: libs/relib
+          path: libs/ReLib
           ref: 643d04708804bd42cef5cb8a961ea88fbe0c8fb8
 
       - uses: actions/setup-dotnet@v4
