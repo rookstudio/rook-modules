@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "packs": [
+    {
+      "id": "repo",
+      "version": "1.0.0",
+      "sha256": "7127c87c3704161ecd30c1302ccf8bab05c242937d4e36279cd628c88238f247"
+    },
+    {
+      "id": "valheim",
+      "version": "1.0.0",
+      "sha256": "662f6b7b9c8defe508bbf31acb37f2c33713e855fb4d0e0d0a9b62c95790e02f"
+    }
+  ]
+}

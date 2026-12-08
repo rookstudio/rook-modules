@@ -56,7 +56,7 @@ public sealed class RecipeModuleTests
     }
 
     [Fact]
-    public async Task EffectfulLoaderCommandRefusesWithoutTheDevelopmentGate()
+    public async Task EffectfulLoaderCommandRefusesWhenEffectsAreOptedOut()
     {
         var root = Path.Combine(
             Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
@@ -99,7 +99,7 @@ public sealed class RecipeModuleTests
     }
 
     [Fact]
-    public async Task ProfileWritesAreRefusedWithoutTheEffectsGate()
+    public async Task ProfileWritesAreRefusedWhenEffectsAreOptedOut()
     {
         var root = Path.Combine(
             Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
@@ -144,7 +144,7 @@ public sealed class RecipeModuleTests
     }
 
     [Fact]
-    public async Task ValheimIsEffectfulAndCanCreateAProfileWhenTheGateIsOn()
+    public async Task ValheimIsEffectfulAndCanCreateAProfileByDefault()
     {
         var root = Path.Combine(
             Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
@@ -167,7 +167,6 @@ public sealed class RecipeModuleTests
                     Services = services,
                     Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
                     {
-                        ["RL_RECIPE_EFFECTS"] = "1",
                         ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
                     },
                     Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],

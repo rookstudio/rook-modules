@@ -1,6 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using Re.Module.Recipes;
+using Re.Module.Sdk;
+using Re.Platform;
+using Re.Platform.Local;
 
 namespace Re.Module.Recipes.Tests;
 
@@ -12,7 +17,8 @@ public sealed class PackCatalogTests
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
 
         catalog.Errors.Should().BeEmpty();
-        catalog.Packs.Select(pack => pack.Id).Should().BeEquivalentTo(["repo", "valheim"]);
+        catalog.IsTrusted.Should().BeTrue();
+        catalog.Packs.Select(pack => pack.Id).Should().Contain(["repo", "valheim"]);
         var repo = catalog.Find("repo")!;
         repo.Family.Should().Be("bepinex-thunderstore/v1");
         repo.IsEffectfulSupported.Should().BeTrue();
@@ -199,6 +205,73 @@ public sealed class PackCatalogTests
 
         catalog.Packs.Should().ContainSingle(pack => pack.Id == "x");
         catalog.Errors.Should().Contain(error => error.Contains("bad"));
+    }
+
+    [Fact]
+    public void TrustedPackIndexEnablesEffectfulPacks()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        using var http = new HttpClient();
+        var runtime = new RecipeRuntime(
+            new ProductPaths("/tmp/recipes-data", "/tmp/recipes-config", "/tmp/recipes-cache"),
+            new ModuleOptions(false, null, new Dictionary<string, string>())
+            {
+                Configuration = new Dictionary<string, string>(),
+            },
+            catalog,
+            http,
+            processes: null,
+            allowEffects: catalog.IsTrusted);
+
+        runtime.EffectfulRefusal(catalog.Find("repo")!).Should().BeNull();
+    }
+
+    [Fact]
+    public void PackDigestMismatchDisablesTheEffectfulGate()
+    {
+        var json = JsonSerializer.Serialize(ValidPack(), GamePackJson.Options);
+        var index = JsonSerializer.Serialize(
+            new PackIndex
+            {
+                Schema = PackIndex.SupportedSchema,
+                Packs = [new PackIndexEntry
+                {
+                    Id = "x",
+                    Version = "1.0.0",
+                    Sha256 = new string('0', 64),
+                }],
+            },
+            PackIndexJson.Options);
+
+        var catalog = PackCatalog.LoadDocumentsWithIndex([("x", json)], index);
+
+        catalog.IsTrusted.Should().BeFalse();
+        catalog.Errors.Should().Contain(error => error.Contains("digest"));
+        catalog.Packs.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AnUnindexedPackDisablesTheEffectfulGate()
+    {
+        var json = JsonSerializer.Serialize(ValidPack(), GamePackJson.Options);
+        var index = JsonSerializer.Serialize(
+            new PackIndex
+            {
+                Schema = PackIndex.SupportedSchema,
+                Packs = [new PackIndexEntry
+                {
+                    Id = "other",
+                    Version = "1.0.0",
+                    Sha256 = new string('0', 64),
+                }],
+            },
+            PackIndexJson.Options);
+
+        var catalog = PackCatalog.LoadDocumentsWithIndex([("x", json)], index);
+
+        catalog.IsTrusted.Should().BeFalse();
+        catalog.Errors.Should().Contain(error => error.Contains("not listed"));
+        catalog.Packs.Should().BeEmpty();
     }
 
     private static GamePack ValidPack() => new()

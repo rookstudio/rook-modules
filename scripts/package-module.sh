@@ -199,6 +199,16 @@ pack() {
   i=$(index_of "$id")
   project=${module_projects[$i]}
   version=${module_versions[$i]}
+  if [ "$id" = recipes ]; then
+    command -v python3 >/dev/null || {
+      printf 'package-module: python3 is required to verify the pack index\n' >&2
+      exit 1
+    }
+    python3 scripts/build-pack-index.py --check || {
+      printf 'package-module: pack index is stale\n' >&2
+      exit 1
+    }
+  fi
   local publish_args=(
     --configuration Release
     --self-contained false

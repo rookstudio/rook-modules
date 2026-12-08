@@ -31,14 +31,16 @@ public sealed class RecipesModule : ILauncherModule
         var http = services.Require<HttpClient>();
         var processes = services.Find<IProcessQuery>();
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var allowEffects = catalog.IsTrusted
+            && !string.Equals(
+                options.Setting("RL_RECIPE_EFFECTS"), "0", StringComparison.Ordinal);
         var runtime = new RecipeRuntime(
             paths,
             options,
             catalog,
             http,
             processes,
-            allowEffects: string.Equals(
-                options.Setting("RL_RECIPE_EFFECTS"), "1", StringComparison.Ordinal));
+            allowEffects);
 
         var source = new RecipeCommandSource(runtime);
         if (services.Find<DynamicCommandSourceRegistry>() is { } sources)

@@ -38,7 +38,7 @@ Severity is about shipping effectful game packs, not about the launcher starting
 
 | ID | Gap | Severity | Owner | Exit criterion |
 |---|---|---|---|---|
-| PR-1 | Pack provenance is not independently signed. The recipes module is signed, but a pack JSON is not bound by a signed pack index; revocation is not checked when a pack is loaded. | High | rook-modules, rook | A signed pack index with a pack digest and revocation state is verified before any effectful pack is admitted. `RL_RECIPE_EFFECTS` can then be removed as the only gate. |
+| PR-1 | Embedded official packs are bound to `packs/index.json`; both are covered by the module signature. Separately shipped packs still lack an independently signed pack index and pack-level revocation at load. | High | rook-modules, rook | A signed pack index anchored outside the module and revocation state are verified before any separately shipped effectful pack is admitted. Embedded packs keep the current signed-index path. |
 | PR-2 | Filesystem containment is lexical plus no-symlink writers, not a kernel-enforced no-follow/seal model. Direct writes can still race a symlink replacement. | High | rook, family library | Every effectful write goes through a no-follow staging primitive; seals are applied before the final rename; adversarial symlink/TOCTOU tests pass on Linux and Windows. |
 | PR-3 | The pack downloader has pinned origins and archive identity checks, but no signed upstream manifest and no drift detector against a Thunderstore ecosystem snapshot. | High | family library, tooling | A pinned ecosystem snapshot and a CI drift check fail closed when upstream package metadata changes outside an approved refresh. |
 | PR-4 | Pack/profile migration parity is incomplete. The old compiled `repo`/`valheim` modules are gone, but the migration test that compares their keys, loader documents and profile layout has not been completed. | High | recipes, family library | A fixture from the old documents migrates to the same IDs, paths, enabled-mod set and loader state; duplicate game IDs are refused at composition. |
@@ -58,6 +58,9 @@ Done:
 - `recipes` is the only official module for the BepInEx + Thunderstore family; R.E.P.O. and Valheim
   are data packs, not compiled modules.
 - Direct and direct-script launch are closed pack primitives; Steam handoff remains available.
+- Embedded official packs are bound to `packs/index.json` and the module signature; the index is
+  checked in the gate and packaging refuses a stale index. Effectful commands are enabled for the
+  matching signed build, with `RL_RECIPE_EFFECTS=0` as a read-only opt-out.
 - Loader installation is staged, hashed, journaled, recoverable and reports missing/tampered/extra
   files.
 - Dynamic command sources have a command-root namespace and are removed when their generation
@@ -73,8 +76,9 @@ Close PR-1, PR-2, PR-3, PR-4 and PR-8. The pack runtime must not write or launch
 
 Acceptance:
 
-- A tampered pack JSON, a missing pack digest, a revoked pack and an unlisted loader file are each
-  refused before any game-tree write.
+- A tampered embedded pack, a stale index, a revoked module and an unlisted loader file are each
+  refused before any game-tree write; a separately shipped pack is refused until its own signed
+  index/revocation path exists.
 - A symlink swap between staging and commit is refused; the game tree is unchanged.
 - R.E.P.O. and Valheim pass the same status, loader install/remove, profile create/use, mods
   install/remove and launch matrix from the fixture.
@@ -127,7 +131,7 @@ Verification must use the embedded anchors, not a development key override:
 ```bash
 rl module registry verify --registry rook-registry/index.json
 RL_MODULE_TRUST_MODE=pinned rl module verify \
-  rook-registry/registries/recipes/packages/recipes-1.0.0.tar.gz
+  rook-registry/registries/recipes/packages/recipes-1.0.1.tar.gz
 RL_MODULE_TRUST_MODE=pinned rl --help   # bundled accounts/sharing must be `signed`
 ```
 

@@ -80,15 +80,16 @@ internal sealed class RecipeRuntime
     public IReadOnlyList<GamePack> Packs => Catalog.Packs;
 
     /// <summary>Returns why this pack may not mutate local state, or null when effects are
-    /// allowed. Both the development gate and the pack's own effectful-family declaration are
-    /// checked so a read-only pack cannot silently install or delete files.</summary>
+    /// allowed. Both the embedded index trust and the pack's own effectful-family declaration
+    /// are checked so a read-only or mismatched build cannot silently install or delete files.</summary>
     public string? EffectfulRefusal(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
         if (!AllowEffects)
         {
-            return "Effectful recipes are disabled. Set RL_RECIPE_EFFECTS=1 for a development "
-                + "composition; the signed effect pack gate is not shipped yet.";
+            return "Effectful recipes are disabled because the embedded pack index is missing, "
+                + "stale or does not match this signed module. Repair or reinstall the recipes "
+                + "module; set RL_RECIPE_EFFECTS=0 to opt out explicitly.";
         }
         if (!pack.IsEffectfulSupported)
         {

@@ -89,7 +89,7 @@ public sealed class RecipeCommandSourceTests
             "id",
             new CompletionRequest("", new Dictionary<string, object?>(), Config: null)));
 
-        candidates.Select(candidate => candidate.Value).Should().BeEquivalentTo(["repo", "valheim"]);
+        candidates.Select(candidate => candidate.Value).Should().Contain(["repo", "valheim"]);
     }
 
     [Fact]

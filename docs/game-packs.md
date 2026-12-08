@@ -1,9 +1,10 @@
 # Game packs: specification and direction
 
-Status: **implemented foundation, effectful shipping gated**. This document is the design contract
-for data-driven game support (“game packs”). The shared libraries, dynamic command bridge and
-read-only pack runtime exist; loader/profile/mod/play code is present behind
-`RL_RECIPE_EFFECTS=1` and is not a shipping default until the trust-anchor work below lands.
+Status: **implemented foundation, embedded effectful packs enabled**. This document is the design
+contract for data-driven game support (“game packs”). The shared libraries, dynamic command bridge,
+read-only runtime and embedded official packs exist; loader/profile/mod/play writes are enabled only
+when the signed embedded digest index matches every pack. Separately shipped packs still need the
+trust-anchor work below.
 
 Audience: launcher platform, `rook-games`, `rook-modules`, security review, release engineering.
 
@@ -71,9 +72,11 @@ The first implementation slice is in this repository:
 - `rook-core`/`rook` — `IDynamicCommandSource` and the Respect command bridge.
 - Packs: `modules/Re.Module.Recipes/packs/repo.json` and `valheim.json`.
 
-Effectful operations (loader install/remove, profile writes, package installs, Steam handoff) require
-`RL_RECIPE_EFFECTS=1`. The default is read-only. Do not remove that gate until §12/§13's remaining
-trust-anchor items are closed.
+Effectful operations (loader install/remove, profile writes, package installs, Steam handoff) are
+enabled only when the signed embedded `packs/index.json` matches every pack's id, version and
+SHA-256. The index and packs are covered by the module manifest signature. `RL_RECIPE_EFFECTS=0` is
+an explicit read-only opt-out; separately shipped or remote packs still need a signed pack index
+anchored outside the module and revocation admission.
 
 ---
 
@@ -871,16 +874,20 @@ Thunderstore → download; shared profile → adapter; user → consent.
 - Closed at the library/runtime level: **G1** (exact loader allowlist and digest), **G2**
   (manual redirects, pinned origins, caps, response/archive identity, SHA-256), **G15**
   (allowlist-restricted removal), **G10** (dynamic command bridge).
-- Partial: **G6** (`PathSafety` plus no-symlink direct writer; kernel seals still required),
-  **G9** (catalog/dynamic duplicate refusal; compiled-module vs pack composition check still
-  required), **G17** (`repo`/`valheim` keys and the same profile/loader documents; a differential
-  migration test is still required).
-- Still blocking effectful shipping: **G4** (v3/signed index), **G5** (revocation at load), **G12**
-  (upstream sync tool), and the remaining parts of G6/G9/G17.
-- `RL_RECIPE_EFFECTS=1` is a development gate, not a substitute for the closed trust anchor.
+- Partial: **G4** (the embedded pack/index digest is covered by the module signature; a separate
+  signed pack index and v3 manifest are still required for packs shipped outside the module),
+  **G5** (module revocation is checked by the host; pack-level revocation for separately shipped
+  packs is still open), **G6** (`PathSafety` plus no-symlink direct writer; kernel seals still
+  required), **G9** (catalog/dynamic duplicate refusal; compiled-module vs pack composition check
+  still required), **G17** (`repo`/`valheim` keys and the same profile/loader documents; a
+  differential migration test is still required).
+- Still blocking separately shipped effectful packs: the remaining parts of **G4**, **G5**, **G6**,
+  **G9**, **G12** and **G17**. Embedded official packs are bound to the signed module index.
+- `RL_RECIPE_EFFECTS=0` is an explicit read-only opt-out; it is no longer required to enable
+  effectful operations for the embedded official packs.
 - Production signing, custody and the cross-repository release gaps are tracked in
   [production-roadmap.md](production-roadmap.md). The central packages, registries and revocation
-  document are signed; the pack-level provenance/revocation gate is still open.
+  document are signed; the separately shipped pack provenance/revocation gate is still open.
 
 ---
 

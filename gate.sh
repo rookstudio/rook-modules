@@ -34,6 +34,10 @@ command -v jq >/dev/null || fail 'jq is required to validate module manifests'
 step 'build (Release, warnings are errors)'
 dotnet build "$SOLUTION" --configuration Release --nologo -warnaserror || fail 'build'
 
+step 'pack index'
+command -v python3 >/dev/null || fail 'python3 is required to verify the pack index'
+./scripts/build-pack-index.py --check || fail 'pack index is stale'
+
 step 'test'
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT

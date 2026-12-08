@@ -21,9 +21,10 @@ rl recipe profiles delete PACK NAME --yes
 rl recipe play PACK --allow-launch [--args "..."]
 ```
 
-The default is read-only. Loader install/remove, profile writes, package installs and Steam handoff
-require `RL_RECIPE_EFFECTS=1`; that is a development gate, not a shipped trust decision. The
-security prerequisites and the remaining gaps are in
+The default is effectful only when the embedded digest index matches every pack. The index and
+the packs are covered by the signed module manifest, so an effectful pack is admitted only from a
+verified module build; `RL_RECIPE_EFFECTS=0` is an explicit read-only opt-out. The security
+prerequisites and the remaining gaps are in
 [docs/game-packs.md](../../docs/game-packs.md).
 
 Bundled packs live in `packs/`; they are embedded in the module assembly and covered by the module

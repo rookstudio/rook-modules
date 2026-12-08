@@ -195,7 +195,7 @@ internal sealed record GamePack
         && !value.Any(char.IsControl)
         && string.Equals(value, value.Trim(), StringComparison.Ordinal);
 
-    private static bool IsVersion(string value) =>
+    internal static bool IsVersion(string value) =>
         Regex.IsMatch(value, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$");
 }
 

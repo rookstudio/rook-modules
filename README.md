@@ -15,9 +15,9 @@ and optional Discord Rich Presence:
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `recipes` — data-driven game packs for closed families of similar games (BepInEx +
   Thunderstore first). One extension loads signed packs and contributes live cards and
-  `rl recipe ...` commands. The default is read-only; `RL_RECIPE_EFFECTS=1` enables the
-  development effect path. The design and gap register are in
-  [docs/game-packs.md](docs/game-packs.md).
+  `rl recipe ...` commands. Effectful operations are enabled only for a signed module whose
+  embedded pack digest index matches every pack; `RL_RECIPE_EFFECTS=0` is a read-only opt-out.
+  The design and gap register are in [docs/game-packs.md](docs/game-packs.md).
 - `library` — a local game library with catalogue metadata, categories, multiple launch profiles,
   recipes for native games, Wine/Proton prefixes, emulator frontends and wrapper commands, plus
   read-only imports from Lutris, Steam, Heroic, GOG, Bottles and RetroArch and a managed artwork
@@ -65,11 +65,12 @@ rl recipe packs list
 rl recipe status repo
 ```
 
-A local build can be installed from `artifacts/modules/recipes-1.0.0.tar.gz` after signing it.
+A local build can be installed from `artifacts/modules/recipes-1.0.1.tar.gz` after signing it.
 `RL_REQUIRE_SIGNED_MODULES=1 scripts/package-module.sh recipes` refuses to produce a release archive
-without `RL_MODULE_SIGNING_KEY`. `RL_RECIPE_EFFECTS=1` is still required before loader/profile/mod/play
-commands may write or launch; signed pack-index and revocation admission remain a later release
-gate. Valheim and R.E.P.O. share the same recipe runtime; either can launch directly or through
+without `RL_MODULE_SIGNING_KEY`. Effectful loader/profile/mod/play commands are enabled for the
+embedded official packs only when the signed digest index matches every pack; `RL_RECIPE_EFFECTS=0`
+is an explicit read-only opt-out. Separately shipped packs still need a signed index and revocation
+admission. Valheim and R.E.P.O. share the same recipe runtime; either can launch directly or through
 Steam handoff when its pack declares the mode.
 
 The `discord` module publishes the active game from the platform play ledger. It ships with Rook's
