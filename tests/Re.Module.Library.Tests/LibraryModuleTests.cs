@@ -473,6 +473,9 @@ public sealed class LibraryModuleTests
         var config = Path.Combine(root, "config", "lutris");
         Directory.CreateDirectory(data);
         Directory.CreateDirectory(Path.Combine(config, "games"));
+        var executable = Path.Combine(root, "true.sh");
+        File.WriteAllText(executable, "#!/bin/sh\n");
+        MakeExecutable(executable);
         var icon = Path.Combine(root, "icon.png");
         File.WriteAllBytes(icon, TinyPng());
         var configPath = Path.Combine(config, "games", "skyrim-1.yml");
@@ -480,7 +483,7 @@ public sealed class LibraryModuleTests
             configPath,
             """
             game:
-              exe: /bin/true
+              exe: EXECUTABLE
               args: --foo
               working_dir: /tmp
               icon: PLACEHOLDER
@@ -488,9 +491,9 @@ public sealed class LibraryModuleTests
               - RPG
               launch_configs:
               - args: --editor
-                exe: /bin/false
+                exe: EXECUTABLE
               - args: --mission
-                exe: /bin/false
+                exe: EXECUTABLE
             system:
               prefix: /tmp/prefix
               env:
@@ -499,7 +502,8 @@ public sealed class LibraryModuleTests
               arch: win64
               overrides:
                 d3d11: n
-            """.Replace("PLACEHOLDER", icon, StringComparison.Ordinal));
+            """.Replace("EXECUTABLE", executable, StringComparison.Ordinal)
+                .Replace("PLACEHOLDER", icon, StringComparison.Ordinal));
         CreateLutrisDatabase(Path.Combine(data, "pga.db"), "skyrim-1");
 
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -529,7 +533,7 @@ public sealed class LibraryModuleTests
         statusPayload.GetProperty("name").GetString().Should().Be("Skyrim");
         statusPayload.GetProperty("runner").GetString().Should().Be("wine");
         statusPayload.GetProperty("runnerKind").GetString().Should().Be("wine");
-        statusPayload.GetProperty("command").GetString().Should().Be("wine /bin/true --foo");
+        statusPayload.GetProperty("command").GetString().Should().Be("wine " + executable + " --foo");
         statusPayload.GetProperty("logoPath").GetString().Should().Be(icon);
         statusPayload.GetProperty("profiles").GetArrayLength().Should().Be(3);
         statusPayload.GetProperty("wineArch").GetString().Should().Be("win64");
@@ -557,7 +561,10 @@ public sealed class LibraryModuleTests
         var shortcuts = Path.Combine(steam, "userdata", "123", "config");
         Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
         Directory.CreateDirectory(shortcuts);
-        File.WriteAllBytes(Path.Combine(shortcuts, "shortcuts.vdf"), ShortcutsVdf());
+        var executable = Path.Combine(root, "true.sh");
+        File.WriteAllText(executable, "#!/bin/sh\n");
+        MakeExecutable(executable);
+        File.WriteAllBytes(Path.Combine(shortcuts, "shortcuts.vdf"), ShortcutsVdf(executable));
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["RL_STEAM_ROOT"] = steam,
@@ -578,7 +585,7 @@ public sealed class LibraryModuleTests
         var statusPayload = Payload(status.StandardOutput);
         statusPayload.GetProperty("name").GetString().Should().Be("Shortcut");
         statusPayload.GetProperty("runner").GetString().Should().Be("native");
-        statusPayload.GetProperty("command").GetString().Should().Be("/bin/true --foo");
+        statusPayload.GetProperty("command").GetString().Should().Be(executable + " --foo");
     }
 
 
@@ -1077,11 +1084,18 @@ public sealed class LibraryModuleTests
     [Fact]
     public async Task MetadataFiltersProfilesAndExportRoundTrip()
     {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var executable = Path.Combine(root, "true.sh");
+        File.WriteAllText(executable, "#!/bin/sh\n");
+        MakeExecutable(executable);
+
         await using var host = await StartAsync(new ModuleServices());
 
         var factorio = await host.RunAsync(
             "library", "add", "factorio", "--name", "Factorio",
-            "--executable", "/bin/true", "--year", "2020", "--developer", "Wube",
+            "--executable", executable, "--year", "2020", "--developer", "Wube",
             "--platform", "Linux", "--genre", "simulation,automation",
             "--category", "sim", "--tag", "modded", "--favorite",
             "--description", "Factory game");
@@ -1089,7 +1103,7 @@ public sealed class LibraryModuleTests
 
         var other = await host.RunAsync(
             "library", "add", "other", "--name", "Other Game",
-            "--executable", "/bin/true", "--year", "1999", "--platform", "Windows");
+            "--executable", executable, "--year", "1999", "--platform", "Windows");
         other.Succeeded.Should().BeTrue(other.StandardOutput + other.StandardError);
 
         var filtered = await host.RunAsync(
@@ -1109,7 +1123,7 @@ public sealed class LibraryModuleTests
 
         var profile = await host.RunAsync(
             "library", "profile", "add", "factorio", "modded",
-            "--name", "Modded", "--executable", "/bin/true", "--args", "-m mods");
+            "--name", "Modded", "--executable", executable, "--args", "-m mods");
         profile.Succeeded.Should().BeTrue(profile.StandardOutput + profile.StandardError);
 
         var use = await host.RunAsync("library", "profile", "use", "factorio", "modded");
@@ -1119,7 +1133,7 @@ public sealed class LibraryModuleTests
         var statusPayload = Payload(status.StandardOutput);
         statusPayload.GetProperty("defaultProfileId").GetString().Should().Be("modded");
         statusPayload.GetProperty("profiles").GetArrayLength().Should().Be(2);
-        statusPayload.GetProperty("command").GetString().Should().Be("/bin/true -m mods");
+        statusPayload.GetProperty("command").GetString().Should().Be(executable + " -m mods");
 
         var exportPath = Path.Combine(
             Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n") + ".json");
@@ -2923,7 +2937,7 @@ public sealed class LibraryModuleTests
         command.ExecuteNonQuery();
     }
 
-    private static byte[] ShortcutsVdf()
+    private static byte[] ShortcutsVdf(string executable)
     {
         var bytes = new List<byte>();
         void CString(string value)
@@ -2955,7 +2969,7 @@ public sealed class LibraryModuleTests
         ObjectStart("shortcuts");
         ObjectStart("0");
         String("AppName", "Shortcut");
-        String("Exe", "\"/bin/true\"");
+        String("Exe", "\"" + executable + "\"");
         String("StartDir", "/tmp");
         String("LaunchOptions", "--foo");
         Integer("appid", 42);
