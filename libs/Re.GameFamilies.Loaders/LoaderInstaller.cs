@@ -1,16 +1,17 @@
 using System.Text.Json;
 using Re.GameKit;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
-/// <summary>Installs, inspects and removes a BepInEx 5 loader pack. Every written file is recorded
+/// <summary>Installs, inspects and removes a loader pack through a closed allowlist. Every written
+/// file is recorded
 /// with its SHA-256; removal deletes only files whose bytes still match that record and whose path
 /// is on the declared allowlist. Installation stages the complete file set in a hidden directory
 /// under the game root, verifies it, and only then commits, so a crash before the commit leaves the
 /// previous loader and manifest intact. Inspect verifies the recorded bytes and detects unrecorded
 /// files under the loader-owned directories. The loader core and root files stay in the game
 /// directory; content directories belong to the profile store.</summary>
-public sealed class BepInExLoader
+public sealed class LoaderInstaller
 {
     /// <summary>The hidden directory under the game root that holds a staged installation.</summary>
     internal const string StagingDirectoryName = ".relauncher-loader-staging";
@@ -18,15 +19,15 @@ public sealed class BepInExLoader
     /// <summary>The launcher-owned file that records an installation in flight.</summary>
     internal const string TransactionFileName = "loader-transaction.json";
 
-    private readonly BepInExLayout _layout;
-    private readonly BepInExLoaderOptions _options;
+    private readonly LoaderLayout _layout;
+    private readonly LoaderOptions _options;
     private readonly Func<bool> _isGameRunning;
     private readonly Dictionary<string, string> _allowed;
 
     /// <summary>Creates a loader over one layout and one closed pack declaration.</summary>
     /// <param name="layout">The launcher and game directories.</param>
     /// <param name="options">The pack's display name, wrapper and exact allowlist.</param>
-    public BepInExLoader(BepInExLayout layout, BepInExLoaderOptions options)
+    public LoaderInstaller(LoaderLayout layout, LoaderOptions options)
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(options);
@@ -40,10 +41,10 @@ public sealed class BepInExLoader
     }
 
     /// <summary>The layout this loader writes into.</summary>
-    public BepInExLayout Layout => _layout;
+    public LoaderLayout Layout => _layout;
 
     /// <summary>The closed pack declaration this loader applies.</summary>
-    public BepInExLoaderOptions Options => _options;
+    public LoaderOptions Options => _options;
 
     /// <summary>Where an installation in flight is recorded.</summary>
     private string TransactionFile => Path.Combine(_layout.LauncherRoot, TransactionFileName);
@@ -55,12 +56,12 @@ public sealed class BepInExLoader
     /// <summary>Reconciles an interrupted installation, then reads the current loader state. The
     /// recorded files are hashed and the loader-owned directories are scanned, so a tampered or
     /// half-removed loader never reports as installed.</summary>
-    public BepInExLoaderState Inspect()
+    public LoaderState Inspect()
     {
         ValidateConfiguration();
         if (_layout.GameDirectory is not { } game)
         {
-            return new BepInExLoaderState(
+            return new LoaderState(
                 false,
                 $"{_options.DisplayName} is not installed; the loader has no game directory.",
                 null,
@@ -79,7 +80,7 @@ public sealed class BepInExLoader
             && manifest.Files.All(file => file is not null
                 && !string.IsNullOrEmpty(file.Path)
                 && !string.IsNullOrEmpty(file.Sha256)
-                && BepInExFiles.IsSafeRelative(file.Path));
+                && SafeFiles.IsSafeRelative(file.Path));
         var preloader = SafeCombine(game, _options.PreloaderRelativePath);
         var preloaderPresent = File.Exists(preloader);
         var missingTopLevel = _options.TopLevelFiles
@@ -89,10 +90,10 @@ public sealed class BepInExLoader
         var missing = new List<string>();
         var tampered = new List<string>();
         var extra = new List<string>();
-        var integrity = BepInExLoaderIntegrity.None;
+        var integrity = LoaderIntegrity.None;
         if (manifest is not null && !manifestUsable)
         {
-            integrity |= BepInExLoaderIntegrity.Tampered;
+            integrity |= LoaderIntegrity.Tampered;
         }
         else if (manifest is not null)
         {
@@ -109,7 +110,7 @@ public sealed class BepInExLoader
                 if (!File.Exists(path))
                     missing.Add(file.Path);
                 else if (!string.Equals(
-                        BepInExFiles.Sha256(path),
+                        SafeFiles.Sha256(path),
                         file.Sha256,
                         StringComparison.Ordinal))
                     tampered.Add(file.Path);
@@ -126,13 +127,13 @@ public sealed class BepInExLoader
                 .ToList();
 
             if (missing.Count > 0)
-                integrity |= BepInExLoaderIntegrity.Missing;
+                integrity |= LoaderIntegrity.Missing;
             if (tampered.Count > 0)
-                integrity |= BepInExLoaderIntegrity.Tampered;
+                integrity |= LoaderIntegrity.Tampered;
             if (extra.Count > 0)
-                integrity |= BepInExLoaderIntegrity.Extra;
-            if (integrity == BepInExLoaderIntegrity.None)
-                integrity = BepInExLoaderIntegrity.Verified;
+                integrity |= LoaderIntegrity.Extra;
+            if (integrity == LoaderIntegrity.None)
+                integrity = LoaderIntegrity.Verified;
         }
 
         var installed = preloaderPresent
@@ -145,7 +146,7 @@ public sealed class BepInExLoader
         if (installed)
         {
             detail = extra.Count == 0
-                ? $"{_options.DisplayName} is installed and ready to load plugins."
+                ? $"{_options.DisplayName} is installed and ready to load mods."
                 : $"{_options.DisplayName} is installed; {extra.Count} extra file(s) under the "
                     + "loader directories were not installed by this launcher.";
         }
@@ -173,7 +174,7 @@ public sealed class BepInExLoader
         {
             detail = $"{tampered.Count} loader file(s) changed after installation.";
         }
-        return new BepInExLoaderState(
+        return new LoaderState(
             installed,
             detail,
             manifest?.Version,
@@ -196,7 +197,7 @@ public sealed class BepInExLoader
     /// <param name="version">The pack version recorded in the manifest.</param>
     /// <param name="force">Whether to reinstall even when the same version is present.</param>
     /// <param name="ct">Cancellation for writes.</param>
-    public async Task<BepInExLoaderResult> InstallAsync(
+    public async Task<LoaderInstallResult> InstallAsync(
         byte[] zip,
         string? version,
         bool force,
@@ -215,7 +216,7 @@ public sealed class BepInExLoader
                 $"{_options.DisplayName} is running. Close the game before installing the loader.");
         }
 
-        BepInExLoaderState current;
+        LoaderState current;
         try
         {
             current = Inspect();
@@ -231,15 +232,15 @@ public sealed class BepInExLoader
         if (!force && current.Installed && version is not null
             && string.Equals(current.Version, version, StringComparison.Ordinal))
         {
-            return new BepInExLoaderResult(current, 0, 0, []) { AlreadyInstalled = true };
+            return new LoaderInstallResult(current, 0, 0, []) { AlreadyInstalled = true };
         }
 
-        var entries = BepInExArchive.StripPrefix(
-                BepInExArchive.Read(zip),
+        var entries = ArchiveReader.StripPrefix(
+                ArchiveReader.Read(zip),
                 _options.LoaderName)
-            .Where(entry => !BepInExArchive.IsRootDocumentation(entry.Path))
+            .Where(entry => !ArchiveReader.IsRootDocumentation(entry.Path))
             .ToArray();
-        BepInExArchive.RequireFiles(entries);
+        ArchiveReader.RequireFiles(entries);
 
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var entry in entries)
@@ -270,13 +271,13 @@ public sealed class BepInExLoader
 
         foreach (var relative in files.Keys)
         {
-            _ = BepInExFiles.CombineChecked(game, relative);
+            _ = SafeFiles.CombineChecked(game, relative);
             RefuseLinkedParent(game, relative);
         }
 
         var warnings = new List<string>();
         var previous = ReadManifest();
-        var previousFiles = previous?.Files ?? Array.Empty<BepInExLoaderFile>();
+        var previousFiles = previous?.Files ?? Array.Empty<LoaderFile>();
         var managed = previousFiles
             .Where(file => file is not null)
             .Select(file => _allowed.TryGetValue(file.Path, out var canonical)
@@ -288,11 +289,11 @@ public sealed class BepInExLoader
         {
             var sample = string.Join(", ", unknown.Take(3));
             throw new InvalidOperationException(
-                $"{_options.DisplayName} already has BepInEx files this launcher did not install "
+                $"{_options.DisplayName} already has loader files this launcher did not install "
                 + $"({sample}). Re-run with --force to take ownership.");
         }
 
-        var deletions = new List<BepInExLoaderFile>();
+        var deletions = new List<LoaderFile>();
         foreach (var file in previousFiles)
         {
             if (file is null || files.ContainsKey(file.Path))
@@ -309,11 +310,11 @@ public sealed class BepInExLoader
                 warnings.Add($"Kept {file.Path}; it is inside an active profile link.");
                 continue;
             }
-            var path = BepInExFiles.CombineChecked(game, file.Path);
+            var path = SafeFiles.CombineChecked(game, file.Path);
             if (!File.Exists(path))
                 continue;
             if (string.Equals(
-                    BepInExFiles.Sha256(path),
+                    SafeFiles.Sha256(path),
                     file.Sha256,
                     StringComparison.Ordinal))
             {
@@ -327,17 +328,17 @@ public sealed class BepInExLoader
 
         var written = files
             .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => new BepInExLoaderFile(pair.Key, BepInExFiles.Sha256(pair.Value)))
+            .Select(pair => new LoaderFile(pair.Key, SafeFiles.Sha256(pair.Value)))
             .ToList();
-        var manifest = new BepInExLoaderManifest(written) { Version = version };
+        var manifest = new LoaderManifest(written) { Version = version };
         await StageAsync(game, files, manifest, deletions, ct).ConfigureAwait(false);
-        return new BepInExLoaderResult(Inspect(), written.Count, deletions.Count, warnings);
+        return new LoaderInstallResult(Inspect(), written.Count, deletions.Count, warnings);
     }
 
     /// <summary>Deletes only files that are both on the allowlist and whose hash still matches the
     /// recorded installation. A manifest entry outside the allowlist is left untouched.</summary>
     /// <param name="ct">Cancellation for the manifest removal.</param>
-    public Task<BepInExLoaderRemoval> RemoveAsync(CancellationToken ct)
+    public Task<LoaderRemoval> RemoveAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         ValidateConfiguration();
@@ -372,7 +373,7 @@ public sealed class BepInExLoader
                 kept.Add(file.Path + " (active profile)");
                 continue;
             }
-            var path = BepInExFiles.CombineChecked(game, file.Path);
+            var path = SafeFiles.CombineChecked(game, file.Path);
             if (!File.Exists(path))
                 continue;
             if (IsLink(path))
@@ -380,7 +381,7 @@ public sealed class BepInExLoader
                 kept.Add(file.Path);
                 continue;
             }
-            if (string.Equals(BepInExFiles.Sha256(path), file.Sha256, StringComparison.Ordinal))
+            if (string.Equals(SafeFiles.Sha256(path), file.Sha256, StringComparison.Ordinal))
             {
                 File.Delete(path);
                 deleted++;
@@ -394,11 +395,11 @@ public sealed class BepInExLoader
         File.Delete(_layout.LoaderFile);
         if (kept.Count > 0)
             warnings.Add($"Kept {kept.Count} file(s) you changed after installation.");
-        return Task.FromResult(new BepInExLoaderRemoval(deleted, kept, warnings));
+        return Task.FromResult(new LoaderRemoval(deleted, kept, warnings));
     }
 
     /// <summary>Whether the loader's own configuration file exists, for a new profile to copy.</summary>
-    public string? BepInExConfigPath()
+    public string? ConfigPath()
     {
         ValidateConfiguration();
         if (_layout.GameDirectory is not { } game)
@@ -410,11 +411,11 @@ public sealed class BepInExLoader
     /// <summary>Reads the recorded manifest, when present and readable. A malformed manifest is an
     /// unavailable state, not a crash: the caller reports the loader as not installed and can
     /// reinstall it.</summary>
-    internal BepInExLoaderManifest? ReadManifest()
+    internal LoaderManifest? ReadManifest()
     {
         try
         {
-            return BepInExFiles.ReadJson<BepInExLoaderManifest>(_layout.LoaderFile);
+            return SafeFiles.ReadJson<LoaderManifest>(_layout.LoaderFile);
         }
         catch (JsonException)
         {
@@ -432,37 +433,37 @@ public sealed class BepInExLoader
     private async Task StageAsync(
         string game,
         Dictionary<string, byte[]> files,
-        BepInExLoaderManifest manifest,
-        IReadOnlyList<BepInExLoaderFile> deletions,
+        LoaderManifest manifest,
+        IReadOnlyList<LoaderFile> deletions,
         CancellationToken ct)
     {
         var staging = StagingDirectory(game);
         DeleteEntry(staging);
         Directory.CreateDirectory(staging);
 
-        var staged = new BepInExLoaderTransaction(
-            BepInExLoaderTransactionPhase.Staged,
+        var staged = new LoaderTransaction(
+            LoaderTransactionPhase.Staged,
             manifest)
         {
             Deletions = deletions,
         };
-        await BepInExFiles.WriteJsonAtomicAsync(TransactionFile, staged, ct)
+        await SafeFiles.WriteJsonAtomicAsync(TransactionFile, staged, ct)
             .ConfigureAwait(false);
         foreach (var (relative, content) in files)
         {
             ct.ThrowIfCancellationRequested();
-            var path = BepInExFiles.CombineChecked(staging, relative);
-            await BepInExFiles.WriteAtomicAsync(path, content, ct).ConfigureAwait(false);
+            var path = SafeFiles.CombineChecked(staging, relative);
+            await SafeFiles.WriteAtomicAsync(path, content, ct).ConfigureAwait(false);
         }
 
         VerifyStaging(staging, manifest);
-        var commit = new BepInExLoaderTransaction(
-            BepInExLoaderTransactionPhase.Committing,
+        var commit = new LoaderTransaction(
+            LoaderTransactionPhase.Committing,
             manifest)
         {
             Deletions = deletions,
         };
-        await BepInExFiles.WriteJsonAtomicAsync(TransactionFile, commit, ct)
+        await SafeFiles.WriteJsonAtomicAsync(TransactionFile, commit, ct)
             .ConfigureAwait(false);
         Commit(commit, game);
         DeleteEntry(staging);
@@ -471,7 +472,7 @@ public sealed class BepInExLoader
 
     /// <summary>Proves the staging directory holds exactly the manifest's file set and that every
     /// staged byte still hashes to its recorded value.</summary>
-    private static void VerifyStaging(string staging, BepInExLoaderManifest manifest)
+    private static void VerifyStaging(string staging, LoaderManifest manifest)
     {
         var expected = manifest.Files
             .Select(file => file.Path)
@@ -486,9 +487,9 @@ public sealed class BepInExLoader
         }
         foreach (var file in manifest.Files)
         {
-            var path = BepInExFiles.CombineChecked(staging, file.Path);
+            var path = SafeFiles.CombineChecked(staging, file.Path);
             if (!string.Equals(
-                    BepInExFiles.Sha256(path),
+                    SafeFiles.Sha256(path),
                     file.Sha256,
                     StringComparison.Ordinal))
             {
@@ -504,10 +505,10 @@ public sealed class BepInExLoader
     private void Recover(string game)
     {
         var staging = StagingDirectory(game);
-        BepInExLoaderTransaction? transaction;
+        LoaderTransaction? transaction;
         try
         {
-            transaction = BepInExFiles.ReadJson<BepInExLoaderTransaction>(TransactionFile);
+            transaction = SafeFiles.ReadJson<LoaderTransaction>(TransactionFile);
         }
         catch (JsonException)
         {
@@ -535,14 +536,14 @@ public sealed class BepInExLoader
             return;
         }
 
-        if (transaction.Phase == BepInExLoaderTransactionPhase.Staged)
+        if (transaction.Phase == LoaderTransactionPhase.Staged)
         {
             DeleteEntry(staging);
             File.Delete(TransactionFile);
             return;
         }
 
-        if (transaction.Phase != BepInExLoaderTransactionPhase.Committing)
+        if (transaction.Phase != LoaderTransactionPhase.Committing)
         {
             throw new InvalidDataException(
                 $"The loader transaction '{TransactionFile}' records an unknown phase.");
@@ -556,7 +557,7 @@ public sealed class BepInExLoader
     /// <summary>Applies a recorded commit: move every verified staged file into place, remove the
     /// planned deletions, then record the new manifest. Repeating it after a crash is harmless
     /// because a moved file is proven by its installed copy.</summary>
-    private void Commit(BepInExLoaderTransaction transaction, string game)
+    private void Commit(LoaderTransaction transaction, string game)
     {
         var manifest = transaction.Manifest;
         if (manifest is null || manifest.Files is null || manifest.Files.Count == 0)
@@ -580,12 +581,12 @@ public sealed class BepInExLoader
                     $"The loader transaction names '{file.Path}', which is not on the allowlist.");
             }
             RefuseLinkedParent(game, file.Path);
-            var staged = BepInExFiles.CombineChecked(staging, file.Path);
-            var destination = BepInExFiles.CombineChecked(game, file.Path);
+            var staged = SafeFiles.CombineChecked(staging, file.Path);
+            var destination = SafeFiles.CombineChecked(game, file.Path);
             if (File.Exists(staged))
             {
                 if (!string.Equals(
-                        BepInExFiles.Sha256(staged),
+                        SafeFiles.Sha256(staged),
                         file.Sha256,
                         StringComparison.Ordinal))
                 {
@@ -597,7 +598,7 @@ public sealed class BepInExLoader
             }
             else if (!File.Exists(destination)
                 || !string.Equals(
-                    BepInExFiles.Sha256(destination),
+                    SafeFiles.Sha256(destination),
                     file.Sha256,
                     StringComparison.Ordinal))
             {
@@ -607,7 +608,7 @@ public sealed class BepInExLoader
             }
         }
 
-        foreach (var file in transaction.Deletions ?? Array.Empty<BepInExLoaderFile>())
+        foreach (var file in transaction.Deletions ?? Array.Empty<LoaderFile>())
         {
             if (file is null
                 || !_allowed.TryGetValue(file.Path, out var canonical)
@@ -616,11 +617,11 @@ public sealed class BepInExLoader
             {
                 continue;
             }
-            var path = BepInExFiles.CombineChecked(game, file.Path);
+            var path = SafeFiles.CombineChecked(game, file.Path);
             if (File.Exists(path)
                 && !IsLink(path)
                 && string.Equals(
-                    BepInExFiles.Sha256(path),
+                    SafeFiles.Sha256(path),
                     file.Sha256,
                     StringComparison.Ordinal))
             {
@@ -628,9 +629,9 @@ public sealed class BepInExLoader
             }
         }
 
-        BepInExFiles.WriteAtomic(
+        SafeFiles.WriteAtomic(
             _layout.LoaderFile,
-            JsonSerializer.SerializeToUtf8Bytes(manifest, BepInExFiles.JsonOptions));
+            JsonSerializer.SerializeToUtf8Bytes(manifest, SafeFiles.JsonOptions));
     }
 
     /// <summary>Deletes a staging directory or a stale file at its path without following a
@@ -693,7 +694,7 @@ public sealed class BepInExLoader
     }
 
     private static string SafeCombine(string root, string relative) =>
-        BepInExFiles.CombineChecked(root, relative);
+        SafeFiles.CombineChecked(root, relative);
 
     private static void RefuseLinkedParent(string root, string relative)
     {
@@ -709,7 +710,7 @@ public sealed class BepInExLoader
         var unknown = new List<string>();
         foreach (var relative in _options.TopLevelFiles)
         {
-            if (File.Exists(BepInExFiles.CombineChecked(game, relative))
+            if (File.Exists(SafeFiles.CombineChecked(game, relative))
                 && !managed.Contains(relative))
             {
                 unknown.Add(relative);

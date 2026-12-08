@@ -1,28 +1,28 @@
 using Re.GameKit;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>A standalone profile writer that applies changes directly under the launcher data
 /// root. It writes only inside <c>profiles/&lt;profile&gt;/</c> or the exact <c>active-profile</c>
 /// marker, refuses symlinked parents, replaces files atomically and deletes only regular files.
 /// The production launcher uses its own journaled writer instead.</summary>
-public sealed class DirectBepInExProfileWriter : IBepInExProfileWriter
+public sealed class DirectProfileWriter : IProfileWriter
 {
     private readonly string _root;
 
     /// <summary>Creates the writer over one layout.</summary>
     /// <param name="layout">The layout whose launcher root bounds every write.</param>
-    public DirectBepInExProfileWriter(BepInExLayout layout)
+    public DirectProfileWriter(LoaderLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
         _root = Path.GetFullPath(layout.LauncherRoot);
     }
 
     /// <inheritdoc />
-    public async Task ApplyAsync(BepInExProfileChange change, CancellationToken ct)
+    public async Task ApplyAsync(ProfileChange change, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(change);
-        BepInExContentProfiles.ValidateName(change.ProfileName);
+        ContentProfiles.ValidateName(change.ProfileName);
         foreach (var write in change.Writes)
         {
             ArgumentNullException.ThrowIfNull(write);
@@ -38,11 +38,18 @@ public sealed class DirectBepInExProfileWriter : IBepInExProfileWriter
         }
         foreach (var deletion in change.Deletes)
         {
-            var target = Target(change.ProfileName, deletion);
-            if (IsUnderLink(deletion))
+            var target = Target(change.ProfileName, deletion.Path);
+            if (IsUnderLink(deletion.Path))
                 continue;
             if (!File.Exists(target) || IsLink(target))
                 continue;
+            if (!string.Equals(
+                    AtomicFile.Sha256File(target),
+                    deletion.Sha256,
+                    StringComparison.Ordinal))
+            {
+                continue;
+            }
             File.Delete(target);
         }
     }
@@ -53,7 +60,7 @@ public sealed class DirectBepInExProfileWriter : IBepInExProfileWriter
         var prefix = $"profiles/{profileName}/";
         if (!string.Equals(
                 relative,
-                BepInExProfileChange.ActiveProfileTarget,
+                ProfileChange.ActiveProfileTarget,
                 StringComparison.Ordinal)
             && !relative.StartsWith(prefix, StringComparison.Ordinal))
         {

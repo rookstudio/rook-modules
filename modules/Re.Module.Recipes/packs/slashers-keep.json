@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "slashers-keep",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Slasher\u0027s Keep",
   "aliases": [
     "SlashersKeep"
@@ -52,7 +52,6 @@
       "sha256": "3ff115cdfd4a8defb81f162864ef9dac09c8c659eec3820aaa053cdb72c030c5"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

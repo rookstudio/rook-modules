@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "h3vr",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "H3VR",
   "aliases": null,
   "upstream": {
@@ -50,7 +50,6 @@
       "sha256": "1438a84ad44d2b87073f0ca85bec48c8efcedc03eb3bbfbd8c3760ff259d468f"
     },
     "rootFolder": "BepInExPack_H3VR",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Re.Abi;
 using Re.Contracts.Commands;
-using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Product;
@@ -70,13 +70,10 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 return [];
             try
             {
-                var status = runtime.Inspect(pack, ct);
-                var layout = runtime.Layout(pack, status.App);
-                var loader = runtime.Loader(pack, layout);
-                var profiles = runtime.Profiles(pack, layout, loader);
+                var context = runtime.InspectContext(pack, ct);
                 return
                 [
-                    .. profiles.List().Select(profile =>
+                    .. context.Profiles.List().Select(profile =>
                         new CompletionCandidate(profile.Name,
                             profile.Active ? "active" : null)),
                 ];
@@ -205,10 +202,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         var all = Flag(invocation.Values, "all");
         try
         {
-            var status = runtime.Inspect(pack);
-            var layout = runtime.Layout(pack, status.App);
-            var loader = runtime.Loader(pack, layout);
-            var profiles = runtime.Profiles(pack, layout, loader);
+            var context = runtime.InspectContext(pack);
+            var profiles = context.Profiles;
             var name = profiles.ActiveName;
             if (name is null)
                 return Array.Empty<RecipeModRow>();
@@ -247,7 +242,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         var tokens = SplitPackages(Text(invocation.Values, "packages"));
         if (tokens.Count == 0)
             return RecipeActionResult.Failed("Name at least one package.");
-        var status = runtime.Inspect(pack, ct);
+        var context = runtime.InspectContext(pack, ct);
+        var status = context.Status;
         if (!status.Installed)
             return RecipeActionResult.Failed($"{pack.DisplayName} is not installed in Steam.");
         if (status.Running)
@@ -260,15 +256,16 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 .ConfigureAwait(false);
             if (!loaderResult.Succeeded)
                 return ToAction(loaderResult);
+            context = runtime.InspectContext(pack, ct);
+            status = context.Status;
         }
 
         using var client = runtime.CreateClient(pack);
         var resolver = new ThunderstoreResolver(
             client, pack.Loader.Package.Owner, pack.Loader.Package.Name);
         var resolution = await resolver.ResolveAsync(tokens, ct).ConfigureAwait(false);
-        var layout = runtime.Layout(pack, status.App);
-        var loader = runtime.Loader(pack, layout);
-        var profiles = runtime.Profiles(pack, layout, loader);
+        var layout = context.Layout;
+        var profiles = context.Profiles;
         var profileName = profiles.EnsureDefaultActive();
         try
         {
@@ -283,13 +280,13 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         var document = profiles.Read(profileName);
         var existing = document.Packages.ToDictionary(
             package => package.Key, StringComparer.OrdinalIgnoreCase);
-        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var package in document.Packages)
             foreach (var file in package.Files)
                 owners[file.Path] = package.Key;
 
         var warnings = new List<string>(resolution.Warnings);
-        var prepared = new List<(ThunderstorePackageVersion Version, IReadOnlyList<BepInExPackageFile> Files)>();
+        var prepared = new List<(ThunderstorePackageVersion Version, IReadOnlyList<PackageFile> Files)>();
         foreach (var version in resolution.Versions)
         {
             if (IsLoader(pack, version.Namespace, version.Name))
@@ -302,16 +299,13 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 continue;
             }
             var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
-            var files = await Task.Run(() => pack.Family == GamePack.MelonLoaderFamilyName
-                    ? MelonLoaderPackageMapper.Map(
-                        download.Bytes,
-                        version.Namespace,
-                        version.Name,
-                        pack.Profile.Variant,
-                        warnings)
-                    : BepInExPackageMapper.Map(
-                        download.Bytes, version.Namespace, version.Name, warnings), ct)
-                .ConfigureAwait(false);
+            var family = LoaderFamilies.Require(pack.Loader.Primitive);
+            var files = await Task.Run(() => family.Map(
+                download.Bytes,
+                version.Namespace,
+                version.Name,
+                pack.Profile.Variant,
+                warnings), ct).ConfigureAwait(false);
             if (files.Count == 0)
             {
                 warnings.Add($"{version.Key} contained no installable files.");
@@ -331,8 +325,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             prepared.Add((version, files));
         }
 
-        var writes = new List<BepInExFileWrite>();
-        var deletes = new List<string>();
+        var writes = new List<ProfileFileWrite>();
+        var deletes = new List<ManagedFile>();
         foreach (var (version, files) in prepared)
         {
             if (existing.TryGetValue(version.Key, out var previous))
@@ -347,18 +341,19 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                         && string.Equals(
                             FileHash(path), file.Sha256, StringComparison.Ordinal))
                     {
-                        deletes.Add($"profiles/{profileName}/{file.Path}");
+                        deletes.Add(new ManagedFile(
+                            $"profiles/{profileName}/{file.Path}", file.Sha256));
                     }
                 }
             }
-            var owned = new List<BepInExManagedFile>();
+            var owned = new List<ManagedFile>();
             foreach (var file in files)
             {
-                writes.Add(new BepInExFileWrite(
+                writes.Add(new ProfileFileWrite(
                     $"profiles/{profileName}/{file.Path}", file.Content));
-                owned.Add(new BepInExManagedFile(file.Path, FileHash(file.Content)));
+                owned.Add(new ManagedFile(file.Path, FileHash(file.Content)));
             }
-            existing[version.Key] = new BepInExInstalledPackage(
+            existing[version.Key] = new InstalledPackage(
                 version.Namespace,
                 version.Name,
                 version.Version,
@@ -367,12 +362,12 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 owned);
         }
         var updated = document with { Packages = existing.Values.ToArray() };
-        writes.Add(new BepInExFileWrite(
+        writes.Add(new ProfileFileWrite(
             $"profiles/{profileName}/profile.json",
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
                 updated, Re.GameKit.AtomicFile.JsonOptions)));
         await profiles.ApplyAsync(
-            new BepInExProfileChange(profileName, writes, deletes), ct).ConfigureAwait(false);
+            new ProfileChange(profileName, writes, deletes), ct).ConfigureAwait(false);
         return new RecipeModChangeView(
             true,
             prepared.Count,
@@ -394,10 +389,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             return RecipeActionResult.Failed("Name at least one package.");
         try
         {
-            var status = runtime.Inspect(pack);
-            var layout = runtime.Layout(pack, status.App);
-            var loader = runtime.Loader(pack, layout);
-            var profiles = runtime.Profiles(pack, layout, loader);
+            var context = runtime.InspectContext(pack);
+            var profiles = context.Profiles;
             var result = profiles.Remove(tokens, force: Flag(invocation.Values, "force"));
             return new RecipeModRemoveView(
                 true,
@@ -558,6 +551,13 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             }
             if (runtime.EffectfulRefusal(pack) is { } refusal)
                 return RecipeActionResult.Failed(refusal);
+            if (!IsRegularFile(plan.Program)
+                || plan.Mode == "direct-script"
+                && !IsRegularFile(Path.Combine(status.GameDirectory!, plan.Arguments[0])))
+            {
+                return RecipeActionResult.Failed(
+                    "The launch target is missing, a directory or a link; refusing to start it.");
+            }
             var start = new ProcessStartInfo(plan.Program)
             {
                 UseShellExecute = false,
@@ -626,13 +626,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             warning);
     }
 
-    private IRecipeProfiles ProfilesFor(GamePack pack)
-    {
-        var status = runtime.Inspect(pack);
-        var layout = runtime.Layout(pack, status.App);
-        var loader = runtime.Loader(pack, layout);
-        return runtime.Profiles(pack, layout, loader);
-    }
+    private IContentProfiles ProfilesFor(GamePack pack) =>
+        runtime.InspectContext(pack).Profiles;
 
     private GamePack? RequirePack(string? id) => runtime.Find(id);
 
@@ -641,9 +636,9 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         && string.Equals(name, pack.Loader.Package.Name, StringComparison.OrdinalIgnoreCase);
 
     private static bool FilesIntact(
-        BepInExLayout layout,
+        LoaderLayout layout,
         string profileName,
-        BepInExInstalledPackage package) =>
+        InstalledPackage package) =>
         package.Files.All(file =>
         {
             var path = Path.Combine(layout.ProfileRoot(profileName), file.Path);
@@ -654,6 +649,11 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
     private static string FileHash(string path) => AtomicFile.Sha256File(path);
 
     private static string FileHash(byte[] content) => AtomicFile.Sha256(content);
+
+    private static bool IsRegularFile(string path) =>
+        File.Exists(path)
+        && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0
+        && new FileInfo(path).LinkTarget is null;
 
     private static IReadOnlyList<string> SplitPackages(string? text) =>
         string.IsNullOrWhiteSpace(text)
@@ -729,16 +729,16 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         Decl("recipe/recipe.profiles.create", "Create a profile", "recipe.profile@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("name", "Profile name", dependencies: ["id"]),
-            FlagDecl("yes", "Confirm the write")),
+            FlagDecl("yes", "Confirm the write", ParamEffect.Write)),
         Decl("recipe/recipe.profiles.use", "Activate a profile", "recipe.profile@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("name", "Profile name", dependencies: ["id"]),
-            FlagDecl("yes", "Confirm the switch"),
+            FlagDecl("yes", "Confirm the switch", ParamEffect.Write),
             FlagDecl("adopt", "Move unmanaged game content into the profile")),
         Decl("recipe/recipe.profiles.delete", "Delete an inactive profile", "recipe.profile@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("name", "Profile name", dependencies: ["id"]),
-            FlagDecl("yes", "Confirm the deletion")),
+            FlagDecl("yes", "Confirm the deletion", ParamEffect.Delete)),
         Decl("recipe/recipe.play", "Preview or start a game", "recipe.play@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             FlagDecl("allow-launch", "Ask Steam to start the game"),
@@ -784,7 +784,10 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         Dependencies: dependencies,
         IdTypeName: null);
 
-    private static ParamDeclaration FlagDecl(string name, string help) => new(
+    private static ParamDeclaration FlagDecl(
+        string name,
+        string help,
+        ParamEffect effect = ParamEffect.None) => new(
         name,
         ParamKind.Flag,
         WireType.Boolean,
@@ -796,15 +799,17 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         CompleterTypeName: null,
         Dependencies: null,
         IdTypeName: null,
-        Effect: name switch
-        {
-            "allow-network" => ParamEffect.Network,
-            "allow-write" => ParamEffect.Write,
-            "allow-launch" => ParamEffect.Process,
-            "adopt" => ParamEffect.Write,
-            "force" => ParamEffect.Write,
-            _ => ParamEffect.None,
-        });
+        Effect: effect != ParamEffect.None
+            ? effect
+            : name switch
+            {
+                "allow-network" => ParamEffect.Network,
+                "allow-write" => ParamEffect.Write,
+                "allow-launch" => ParamEffect.Process,
+                "adopt" => ParamEffect.Write,
+                "force" => ParamEffect.Write,
+                _ => ParamEffect.None,
+            });
 
     private static ParamDeclaration OptionDecl(string name, string help) => new(
         name,

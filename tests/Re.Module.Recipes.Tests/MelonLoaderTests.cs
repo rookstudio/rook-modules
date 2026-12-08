@@ -1,6 +1,6 @@
 using System.IO.Compression;
 using FluentAssertions;
-using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Loaders;
 using Re.Module.Recipes;
 using Re.Module.Sdk;
 using Re.Platform.Local;
@@ -31,6 +31,17 @@ public sealed class MelonLoaderTests
     }
 
     [Fact]
+    public void RefusesCaseOnlyMelonLoaderDestinationCollisions()
+    {
+        var zip = Zip(("Mod.dll", "one"), ("mod.dll", "two"));
+
+        Action act = () => MelonLoaderPackageMapper.Map(
+            zip, "Author", "Mod", "recursive", new List<string>());
+
+        act.Should().Throw<InvalidDataException>().WithMessage("*differs only by case*");
+    }
+
+    [Fact]
     public void TheEmbeddedMelonLoaderPackSelectsItsOwnLoaderAndProfile()
     {
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
@@ -53,7 +64,7 @@ public sealed class MelonLoaderTests
             "MelonLoader/net6/MelonLoader.dll");
         loader.Inspect().Installed.Should().BeFalse();
         runtime.Profiles(pack!, layout, loader).Should()
-            .BeOfType<MelonLoaderContentProfiles>();
+            .BeOfType<ContentProfiles>();
         runtime.Inspect(pack!).Loader.Installed.Should().BeFalse();
     }
 
@@ -66,8 +77,8 @@ public sealed class MelonLoaderTests
         try
         {
             Directory.CreateDirectory(game);
-            var layout = new BepInExLayout(Path.Combine(root, "launcher"), game);
-            var options = new BepInExLoaderOptions(
+            var layout = new LoaderLayout(Path.Combine(root, "launcher"), game);
+            var options = new LoaderOptions(
                 "MelonLoader",
                 string.Empty,
                 ["version.dll"],
@@ -80,7 +91,7 @@ public sealed class MelonLoaderTests
             {
                 PreloaderRelativePath = "MelonLoader/net6/MelonLoader.dll",
             };
-            var loader = new BepInExLoader(layout, options);
+            var loader = new LoaderInstaller(layout, options);
             var zip = Zip(
                 ("MelonLoader/net6/MelonLoader.dll", "loader"),
                 ("MelonLoader/net6/Support.dll", "support"),
@@ -119,10 +130,15 @@ public sealed class MelonLoaderTests
         try
         {
             Directory.CreateDirectory(game);
-            var layout = new BepInExLayout(launcher, game);
-            var profiles = new MelonLoaderContentProfiles(
+            var layout = new LoaderLayout(launcher, game);
+            var profiles = new ContentProfiles(
                 layout,
-                new DirectBepInExProfileWriter(layout));
+                new ContentProfileOptions
+                {
+                    ContentRoot = string.Empty,
+                    ContentDirectories = ["Mods", "UserData"],
+                },
+                new DirectProfileWriter(layout));
 
             profiles.EnsureDefaultActive().Should().Be("default");
             Directory.Exists(Path.Combine(layout.ProfileRoot("default"), "Mods"))
@@ -130,7 +146,7 @@ public sealed class MelonLoaderTests
             Directory.Exists(Path.Combine(layout.ProfileRoot("default"), "UserData"))
                 .Should().BeTrue();
             profiles.List().Should().ContainSingle()
-                .Which.Should().Match<BepInExProfileSummary>(summary =>
+                .Which.Should().Match<ProfileSummary>(summary =>
                     summary.Name == "default" && summary.Active);
 
             var result = profiles.Activate("default", adopt: false);

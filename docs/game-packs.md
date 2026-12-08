@@ -25,12 +25,12 @@ The work is split into three layers:
 | Layer | Location | Responsibility |
 |---|---|---|
 | Neutral contracts | `rook/`, `rook-core/` | `IGameStatus`, `IGameStatusProvider`, `IShareGame`, `INetplayGame`, storage/launch contracts, dynamic command source contract |
-| Shared family libraries | `rook-modules/libs/Re.GameFamilies.*` | BepInEx loader, Thunderstore client/spec/resolver, safe archive/path, profile store/linker, package matcher |
+| Shared family libraries | `rook-modules/libs/Re.GameFamilies.*` | Loader installers, Thunderstore client/spec/resolver, safe archive/path, profile store/linker, package matchers |
 | Recipe runtime | `rook-modules/modules/Re.Module.Recipes` | Load/validate packs, register dynamic cards/adapters, expose generic operations and commands |
 
 Typical Steam + BepInEx/MelonLoader + Thunderstore games live only in the single `recipes`
 materializer as data packs; they do not get a `rook-games/games/<id>` module. R.E.P.O. and Valheim
-are curated packs on that path; the other 312 packs are generated from the pinned ecosystem
+are curated packs on that path; the other 314 packs are generated from the pinned ecosystem
 snapshot (278 BepInEx and 36 recursive MelonLoader), and the catalog names every game the family
 cannot yet express. A game gets a compiled module only when it
 needs behavior the closed family cannot express (Minecraft Java, Hytale, SS14, a dedicated
@@ -68,7 +68,7 @@ In scope for this specification:
 
 The first implementation slice is in this repository:
 
-- `libs/Re.GameFamilies.BepInEx` — loader allowlist/digest, safe removal, profiles, package mapping.
+- `libs/Re.GameFamilies.Loaders` — loader allowlist/digest, safe removal, profiles, package mapping.
 - `libs/Re.GameFamilies.Thunderstore` — verified downloads, identity and size checks, resolver.
 - `modules/Re.Module.Recipes` — strict embedded packs, live cards, `rl recipe ...` commands.
 - `rook-core`/`rook` — `IDynamicCommandSource` and the Respect command bridge.
@@ -134,7 +134,7 @@ rook/ + rook-core/
     ILaunchable / IStorageBoundaryProvider
     IDynamicCommandSource (new, optional)
 
-rook-modules/libs/Re.GameFamilies.BepInEx
+rook-modules/libs/Re.GameFamilies.Loaders
   loader install/inspect/remove, profile store/linker, package matcher
 
 rook-modules/libs/Re.GameFamilies.Thunderstore
@@ -345,10 +345,12 @@ profiles, arbitrary install rules.
 | `source.community` | Thunderstore community slug; runtime owns base URLs/hosts. |
 | `loader.primitive` | Closed enum: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`. |
 | `loader.package` | Owner/name/version/sha256; curated allowlist; exact version; no latest auto-update. The SHA-256 is of the exact Thunderstore archive. |
-| `loader.rootFolder` | Optional archive wrapper. Empty means the package name, which curated packs use. Generated packs carry the schema's root folder because community reuploads can wrap BepInEx under a different folder (for example `BepInExPack` inside `BepInEx-BepInExPack_Alto`). |
+| `loader.rootFolder` | Optional archive wrapper. Omitted/null means the package name, which curated packs use; the empty string means the archive is unwrapped, with files at the root. Generated packs carry the schema's root folder because community reuploads can wrap BepInEx under a different folder (for example `BepInExPack` inside `BepInEx-BepInExPack_Alto`); unwrapped packs carry `""`. |
+| `loader.extraRoots` | Optional sorted list of reviewed loader-owned root directories beyond the primitive's base roots (`mono`, `corlibs`, `mono_fix`, `UnstrippedCorlib`, `unstripped-libs`, `unstripped_corlib`, or a Unity version token). Unknown roots are refused; this is a closed field, not a free-form path list. |
 | `loader.topLevelFiles` | Exact root files the loader owns beside the executable. Must be a subset of `allowedPaths`; `.exe` is refused. |
-| `loader.allowedPaths` | Complete file allowlist; every archive file after wrapper stripping and root-document filtering must match exactly. Paths are normalized, ordinal, and confined to top-level files, `BepInEx/` or `doorstop_libs/`. |
-| `profile.primitive` | Closed enum; `bepinex.content-profile` in v1. |
+| `loader.allowedPaths` | Complete file allowlist; every archive file after wrapper stripping and root-document filtering must match exactly. Paths are normalized, ordinal, and confined to top-level files, the primitive's base roots (`BepInEx/`, `doorstop_libs/`, `dotnet/`, `MelonLoader/`), or reviewed `extraRoots`. |
+| `profile.primitive` | Closed enum: `bepinex.content-profile` for BepInEx 5/6, `melonloader.content-profile` for recursive MelonLoader. |
+| `profile.variant` | Optional; required `recursive` for `melonloader.content-profile`, empty for BepInEx. Classic MelonLoader needs per-community install rules and is refused as `install-rules`. |
 | `storage` | Optional. `null` means the pack makes no save-data claim; it is the generated default because the ecosystem schema does not publish Unity company/product. When present, `primitive` is `unity.local-low` in v1 and `requires.primitives` MUST list `unity.local-low`. |
 | `storage.primitive` | Closed enum; `unity.local-low` in v1. |
 | `storage.company` / `product` | Single path tokens (no `/`, `\`, `..`, NUL); runtime composes the absolute path. Only verified values belong here (curated packs and `catalog/overrides.json` storage entries). |
@@ -501,7 +503,8 @@ The runtime MUST contain no family-specific game names. Family code lives in
   for 5, `BepInEx/core/BepInEx.Preloader.Core.dll` for 6), top-level files, exact file allowlist,
   hash ledger, idempotence, removal by matched hashes.
 - BepInEx 6 additionally owns `dotnet/`; reviewed extra roots (`mono`, corlibs, Unity-version
-  folders) are a closed compiled set, not a pack field.
+  folders) are a closed set declared by `loader.extraRoots` and validated against the same
+  reviewed list by both the generator and the runtime.
 - MUST NOT write any file outside the loader allowlist; MUST NOT overwrite game executables or
   start scripts; MUST stage and commit atomically.
 - MUST verify archive digest and every written file hash.
@@ -904,7 +907,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 
 | ID | Gap | Severity | Blocks effectful v1? | Owner | Resolution |
 |---|---|---|---|---|---|
-| G1 | `BepInExLoader` writes every zip entry; can overwrite game exe/scripts | High | Yes | `rook-games` / family library | Exact loader allowlist + digest + transaction |
+| G1 | `LoaderInstaller` writes every zip entry; can overwrite game exe/scripts | High | Yes | `rook-games` / family library | Exact loader allowlist + digest + transaction |
 | G2 | `ThunderstoreClient` trusts `download_url`; no host/redirect/size/digest | High | Yes | family library | Source primitive with exact origins, caps, identity, digest |
 | G3 | Share attachments can write arbitrary profile paths (DLL/core/profile) | High | No (share deferred) | `rook-games` | Config-only allowlist, seals, per-file consent |
 | G4 | v2 signature does not cover `module.json`; case-insensitive file set | High | Yes | `rook` | v3 or signed pack index anchored outside module; ordinal file set |
@@ -967,7 +970,7 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 
 ### Phase 1 — Shared library and security foundations
 
-- Extract `Re.GameFamilies.BepInEx` and `Re.GameFamilies.Thunderstore`.
+- Extract `Re.GameFamilies.Loaders` and `Re.GameFamilies.Thunderstore`.
 - Add `ModulesRoot`, provenance classification, module-owned assembly classification.
 - Fix G1, G2, G15 at the library level; add G6/G4/G5 plan.
 - Differential tests: Valheim/REPO behavior unchanged; duplicate code reduced by ≥50%.

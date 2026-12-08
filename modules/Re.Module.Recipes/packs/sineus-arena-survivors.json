@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "sineus-arena-survivors",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Sineus Arena Survivors",
   "aliases": [
     "SineusArenaSurvivors"
@@ -52,7 +52,6 @@
       "sha256": "8f19575d4974837607ff447f1acb3268497f52649ee1847dc3cbecd52198e0d0"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

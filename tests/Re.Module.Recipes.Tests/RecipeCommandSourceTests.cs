@@ -94,6 +94,23 @@ public sealed class RecipeCommandSourceTests
     }
 
     [Fact]
+    public async Task ProfileConfirmationFlagsDeclareTheirEffect()
+    {
+        var source = new RecipeCommandSource(null!);
+        var commands = await source.GetCommandsAsync();
+
+        commands.Single(command => command.Id.Value == "recipe/recipe.profiles.create")
+            .Params.Single(parameter => parameter.Name == "yes")
+            .Effect.Should().Be(ParamEffect.Write);
+        commands.Single(command => command.Id.Value == "recipe/recipe.profiles.use")
+            .Params.Single(parameter => parameter.Name == "yes")
+            .Effect.Should().Be(ParamEffect.Write);
+        commands.Single(command => command.Id.Value == "recipe/recipe.profiles.delete")
+            .Params.Single(parameter => parameter.Name == "yes")
+            .Effect.Should().Be(ParamEffect.Delete);
+    }
+
+    [Fact]
     public void PreviewIsASuccessfulOutcome()
     {
         var view = new RecipePlayView(

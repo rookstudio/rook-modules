@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nucleares",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Nucleares",
   "aliases": null,
   "upstream": {
@@ -50,7 +50,6 @@
       "sha256": "cc804255da8b1f2b7e9de696c1c06b4aff00ea1f075ab3063493b8e5ecdf747a"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

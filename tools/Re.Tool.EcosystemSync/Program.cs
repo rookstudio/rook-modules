@@ -228,7 +228,11 @@ internal static class Program
             try
             {
                 var pin = await gateway
-                    .ResolveLoaderAsync(packageId, hints.GetValueOrDefault(packageId), ct)
+                    .ResolveLoaderAsync(
+                        packageId,
+                        hints.GetValueOrDefault(packageId),
+                        pins.GetValueOrDefault(packageId)?.Sha256,
+                        ct)
                     .ConfigureAwait(false);
                 var errors = pin.Validate();
                 if (errors.Count > 0)

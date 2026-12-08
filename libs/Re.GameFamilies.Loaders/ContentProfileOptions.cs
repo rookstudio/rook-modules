@@ -1,0 +1,22 @@
+namespace Re.GameFamilies.Loaders;
+
+/// <summary>The family-specific shape of a content profile: the directory that holds content
+/// inside the game and profile (empty for a game-root family such as MelonLoader), the content
+/// directories, and the two hooks that differ between families.</summary>
+public sealed record ContentProfileOptions
+{
+    /// <summary>The content directory under both the game and the profile; empty means the game or
+    /// profile root itself.</summary>
+    public string ContentRoot { get; init; } = "BepInEx";
+
+    /// <summary>The directories linked into the game; tokens, not paths.</summary>
+    public IReadOnlyList<string> ContentDirectories { get; init; } =
+        ["plugins", "config", "patchers", "monomod"];
+
+    /// <summary>Writes a new profile seeds from the installed loader, when it has a seed.</summary>
+    public Func<string, IReadOnlyList<ProfileFileWrite>>? SeedWrites { get; init; }
+
+    /// <summary>Whether an existing game directory belongs to the loader and may be adopted
+    /// without explicit consent.</summary>
+    public Func<string, bool>? IsManagedContentDirectory { get; init; }
+}

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "trombone-champ",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Trombone Champ",
   "aliases": [
     "TromboneChamp"
@@ -52,7 +52,6 @@
       "sha256": "6efcea2fd8e4a41eed1fa65337676bb658fd2e7ade388565fc8a65e1fe27a9e4"
     },
     "rootFolder": "BepInExPack_TromboneChamp",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

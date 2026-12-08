@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "v-rising",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "V Rising",
   "aliases": [
     "VRising"
@@ -52,7 +52,6 @@
       "sha256": "eabfb53d80bed427ddbd1ecf8af4dcd6e82e152809d44ab3218d0a09984f491c"
     },
     "rootFolder": "BepInExPack_V_Rising",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

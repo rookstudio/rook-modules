@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-sexy-brutale",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "The Sexy Brutale",
   "aliases": [
     "TheSexyBrutale"
@@ -52,7 +52,6 @@
       "sha256": "de803137d6773f7a3f1e933053073d07c0af5319b79f97cb9e427948b3cf65ad"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

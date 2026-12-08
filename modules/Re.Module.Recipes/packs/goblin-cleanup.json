@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "goblin-cleanup",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Goblin Cleanup",
   "aliases": [
     "GoblinCleanup"
@@ -52,7 +52,6 @@
       "sha256": "06e658c2924d1ba357b807ea2d9b92444e514f278d91330ae1799ded6727f052"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [
       "UnstrippedCorlib"
     ],

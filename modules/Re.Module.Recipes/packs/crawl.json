@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crawl",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Crawl",
   "aliases": null,
   "upstream": {
@@ -56,7 +56,6 @@
       "sha256": "5a2be513a3397105758f950d8e25613c773627ace6d5d12c4407c949bf853275"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

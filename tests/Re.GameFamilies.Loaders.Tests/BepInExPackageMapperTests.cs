@@ -1,4 +1,4 @@
-namespace Re.GameFamilies.BepInEx.Tests;
+namespace Re.GameFamilies.Loaders.Tests;
 
 public sealed class BepInExPackageMapperTests
 {
@@ -34,6 +34,15 @@ public sealed class BepInExPackageMapperTests
             warning.Contains("README", StringComparison.Ordinal));
         Assert.Contains(warnings, warning =>
             warning.Contains("BepInEx/core/BepInEx.Preloader.dll", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Map_refuses_a_case_only_destination_collision()
+    {
+        var zip = TestArchives.Zip(("bare.dll", "one"), ("BARE.DLL", "two"));
+
+        Assert.Throws<InvalidDataException>(() =>
+            BepInExPackageMapper.Map(zip, "acme", "widget", new List<string>()));
     }
 
     [Fact]

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cats-are-liquid",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Cats are Liquid - A Better Place",
   "aliases": [
     "CatsAreLiquidABP"
@@ -56,7 +56,6 @@
       "sha256": "281730aca19e6c6ce2197990a9ba32b412fdaf48b842188c0319683280bd080e"
     },
     "rootFolder": "BepInExPack_CaLABP",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

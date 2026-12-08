@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "rogue-tower",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Rogue Tower",
   "aliases": [
     "RogueTower"
@@ -52,7 +52,6 @@
       "sha256": "fa329bb223193b8791013d576a0745d7bf8b7f75fb7d5f9d8949046b37fe3491"
     },
     "rootFolder": "",
-    "unwrapped": true,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

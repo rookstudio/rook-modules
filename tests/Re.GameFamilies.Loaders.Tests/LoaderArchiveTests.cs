@@ -1,6 +1,6 @@
-namespace Re.GameFamilies.BepInEx.Tests;
+namespace Re.GameFamilies.Loaders.Tests;
 
-public sealed class BepInExLoaderArchiveTests
+public sealed class LoaderArchiveTests
 {
     [Fact]
     public void ReadsTheWrapperAndDropsRootDocumentation()
@@ -13,7 +13,7 @@ public sealed class BepInExLoaderArchiveTests
             ("manifest.json", [5]),
             ("icon.png", [6]));
 
-        var content = BepInExLoaderArchive.Read(zip, "BepInExPack");
+        var content = LoaderArchive.Read(zip, "BepInExPack");
 
         Assert.Equal("BepInExPack", content.RootFolder);
         Assert.Equal(
@@ -34,10 +34,23 @@ public sealed class BepInExLoaderArchiveTests
             ("BepInExPack/BepInEx/core/BepInEx.Preloader.dll", [1]),
             ("BepInExPack/winhttp.dll", [2]));
 
-        var content = BepInExLoaderArchive.Read(zip);
+        var content = LoaderArchive.Read(zip);
 
         Assert.Equal("BepInExPack", content.RootFolder);
         Assert.Equal(new[] { "winhttp.dll" }, content.TopLevelFiles);
+    }
+
+    [Fact]
+    public void RefusesA_case_only_collision()
+    {
+        var zip = TestArchives.ZipBytes(
+            ("BepInExPack/BepInEx/core/BepInEx.Preloader.dll", [1]),
+            ("BepInExPack/BepInEx/core/bepinex.preloader.dll", [2]));
+
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            LoaderArchive.Read(zip, "BepInExPack"));
+
+        Assert.Contains("case-only", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -49,7 +62,7 @@ public sealed class BepInExLoaderArchiveTests
 
         var exception = Assert.Throws<InvalidDataException>(() =>
         {
-            _ = BepInExLoaderArchive.Read(zip, "BepInExPack");
+            _ = LoaderArchive.Read(zip, "BepInExPack");
         });
 
         Assert.Contains("elsewhere/file.dll", exception.Message, StringComparison.Ordinal);
@@ -64,7 +77,7 @@ public sealed class BepInExLoaderArchiveTests
 
         var exception = Assert.Throws<InvalidDataException>(() =>
         {
-            _ = BepInExLoaderArchive.Read(zip, "Pack");
+            _ = LoaderArchive.Read(zip, "Pack");
         });
 
         Assert.Contains("Preloader", exception.Message, StringComparison.Ordinal);
@@ -78,14 +91,14 @@ public sealed class BepInExLoaderArchiveTests
             ("Other/file.dll", [2]),
             ("winhttp.dll", [3]));
 
-        var content = BepInExLoaderArchive.Read(zip);
+        var content = LoaderArchive.Read(zip);
 
         Assert.Equal(string.Empty, content.RootFolder);
         Assert.Contains("Other/file.dll", content.AllowedPaths);
     }
 }
 
-public sealed class BepInExLoaderGenerationTests
+public sealed class LoaderInstallerGenerationTests
 {
     [Fact]
     public void ReadsABepInEx6ArchiveAndNormalizesBackslashes()
@@ -97,7 +110,7 @@ public sealed class BepInExLoaderGenerationTests
             ("BepInExPack\\winhttp.dll", [4]),
             ("LICENSE", [5]));
 
-        var content = BepInExLoaderArchive.Read(
+        var content = LoaderArchive.Read(
             zip, null, "BepInEx/core/BepInEx.Preloader.Core.dll");
 
         Assert.Equal("BepInExPack", content.RootFolder);
@@ -122,7 +135,7 @@ public sealed class BepInExLoaderGenerationTests
             ("winhttp.dll", [3]),
             ("README.md", [4]));
 
-        var content = BepInExLoaderArchive.Read(zip);
+        var content = LoaderArchive.Read(zip);
 
         Assert.Equal(string.Empty, content.RootFolder);
         Assert.Equal(
@@ -142,7 +155,7 @@ public sealed class BepInExLoaderGenerationTests
             ("BepInEx/core/BepInEx.Preloader.dll", [1]),
             ("doorstop_config.ini", [2]));
 
-        var content = BepInExLoaderArchive.Read(zip, string.Empty);
+        var content = LoaderArchive.Read(zip, string.Empty);
 
         Assert.Equal(string.Empty, content.RootFolder);
         Assert.Contains("BepInEx/core/BepInEx.Preloader.dll", content.AllowedPaths);

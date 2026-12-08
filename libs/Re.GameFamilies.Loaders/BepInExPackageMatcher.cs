@@ -1,12 +1,12 @@
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>Package token matching and dependency direction over a profile document.</summary>
-internal static class BepInExPackageMatcher
+internal static class PackageMatcher
 {
     /// <summary>The package a person's token names; accepts key, full name, full version or a
     /// unique bare package name.</summary>
-    internal static BepInExInstalledPackage Match(
-        BepInExProfileDocument document,
+    internal static InstalledPackage Match(
+        ProfileDocument document,
         string token)
     {
         if (string.IsNullOrWhiteSpace(token))
@@ -70,12 +70,12 @@ internal static class BepInExPackageMatcher
     }
 
     /// <summary>Every package that directly or transitively depends on <paramref name="target"/>.</summary>
-    internal static IReadOnlyList<BepInExInstalledPackage> Dependents(
-        BepInExProfileDocument document,
-        BepInExInstalledPackage target,
+    internal static IReadOnlyList<InstalledPackage> Dependents(
+        ProfileDocument document,
+        InstalledPackage target,
         bool onlyEnabled)
     {
-        var found = new Dictionary<string, BepInExInstalledPackage>(
+        var found = new Dictionary<string, InstalledPackage>(
             StringComparer.OrdinalIgnoreCase);
         var pending = new Queue<string>();
         pending.Enqueue(target.Key);

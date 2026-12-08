@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "grilluminati",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Grilluminati",
   "aliases": null,
   "upstream": {
@@ -50,7 +50,6 @@
       "sha256": "f99b6302b6bdca5bab26f275c261cca448b29bbac34eaa5cbebb42c4246fb244"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

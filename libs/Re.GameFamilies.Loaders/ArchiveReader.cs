@@ -1,10 +1,10 @@
 using Re.GameKit;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>Reads zip archives through <see cref="Archives"/> and applies the loader and package
 /// mapping rules. Nothing here touches the filesystem.</summary>
-internal static class BepInExArchive
+internal static class ArchiveReader
 {
     private const int FileTypeMask = 0xF000;
     private const int RegularFile = 0x8000;

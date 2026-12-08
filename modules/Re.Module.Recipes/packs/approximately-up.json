@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "approximately-up",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Approximately Up",
   "aliases": [
     "ApproximatelyUp"
@@ -52,7 +52,6 @@
       "sha256": "e554107fd644a676e7b4a62cf90e55fa33051f2e85af630ea9917c05c9b864b6"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

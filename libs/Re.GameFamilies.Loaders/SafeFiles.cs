@@ -1,11 +1,11 @@
 using System.Text.Json;
 using Re.GameKit;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>Durable file primitives shared by the loader and the profile store. Every write goes
 /// through <see cref="AtomicFile"/>; every path is confined with <see cref="PathSafety"/>.</summary>
-internal static class BepInExFiles
+internal static class SafeFiles
 {
     internal static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web) { WriteIndented = true };

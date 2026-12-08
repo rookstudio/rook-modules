@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "magicite",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Magicite",
   "aliases": null,
   "upstream": {
@@ -50,7 +50,6 @@
       "sha256": "42c5a4ec13bcd69c0c036628a8283a4bc8f0425304afd4650dcb41c6366dca7f"
     },
     "rootFolder": "BepInExPack_Magicite",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

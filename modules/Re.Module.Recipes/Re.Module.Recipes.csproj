@@ -22,7 +22,7 @@
     <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Contracts.Commands\Re.Contracts.Commands.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Vocab.Core\Re.Vocab.Core.csproj" />
-    <ProjectReference Include="..\..\libs\Re.GameFamilies.BepInEx\Re.GameFamilies.BepInEx.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.Loaders\Re.GameFamilies.Loaders.csproj" />
     <ProjectReference Include="..\..\libs\Re.GameFamilies.Thunderstore\Re.GameFamilies.Thunderstore.csproj" />
   </ItemGroup>
   <ItemGroup>

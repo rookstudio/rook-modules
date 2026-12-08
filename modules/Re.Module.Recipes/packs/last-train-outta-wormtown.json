@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "last-train-outta-wormtown",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Last Train Outta\u0027 Wormtown",
   "aliases": [
     "LastTrainOuttaWormtown"
@@ -52,7 +52,6 @@
       "sha256": "8ac63be88a3e7a5210b1da0c253bed2e782808769ba9d75779a47f50f079e524"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nearly-dead",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Nearly Dead",
   "aliases": [
     "NearlyDead"
@@ -52,7 +52,6 @@
       "sha256": "c12ae58d3a597ed4e47b9a5c73b85fceb9bea937ee4f8dd50b6a3f50a71779c7"
     },
     "rootFolder": "BepInExPack_NearlyDead",
-    "unwrapped": false,
     "extraRoots": [
       "mono"
     ],

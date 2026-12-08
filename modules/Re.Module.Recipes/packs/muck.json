@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "muck",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Muck",
   "aliases": null,
   "upstream": {
@@ -52,7 +52,6 @@
       "sha256": "7e9cebed7ee3d5daadbc381e742c2b593c76ceb3e7b4da968c545ede979dbdba"
     },
     "rootFolder": "BepInExPack_Muck",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

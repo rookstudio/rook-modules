@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "dyson-sphere-program",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Dyson Sphere Program",
   "aliases": [
     "DysonSphereProgram"
@@ -52,7 +52,6 @@
       "sha256": "ea24d1c33fa63be98768d65057a79002a77a5fb20dab3c7e072cbd3044a1b9fe"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

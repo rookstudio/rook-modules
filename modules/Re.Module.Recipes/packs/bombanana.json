@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "bombanana",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "BOMBANANA!",
   "aliases": null,
   "upstream": {
@@ -52,7 +52,6 @@
       "sha256": "4d9649430adaf654ca050b586f63e0afa58f2a8fb589909504554881710561d4"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

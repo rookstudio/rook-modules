@@ -1,5 +1,5 @@
 using System.Globalization;
-using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Sdk;
@@ -17,8 +17,8 @@ internal sealed record RecipePackStatus(
     bool SteamFound,
     string? SteamRoot,
     SteamApp? App,
-    BepInExLoaderState Loader,
-    BepInExProfileSummary? ActiveProfile,
+    LoaderState Loader,
+    ProfileSummary? ActiveProfile,
     int EnabledMods,
     int ProfileCount,
     bool Running,
@@ -30,6 +30,15 @@ internal sealed record RecipePackStatus(
         && !string.IsNullOrWhiteSpace(GameDirectory)
         && Directory.Exists(GameDirectory);
 }
+
+/// <summary>One resolved direct launch: the program, its arguments, the working directory and the
+/// Steam identity variables. It is pure data so a plan can be asserted without starting a
+/// process.</summary>
+internal sealed record RecipeContext(
+    RecipePackStatus Status,
+    LoaderLayout Layout,
+    LoaderInstaller Loader,
+    IContentProfiles Profiles);
 
 /// <summary>One resolved direct launch: the program, its arguments, the working directory and the
 /// Steam identity variables. It is pure data so a plan can be asserted without starting a
@@ -152,70 +161,69 @@ internal sealed class RecipeRuntime
     public string LayoutRoot(GamePack pack) =>
         Path.Combine(_paths.Data, pack.Game.StorageKey);
 
-    public BepInExLayout Layout(GamePack pack, SteamApp? app) => new(
+    public LoaderLayout Layout(GamePack pack, SteamApp? app) => new(
         LayoutRoot(pack),
         string.IsNullOrWhiteSpace(app?.InstallDirectory) ? null : app.InstallDirectory);
 
-    public BepInExLoader Loader(GamePack pack, BepInExLayout layout)
+    public LoaderInstaller Loader(GamePack pack, LoaderLayout layout)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(layout);
         var running = IsRunning(pack);
-        var wrapper = pack.Loader.Unwrapped
-            ? string.Empty
-            : string.IsNullOrWhiteSpace(pack.Loader.RootFolder)
-                ? pack.Loader.Package.Name
-                : pack.Loader.RootFolder;
-        var (preloader, baseRoots) = pack.Loader.Primitive switch
-        {
-            "bepinex6.loader" => (
-                "BepInEx/core/BepInEx.Preloader.Core.dll",
-                new[] { "BepInEx", "doorstop_libs", "dotnet" }),
-            "melonloader.loader" => (
-                "MelonLoader/net6/MelonLoader.dll",
-                new[] { "MelonLoader" }),
-            _ => (
-                "BepInEx/core/BepInEx.Preloader.dll",
-                new[] { "BepInEx", "doorstop_libs" }),
-        };
-        var roots = baseRoots.Concat(pack.Loader.ExtraRoots).ToArray();
-        return new BepInExLoader(
+        var family = LoaderFamilies.Require(pack.Loader.Primitive);
+        var wrapper = pack.Loader.RootFolder
+            ?? pack.Loader.Package.Name;
+        var roots = family.BaseRoots.Concat(pack.Loader.ExtraRoots).ToArray();
+        return new LoaderInstaller(
             layout,
-            new BepInExLoaderOptions(
+            new LoaderOptions(
                 pack.DisplayName,
                 wrapper,
                 pack.Loader.TopLevelFiles,
                 pack.Loader.AllowedPaths,
                 roots)
             {
-                PreloaderRelativePath = preloader,
+                PreloaderRelativePath = family.Preloader,
                 IsGameRunning = () => running || IsRunning(pack),
             });
     }
 
-    public IRecipeProfiles Profiles(
+    public IContentProfiles Profiles(
         GamePack pack,
-        BepInExLayout layout,
-        BepInExLoader loader)
+        LoaderLayout layout,
+        LoaderInstaller loader)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(loader);
-        if (pack.Family == GamePack.MelonLoaderFamilyName)
+        var family = LoaderFamilies.Require(pack.Loader.Primitive);
+        var writer = new DirectProfileWriter(layout);
+        if (family.ProfileVariant == "recursive")
         {
-            return new MelonLoaderContentProfiles(
+            return new ContentProfiles(
                 layout,
-                new DirectBepInExProfileWriter(layout),
+                new ContentProfileOptions
+                {
+                    ContentRoot = string.Empty,
+                    ContentDirectories = ["Mods", "UserData"],
+                },
+                writer,
                 isGameRunning: () => IsRunning(pack));
         }
-        return new BepInExRecipeProfiles(new BepInExContentProfiles(
+        return new ContentProfiles(
             layout,
             loader,
-            new DirectBepInExProfileWriter(layout),
-            isGameRunning: () => IsRunning(pack)));
+            writer,
+            isGameRunning: () => IsRunning(pack));
     }
 
-    public RecipePackStatus Inspect(GamePack pack, CancellationToken ct = default)
+    public RecipePackStatus Inspect(GamePack pack, CancellationToken ct = default) =>
+        InspectContext(pack, ct).Status;
+
+    /// <summary>Reads the pack status once and returns the objects the commands operate on, so a
+    /// handler never rebuilds the same layout/loader/profile chain with a different failure
+    /// filter.</summary>
+    public RecipeContext InspectContext(GamePack pack, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ct.ThrowIfCancellationRequested();
@@ -233,7 +241,7 @@ internal sealed class RecipeRuntime
                 profile.Name, activeName, StringComparison.Ordinal));
         var enabled = active?.Enabled ?? 0;
         var running = app is { FullyInstalled: true } && IsRunning(pack);
-        return new RecipePackStatus(
+        var status = new RecipePackStatus(
             pack,
             environment is not null,
             environment?.Root,
@@ -246,6 +254,7 @@ internal sealed class RecipeRuntime
             layout.LauncherRoot,
             app?.InstallDirectory,
             Next(pack, environment, app, loaderState, active, allProfiles, enabled));
+        return new RecipeContext(status, layout, loader, profiles);
     }
 
     /// <summary>Builds a direct or direct-script launch without starting anything. The platform
@@ -296,9 +305,9 @@ internal sealed class RecipeRuntime
         GamePack pack,
         SteamEnvironment? environment,
         SteamApp? app,
-        BepInExLoaderState loader,
-        BepInExProfileSummary? active,
-        IReadOnlyList<BepInExProfileSummary> profiles,
+        LoaderState loader,
+        ProfileSummary? active,
+        IReadOnlyList<ProfileSummary> profiles,
         int enabled)
     {
         if (environment is null)
@@ -400,7 +409,7 @@ internal sealed class RecipeRuntime
         new(ThunderstoreCommunity.Default(pack.Source.Community));
 
     internal static string LoaderLabel(GamePack pack) =>
-        pack.Family == GamePack.MelonLoaderFamilyName ? "MelonLoader" : "BepInEx";
+        LoaderFamilies.Find(pack.Loader.Primitive)?.Label ?? "loader";
 
     public HttpClient Http => _http;
 

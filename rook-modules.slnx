@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/libs/" />
-  <Folder Name="/libs/Re.GameFamilies.BepInEx/">
-    <Project Path="libs/Re.GameFamilies.BepInEx/Re.GameFamilies.BepInEx.csproj" />
+  <Folder Name="/libs/Re.GameFamilies.Loaders/">
+    <Project Path="libs/Re.GameFamilies.Loaders/Re.GameFamilies.Loaders.csproj" />
   </Folder>
   <Folder Name="/libs/Re.GameFamilies.Thunderstore/">
     <Project Path="libs/Re.GameFamilies.Thunderstore/Re.GameFamilies.Thunderstore.csproj" />
@@ -44,7 +44,7 @@
     <Project Path="tests/Re.Module.Netplay.Tests/Re.Module.Netplay.Tests.csproj" />
     <Project Path="tests/Re.Module.Accounts.Tests/Re.Module.Accounts.Tests.csproj" />
     <Project Path="tests/Re.Module.Discord.Tests/Re.Module.Discord.Tests.csproj" />
-    <Project Path="tests/Re.GameFamilies.BepInEx.Tests/Re.GameFamilies.BepInEx.Tests.csproj" />
+    <Project Path="tests/Re.GameFamilies.Loaders.Tests/Re.GameFamilies.Loaders.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Thunderstore.Tests/Re.GameFamilies.Thunderstore.Tests.csproj" />
     <Project Path="tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj" />
     <Project Path="tests/Re.Tool.EcosystemSync.Tests/Re.Tool.EcosystemSync.Tests.csproj" />

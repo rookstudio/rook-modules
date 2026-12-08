@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lost-skies",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Lost Skies",
   "aliases": [
     "LostSkies"
@@ -52,7 +52,6 @@
       "sha256": "a9754f4d95aa1cb6315728caf43e9183426724d24f6c11d04817ac7bbbb9ec78"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

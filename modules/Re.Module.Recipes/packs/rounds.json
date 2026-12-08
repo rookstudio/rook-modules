@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "rounds",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "ROUNDS",
   "aliases": null,
   "upstream": {
@@ -50,7 +50,6 @@
       "sha256": "789c9cb21801edd7cecb3768f8563216397bff175661fe80f6696ccf584eda7d"
     },
     "rootFolder": "BepInExPack_ROUNDS",
-    "unwrapped": false,
     "extraRoots": [
       "corlibs"
     ],

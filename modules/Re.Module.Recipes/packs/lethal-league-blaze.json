@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lethal-league-blaze",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Lethal League Blaze",
   "aliases": [
     "LethalLeagueBlaze"
@@ -58,7 +58,6 @@
       "sha256": "ef22021a3e666e2c1ed4141c99c7a51feca0d1baed9ccd446375ce82738a042d"
     },
     "rootFolder": "BepInExPack_LLBlaze",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

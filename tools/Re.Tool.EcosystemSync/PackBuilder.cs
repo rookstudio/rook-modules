@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Recipes;
@@ -101,20 +101,17 @@ internal static class PackBuilder
             && !string.Equals(internalFolder, game.Id, StringComparison.OrdinalIgnoreCase)
                 ? new[] { internalFolder }
                 : null;
-        var melonLoader = pin.Primitive == "melonloader.loader";
-        var profilePrimitive = melonLoader
-            ? "melonloader.content-profile"
-            : "bepinex.content-profile";
+        var family = LoaderFamilies.Require(pin.Primitive);
         var primitives = new List<string> { BasePrimitives[0], BasePrimitives[1], pin.Primitive };
         primitives.AddRange(BasePrimitives.Skip(2));
-        primitives.Add(profilePrimitive);
+        primitives.Add(family.ProfilePrimitive);
         if (storage is not null)
             primitives.Add("unity.local-low");
         var pack = new GamePack
         {
             Schema = GamePack.SupportedSchema,
             Kind = GamePack.KindName,
-            Family = melonLoader ? GamePack.MelonLoaderFamilyName : GamePack.FamilyName,
+            Family = family.Family,
             Id = game.Id,
             Version = version,
             DisplayName = game.DisplayName,
@@ -150,15 +147,14 @@ internal static class PackBuilder
                     Sha256 = pin.Sha256,
                 },
                 RootFolder = pin.RootFolder,
-                Unwrapped = pin.Unwrapped,
                 ExtraRoots = pin.ExtraRoots,
                 TopLevelFiles = pin.TopLevelFiles,
                 AllowedPaths = pin.AllowedPaths,
             },
             Profile = new PackProfile
             {
-                Primitive = profilePrimitive,
-                Variant = melonLoader ? "recursive" : string.Empty,
+                Primitive = family.ProfilePrimitive,
+                Variant = family.ProfileVariant ?? string.Empty,
             },
             Storage = storage is null
                 ? null

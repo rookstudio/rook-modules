@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "bad-north",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Bad North",
   "aliases": [
     "BadNorth"
@@ -52,7 +52,6 @@
       "sha256": "c33bff5c42ca6417a5fe7c8d05f0d935bec8948b6c980ade9ab3671357215e57"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

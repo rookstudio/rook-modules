@@ -1,11 +1,11 @@
 using Re.GameKit;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>One file a package installs into a profile, relative to the profile root.</summary>
 /// <param name="Path">Forward-slash path relative to the profile root.</param>
 /// <param name="Content">The file's complete bytes.</param>
-public sealed record BepInExPackageFile(string Path, byte[] Content);
+public sealed record PackageFile(string Path, byte[] Content);
 
 /// <summary>Maps a Thunderstore-shaped package archive into BepInEx content paths. Loader core
 /// files are never included; documentation and unknown layouts are skipped with a warning.</summary>
@@ -25,8 +25,8 @@ public static class BepInExPackageMapper
     /// <param name="packageName">The package name used in the plugin directory name.</param>
     /// <param name="warnings">Receives one line for every skipped non-documentation entry.</param>
     /// <param name="limits">Optional archive limits.</param>
-    /// <returns>The mapped files, ordered by <see cref="BepInExPackageFile.Path"/>.</returns>
-    public static IReadOnlyList<BepInExPackageFile> Map(
+    /// <returns>The mapped files, ordered by <see cref="PackageFile.Path"/>.</returns>
+    public static IReadOnlyList<PackageFile> Map(
         byte[] zip,
         string packageNamespace,
         string packageName,
@@ -42,8 +42,9 @@ public static class BepInExPackageMapper
             throw new ArgumentException(reason, nameof(packageName));
 
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var entries = BepInExArchive.Read(zip, limits);
-        BepInExArchive.RequireFiles(entries);
+        var folded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var entries = ArchiveReader.Read(zip, limits);
+        ArchiveReader.RequireFiles(entries);
         foreach (var entry in entries)
         {
             if (entry.IsDirectory)
@@ -63,10 +64,16 @@ public static class BepInExPackageMapper
                 throw new InvalidDataException(
                     $"'{entry.Path}' maps to a path outside the profile.");
             }
+            if (!folded.Add(path))
+            {
+                throw new InvalidDataException(
+                    $"'{entry.Path}' maps to '{path}', which differs only by case from another "
+                    + "entry; the profile is not portable to Windows.");
+            }
             files[path] = entry.Content;
         }
         return files
-            .Select(pair => new BepInExPackageFile(pair.Key, pair.Value))
+            .Select(pair => new PackageFile(pair.Key, pair.Value))
             .OrderBy(file => file.Path, StringComparer.Ordinal)
             .ToArray();
     }

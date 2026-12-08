@@ -180,7 +180,7 @@ public sealed class SyncEngineTests
         var pack = ParsePack(result.Packs["melon"]);
         pack.Family.Should().Be(GamePack.MelonLoaderFamilyName);
         pack.Loader.Primitive.Should().Be("melonloader.loader");
-        pack.Loader.Unwrapped.Should().BeTrue();
+        pack.Loader.RootFolder.Should().BeEmpty();
         $"{pack.Loader.Package.Owner}-{pack.Loader.Package.Name}".Should().Be("LavaGang-MelonLoader");
         pack.Loader.TopLevelFiles.Should().Equal("version.dll");
         pack.Profile.Primitive.Should().Be("melonloader.content-profile");
@@ -425,7 +425,6 @@ public sealed class SyncEngineTests
         Version = "0.7.3",
         Sha256 = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         RootFolder = string.Empty,
-        Unwrapped = true,
         Primitive = "melonloader.loader",
         Preloader = "MelonLoader/net6/MelonLoader.dll",
         TopLevelFiles = ["version.dll"],

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "skul-the-hero-slayer",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Skul: The Hero Slayer",
   "aliases": [
     "SkulTheHeroSlayer"
@@ -52,7 +52,6 @@
       "sha256": "e9303ab6a00590ef95309927b06def03b798184b9bd41cb9c8f1319119747391"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [
       "2020.3.34"
     ],

@@ -1,4 +1,4 @@
-using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Recipes;
@@ -67,7 +67,6 @@ internal sealed record LoaderPin
     public string Version { get; init; } = string.Empty;
     public string Sha256 { get; init; } = string.Empty;
     public string RootFolder { get; init; } = string.Empty;
-    public bool Unwrapped { get; init; }
     public string Primitive { get; init; } = string.Empty;
     public string Preloader { get; init; } = string.Empty;
     public IReadOnlyList<string> ExtraRoots { get; init; } = [];
@@ -94,9 +93,7 @@ internal sealed record LoaderPin
         {
             errors.Add("sha256 is not lower-case SHA-256");
         }
-        if (Unwrapped && RootFolder.Length > 0)
-            errors.Add("an unwrapped pin must not name a root folder");
-        if (!Unwrapped && !PathSafety.TryFileStem(RootFolder, 128, out _))
+        if (RootFolder.Length > 0 && !PathSafety.TryFileStem(RootFolder, 128, out _))
             errors.Add($"rootFolder '{RootFolder}' is not a single path token");
         if (!string.Equals(Status, StatusSupported, StringComparison.Ordinal)
             && !string.Equals(Status, StatusUnsupported, StringComparison.Ordinal))
@@ -105,88 +102,51 @@ internal sealed record LoaderPin
             errors.Add("a supported pin needs allowedPaths and topLevelFiles");
         if (!IsSupported && string.IsNullOrWhiteSpace(Reason))
             errors.Add("an unsupported pin needs a reason");
-        var baseRoots = PackLoader.LoaderBaseRoots(Primitive);
         if (IsSupported)
         {
-            if (baseRoots is null)
-                errors.Add($"loader primitive '{Primitive}' is not supported");
             var expectedPreloader = PackLoader.LoaderPreloader(Primitive);
             if (!string.Equals(Preloader, expectedPreloader, StringComparison.Ordinal))
                 errors.Add($"preloader '{Preloader}' is not '{expectedPreloader}' for {Primitive}");
-        }
-        var extraRoots = new HashSet<string>(StringComparer.Ordinal);
-        string? previousRoot = null;
-        foreach (var root in ExtraRoots)
-        {
-            if (!PackLoader.IsExtraRoot(root))
+            var loader = new PackLoader
             {
-                errors.Add($"extra root '{root}' is not reviewed");
-                continue;
-            }
-            if (!extraRoots.Add(root))
-                errors.Add($"extra root '{root}' is duplicated");
-            if (previousRoot is not null && string.CompareOrdinal(previousRoot, root) > 0)
-                errors.Add($"extraRoots are not sorted at '{root}'");
-            previousRoot = root;
-            if (baseRoots?.Contains(root, StringComparer.Ordinal) == true)
-                errors.Add($"extra root '{root}' is already a base root");
+                Primitive = Primitive,
+                Package = new PackLoaderPackage
+                {
+                    Owner = Owner,
+                    Name = Name,
+                    Version = Version,
+                    Sha256 = Sha256,
+                },
+                RootFolder = RootFolder,
+                ExtraRoots = ExtraRoots,
+                TopLevelFiles = TopLevelFiles,
+                AllowedPaths = AllowedPaths,
+            };
+            errors.AddRange(loader.Validate());
         }
-
-        var allowed = new HashSet<string>(StringComparer.Ordinal);
-        string? previous = null;
-        foreach (var path in AllowedPaths)
-        {
-            if (path is null || !PathSafety.TryRelative(path, out var normalized)
-                || !string.Equals(normalized, path, StringComparison.Ordinal)
-                || path.Contains('\\', StringComparison.Ordinal))
-            {
-                errors.Add($"allowed path '{path}' is not a normalized relative path");
-                continue;
-            }
-            if (!allowed.Add(path))
-                errors.Add($"allowed path '{path}' is duplicated");
-            if (IsSupported
-                && path.Contains('/', StringComparison.Ordinal)
-                && !UnderRoot(path, baseRoots)
-                && !UnderRoot(path, extraRoots))
-            {
-                errors.Add($"loader path '{path}' is outside the declared loader roots");
-            }
-            if (previous is not null && string.CompareOrdinal(previous, path) > 0)
-                errors.Add($"allowedPaths are not sorted at '{path}'");
-            previous = path;
-        }
-        if (IsSupported && allowed.Count > 0
-            && !allowed.Contains(Preloader, StringComparer.Ordinal))
-        {
-            errors.Add($"allowedPaths lacks the preloader '{Preloader}'");
-        }
-
-        var top = new HashSet<string>(StringComparer.Ordinal);
-        previous = null;
-        foreach (var path in TopLevelFiles)
-        {
-            if (path is null || !PathSafety.TryFileStem(path, 128, out _))
-            {
-                errors.Add($"top-level file '{path}' is not a basename");
-                continue;
-            }
-            if (!top.Add(path))
-                errors.Add($"top-level file '{path}' is duplicated");
-            if (!allowed.Contains(path))
-                errors.Add($"top-level file '{path}' is not in allowedPaths");
-            if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                errors.Add($"top-level file '{path}' is an executable");
-            if (previous is not null && string.CompareOrdinal(previous, path) > 0)
-                errors.Add($"topLevelFiles are not sorted at '{path}'");
-            previous = path;
-        }
+        CheckSorted(AllowedPaths, "allowedPaths", errors);
+        CheckSorted(TopLevelFiles, "topLevelFiles", errors);
         return errors;
     }
 
-    private static bool UnderRoot(string path, IEnumerable<string>? roots) =>
-        roots is not null
-        && roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal));
+    private static void CheckSorted(
+        IReadOnlyList<string> values,
+        string name,
+        List<string> errors)
+    {
+        string? previous = null;
+        foreach (var value in values)
+        {
+            if (value is null)
+            {
+                errors.Add($"{name} contains a null entry");
+                continue;
+            }
+            if (previous is not null && string.CompareOrdinal(previous, value) > 0)
+                errors.Add($"{name} are not sorted at '{value}'");
+            previous = value;
+        }
+    }
 }
 
 /// <summary>Hand-maintained exceptions the generator is not allowed to guess: curated pack ids,

@@ -2,52 +2,114 @@ using System.Text;
 using System.Text.Json;
 using Re.GameKit;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
-/// <summary>Owns named profiles under the launcher data root. A profile is a complete BepInEx data
-/// tree; activating it links the four game BepInEx content directories at the profile. Switching
-/// never copies or reinstalls packages, and deleting a profile never touches the game directory.</summary>
-public sealed class BepInExContentProfiles
+/// <summary>Owns named content profiles under the launcher data root. The family-specific shape
+/// is supplied by <see cref="ContentProfileOptions"/>; activating a profile links its content
+/// directories into the game, and deleting a profile never touches the game directory.</summary>
+public sealed class ContentProfiles : IContentProfiles
 {
-    private static readonly string[] ContentDirectories =
-        ["plugins", "config", "patchers", "monomod"];
-
-    private readonly BepInExLayout _layout;
-    private readonly BepInExLoader _loader;
-    private readonly IBepInExProfileWriter _writer;
+    private readonly LoaderLayout _layout;
+    private readonly ContentProfileOptions _options;
+    private readonly string _contentRoot;
+    private readonly IReadOnlyList<string> _contentDirectories;
+    private readonly IProfileWriter _writer;
     private readonly IProfileLinker _linker;
     private readonly Func<bool> _isGameRunning;
 
-    /// <summary>Creates the profile store over one layout and the writer that applies its files.</summary>
+    /// <summary>Creates the BepInEx profile store over one layout and the writer that applies its
+    /// files. A new profile copies the loader's configuration when one exists.</summary>
     /// <param name="layout">The launcher and game directories.</param>
     /// <param name="loader">The loader whose configuration a new profile copies.</param>
     /// <param name="writer">The writer that applies profile changes.</param>
     /// <param name="linker">The directory linker used by activation.</param>
     /// <param name="isGameRunning">Whether the game is running; defaults to never running.</param>
-    public BepInExContentProfiles(
-        BepInExLayout layout,
-        BepInExLoader loader,
-        IBepInExProfileWriter writer,
+    public ContentProfiles(
+        LoaderLayout layout,
+        LoaderInstaller loader,
+        IProfileWriter writer,
+        IProfileLinker? linker = null,
+        Func<bool>? isGameRunning = null)
+        : this(
+            layout,
+            new ContentProfileOptions
+            {
+                SeedWrites = profile =>
+                {
+                    var config = loader.ConfigPath();
+                    return config is null
+                        ? []
+                        : [new ProfileFileWrite(
+                            $"profiles/{profile}/BepInEx/config/BepInEx.cfg",
+                            File.ReadAllBytes(config))];
+                },
+                IsManagedContentDirectory = target =>
+                    IsLoaderManagedDirectory(layout, loader, target),
+            },
+            writer,
+            linker,
+            isGameRunning)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+    }
+
+    /// <summary>Creates a profile store for any loader family.</summary>
+    /// <param name="layout">The launcher and game directories.</param>
+    /// <param name="options">The family's content roots and seed behavior.</param>
+    /// <param name="writer">The writer that applies profile changes.</param>
+    /// <param name="linker">The directory linker used by activation.</param>
+    /// <param name="isGameRunning">Whether the game is running; defaults to never running.</param>
+    public ContentProfiles(
+        LoaderLayout layout,
+        ContentProfileOptions options,
+        IProfileWriter writer,
         IProfileLinker? linker = null,
         Func<bool>? isGameRunning = null)
     {
         ArgumentNullException.ThrowIfNull(layout);
-        ArgumentNullException.ThrowIfNull(loader);
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(writer);
+        var contentRoot = options.ContentRoot.Trim();
+        if (contentRoot.Length > 0 && !PathSafety.TryFileStem(contentRoot, 128, out var reason))
+            throw new ArgumentException(reason, nameof(options));
+        var directories = options.ContentDirectories?.ToArray()
+            ?? throw new ArgumentException("content directories are missing", nameof(options));
+        if (directories.Length == 0)
+            throw new ArgumentException("content directories are empty", nameof(options));
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var directory in directories)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                throw new ArgumentException(
+                    "content directories contain an empty token", nameof(options));
+            }
+            if (!PathSafety.TryFileStem(directory, 128, out var directoryReason))
+            {
+                throw new ArgumentException(
+                    $"content directory '{directory}' is not a token: {directoryReason}",
+                    nameof(options));
+            }
+            if (!seen.Add(directory))
+                throw new ArgumentException(
+                    $"content directory '{directory}' is duplicated", nameof(options));
+        }
         _layout = layout;
-        _loader = loader;
+        _options = options with { ContentRoot = contentRoot, ContentDirectories = directories };
+        _contentRoot = contentRoot;
+        _contentDirectories = directories;
         _writer = writer;
         _linker = linker ?? new ProfileLinker();
         _isGameRunning = isGameRunning ?? (static () => false);
     }
 
     /// <summary>The writer that applies profile files, shared with the mod installer.</summary>
-    internal IBepInExProfileWriter Writer => _writer;
+    internal IProfileWriter Writer => _writer;
 
     /// <summary>Applies a resolved set of profile files through the writer.</summary>
     /// <param name="change">The files to place and remove.</param>
     /// <param name="ct">Cancellation for the operation.</param>
-    internal Task ApplyAsync(BepInExProfileChange change, CancellationToken ct) =>
+    public Task ApplyAsync(ProfileChange change, CancellationToken ct) =>
         _writer.ApplyAsync(change, ct);
 
     /// <summary>The profile currently recorded as active, or null when none is recorded.</summary>
@@ -64,10 +126,10 @@ public sealed class BepInExContentProfiles
 
     /// <summary>Every profile on disk, with its package counts and active flag.</summary>
     /// <returns>The profile rows ordered by directory name.</returns>
-    public IReadOnlyList<BepInExProfileSummary> List()
+    public IReadOnlyList<ProfileSummary> List()
     {
         var active = ActiveName;
-        var summaries = new List<BepInExProfileSummary>();
+        var summaries = new List<ProfileSummary>();
         if (!Directory.Exists(_layout.ProfilesRoot))
             return summaries;
         foreach (var directory in Directory.EnumerateDirectories(_layout.ProfilesRoot)
@@ -77,7 +139,7 @@ public sealed class BepInExContentProfiles
             if (!IsValidName(name) || !File.Exists(_layout.ProfileFile(name)))
                 continue;
             var document = TryRead(name);
-            summaries.Add(new BepInExProfileSummary(
+            summaries.Add(new ProfileSummary(
                 name,
                 string.Equals(name, active, StringComparison.Ordinal),
                 document?.Packages.Count ?? 0,
@@ -97,13 +159,13 @@ public sealed class BepInExContentProfiles
         if (active is null || !Directory.Exists(_layout.ProfileRoot(active)))
         {
             if (names.Length == 0)
-                Create(BepInExProfileNames.DefaultName);
+                Create(ProfileNames.DefaultName);
             active = names.FirstOrDefault(name => string.Equals(
                     name,
-                    BepInExProfileNames.DefaultName,
+                    ProfileNames.DefaultName,
                     StringComparison.Ordinal))
                 ?? names.FirstOrDefault()
-                ?? BepInExProfileNames.DefaultName;
+                ?? ProfileNames.DefaultName;
             WriteActive(active);
         }
         return active;
@@ -112,14 +174,14 @@ public sealed class BepInExContentProfiles
     /// <summary>Ensures the active profile is linked into the game, adopting only loader-owned
     /// pack directories; safe to call when the game is not installed.</summary>
     /// <returns>The active profile's summary and any adoption notes.</returns>
-    public BepInExProfileResult EnsureActiveLinks()
+    public ProfileResult EnsureActiveLinks()
     {
         var name = EnsureDefaultActive();
         if (_layout.GameDirectory is null)
         {
             var document = TryRead(name);
-            return new BepInExProfileResult(
-                new BepInExProfileSummary(
+            return new ProfileResult(
+                new ProfileSummary(
                     name,
                     true,
                     document?.Packages.Count ?? 0,
@@ -135,7 +197,7 @@ public sealed class BepInExContentProfiles
     /// <summary>Creates a profile and copies the loader's configuration when one exists.</summary>
     /// <param name="name">The new profile's directory name.</param>
     /// <returns>The created profile's summary.</returns>
-    public BepInExProfileSummary Create(string name)
+    public ProfileSummary Create(string name)
     {
         ValidateName(name);
         var root = _layout.ProfileRoot(name);
@@ -145,42 +207,38 @@ public sealed class BepInExContentProfiles
                 $"Profile '{name}' already exists at {root}.");
         }
         EnsureProfileDirectoriesOnly(root);
-        var writes = new List<BepInExFileWrite>();
-        var config = _loader.BepInExConfigPath();
-        if (config is not null)
-        {
-            writes.Add(new BepInExFileWrite(
-                ProfileTarget(name, "BepInEx/config/BepInEx.cfg"),
-                File.ReadAllBytes(config)));
-        }
-        var document = new BepInExProfileDocument([]) { Name = name };
+        var writes = new List<ProfileFileWrite>();
+        writes.AddRange(_options.SeedWrites?.Invoke(name) ?? []);
+        var document = new ProfileDocument([]) { Name = name };
         writes.Add(ProfileDocument(name, document));
-        Apply(new BepInExProfileChange(name, writes, []));
-        return new BepInExProfileSummary(name, false, 0, 0, root);
+        Apply(new ProfileChange(name, writes, []));
+        return new ProfileSummary(name, false, 0, 0, root);
     }
 
     /// <summary>Reads one profile document.</summary>
     /// <param name="name">The profile directory name.</param>
     /// <returns>The profile document with its name set from the directory.</returns>
-    public BepInExProfileDocument Read(string name)
+    public ProfileDocument Read(string name)
     {
         ValidateName(name);
         var path = _layout.ProfileFile(name);
         if (!File.Exists(path))
             throw new FileNotFoundException($"Profile '{name}' does not exist.", path);
-        var document = BepInExFiles.ReadJson<BepInExProfileDocument>(path)
+        var document = SafeFiles.ReadJson<ProfileDocument>(path)
             ?? throw new InvalidDataException($"Profile '{name}' is not readable JSON.");
+        ValidateDocument(document, name);
         return document with { Name = name };
     }
 
     /// <summary>Replaces one profile document atomically.</summary>
     /// <param name="document">The document to store.</param>
-    public void Save(BepInExProfileDocument document)
+    public void Save(ProfileDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         ValidateName(document.Name);
+        ValidateDocument(document, document.Name);
         EnsureProfileDirectories(document.Name);
-        Apply(new BepInExProfileChange(
+        Apply(new ProfileChange(
             document.Name,
             [ProfileDocument(document.Name, document)],
             []));
@@ -190,7 +248,7 @@ public sealed class BepInExContentProfiles
     /// <param name="name">The profile to activate.</param>
     /// <param name="adopt">Whether to move unmanaged game content into the profile first.</param>
     /// <returns>The active profile's summary and any adoption notes.</returns>
-    public BepInExProfileResult Activate(string name, bool adopt)
+    public ProfileResult Activate(string name, bool adopt)
     {
         ValidateName(name);
         if (_layout.GameDirectory is not { } game || !Directory.Exists(game))
@@ -209,15 +267,15 @@ public sealed class BepInExContentProfiles
         var previous = ActiveName;
         var adopted = new List<string>();
         var warnings = new List<string>();
-        Directory.CreateDirectory(Path.Combine(game, "BepInEx"));
-        foreach (var content in ContentDirectories)
+        Directory.CreateDirectory(Path.Combine(game, _contentRoot));
+        foreach (var content in _contentDirectories)
         {
             LinkContent(game, name, content, adopt, adopted, warnings);
         }
         WriteActive(name);
         var document = TryRead(name);
-        return new BepInExProfileResult(
-            new BepInExProfileSummary(
+        return new ProfileResult(
+            new ProfileSummary(
                 name,
                 true,
                 document?.Packages.Count ?? 0,
@@ -249,14 +307,14 @@ public sealed class BepInExContentProfiles
     /// <param name="path">The destination file.</param>
     /// <param name="ct">Cancellation for the write.</param>
     /// <returns>The exported document.</returns>
-    public async Task<BepInExProfileDocument> ExportAsync(
+    public async Task<ProfileDocument> ExportAsync(
         string name,
         string path,
         CancellationToken ct)
     {
         var document = Read(name);
         var target = Path.GetFullPath(path);
-        await BepInExFiles.WriteJsonAtomicAsync(target, document, ct).ConfigureAwait(false);
+        await SafeFiles.WriteJsonAtomicAsync(target, document, ct).ConfigureAwait(false);
         return document;
     }
 
@@ -265,13 +323,14 @@ public sealed class BepInExContentProfiles
     /// <param name="name">The target profile name, or null to use the document's name.</param>
     /// <param name="overwrite">Whether an existing inactive profile may be replaced.</param>
     /// <returns>The imported profile's summary.</returns>
-    public BepInExProfileSummary Import(string path, string? name, bool overwrite)
+    public ProfileSummary Import(string path, string? name, bool overwrite)
     {
         var source = Path.GetFullPath(path);
         if (!File.Exists(source))
             throw new FileNotFoundException("The profile file does not exist.", source);
-        var document = BepInExFiles.ReadJson<BepInExProfileDocument>(source)
+        var document = SafeFiles.ReadJson<ProfileDocument>(source)
             ?? throw new InvalidDataException("The profile file is not readable JSON.");
+        ValidateDocument(document, document.Name);
         var targetName = string.IsNullOrWhiteSpace(name) ? document.Name : name.Trim();
         ValidateName(targetName);
         var root = _layout.ProfileRoot(targetName);
@@ -289,11 +348,11 @@ public sealed class BepInExContentProfiles
         if (Directory.Exists(root))
             Directory.Delete(root, recursive: true);
         EnsureProfileDirectories(targetName);
-        Apply(new BepInExProfileChange(
+        Apply(new ProfileChange(
             targetName,
             [ProfileDocument(targetName, document with { Name = targetName })],
             []));
-        return new BepInExProfileSummary(
+        return new ProfileSummary(
             targetName,
             string.Equals(ActiveName, targetName, StringComparison.Ordinal),
             document.Packages.Count,
@@ -306,7 +365,7 @@ public sealed class BepInExContentProfiles
     /// <param name="enabled">Whether to enable or disable.</param>
     /// <param name="force">Whether to change enabled dependents too.</param>
     /// <returns>The changed packages and any dependents changed with them.</returns>
-    public BepInExToggleResult SetEnabled(
+    public ToggleResult SetEnabled(
         IReadOnlyList<string> tokens,
         bool enabled,
         bool force)
@@ -315,7 +374,7 @@ public sealed class BepInExContentProfiles
         var name = EnsureDefaultActive();
         var document = Read(name);
         var targets = tokens
-            .Select(token => BepInExPackageMatcher.Match(document, token))
+            .Select(token => PackageMatcher.Match(document, token))
             .ToArray();
         var forced = new List<string>();
         var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -323,7 +382,7 @@ public sealed class BepInExContentProfiles
         {
             foreach (var target in targets)
             {
-                foreach (var dependent in BepInExPackageMatcher.Dependents(
+                foreach (var dependent in PackageMatcher.Dependents(
                              document,
                              target,
                              onlyEnabled: true))
@@ -356,7 +415,7 @@ public sealed class BepInExContentProfiles
                 : package)
             .ToArray();
         Save(document with { Packages = packages });
-        return new BepInExToggleResult(
+        return new ToggleResult(
             packages.Where(package => targetKeys.Contains(package.Key))
                 .Select(package => package.Key)
                 .ToArray(),
@@ -367,7 +426,7 @@ public sealed class BepInExContentProfiles
     /// <param name="tokens">Keys, full names or unique bare names.</param>
     /// <param name="force">Whether to remove enabled dependents too.</param>
     /// <returns>The removed packages and any files deliberately kept.</returns>
-    public BepInExRemoveResult Remove(
+    public RemoveResult Remove(
         IReadOnlyList<string> tokens,
         bool force)
     {
@@ -380,13 +439,13 @@ public sealed class BepInExContentProfiles
         var name = EnsureDefaultActive();
         var document = Read(name);
         var targets = tokens
-            .Select(token => BepInExPackageMatcher.Match(document, token))
+            .Select(token => PackageMatcher.Match(document, token))
             .ToArray();
         var forced = new List<string>();
         var extra = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets)
         {
-            foreach (var dependent in BepInExPackageMatcher.Dependents(
+            foreach (var dependent in PackageMatcher.Dependents(
                          document,
                          target,
                          onlyEnabled: true))
@@ -411,14 +470,14 @@ public sealed class BepInExContentProfiles
         var removed = new List<string>();
         var kept = new List<string>();
         var warnings = new List<string>();
-        var deletes = new List<string>();
+        var deletes = new List<ManagedFile>();
         var root = _layout.ProfileRoot(name);
         foreach (var package in document.Packages.Where(package => targets.Any(target =>
                      string.Equals(target.Key, package.Key, StringComparison.OrdinalIgnoreCase))))
         {
             foreach (var file in package.Files)
             {
-                var path = BepInExFiles.CombineChecked(root, file.Path);
+                var path = SafeFiles.CombineChecked(root, file.Path);
                 if (!File.Exists(path))
                     continue;
                 if (IsLink(path))
@@ -428,11 +487,12 @@ public sealed class BepInExContentProfiles
                     continue;
                 }
                 if (string.Equals(
-                        BepInExFiles.Sha256(path),
+                        SafeFiles.Sha256(path),
                         file.Sha256,
                         StringComparison.Ordinal))
                 {
-                    deletes.Add(ProfileTarget(name, file.Path));
+                    deletes.Add(new ManagedFile(
+                        ProfileTarget(name, file.Path), file.Sha256));
                 }
                 else
                 {
@@ -454,13 +514,77 @@ public sealed class BepInExContentProfiles
                     : package)
                 .ToArray(),
         };
-        Apply(new BepInExProfileChange(
+        Apply(new ProfileChange(
             name,
             [ProfileDocument(name, updated)],
             deletes));
         DeleteEmptyDirectories(root);
-        return new BepInExRemoveResult(removed, forced, kept, warnings);
+        return new RemoveResult(removed, forced, kept, warnings);
     }
+
+    private static void ValidateDocument(ProfileDocument document, string profile)
+    {
+        if (document.Packages is null)
+            throw new InvalidDataException($"Profile '{profile}' has no package list.");
+        var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in document.Packages)
+        {
+            if (package is null)
+                throw new InvalidDataException($"Profile '{profile}' contains a null package.");
+            if (!PathSafety.TryFileStem(package.Namespace, 128, out var namespaceReason))
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' package namespace is unsafe: {namespaceReason}");
+            }
+            if (!PathSafety.TryFileStem(package.Name, 128, out var nameReason))
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' package name is unsafe: {nameReason}");
+            }
+            if (string.IsNullOrWhiteSpace(package.Version)
+                || package.Version.Any(char.IsControl))
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' package '{package.Key}' has an unsafe version.");
+            }
+            if (!packages.Add(package.Key))
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' lists package '{package.Key}' more than once.");
+            }
+            if (package.Files is null)
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' package '{package.Key}' has no file list.");
+            }
+            foreach (var file in package.Files)
+            {
+                if (file is null
+                    || !PathSafety.TryRelative(file.Path, out var normalized)
+                    || !string.Equals(normalized, file.Path, StringComparison.Ordinal)
+                    || file.Path.Contains('\\', StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{profile}' owns an unsafe path '{file?.Path}'.");
+                }
+                if (!IsSha256(file.Sha256))
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{profile}' has an invalid hash for '{file.Path}'.");
+                }
+                if (!files.Add(file.Path))
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{profile}' owns '{file.Path}' more than once.");
+                }
+            }
+        }
+    }
+
+    private static bool IsSha256(string value) =>
+        value.Length == 64
+        && value.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     /// <summary>Validates a profile directory name.</summary>
     /// <param name="name">The candidate name.</param>
@@ -491,8 +615,8 @@ public sealed class BepInExContentProfiles
         List<string> adopted,
         List<string> warnings)
     {
-        var profileDirectory = Path.Combine(_layout.ProfileRoot(name), "BepInEx", content);
-        var target = Path.Combine(game, "BepInEx", content);
+        var profileDirectory = Path.Combine(_layout.ProfileRoot(name), _contentRoot, content);
+        var target = Path.Combine(game, _contentRoot, content);
         Directory.CreateDirectory(profileDirectory);
         if (_linker.IsLink(target))
         {
@@ -512,7 +636,7 @@ public sealed class BepInExContentProfiles
             var entries = Directory.EnumerateFileSystemEntries(target).Any();
             if (entries)
             {
-                if (!adopt && !IsLoaderManagedDirectory(target))
+                if (!adopt && !(_options.IsManagedContentDirectory?.Invoke(target) ?? false))
                 {
                     throw new InvalidOperationException(
                         $"'{target}' already contains files this launcher does not manage. "
@@ -537,11 +661,14 @@ public sealed class BepInExContentProfiles
         }
     }
 
-    private bool IsLoaderManagedDirectory(string target)
+    private static bool IsLoaderManagedDirectory(
+        LoaderLayout layout,
+        LoaderInstaller loader,
+        string target)
     {
-        if (_layout.GameDirectory is not { } game)
+        if (layout.GameDirectory is not { } game)
             return false;
-        var manifest = _loader.ReadManifest();
+        var manifest = loader.ReadManifest();
         if (manifest is null)
             return false;
         var managed = manifest.Files
@@ -612,20 +739,20 @@ public sealed class BepInExContentProfiles
         EnsureProfileDirectoriesOnly(_layout.ProfileRoot(name));
         if (!File.Exists(_layout.ProfileFile(name)))
         {
-            Apply(new BepInExProfileChange(
+            Apply(new ProfileChange(
                 name,
-                [ProfileDocument(name, new BepInExProfileDocument([]) { Name = name })],
+                [ProfileDocument(name, new ProfileDocument([]) { Name = name })],
                 []));
         }
     }
 
-    private static void EnsureProfileDirectoriesOnly(string root)
+    private void EnsureProfileDirectoriesOnly(string root)
     {
-        foreach (var content in ContentDirectories)
-            Directory.CreateDirectory(Path.Combine(root, "BepInEx", content));
+        foreach (var content in _contentDirectories)
+            Directory.CreateDirectory(Path.Combine(root, _contentRoot, content));
     }
 
-    private BepInExProfileDocument? TryRead(string name)
+    private ProfileDocument? TryRead(string name)
     {
         try
         {
@@ -640,25 +767,25 @@ public sealed class BepInExContentProfiles
 
     private void WriteActive(string name)
     {
-        Apply(new BepInExProfileChange(
+        Apply(new ProfileChange(
             name,
-            [new BepInExFileWrite(
-                BepInExProfileChange.ActiveProfileTarget,
+            [new ProfileFileWrite(
+                ProfileChange.ActiveProfileTarget,
                 Encoding.UTF8.GetBytes(name + Environment.NewLine))],
             []));
     }
 
-    private void Apply(BepInExProfileChange change) =>
+    private void Apply(ProfileChange change) =>
         Task.Run(() => _writer.ApplyAsync(change, CancellationToken.None))
             .GetAwaiter()
             .GetResult();
 
-    private static BepInExFileWrite ProfileDocument(
+    private static ProfileFileWrite ProfileDocument(
         string name,
-        BepInExProfileDocument document) =>
+        ProfileDocument document) =>
         new(
             ProfileTarget(name, "profile.json"),
-            JsonSerializer.SerializeToUtf8Bytes(document, BepInExFiles.JsonOptions));
+            JsonSerializer.SerializeToUtf8Bytes(document, SafeFiles.JsonOptions));
 
     private static string ProfileTarget(string name, string relative) =>
         $"profiles/{name}/{relative}";

@@ -1,6 +1,6 @@
 using FluentAssertions;
 using Re.Contracts.Commands;
-using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.Module.Sdk;
 using Re.Platform.Local;
@@ -62,7 +62,7 @@ public sealed class GameCatalogTests
         {
             pack.IsEffectfulSupported.Should().BeTrue(
                 $"{pack.Id} must be admitted by the effectful family gate");
-            var layout = new BepInExLayout(Path.Combine("data", pack.Id), GameDirectory: null);
+            var layout = new LoaderLayout(Path.Combine("data", pack.Id), GameDirectory: null);
             runtime.Loader(pack, layout).Should().NotBeNull();
         }
     }

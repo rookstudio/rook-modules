@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "rogue-genesia",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Rogue : Genesia",
   "aliases": [
     "RogueGenesia"
@@ -52,7 +52,6 @@
       "sha256": "8ac98811681b224c0dd898fe5892a357b8ee4ba51d897f298af47d340103bca4"
     },
     "rootFolder": "BepInExPack_RogueGenesia",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

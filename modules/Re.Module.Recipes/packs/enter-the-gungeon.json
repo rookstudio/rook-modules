@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "enter-the-gungeon",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Enter the Gungeon",
   "aliases": [
     "ETG"
@@ -52,7 +52,6 @@
       "sha256": "6b97edb311e961e78ca1cd913a886fd72b1ee936c73300c8992b8bf86ffde7ba"
     },
     "rootFolder": "BepInExPack_EtG",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

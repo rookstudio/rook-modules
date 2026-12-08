@@ -1,12 +1,12 @@
 using Re.GameKit;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
-/// <summary>The closed declaration of one BepInEx loader pack: the wrapper name inside the archive,
-/// the root files it may place and the complete file allowlist it may own. A loader can never write
-/// a path the pack did not declare, and no root path is accepted unless it is a declared top-level
+/// <summary>The closed declaration of one loader pack: the wrapper name inside the archive, the
+/// root files it may place and the complete file allowlist it may own. A loader can never write a
+/// path the pack did not declare, and no root path is accepted unless it is a declared top-level
 /// file.</summary>
-public sealed class BepInExLoaderOptions
+public sealed class LoaderOptions
 {
     /// <summary>Declares the loader pack's display name, archive wrapper, root files and exact
     /// file allowlist.</summary>
@@ -15,9 +15,10 @@ public sealed class BepInExLoaderOptions
     /// <param name="topLevelFiles">Root-level files the loader owns beside the game executable.</param>
     /// <param name="allowedPaths">The complete set of files the loader may write.</param>
     /// <param name="allowedRoots">The directories a loader may own beyond top-level files;
-    /// defaults to BepInEx and doorstop_libs. A BepInEx 6 IL2CPP pack adds dotnet; a reviewed
-    /// corlib pack adds its own root.</param>
-    public BepInExLoaderOptions(
+    /// defaults to BepInEx and doorstop_libs for the BepInEx family. A BepInEx 6 IL2CPP pack adds
+    /// dotnet; a MelonLoader pack declares MelonLoader; a reviewed corlib pack adds its own
+    /// root.</param>
+    public LoaderOptions(
         string displayName,
         string loaderName,
         IReadOnlyList<string> topLevelFiles,

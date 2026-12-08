@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "gtfo",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "GTFO",
   "aliases": null,
   "upstream": {
@@ -50,7 +50,6 @@
       "sha256": "a94a6d7e4e5b7408d2e1418dbb54fe232435471350597673bd46c5bf6d3894de"
     },
     "rootFolder": "BepInExPack_GTFO",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

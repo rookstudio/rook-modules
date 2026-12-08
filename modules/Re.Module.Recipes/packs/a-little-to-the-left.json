@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "a-little-to-the-left",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "A Little to the Left",
   "aliases": [
     "ALittleToTheLeft"
@@ -54,7 +54,6 @@
       "sha256": "ce25d925f9eaba817214f5d6b2083b8e135ed0592b5a61b9f75ea5d4c02f5300"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

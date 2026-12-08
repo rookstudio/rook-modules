@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "core-keeper",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Core Keeper",
   "aliases": [
     "CoreKeeper"
@@ -52,7 +52,6 @@
       "sha256": "0d67f5393848c9c53d133f709669c5439b563da801e9ff6a567eefb9809c0f94"
     },
     "rootFolder": "BepInExPack_Core-Keeper",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

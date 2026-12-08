@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "football-manager-26",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Football Manager 26",
   "aliases": [
     "FootballManager26"
@@ -52,7 +52,6 @@
       "sha256": "045fbf3339a8beb3feba9e0cc6b660e859b1f036d0e81f398bb75019b8f7c243"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

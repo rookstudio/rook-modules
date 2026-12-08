@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "starsand",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Starsand",
   "aliases": null,
   "upstream": {
@@ -50,7 +50,6 @@
       "sha256": "8b2c9c8706e171a9fc10011fcb41405209fc988d8fa075ca54c155a68353461d"
     },
     "rootFolder": "BepInExPack_Starsand",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       "doorstop_config.ini",

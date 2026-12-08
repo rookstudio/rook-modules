@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cult-of-pin",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Cult of PiN",
   "aliases": [
     "CultOfPiN"
@@ -56,7 +56,6 @@
       "sha256": "371f50311642222b0e38efd37b731615435c25ef2c5b16796393955f2a598498"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [
       "unstripped_corlib"
     ],

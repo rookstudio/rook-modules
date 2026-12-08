@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "holdfast-nations-at-war",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Holdfast: Nations At War",
   "aliases": [
     "HoldfastNationsAtWar"
@@ -52,7 +52,6 @@
       "sha256": "13ae5908f1f25fb19ea1b6a32ef11f50552f416d967cf3e35ed7dad6a955d5c3"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

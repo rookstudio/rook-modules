@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "whisper-of-the-house",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Whisper of the House",
   "aliases": [
     "WhisperOfTheHouse"
@@ -54,7 +54,6 @@
       "sha256": "35757891049e7baba99ffbe98d36c54bcb2b6c26c542c75d3f6f709aadb746e8"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

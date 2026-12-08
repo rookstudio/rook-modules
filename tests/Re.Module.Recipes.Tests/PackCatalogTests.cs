@@ -395,6 +395,27 @@ public sealed class PackCatalogTests
 public sealed class LoaderFamilyValidationTests
 {
     [Fact]
+    public void FamilyLoaderAndProfileMustAgree()
+    {
+        var v5 = ValidPack();
+
+        var wrongFamily = v5 with { Family = GamePack.MelonLoaderFamilyName };
+        wrongFamily.Validate().Should().Contain(error => error.Contains("does not match loader"));
+
+        var wrongProfile = v5 with
+        {
+            Profile = v5.Profile with { Primitive = "melonloader.content-profile" },
+        };
+        wrongProfile.Validate().Should().Contain(error => error.Contains("profile.primitive"));
+
+        var wrongVariant = v5 with
+        {
+            Profile = v5.Profile with { Variant = "recursive" },
+        };
+        wrongVariant.Validate().Should().Contain(error => error.Contains("profile.variant"));
+    }
+
+    [Fact]
     public void ABepInEx6PackOwnsDotnetAndItsPreloader()
     {
         var v5 = ValidPack();
@@ -463,16 +484,12 @@ public sealed class LoaderFamilyValidationTests
     }
 
     [Fact]
-    public void AnUnwrappedPackMustNotNameARootFolder()
+    public void AnEmptyRootFolderMeansUnwrapped()
     {
         var v5 = ValidPack();
         var unwrapped = v5 with
         {
-            Loader = v5.Loader with
-            {
-                Unwrapped = true,
-                RootFolder = string.Empty,
-            },
+            Loader = v5.Loader with { RootFolder = string.Empty },
         };
 
         unwrapped.Validate().Should().BeEmpty();
@@ -481,8 +498,7 @@ public sealed class LoaderFamilyValidationTests
         {
             Loader = unwrapped.Loader with { RootFolder = "BepInExPack" },
         };
-        named.Validate().Should().Contain(
-            error => error.Contains("loader.unwrapped requires an empty"));
+        named.Validate().Should().BeEmpty();
     }
 
     private static GamePack ValidPack() => new()

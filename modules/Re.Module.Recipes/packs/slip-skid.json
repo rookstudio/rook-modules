@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "slip-skid",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Slip \u0026 Skid",
   "aliases": [
     "SlipSkid"
@@ -54,7 +54,6 @@
       "sha256": "5ccfd4ebcb102706b973bf3379ff98dfb53bb966b72c9760ac4fb55d789d5350"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [
       "unstripped_corlib"
     ],

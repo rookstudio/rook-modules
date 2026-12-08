@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "grime",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "GRIME",
   "aliases": null,
   "upstream": {
@@ -52,7 +52,6 @@
       "sha256": "a78e913bc4d1e510e532074c4e1e2dc9bf192ed3729208940580a550ff9e67b3"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [
       "unstripped-libs"
     ],

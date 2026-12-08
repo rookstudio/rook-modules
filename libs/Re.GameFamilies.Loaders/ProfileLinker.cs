@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>The directory-link boundary. Linux and macOS use symbolic links; Windows uses a
 /// junction created by <c>cmd /c mklink /J</c> with an argument list, never a shell string.</summary>

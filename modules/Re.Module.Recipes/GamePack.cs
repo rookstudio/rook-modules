@@ -44,16 +44,23 @@ internal sealed record GamePack
         && Source is { Kind: "thunderstore" }
         && Requires is { Primitives: { } primitives }
         && primitives.Contains("thunderstore.source", StringComparer.Ordinal)
-        && (Family == MelonLoaderFamilyName
-            ? Loader is { Primitive: "melonloader.loader" }
-                && Profile is { Primitive: "melonloader.content-profile" }
-                && primitives.Contains("melonloader.loader", StringComparer.Ordinal)
-                && primitives.Contains("melonloader.content-profile", StringComparer.Ordinal)
-            : Loader is { Primitive: "bepinex5.loader" or "bepinex6.loader" }
-                && Profile is { Primitive: "bepinex.content-profile" }
-                && (primitives.Contains("bepinex5.loader", StringComparer.Ordinal)
-                    || primitives.Contains("bepinex6.loader", StringComparer.Ordinal))
-                && primitives.Contains("bepinex.content-profile", StringComparer.Ordinal));
+        && FamilyMatchesLoader(primitives);
+
+    private bool FamilyMatchesLoader(IReadOnlyCollection<string> primitives)
+    {
+        if (Loader is null || Profile is null)
+            return false;
+        var family = LoaderFamilies.Find(Loader.Primitive);
+        return family is not null
+            && string.Equals(Family, family.Family, StringComparison.Ordinal)
+            && string.Equals(Profile.Primitive, family.ProfilePrimitive, StringComparison.Ordinal)
+            && string.Equals(
+                Profile.Variant,
+                family.ProfileVariant ?? string.Empty,
+                StringComparison.Ordinal)
+            && primitives.Contains(family.Primitive, StringComparer.Ordinal)
+            && primitives.Contains(family.ProfilePrimitive, StringComparer.Ordinal);
+    }
 
     public IReadOnlyList<string> Validate()
     {
@@ -145,18 +152,37 @@ internal sealed record GamePack
             if (executables.Contains(top))
                 errors.Add($"loader top-level file '{top}' is a game executable");
         }
-        if (Profile.Primitive is not ("bepinex.content-profile" or "melonloader.content-profile"))
-            errors.Add($"profile.primitive '{Profile.Primitive}' is not supported");
-        if (Family == MelonLoaderFamilyName)
+        var loaderFamily = LoaderFamilies.Find(Loader.Primitive);
+        if (loaderFamily is null)
         {
-            if (Profile.Variant != "recursive")
-                errors.Add(
-                    $"profile.variant '{Profile.Variant}' is not recursive; classic MelonLoader "
-                    + "needs per-community install rules");
+            errors.Add($"loader.primitive '{Loader.Primitive}' is not supported");
         }
-        else if (!string.IsNullOrEmpty(Profile.Variant))
+        else
         {
-            errors.Add("profile.variant is only meaningful for the MelonLoader family");
+            if (!string.Equals(Family, loaderFamily.Family, StringComparison.Ordinal))
+            {
+                errors.Add(
+                    $"family '{Family}' does not match loader primitive "
+                    + $"'{Loader.Primitive}' ({loaderFamily.Family})");
+            }
+            if (!string.Equals(
+                    Profile.Primitive,
+                    loaderFamily.ProfilePrimitive,
+                    StringComparison.Ordinal))
+            {
+                errors.Add(
+                    $"profile.primitive '{Profile.Primitive}' does not match "
+                    + $"'{loaderFamily.ProfilePrimitive}'");
+            }
+            if (!string.Equals(
+                    Profile.Variant,
+                    loaderFamily.ProfileVariant ?? string.Empty,
+                    StringComparison.Ordinal))
+            {
+                errors.Add(
+                    $"profile.variant '{Profile.Variant}' is not "
+                    + $"'{loaderFamily.ProfileVariant ?? string.Empty}'");
+            }
         }
         if (Storage is { } storage)
         {
@@ -324,16 +350,16 @@ internal sealed record PackLoader
     public string Primitive { get; init; } = string.Empty;
     public PackLoaderPackage Package { get; init; } = new();
 
-    /// <summary>The archive wrapper folder. Empty means the package name, which is what curated
-    /// packs use; generated packs carry the schema's root folder when it differs.</summary>
-    public string RootFolder { get; init; } = string.Empty;
-
-    /// <summary>True when the loader archive has no wrapper folder; its files sit at the archive
-    /// root. RootFolder must then be empty.</summary>
-    public bool Unwrapped { get; init; }
+    /// <summary>The archive wrapper folder. Null means the package name; the empty string means
+    /// the archive is unwrapped and its files sit at the root.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootFolder { get; init; }
 
     /// <summary>Reviewed loader-owned directories beyond the primitive's base roots, such as a
     /// stripped-corlib folder. Only a closed set and a Unity version pattern are accepted.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public IReadOnlyList<string> ExtraRoots { get; init; } = [];
     public IReadOnlyList<string> TopLevelFiles { get; init; } = [];
     public IReadOnlyList<string> AllowedPaths { get; init; } = [];
@@ -356,9 +382,7 @@ internal sealed record PackLoader
             errors.Add("loader package version is not semantic version text");
         if (!Regex.IsMatch(Package.Sha256, "^[0-9a-fA-F]{64}$"))
             errors.Add("loader package sha256 is not 64 hex characters");
-        if (Unwrapped && !string.IsNullOrEmpty(RootFolder))
-            errors.Add("loader.unwrapped requires an empty loader.rootFolder");
-        if (!Unwrapped && !string.IsNullOrEmpty(RootFolder) && !GamePack.IsFileStem(RootFolder))
+        if (RootFolder is { Length: > 0 } && !GamePack.IsFileStem(RootFolder))
             errors.Add($"loader.rootFolder '{RootFolder}' is not a single path token");
         var extraRoots = new HashSet<string>(StringComparer.Ordinal);
         string? previousExtra = null;
@@ -448,21 +472,11 @@ internal sealed record PackLoader
         ReviewedExtraRoots.Contains(value, StringComparer.Ordinal)
         || Regex.IsMatch(value, "^[0-9]{4}\\.[0-9]+\\.[0-9]+$");
 
-    internal static string[]? LoaderBaseRoots(string primitive) => primitive switch
-    {
-        "bepinex5.loader" => ["BepInEx", "doorstop_libs"],
-        "bepinex6.loader" => ["BepInEx", "doorstop_libs", "dotnet"],
-        "melonloader.loader" => ["MelonLoader"],
-        _ => null,
-    };
+    internal static string[]? LoaderBaseRoots(string primitive) =>
+        LoaderFamilies.Find(primitive)?.BaseRoots.ToArray();
 
-    internal static string? LoaderPreloader(string primitive) => primitive switch
-    {
-        "bepinex5.loader" => "BepInEx/core/BepInEx.Preloader.dll",
-        "bepinex6.loader" => "BepInEx/core/BepInEx.Preloader.Core.dll",
-        "melonloader.loader" => "MelonLoader/net6/MelonLoader.dll",
-        _ => null,
-    };
+    internal static string? LoaderPreloader(string primitive) =>
+        LoaderFamilies.Find(primitive)?.Preloader;
 
     private static bool IsUnderRoot(string path, IEnumerable<string>? roots) =>
         roots is not null
@@ -482,6 +496,8 @@ internal sealed record PackProfile
     public string Primitive { get; init; } = string.Empty;
 
     /// <summary>The MelonLoader profile layout: recursive (0.7+) or classic.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public string Variant { get; init; } = string.Empty;
 }
 

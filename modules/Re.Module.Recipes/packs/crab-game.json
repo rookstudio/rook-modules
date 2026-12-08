@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crab-game",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Crab Game",
   "aliases": [
     "CrabGame"
@@ -54,7 +54,6 @@
       "sha256": "89b11514ccc9c5e93b419f988205f428c5e01225e664966a4ba3c872a213d052"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [
       "mono"
     ],

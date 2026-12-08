@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "among-us",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Among Us",
   "aliases": [
     "AmongUs"
@@ -52,7 +52,6 @@
       "sha256": "88bbefc79b4f30fe42e10dadb9f536dbe669532b8d4b9e3b08239d88146e1564"
     },
     "rootFolder": "BepInExPack_AmongUs",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

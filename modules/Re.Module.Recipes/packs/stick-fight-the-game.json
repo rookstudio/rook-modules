@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "stick-fight-the-game",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Stick Fight: The Game",
   "aliases": [
     "StickFightTheGame"
@@ -52,7 +52,6 @@
       "sha256": "83f3997573605de85f7a5dfac47c1fed8f1333967f18f417489352aa3943671b"
     },
     "rootFolder": "BepInExPack",
-    "unwrapped": false,
     "extraRoots": [],
     "topLevelFiles": [
       ".doorstop_version",

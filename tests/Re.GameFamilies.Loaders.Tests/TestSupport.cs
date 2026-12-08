@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 
-namespace Re.GameFamilies.BepInEx.Tests;
+namespace Re.GameFamilies.Loaders.Tests;
 
 /// <summary>A temporary directory removed when the test finishes.</summary>
 internal sealed class TempDirectory : IDisposable

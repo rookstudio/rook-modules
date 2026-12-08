@@ -1,14 +1,14 @@
-namespace Re.GameFamilies.BepInEx;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>One file the loader install wrote, relative to the game directory, with the hash that
 /// proves it is still the file this launcher created.</summary>
 /// <param name="Path">Forward-slash path relative to the game directory.</param>
 /// <param name="Sha256">Lowercase SHA-256 of the bytes written.</param>
-public sealed record BepInExLoaderFile(string Path, string Sha256);
+public sealed record LoaderFile(string Path, string Sha256);
 
 /// <summary>The durable record of one loader installation.</summary>
 /// <param name="Files">Every file the installation owns.</param>
-public sealed record BepInExLoaderManifest(IReadOnlyList<BepInExLoaderFile> Files)
+public sealed record LoaderManifest(IReadOnlyList<LoaderFile> Files)
 {
     /// <summary>The manifest schema this build writes.</summary>
     public int SchemaVersion { get; init; } = 1;
@@ -19,7 +19,7 @@ public sealed record BepInExLoaderManifest(IReadOnlyList<BepInExLoaderFile> File
 
 /// <summary>What an inspection found wrong with an installed loader tree.</summary>
 [Flags]
-public enum BepInExLoaderIntegrity
+public enum LoaderIntegrity
 {
     /// <summary>Integrity was not evaluated, because the loader has no game directory or no
     /// usable manifest.</summary>
@@ -51,7 +51,7 @@ public enum BepInExLoaderIntegrity
 /// <param name="PreloaderPresent">Whether the preloader file exists.</param>
 /// <param name="TopLevelPresent">Whether every declared top-level file exists.</param>
 /// <param name="ManifestPresent">Whether a loader manifest exists.</param>
-public sealed record BepInExLoaderState(
+public sealed record LoaderState(
     bool Installed,
     string Detail,
     string? Version,
@@ -62,7 +62,7 @@ public sealed record BepInExLoaderState(
 {
     /// <summary>What the byte-level inspection found. Profiles bound to active links are excluded
     /// from the check; their content belongs to the profile store.</summary>
-    public BepInExLoaderIntegrity Integrity { get; init; } = BepInExLoaderIntegrity.None;
+    public LoaderIntegrity Integrity { get; init; } = LoaderIntegrity.None;
 
     /// <summary>Recorded files that are absent.</summary>
     public IReadOnlyList<string> MissingFiles { get; init; } = [];
@@ -79,8 +79,8 @@ public sealed record BepInExLoaderState(
 /// <param name="Written">How many allowlisted files were written.</param>
 /// <param name="Removed">How many previously owned files were removed.</param>
 /// <param name="Warnings">Files deliberately kept or left untouched.</param>
-public sealed record BepInExLoaderResult(
-    BepInExLoaderState State,
+public sealed record LoaderInstallResult(
+    LoaderState State,
     int Written,
     int Removed,
     IReadOnlyList<string> Warnings)
@@ -93,13 +93,13 @@ public sealed record BepInExLoaderResult(
 /// <param name="Deleted">How many files were deleted.</param>
 /// <param name="Kept">Files that were left in place.</param>
 /// <param name="Warnings">Why files were left in place.</param>
-public sealed record BepInExLoaderRemoval(
+public sealed record LoaderRemoval(
     int Deleted,
     IReadOnlyList<string> Kept,
     IReadOnlyList<string> Warnings);
 
 /// <summary>How far an interrupted loader installation got.</summary>
-internal enum BepInExLoaderTransactionPhase
+internal enum LoaderTransactionPhase
 {
     /// <summary>Files are being staged. The installed loader is untouched and the staging
     /// directory is discarded on recovery.</summary>
@@ -115,13 +115,13 @@ internal enum BepInExLoaderTransactionPhase
 /// without guessing from a half-written game tree.</summary>
 /// <param name="Phase">Whether staging is still in progress or the commit has begun.</param>
 /// <param name="Manifest">The manifest the commit writes when it completes.</param>
-internal sealed record BepInExLoaderTransaction(
-    BepInExLoaderTransactionPhase Phase,
-    BepInExLoaderManifest Manifest)
+internal sealed record LoaderTransaction(
+    LoaderTransactionPhase Phase,
+    LoaderManifest Manifest)
 {
     /// <summary>The transaction schema this build writes.</summary>
     public int SchemaVersion { get; init; } = 1;
 
     /// <summary>Files the commit removes once every staged file is in place.</summary>
-    public IReadOnlyList<BepInExLoaderFile> Deletions { get; init; } = [];
+    public IReadOnlyList<LoaderFile> Deletions { get; init; } = [];
 }

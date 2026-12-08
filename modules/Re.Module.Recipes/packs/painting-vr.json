@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "painting-vr",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "displayName": "Painting VR",
   "aliases": [
     "PaintingVr"
@@ -52,7 +52,6 @@
       "sha256": "ed2ebd00106ebc8f5e07def04a02f26bece12613deafb87379d3199db22c9b35"
     },
     "rootFolder": "",
-    "unwrapped": true,
     "extraRoots": [],
     "topLevelFiles": [
       "version.dll"

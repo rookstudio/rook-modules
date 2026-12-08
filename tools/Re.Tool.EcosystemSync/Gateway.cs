@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Re.GameFamilies.BepInEx;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Recipes;
@@ -150,11 +150,14 @@ internal sealed class Gateway : IDisposable
     public async Task<LoaderPin> ResolveLoaderAsync(
         string packageId,
         string? rootFolderHint,
+        string? expectedSha256,
         CancellationToken ct)
     {
         var (owner, name) = SnapshotDocument.SplitPackageId(packageId);
         if (owner.Length == 0 || name.Length == 0)
             throw new SyncException($"Loader package '{packageId}' is not Owner-Name.");
+        if (!PathSafety.TryFileStem(owner, 128, out var ownerReason))
+            throw new SyncException($"Loader package owner '{owner}' is unsafe: {ownerReason}");
         if (!PathSafety.TryFileStem(name, 128, out var reason))
             throw new SyncException($"Loader package name '{name}' is unsafe: {reason}");
         using var client = new ThunderstoreClient(ThunderstoreCommunity.Default("ecosystem", UserAgent));
@@ -175,15 +178,28 @@ internal sealed class Gateway : IDisposable
                 throw new SyncException($"loader '{packageId}': {exception.Message}", exception);
             }
         }
-        var cache = Path.Combine(
-            Path.GetTempPath(), "rook-ecosystem-sync-cache",
-            $"{packageId}-{version.Version}.zip");
+        if (!GamePack.IsVersion(version.Version))
+            throw new SyncException($"loader '{packageId}' version '{version.Version}' is unsafe.");
+        var cacheDirectory = CacheDirectory();
+        if (Directory.Exists(cacheDirectory)
+            && new DirectoryInfo(cacheDirectory).LinkTarget is not null)
+        {
+            throw new SyncException(
+                $"loader cache '{cacheDirectory}' is a link; refusing to trust it.");
+        }
+        Directory.CreateDirectory(cacheDirectory);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(
+                cacheDirectory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var cache = Path.Combine(cacheDirectory, $"{owner}-{name}-{version.Version}.zip");
+        var cached = await TryReadCacheAsync(cache, expectedSha256, ct).ConfigureAwait(false);
         byte[] bytes;
         string sha256;
-        if (File.Exists(cache))
+        if (cached is { } hit)
         {
-            bytes = await File.ReadAllBytesAsync(cache, ct).ConfigureAwait(false);
-            sha256 = Json.Sha256(bytes);
+            bytes = hit.Bytes;
+            sha256 = hit.Sha256;
         }
         else
         {
@@ -206,16 +222,22 @@ internal sealed class Gateway : IDisposable
             }
             bytes = download.Bytes;
             sha256 = download.Sha256;
-            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
-            await File.WriteAllBytesAsync(cache, bytes, ct).ConfigureAwait(false);
+            await AtomicFile.WriteAsync(
+                cache,
+                bytes,
+                OperatingSystem.IsWindows()
+                    ? null
+                    : UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                ct).ConfigureAwait(false);
         }
 
         var hint = string.IsNullOrWhiteSpace(rootFolderHint) ? null : rootFolderHint;
-        const string melonPreloader = "MelonLoader/net6/MelonLoader.dll";
-        if (HasPreloader(bytes, melonPreloader))
-            return ResolveMelonLoader(packageId, owner, name, version.Version, sha256, bytes, hint);
-        var isV6 = HasPreloader(bytes, "BepInEx/core/BepInEx.Preloader.Core.dll");
-        var isV5 = HasPreloader(bytes, "BepInEx/core/BepInEx.Preloader.dll");
+        if (HasPreloader(bytes, LoaderFamilies.MelonLoader.Preloader))
+            return ResolveArchive(
+                packageId, owner, name, version.Version, sha256, bytes, hint,
+                LoaderFamilies.MelonLoader);
+        var isV6 = HasPreloader(bytes, LoaderFamilies.BepInEx6.Preloader);
+        var isV5 = HasPreloader(bytes, LoaderFamilies.BepInEx5.Preloader);
         if (!isV5 && !isV6)
         {
             return Unsupported(
@@ -223,76 +245,25 @@ internal sealed class Gateway : IDisposable
                 ObservedRoot(bytes) ?? hint ?? "loader",
                 ThunderstoreCatalogGame.ReasonLoaderVersion);
         }
-        var primitive = isV6 ? "bepinex6.loader" : "bepinex5.loader";
-        var preloader = isV6
-            ? "BepInEx/core/BepInEx.Preloader.Core.dll"
-            : "BepInEx/core/BepInEx.Preloader.dll";
-        BepInExLoaderArchiveContent content;
-        try
-        {
-            content = BepInExLoaderArchive.Read(bytes, hint, preloader);
-        }
-        catch (InvalidDataException)
-        {
-            return Unsupported(
-                packageId, owner, name, version.Version, sha256,
-                ObservedRoot(bytes) ?? hint ?? "loader",
-                ThunderstoreCatalogGame.ReasonLoaderLayout);
-        }
-        if (content.TopLevelFiles.Any(path =>
-                path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
-        {
-            return Unsupported(
-                packageId, owner, name, version.Version, sha256,
-                content.RootFolder,
-                ThunderstoreCatalogGame.ReasonLoaderLayout);
-        }
-        var baseRoots = PackLoader.LoaderBaseRoots(primitive)!;
-        var extraRoots = content.AllowedPaths
-            .Where(path => path.Contains('/', StringComparison.Ordinal))
-            .Select(path => path.Split('/', 2)[0])
-            .Distinct(StringComparer.Ordinal)
-            .Where(root => !baseRoots.Contains(root, StringComparer.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        if (extraRoots.Any(root => !PackLoader.IsExtraRoot(root)))
-        {
-            return Unsupported(
-                packageId, owner, name, version.Version, sha256,
-                content.RootFolder,
-                ThunderstoreCatalogGame.ReasonLoaderLayout);
-        }
-        return new LoaderPin
-        {
-            PackageId = packageId,
-            Owner = owner,
-            Name = name,
-            Version = version.Version,
-            Sha256 = sha256,
-            RootFolder = content.RootFolder,
-            Unwrapped = content.RootFolder.Length == 0,
-            Primitive = primitive,
-            Preloader = preloader,
-            ExtraRoots = extraRoots,
-            TopLevelFiles = content.TopLevelFiles,
-            AllowedPaths = content.AllowedPaths,
-        };
+        var loaderFamily = isV6 ? LoaderFamilies.BepInEx6 : LoaderFamilies.BepInEx5;
+        return ResolveArchive(
+            packageId, owner, name, version.Version, sha256, bytes, hint, loaderFamily);
     }
 
-    private static LoaderPin ResolveMelonLoader(
+    private static LoaderPin ResolveArchive(
         string packageId,
         string owner,
         string name,
         string version,
         string sha256,
         byte[] bytes,
-        string? hint)
+        string? hint,
+        LoaderFamily family)
     {
-        const string preloader = "MelonLoader/net6/MelonLoader.dll";
-        BepInExLoaderArchiveContent content;
+        LoaderArchiveContent content;
         try
         {
-            content = BepInExLoaderArchive.Read(bytes, hint, preloader);
+            content = LoaderArchive.Read(bytes, hint, family.Preloader);
         }
         catch (InvalidDataException)
         {
@@ -309,12 +280,11 @@ internal sealed class Gateway : IDisposable
                 content.RootFolder,
                 ThunderstoreCatalogGame.ReasonLoaderLayout);
         }
-        var baseRoots = PackLoader.LoaderBaseRoots("melonloader.loader")!;
         var extraRoots = content.AllowedPaths
             .Where(path => path.Contains('/', StringComparison.Ordinal))
             .Select(path => path.Split('/', 2)[0])
             .Distinct(StringComparer.Ordinal)
-            .Where(root => !baseRoots.Contains(root, StringComparer.Ordinal))
+            .Where(root => !family.BaseRoots.Contains(root, StringComparer.Ordinal))
             .Order(StringComparer.Ordinal)
             .ToArray();
         if (extraRoots.Any(root => !PackLoader.IsExtraRoot(root)))
@@ -332,14 +302,39 @@ internal sealed class Gateway : IDisposable
             Version = version,
             Sha256 = sha256,
             RootFolder = content.RootFolder,
-            Unwrapped = content.RootFolder.Length == 0,
-            Primitive = "melonloader.loader",
-            Preloader = preloader,
+            Primitive = family.Primitive,
+            Preloader = family.Preloader,
             ExtraRoots = extraRoots,
             TopLevelFiles = content.TopLevelFiles,
             AllowedPaths = content.AllowedPaths,
         };
     }
+
+    private static async Task<(byte[] Bytes, string Sha256)?> TryReadCacheAsync(
+        string path,
+        string? expectedSha256,
+        CancellationToken ct)
+    {
+        if (expectedSha256 is null || !File.Exists(path) || IsLink(path))
+            return null;
+        var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+        var sha256 = Json.Sha256(bytes);
+        return string.Equals(sha256, expectedSha256, StringComparison.Ordinal)
+            ? (bytes, sha256)
+            : null;
+    }
+
+    private static string CacheDirectory()
+    {
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(root))
+            root = Path.GetTempPath();
+        return Path.Combine(root, "rook-ecosystem-sync-cache");
+    }
+
+    private static bool IsLink(string path) =>
+        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+        || new FileInfo(path).LinkTarget is not null;
 
     private static LoaderPin Unsupported(
         string packageId,
