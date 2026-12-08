@@ -1,10 +1,11 @@
 # Game packs: specification and direction
 
-Status: **implemented foundation, embedded effectful packs enabled**. This document is the design
-contract for data-driven game support (“game packs”). The shared libraries, dynamic command bridge,
-read-only runtime and embedded official packs exist; loader/profile/mod/play writes are enabled only
-when the signed embedded digest index matches every pack. Separately shipped packs still need the
-trust-anchor work below.
+Status: **implemented foundation, embedded effectful packs enabled, active development**. This
+document is the design contract for data-driven game support (“game packs”). The shared libraries,
+dynamic command bridge, read-only runtime and embedded official packs exist; loader/profile/mod/play
+writes are enabled only when the signed embedded digest index matches every pack. Separately shipped
+packs still need the trust-anchor work below. The pack schema and contracts may change between
+releases.
 
 Audience: launcher platform, `rook-games`, `rook-modules`, security review, release engineering.
 
