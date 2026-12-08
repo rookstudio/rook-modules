@@ -29,11 +29,11 @@ The work is split into three layers:
 | Recipe runtime | `rook-modules/modules/Re.Module.Recipes` | Load/validate packs, register dynamic cards/adapters, expose generic operations and commands |
 
 Typical Steam + BepInEx + Thunderstore games live only in the single `recipes` materializer as
-data packs; they do not get a `rook-games/games/<id>` module. R.E.P.O. and Valheim are the first
-two packs on that path. A game gets a compiled module only when it needs behavior the closed
-family cannot express (Minecraft Java, Hytale, SS14, a dedicated protocol, a custom installer, or
-a native path that is not a primitive). Lethal Company / Risk of Rain 2 is the third-pack
-validation.
+data packs; they do not get a `rook-games/games/<id>` module. R.E.P.O. and Valheim are curated
+packs on that path; the other 202 packs are generated from the pinned ecosystem snapshot, and the
+catalog names every game the family cannot yet express. A game gets a compiled module only when it
+needs behavior the closed family cannot express (Minecraft Java, Hytale, SS14, a dedicated
+protocol, a custom installer, another loader family, or a native path that is not a primitive).
 
 Shipping an effectful runtime is still gated on the security requirements in §12.
 
