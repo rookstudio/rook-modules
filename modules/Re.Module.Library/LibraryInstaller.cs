@@ -353,17 +353,13 @@ internal sealed class LibraryInstaller(
             {
                 var archive = Artifact(step.Archive!, artifacts);
                 var destination = Resolve(root, step.To ?? ".");
-                EnsureDirectory(root, destination);
+                var relative = RelativeDestination(root, destination);
                 try
                 {
-                    await ArchiveExtractor.ExtractAsync(archive, destination, ct)
+                    await ArchiveExtractor.ExtractAsync(archive, root, relative, ct)
                         .ConfigureAwait(false);
                 }
                 catch (ManagedRunnerException exception)
-                {
-                    throw new InstallerException(InstallerErrors.ArchiveInvalid, exception.Message);
-                }
-                catch (InvalidDataException exception)
                 {
                     throw new InstallerException(InstallerErrors.ArchiveInvalid, exception.Message);
                 }
@@ -748,6 +744,16 @@ internal sealed class LibraryInstaller(
     private static bool PathEquals(string left, string right) =>
         string.Equals(
             Path.GetFullPath(left), Path.GetFullPath(right), PathComparison);
+
+    private static string RelativeDestination(string root, string destination)
+    {
+        var rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var destinationFull =
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        return string.Equals(rootFull, destinationFull, PathComparison)
+            ? "."
+            : RelativeTo(root, destination);
+    }
 
     private static UnixFileMode? UnixModeOf(string path)
     {

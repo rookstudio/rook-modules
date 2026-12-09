@@ -1,6 +1,5 @@
 using Re.GameKit;
 using System.Diagnostics;
-using System.IO.Compression;
 using Re.Module.Sdk;
 
 namespace Re.Module.Library;
@@ -242,117 +241,223 @@ internal static class ManagedRunnerInstaller
     private sealed record ExtractedRunner(string Root, string Executable);
 }
 
-/// <summary>Archive extraction for managed runners. ZIP uses the BCL; tar variants use the system
-/// tar because Wine-GE and Proton-GE ship .tar.xz, which the BCL does not decode.</summary>
+/// <summary>Archive extraction for managed runners and components. ZIP, gzip-compressed tar and
+/// plain tar are decoded by <see cref="Archives"/>. xz and zstd are decompressed by the matching
+/// tool into a temporary tar below the OS temp directory; the tool only reads the archive and
+/// writes our temp file, and the tar itself is then extracted through the confined archive core.
+/// No decompressor or tar child ever writes below the destination.</summary>
 internal static class ArchiveExtractor
 {
+    private static ReadOnlySpan<byte> XzMagic => [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00];
+
+    private static ReadOnlySpan<byte> ZstdMagic => [0x28, 0xB5, 0x2F, 0xFD];
+
+    private static ReadOnlySpan<byte> SevenZipMagic => [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
+
+    private static ReadOnlySpan<byte> RarMagic => [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07];
+
+    private static readonly ArchiveLimits TarLimits = new()
+    {
+        MaxEntries = 100_000,
+        MaxEntryBytes = 2L * 1024 * 1024 * 1024,
+        MaxTotalBytes = 8L * 1024 * 1024 * 1024,
+        RejectLinks = false,
+        AllowRelativeLinks = true,
+    };
+
     internal static async Task ExtractAsync(
         string archive,
         string destination,
         CancellationToken ct)
     {
-        if (IsZip(archive) || IsGzip(archive))
+        try
+        {
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+            var parent = Path.GetDirectoryName(full);
+            var root = parent ?? full;
+            var relative = parent is null ? "." : Path.GetFileName(full);
+            await ExtractAsync(archive, root, relative, ct).ConfigureAwait(false);
+        }
+        catch (PathSafetyException exception)
+        {
+            throw Invalid(exception.Message);
+        }
+    }
+
+    internal static async Task ExtractAsync(
+        string archive,
+        string root,
+        string relativeDestination,
+        CancellationToken ct)
+    {
+        RejectUnsupportedContainer(archive);
+        var decompressor = DecompressorFor(archive);
+        if (decompressor is null)
+        {
+            await ExtractTarAsync(
+                    archive, root, relativeDestination, LimitsFor(archive), ct)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var temporary = Path.Combine(
+            Path.GetTempPath(),
+            ".rook-" + Guid.NewGuid().ToString("n") + ".tar");
+        try
+        {
+            await DecompressAsync(decompressor, archive, temporary, ct).ConfigureAwait(false);
+            await ExtractTarAsync(temporary, root, relativeDestination, TarLimits, ct)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            TryDeleteTemporary(temporary);
+        }
+    }
+
+    private static async Task ExtractTarAsync(
+        string archive,
+        string root,
+        string relativeDestination,
+        ArchiveLimits limits,
+        CancellationToken ct)
+    {
+        try
+        {
+            await Archives.ExtractAsync(archive, root, relativeDestination, limits, ct: ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is ArchiveLimitException
+            or InvalidDataException or NotSupportedException
+            or FormatException or EndOfStreamException)
+        {
+            throw Invalid(exception.Message);
+        }
+    }
+
+    private static ArchiveLimits LimitsFor(string archive)
+    {
+        Span<byte> header = stackalloc byte[4];
+        using var stream = File.OpenRead(archive);
+        var read = stream.Read(header);
+        var prefix = header[..read];
+        var zip = prefix.Length >= 4
+            && prefix[0] == 0x50
+            && prefix[1] == 0x4B
+            && prefix[2] is 0x03 or 0x05 or 0x07 or 0x01
+            && prefix[3] is 0x04 or 0x06 or 0x08 or 0x02;
+        return zip ? new ArchiveLimits() : TarLimits;
+    }
+
+    private static string? DecompressorFor(string archive)
+    {
+        Span<byte> header = stackalloc byte[6];
+        using var stream = File.OpenRead(archive);
+        var read = stream.Read(header);
+        var prefix = header[..read];
+        return prefix.StartsWith(XzMagic)
+            ? "xz"
+            : prefix.StartsWith(ZstdMagic)
+                ? "zstd"
+                : null;
+    }
+
+    private static void RejectUnsupportedContainer(string archive)
+    {
+        Span<byte> header = stackalloc byte[6];
+        using var stream = File.OpenRead(archive);
+        var read = stream.Read(header);
+        var prefix = header[..read];
+        if (prefix.StartsWith(SevenZipMagic) || prefix.StartsWith(RarMagic))
+        {
+            throw Invalid(
+                "The archive format is not supported; use a zip, tar, xz or zstd archive.");
+        }
+    }
+
+    private static async Task DecompressAsync(
+        string program,
+        string archive,
+        string destination,
+        CancellationToken ct)
+    {
+        await using var output = new FileStream(
+            destination,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            64 * 1024,
+            FileOptions.Asynchronous);
+        Process process;
+        try
+        {
+            var start = new ProcessStartInfo(program)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.ArgumentList.Add("-dc");
+            start.ArgumentList.Add(archive);
+            process = Process.Start(start)
+                ?? throw Invalid($"'{program}' could not be started for '{archive}'.");
+        }
+        catch (System.ComponentModel.Win32Exception exception)
+        {
+            throw Invalid($"'{program}' is not available: {exception.Message}");
+        }
+
+        using (process)
         {
             try
             {
-                await Archives.ExtractAsync(archive, destination, ct: ct).ConfigureAwait(false);
-                return;
+                var error = process.StandardError.ReadToEndAsync(ct);
+                await process.StandardOutput.BaseStream.CopyToAsync(output, ct)
+                    .ConfigureAwait(false);
+                await output.FlushAsync(ct).ConfigureAwait(false);
+                await process.WaitForExitAsync(ct).ConfigureAwait(false);
+                var diagnostics = await error.ConfigureAwait(false);
+                if (process.ExitCode != 0)
+                {
+                    throw Invalid(
+                        $"'{program}' exited with {process.ExitCode}: {diagnostics.Trim()}");
+                }
             }
-            catch (Exception exception) when (exception is PathSafetyException
-                or ArchiveLimitException)
+            catch
             {
-                throw new ManagedRunnerException(
-                    ManagedRunnerErrors.ArchiveInvalid, exception.Message);
+                TryKill(process);
+                throw;
             }
         }
-
-        var entries = await TarAsync(["-tf", archive], ct).ConfigureAwait(false);
-        foreach (var entry in entries.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            ValidateEntry(entry.Trim(), destination);
-
-        var result = await TarAsync(
-            ["-xf", archive, "-C", destination, "--no-same-owner"], ct).ConfigureAwait(false);
-        _ = result;
     }
 
-    private static bool IsZip(string archive)
+    private static void TryKill(Process process)
     {
-        using var stream = File.OpenRead(archive);
-        Span<byte> magic = stackalloc byte[4];
-        if (stream.Read(magic) < 4)
-            return false;
-        return magic[0] == 0x50 && magic[1] == 0x4b
-            && magic[2] is 0x03 or 0x05 or 0x07 && magic[3] is 0x04 or 0x06 or 0x08;
-    }
-
-    private static bool IsGzip(string archive)
-    {
-        using var stream = File.OpenRead(archive);
-        Span<byte> magic = stackalloc byte[2];
-        return stream.Read(magic) == 2 && magic[0] == 0x1F && magic[1] == 0x8B;
-    }
-
-    private static void ExtractZip(string archive, string destination)
-    {
-        using var zip = ZipFile.OpenRead(archive);
-        foreach (var entry in zip.Entries)
-            ValidateEntry(entry.FullName, destination);
-        zip.ExtractToDirectory(destination, overwriteFiles: false);
-    }
-
-    private static void ValidateEntry(string name, string destination)
-    {
-        var normalized = name.Replace('\\', '/');
-        if (normalized.Length == 0)
-            return;
-        if (normalized.StartsWith('/')
-            || normalized.Split('/').Any(part => part == ".."))
+        try
         {
-            throw new ManagedRunnerException(
-                ManagedRunnerErrors.ArchiveInvalid,
-                $"Archive entry '{name}' escapes the destination.");
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
         }
-
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination))
-            + Path.DirectorySeparatorChar;
-        var target = Path.GetFullPath(Path.Combine(destination, normalized));
-        if (!target.StartsWith(root, StringComparison.Ordinal)
-            && !target.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination)),
-                StringComparison.Ordinal))
+        catch (Exception exception) when (exception is InvalidOperationException
+            or System.ComponentModel.Win32Exception or NotSupportedException
+            or AggregateException)
         {
-            throw new ManagedRunnerException(
-                ManagedRunnerErrors.ArchiveInvalid,
-                $"Archive entry '{name}' escapes the destination.");
+            // The original cancellation is the useful diagnostic.
         }
     }
 
-    private static async Task<string> TarAsync(
-        IReadOnlyList<string> arguments,
-        CancellationToken ct)
+    private static void TryDeleteTemporary(string path)
     {
-        var start = new ProcessStartInfo("tar")
+        try
         {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var argument in arguments)
-            start.ArgumentList.Add(argument);
-        using var process = Process.Start(start)
-            ?? throw new ManagedRunnerException(
-                ManagedRunnerErrors.ArchiveInvalid, "tar could not be started.");
-        var stdout = process.StandardOutput.ReadToEndAsync(ct);
-        var stderr = process.StandardError.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
-        var output = await stdout.ConfigureAwait(false);
-        var error = await stderr.ConfigureAwait(false);
-        if (process.ExitCode != 0)
-        {
-            throw new ManagedRunnerException(
-                ManagedRunnerErrors.ArchiveInvalid,
-                $"tar exited with {process.ExitCode}: {error.Trim()}");
+            File.Delete(path);
         }
-
-        return output;
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: a leftover temp file must not mask the extraction result.
+        }
     }
+
+    private static ManagedRunnerException Invalid(string message) =>
+        new(ManagedRunnerErrors.ArchiveInvalid, message);
 }

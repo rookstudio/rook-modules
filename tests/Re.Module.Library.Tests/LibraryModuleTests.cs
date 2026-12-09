@@ -1644,6 +1644,141 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task ManagedRunnerRefusesAnUnsupportedArchiveFormat()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var archive = Path.Combine(root, "wine.7z");
+        var payload = new byte[1024];
+        Array.Fill(payload, (byte)0xAA);
+        new byte[] { 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C }.CopyTo(payload, 0);
+        await File.WriteAllBytesAsync(archive, payload);
+        var sha = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var runners = Path.Combine(root, "runners");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_ROOT"] = runners,
+            ["RL_RUNNERS_CACHE"] = Path.Combine(root, "cache"),
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var install = await host.RunAsync(
+            "library", "runner", "install", "unsupported-wine", "--kind", "wine",
+            "--url", new Uri(archive).AbsoluteUri, "--sha256", sha, "--yes");
+
+        install.Succeeded.Should().BeFalse();
+        install.StandardOutput.Should().Contain(ManagedRunnerErrors.ArchiveInvalid);
+        Directory.Exists(Path.Combine(runners, "unsupported-wine")).Should().BeFalse();
+    }
+
+    private const string XzTarFixture =
+        "/Td6WFoAAATm1rRGBMCwAYBQIQEWAAAAAAAAAAIIjFzgJ/8AqF0AO5pKHwlEVe50sSyn3OUPG5T/"
+        + "ovbAp+Fgx3m/WVaU8nf9eTM9bvYZbDgsrdIWoB9NU2vLBqnJlIH/ZpB0uHgJcsja/kgeubs2dw+Mr827n7l/"
+        + "rG0B4X+CdIuZFKcvj9nQSPsYZ829XkZHw4Gsl0l9x/9bd+mX6+FlQJ+2UIUMRJszA4/39Vj/m72rCv7dey0fYUO"
+        + "aDExD+kimZZEWgYlPg3VGtl4Lf2AAAAwYSTvnWefiAAHMAYBQAAApu/oZscRn+wIAAAAABFla";
+
+    private const string ZstdTarFixture =
+        "KLUv/WQAJ90EANLFEhegJ20GfnPhGk5zAAjfmy9721iNGuGTAkbN/zJTgIUpMYmjKAcQMDXrVnZoIIZQU06h2DUM"
+        + "knPoqYiucs2/O/S96mf9ads1DsQgAhsAaX0xPUQABQVABXhJngwDgDbo5wrElQ6y2BgwF7CZU4EDhALIAgYDqgEd"
+        + "VpDBQKygDah4AYgGiBZogIKhcADYKgCpwQsAkxXL7ASKtV9CSQ==";
+
+    [Theory]
+    [InlineData("xz", XzTarFixture)]
+    [InlineData("zstd", ZstdTarFixture)]
+    public async Task ManagedRunnerInstallsFromACompressedTar(
+        string decompressor,
+        string archiveBase64)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var archive = Path.Combine(
+            root, "wine.tar." + (decompressor == "xz" ? "xz" : "zst"));
+        await File.WriteAllBytesAsync(archive, Convert.FromBase64String(archiveBase64));
+        var sha = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var runners = Path.Combine(root, "runners");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_ROOT"] = runners,
+            ["RL_RUNNERS_CACHE"] = Path.Combine(root, "cache"),
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var install = await host.RunAsync(
+            "--json", "library", "runner", "install", "compressed-wine", "--kind", "wine",
+            "--url", new Uri(archive).AbsoluteUri, "--sha256", sha, "--yes");
+
+        if (!ExecutableOnPath(decompressor))
+        {
+            install.Succeeded.Should().BeFalse();
+            (install.StandardOutput + install.StandardError)
+                .Should().Contain(ManagedRunnerErrors.ArchiveInvalid);
+            Directory.Exists(Path.Combine(runners, "compressed-wine")).Should().BeFalse();
+            return;
+        }
+
+        install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
+        var executable = Payload(install.StandardOutput).GetProperty("executable").GetString()!;
+        File.Exists(executable).Should().BeTrue();
+        var bin = Path.GetDirectoryName(executable)!;
+        new FileInfo(Path.Combine(bin, "wine64")).LinkTarget.Should().Be("wine");
+    }
+
+    [Fact]
+    public async Task ManagedRunnerRefusesAMalformedCompressedTar()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var archive = Path.Combine(root, "wine.tar.xz");
+        var payload = new byte[1024];
+        Array.Fill(payload, (byte)0xAA);
+        new byte[] { 0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00 }.CopyTo(payload, 0);
+        await File.WriteAllBytesAsync(archive, payload);
+        var sha = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var runners = Path.Combine(root, "runners");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_RUNNERS_ROOT"] = runners,
+            ["RL_RUNNERS_CACHE"] = Path.Combine(root, "cache"),
+            ["RL_STEAM_ROOT"] = "",
+            ["RELIB_STEAM_ROOT"] = "",
+            ["RL_STEAM_HOME"] = root,
+            ["RL_LUTRIS_DATA"] = "",
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var install = await host.RunAsync(
+            "library", "runner", "install", "broken-wine", "--kind", "wine",
+            "--url", new Uri(archive).AbsoluteUri, "--sha256", sha, "--yes");
+
+        install.Succeeded.Should().BeFalse();
+        install.StandardOutput.Should().Contain(ManagedRunnerErrors.ArchiveInvalid);
+        Directory.Exists(Path.Combine(runners, "broken-wine")).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task CatalogInstallsByIdAndUpdatesInstalledRunners()
     {
         if (OperatingSystem.IsWindows())
@@ -2881,6 +3016,64 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task InstallerExtractRefusesAnUnsupportedArchiveFormat()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        var install = Path.Combine(root, "install");
+        Directory.CreateDirectory(Path.Combine(install, ".rook"));
+        await File.WriteAllTextAsync(Path.Combine(install, ".rook", "install.json"), "{}");
+        var archive = Path.Combine(root, "payload.7z");
+        var payload = new byte[1024];
+        Array.Fill(payload, (byte)0xAA);
+        new byte[] { 0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C }.CopyTo(payload, 0);
+        await File.WriteAllBytesAsync(archive, payload);
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var recipePath = Path.Combine(root, "recipe.json");
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "installer-extract-unsupported",
+            name = "Installer Extract Unsupported",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "fetch",
+                    steps = new object[]
+                    {
+                        new
+                        {
+                            type = "download",
+                            url = new Uri(archive).AbsoluteUri,
+                            hash,
+                            hashAlgorithm = "sha256",
+                            to = "payload.7z",
+                            bytes = new FileInfo(archive).Length,
+                        },
+                        new { type = "extract", archive = "payload.7z", to = "." },
+                    },
+                },
+            },
+        }));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var run = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", install, "--yes");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain(InstallerErrors.ArchiveInvalid);
+    }
+
+    [Fact]
     public async Task InstallerCopyPreservesUnixModes()
     {
         if (!OperatingSystem.IsLinux())
@@ -3238,6 +3431,16 @@ public sealed class LibraryModuleTests
 
     private static byte[] TinyPng() => Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+    private static bool ExecutableOnPath(string name)
+    {
+        var path = Environment.GetEnvironmentVariable("PATH");
+        return !string.IsNullOrEmpty(path)
+            && path
+                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Select(directory => Path.Combine(directory, name))
+                .Any(File.Exists);
+    }
 
     private static async Task<ModuleTestHost> StartAsync(
         ModuleServices services,
