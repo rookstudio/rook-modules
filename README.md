@@ -568,7 +568,7 @@ the same checkout.
 cargo xwin build --release --locked --manifest-path net/Cargo.toml \
   --target x86_64-pc-windows-msvc
 ./scripts/package-module.sh
-./scripts/publish-pack-feed.py --out artifacts/recipe-packs --key "$PACK_SIGNING_KEY"
+RL_MODULE_SIGNING_KEY=/path/to/module-key.pem ./scripts/package-pack-feed.sh --tag modules-v1.2.3
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
 ./scripts/build-registry.py --dir registries/steam --name 'Rook Steam games'
 ./scripts/build-registry.py --dir registries/library --name 'Rook local game library'
@@ -589,9 +589,10 @@ the module against contract 2.
 
 The `Modules` workflow builds and tests every provider, runs the four sidecar unit tests, builds both
 netplay sidecars and packages every archive on push. A `modules-v*` tag runs the `Modules Release`
-workflow, which packages signed archives and attaches them to a GitHub release; it requires the
-`MODULE_SIGNING_KEY` repository secret. The central registry is still published
-separately so a package release cannot move the public index as a side effect.
+workflow, which packages signed archives and the signed recipe-pack feed and attaches them to a
+GitHub release; it requires the `MODULE_SIGNING_KEY` repository secret, which signs both the module
+packages and the feed. The central registry is still published separately so a package release
+cannot move the public index as a side effect.
 
 Verify a local package before publishing:
 

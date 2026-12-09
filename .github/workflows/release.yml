@@ -98,6 +98,13 @@ jobs:
           printf '%s\n' "$MODULE_SIGNING_KEY" >"$RL_MODULE_SIGNING_KEY"
           ./scripts/package-module.sh
 
+      - name: Package the signed recipe-pack feed
+        shell: bash
+        env:
+          RL_MODULE_SIGNING_KEY: ${{ runner.temp }}/module-key.pem
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: ./scripts/package-pack-feed.sh --tag "$TAG"
+
       - name: Publish the module release
         shell: bash
         env:
@@ -111,8 +118,13 @@ jobs:
             printf 'modules release: no package archives were produced\n' >&2
             exit 1
           }
-          gh release create "$TAG" "${assets[@]}" \
+          feed=(artifacts/recipe-packs-*.tar.gz artifacts/recipe-packs-*.tar.gz.sha256)
+          [ "${#feed[@]}" -eq 2 ] || {
+            printf 'modules release: expected the feed archive and its digest\n' >&2
+            exit 1
+          }
+          gh release create "$TAG" "${assets[@]}" "${feed[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "Rook modules $TAG" \
-            --notes "Signed official optional module packages."
+            --notes "Signed official optional module packages and the signed recipe-pack feed."

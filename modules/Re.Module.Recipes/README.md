@@ -53,17 +53,25 @@ the signed module itself. An external pack must use a `storageKey` equal to its 
 storage root another pack already owns. The feed is loaded at startup, so refreshing it is
 restart-scoped.
 
-Publish a feed from the tracked packs with the same ECDSA P-256 key custody as modules:
+Publish a feed from the tracked packs with the module publisher key:
 
 ```bash
-scripts/publish-pack-feed.py --packs modules/Re.Module.Recipes/packs \
-  --out /path/to/recipe-packs --key /secure/recipe-pack-key.pem
+RL_MODULE_SIGNING_KEY=/secure/module-private.pem \
+  scripts/package-pack-feed.sh --tag modules-v1.2.3
 ```
 
-The script writes the exact `index.json` bytes, `index.sig`, and one `<pack>.json` per entry. It
-refuses non-`storageKey == id` packs and unrelated files in the output directory; `--force` only
-replaces files owned by a previous feed. `--unsigned` exists for local fixtures and produces a feed
-the launcher will refuse.
+The producer derives the public key, refuses anything but the official module anchor fingerprint
+(`6d5a2a4fbd0c2f906949a73f08bf959bc15a1f64de37a50506132a61b389fe38`), runs
+`publish-pack-feed.py`, verifies `index.sig` and every indexed digest, and writes
+`artifacts/recipe-packs-<tag>.tar.gz` plus `.sha256` for the release. The feed directory itself is
+the launcher-facing `<data>/recipe-packs/` tree; the archive is only the release transport.
+
+The raw publisher writes the exact `index.json` bytes, `index.sig`, and one `<pack>.json` per
+entry. It refuses non-`storageKey == id` packs and unrelated files in the output directory; `--force`
+only replaces files owned by a previous feed. `--unsigned` exists for local fixtures and produces a
+feed the launcher will refuse. On a duplicate id, the launcher replaces an embedded pack only with a
+trusted external pack whose semantic version is strictly greater; equal, older or conflicting
+entries are diagnostics and the embedded pack stays.
 
 ## Generated Thunderstore supply
 

@@ -117,6 +117,125 @@ public sealed class PackCatalogExternalTests
         }
     }
 
+    [Fact]
+    public void NewerTrustedExternalPackReplacesTheEmbeddedPack()
+    {
+        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+        var embedded = EmbeddedCatalog(basePack with { Version = "1.0.0" });
+        var root = TempRoot();
+        try
+        {
+            var external = ExternalFeed(
+                root, basePack with { Version = "1.1.0" });
+
+            var combined = PackCatalog.Combine(embedded, external);
+
+            combined.Errors.Should().BeEmpty();
+            var pack = combined.Find("repo")!;
+            pack.Version.Should().Be("1.1.0");
+            pack.External.Should().BeTrue();
+            pack.AdmissionDigest.Should().NotBeNullOrEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("1.0.0")]
+    [InlineData("0.9.0")]
+    public void EqualOrOlderExternalPackKeepsTheEmbeddedPack(string externalVersion)
+    {
+        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+        var embedded = EmbeddedCatalog(basePack with { Version = "1.0.0" });
+        var root = TempRoot();
+        try
+        {
+            var external = ExternalFeed(root, basePack with { Version = externalVersion });
+
+            var combined = PackCatalog.Combine(embedded, external);
+
+            var pack = combined.Find("repo")!;
+            pack.Version.Should().Be("1.0.0");
+            pack.External.Should().BeFalse();
+            combined.Errors.Should().Contain(error =>
+                error.Contains("external version", StringComparison.Ordinal)
+                && error.Contains("the embedded pack stays", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExternalPackWithAnotherPacksStorageRootIsRefused()
+    {
+        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+        var embedded = EmbeddedCatalog(
+            basePack with { Game = basePack.Game with { StorageKey = "extra" } });
+        var root = TempRoot();
+        try
+        {
+            var external = ExternalFeed(
+                root,
+                basePack with
+                {
+                    Id = "extra",
+                    Version = "9.0.0",
+                    Game = basePack.Game with { StorageKey = "extra" },
+                });
+
+            var combined = PackCatalog.Combine(embedded, external);
+
+            combined.Find("extra").Should().BeNull();
+            combined.Find("repo").Should().NotBeNull();
+            combined.Errors.Should().Contain(error =>
+                error.Contains("storage root", StringComparison.Ordinal)
+                && error.Contains("storage root 'extra'", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static PackCatalog EmbeddedCatalog(params GamePack[] packs) =>
+        PackCatalog.LoadDocuments(packs.Select(pack =>
+            ($"{pack.Id}.json", JsonSerializer.Serialize(pack, GamePackJson.Options))));
+
+    private static PackCatalog ExternalFeed(string root, params GamePack[] packs)
+    {
+        var entries = new List<object>();
+        foreach (var pack in packs)
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(pack, GamePackJson.Options);
+            var name = $"{pack.Id}.json";
+            File.WriteAllBytes(Path.Combine(root, name), bytes);
+            entries.Add(new
+            {
+                id = pack.Id,
+                version = pack.Version,
+                sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                file = name,
+            });
+        }
+        File.WriteAllBytes(
+            Path.Combine(root, "index.json"),
+            JsonSerializer.SerializeToUtf8Bytes(new { schema = 1, packs = entries }));
+        File.WriteAllText(Path.Combine(root, "index.sig"), "signed");
+        return PackCatalog.LoadExternal(root, new FakeAdmission());
+    }
+
+    private static string TempRoot()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-external-packs", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
     private sealed class FakeAdmission : IPackAdmission
     {
         public string? SignatureError { get; init; }

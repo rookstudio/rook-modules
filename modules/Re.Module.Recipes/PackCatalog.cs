@@ -334,8 +334,10 @@ internal sealed class PackCatalog
             isTrusted: errors.Count == 0);
     }
 
-    /// <summary>Merges an embedded catalog with a separately shipped one. The embedded pack wins a
-    /// duplicate id and the collision is a diagnostic, so no pack can silently shadow another.</summary>
+    /// <summary>Merges an embedded catalog with a separately shipped one. A duplicate id is a
+    /// collision, not a silent shadow: only a trusted external pack with a strictly greater
+    /// semantic version replaces the embedded pack. Equal or older external bytes, an untrusted
+    /// pack or a storage-root conflict all leave the embedded pack in place with a diagnostic.</summary>
     public static PackCatalog Combine(PackCatalog embedded, PackCatalog external)
     {
         ArgumentNullException.ThrowIfNull(embedded);
@@ -348,25 +350,111 @@ internal sealed class PackCatalog
             .ToHashSet(StringComparer.Ordinal);
         foreach (var pack in external.Packs)
         {
-            if (!packs.TryAdd(pack.Id, pack))
+            if (packs.TryGetValue(pack.Id, out var current))
             {
-                errors.Add(
-                    $"pack '{pack.Id}' is present in the embedded and external feeds; the "
-                    + "embedded pack stays.");
+                if (!pack.Trusted)
+                {
+                    errors.Add(
+                        $"pack '{pack.Id}' is present in an untrusted external feed; the "
+                        + "embedded pack stays.");
+                    continue;
+                }
+                if (CompareVersions(pack.Version, current.Version) <= 0)
+                {
+                    errors.Add(
+                        $"pack '{pack.Id}' external version '{pack.Version}' does not replace "
+                        + $"embedded version '{current.Version}'; the embedded pack stays.");
+                    continue;
+                }
+                if (!string.Equals(
+                        pack.Game.StorageKey, current.Game.StorageKey, StringComparison.Ordinal)
+                    && storageKeys.Contains(pack.Game.StorageKey))
+                {
+                    errors.Add(
+                        $"pack '{pack.Id}' uses storage root '{pack.Game.StorageKey}', which "
+                        + "another pack already owns; the external pack is refused and the "
+                        + "embedded pack stays.");
+                    continue;
+                }
+                if (!string.Equals(
+                        pack.Game.StorageKey, current.Game.StorageKey, StringComparison.Ordinal))
+                {
+                    storageKeys.Remove(current.Game.StorageKey);
+                    storageKeys.Add(pack.Game.StorageKey);
+                }
+                packs[pack.Id] = pack;
                 continue;
             }
             if (!storageKeys.Add(pack.Game.StorageKey))
             {
-                packs.Remove(pack.Id);
                 errors.Add(
                     $"pack '{pack.Id}' uses storage root '{pack.Game.StorageKey}', which another "
                     + "pack already owns; the external pack is refused.");
+                continue;
             }
+            packs.Add(pack.Id, pack);
         }
         return new PackCatalog(
             packs.Values.OrderBy(pack => pack.Id, StringComparer.Ordinal).ToArray(),
             errors,
             isTrusted: embedded.IsTrusted && external.IsTrusted);
+    }
+
+    /// <summary>Compares the semantic versions the pack schema admits: three numeric components
+    /// and an optional pre-release. A release outranks any of its pre-releases; numeric
+    /// identifiers compare by value, numeric identifiers rank below alphanumeric ones and a
+    /// shorter identifier list ranks below a longer one when all earlier identifiers are equal.</summary>
+    private static int CompareVersions(string left, string right)
+    {
+        var leftDash = left.IndexOf('-', StringComparison.Ordinal);
+        var rightDash = right.IndexOf('-', StringComparison.Ordinal);
+        var leftCore = (leftDash < 0 ? left : left[..leftDash]).Split('.');
+        var rightCore = (rightDash < 0 ? right : right[..rightDash]).Split('.');
+        for (var index = 0; index < Math.Min(leftCore.Length, rightCore.Length); index++)
+        {
+            var order = CompareNumeric(leftCore[index], rightCore[index]);
+            if (order != 0)
+                return order;
+        }
+        if (leftCore.Length != rightCore.Length)
+            return leftCore.Length.CompareTo(rightCore.Length);
+
+        if (leftDash < 0 || rightDash < 0)
+        {
+            if (leftDash < 0 && rightDash < 0)
+                return 0;
+            return leftDash < 0 ? 1 : -1;
+        }
+
+        var leftPre = left[(leftDash + 1)..].Split('.');
+        var rightPre = right[(rightDash + 1)..].Split('.');
+        for (var index = 0; index < Math.Min(leftPre.Length, rightPre.Length); index++)
+        {
+            var leftNumeric = IsNumeric(leftPre[index]);
+            var rightNumeric = IsNumeric(rightPre[index]);
+            int order;
+            if (leftNumeric && rightNumeric)
+                order = CompareNumeric(leftPre[index], rightPre[index]);
+            else if (leftNumeric != rightNumeric)
+                order = leftNumeric ? -1 : 1;
+            else
+                order = string.CompareOrdinal(leftPre[index], rightPre[index]);
+            if (order != 0)
+                return Math.Sign(order);
+        }
+        return leftPre.Length.CompareTo(rightPre.Length);
+    }
+
+    private static bool IsNumeric(string identifier) =>
+        identifier.Length > 0 && identifier.All(char.IsAsciiDigit);
+
+    private static int CompareNumeric(string left, string right)
+    {
+        var leftTrimmed = left.TrimStart('0');
+        var rightTrimmed = right.TrimStart('0');
+        if (leftTrimmed.Length != rightTrimmed.Length)
+            return leftTrimmed.Length.CompareTo(rightTrimmed.Length);
+        return Math.Sign(string.CompareOrdinal(leftTrimmed, rightTrimmed));
     }
 
     private static PackCatalog Build(

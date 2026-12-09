@@ -46,6 +46,9 @@ jq -r '.packs[] | "\(.sha256)  \(.file)"' "$feed/index.json" \
     || fail 'external pack feed digests do not match'
 rm -rf "$feed"
 
+step 'recipe pack feed producer'
+./scripts/test-package-pack-feed.sh || fail 'recipe pack feed producer self-test'
+
 step 'Thunderstore game supply'
 dotnet run --project tools/Re.Tool.EcosystemSync --configuration Release --no-build -- check \
     || fail 'the generated game supply is stale; run scripts/ecosystem-refresh.sh'

@@ -105,6 +105,7 @@ anchored outside the module and revocation admission.
 | D10 | Share and netplay are not in v1. Typical Steam+BepInEx+Thunderstore games, including R.E.P.O. and Valheim, use the single recipes materializer; compiled modules remain only for games that need behavior outside the family. |
 | D11 | Effectful packs require a full trust anchor (`v3` or equivalent signed pack index). `v2` alone is not enough for effects. |
 | D12 | One malformed pack must not hide other packs. Use per-pack isolation and diagnostic cards. |
+| D13 | A trusted external feed replaces an embedded pack only with a strictly greater semantic version; equal, older, untrusted or storage-root-conflicting entries are diagnosed and the embedded pack stays. |
 
 ---
 
@@ -822,9 +823,19 @@ public sealed record DynamicCommandDiagnostic(
 - The installer verifies archive digest, signature, revocation, dependencies, then transactionally
   installs.
 - A separately shipped external feed is published with
-  `scripts/publish-pack-feed.py --out <dir> --key <p256.pem>`; it writes `index.json`, a detached
-  `index.sig`, and one `<pack>.json` per entry. The feed is signed pack data, not a new package kind.
-  The publisher refuses external packs whose `storageKey` differs from their id.
+  `scripts/package-pack-feed.sh --tag <release-tag>`; it derives the public key from
+  `RL_MODULE_SIGNING_KEY`, refuses any key whose normalized fingerprint is not the module anchor
+  `6d5a2a4fbd0c2f906949a73f08bf959bc15a1f64de37a50506132a61b389fe38`, runs `publish-pack-feed.py`,
+  verifies `index.sig` and every indexed digest, and writes `artifacts/recipe-packs-<tag>.tar.gz`
+  plus `.sha256` for the release. The raw publisher still writes `index.json`, a detached
+  `index.sig`, and one `<pack>.json` per entry; the feed is signed pack data, not a new package
+  kind, and the publisher refuses external packs whose `storageKey` differs from their id.
+- Feed trust and update semantics: the launcher admits external packs only through the configured
+  module publisher keys and an exact signature over `index.json`. On a duplicate id, a trusted
+  external pack replaces the embedded pack only when its semantic version is strictly greater.
+  Equal or older bytes, an untrusted feed entry and a storage-root conflict are diagnostics, and the
+  embedded pack stays. A feed therefore cannot silently downgrade or shadow bundled bytes, while a
+  deliberately published newer pack can supersede the embedded data without a module release.
 - Update/rollback retain the previous signed generation; rollback re-verifies signature and
   revocation.
 
@@ -957,10 +968,10 @@ Thunderstore → download; shared profile → adapter; user → consent.
   execute code. **G14** (live registries): share, netplay, party and server-browser registries now
   support removal, but loading a new module generation still requires the daemon's generation swap;
   a pack refresh is restart-scoped.
-- Still release-operations work, not a code gap: running `scripts/publish-pack-feed.py` and its
-  revocation snapshot from the signed release job (PR-6/PR-1), and the scheduled upstream drift
-  review (PR-3). Embedded official packs are bound to the signed module index and are usable without
-  an external feed.
+- Still release-operations work, not a code gap: launcher-side distribution of the signed feed and
+  its revocation snapshot, and the scheduled upstream drift review (PR-3). The release producer and
+  its release asset are in place (`scripts/package-pack-feed.sh`, `release.yml`). Embedded official
+  packs are bound to the signed module index and are usable without an external feed.
 
 Family boundaries the generated catalog states explicitly instead of guessing: classic MelonLoader
 packages that need per-community install rules (`install-rules`), custom loader layouts outside
