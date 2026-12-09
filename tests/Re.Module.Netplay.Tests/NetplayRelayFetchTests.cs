@@ -313,6 +313,59 @@ public sealed class NetplayRelayFetchTests
         transport.Calls.Should().Be(0);
     }
 
+    [Fact]
+    public void CacheWrite_ReplacesAFileSymlinkWithoutTouchingItsTarget()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "netplay-cache-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var outside = Path.Combine(root, "outside.bin");
+            File.WriteAllBytes(outside, [9, 9]);
+            var cache = Path.Combine(root, "relays.json");
+            File.CreateSymbolicLink(cache, outside);
+
+            NetplayRelayFetcher.TryWriteCache(cache, [1, 2, 3], _now);
+
+            File.ReadAllBytes(outside).Should().Equal(9, 9);
+            File.ReadAllBytes(cache).Should().Equal(1, 2, 3);
+            new FileInfo(cache).LinkTarget.Should().BeNull();
+            Math.Abs((File.GetLastWriteTimeUtc(cache) - _now.UtcDateTime).TotalSeconds)
+                .Should().BeLessThan(5);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CacheWrite_RefusesALinkedDirectoryAndWritesNothingOutside()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "netplay-cache-" + Guid.NewGuid().ToString("N"));
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(outside);
+        var linked = Path.Combine(root, "cache");
+        Directory.CreateSymbolicLink(linked, outside);
+        try
+        {
+            NetplayRelayFetcher.TryWriteCache(
+                Path.Combine(linked, "relays.json"), [1, 2, 3], _now);
+
+            Directory.EnumerateFileSystemEntries(outside).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private Task<NetplayRelayFetcher.NetplayRelayFetchOutcome> Load(
         INetplayRelayHttpTransport transport,
         string cachePath,

@@ -27,6 +27,10 @@ public sealed class DirectProfileWriter : IProfileWriter
         ArgumentNullException.ThrowIfNull(change);
         ContentProfiles.ValidateName(change.ProfileName);
         using var set = new ConfinedFileSet(_root, _seals);
+        // A profile change may repeat a target, and the seed writes may overlap the explicit
+        // writes. Before staging rejected duplicates, the last entry won; preserve that behavior
+        // here while the archive extractor keeps its own duplicate rejection.
+        var staged = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var write in change.Writes)
         {
             ArgumentNullException.ThrowIfNull(write);
@@ -36,8 +40,10 @@ public sealed class DirectProfileWriter : IProfileWriter
                 throw new PathSafetyException(
                     $"'{write.RelativePath}' would be written through a symbolic link.");
             }
-            set.Write(relative, write.Content);
+            staged[relative] = write.Content;
         }
+        foreach (var (relative, content) in staged)
+            set.Write(relative, content);
         foreach (var deletion in change.Deletes)
         {
             var relative = Target(change.ProfileName, deletion.Path);

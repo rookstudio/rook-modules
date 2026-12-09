@@ -1,4 +1,5 @@
 using System.Net;
+using Re.GameKit;
 using Re.Module.Sdk;
 
 namespace Re.Module.Library;
@@ -115,24 +116,12 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
 
             var extension = ExtensionOf(uri, response.Content.Headers.ContentType?.MediaType);
             var destination = Destination(gameId, role, extension);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            var temporary = destination + ".tmp-" + Guid.NewGuid().ToString("n");
-            try
-            {
-                await using (var source = await response.Content.ReadAsStreamAsync(ct)
-                    .ConfigureAwait(false))
-                await using (var target = File.Create(temporary))
-                {
-                    await source.CopyToAsync(target, ct).ConfigureAwait(false);
-                }
-
-                File.Move(temporary, destination, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(temporary))
-                    File.Delete(temporary);
-            }
+            EnsureDirectory(Path.GetDirectoryName(destination)!);
+            await using var body = await response.Content.ReadAsStreamAsync(ct)
+                .ConfigureAwait(false);
+            using var set = new ConfinedFileSet(Root);
+            await set.WriteAsync(Relative(destination), body, ct).ConfigureAwait(false);
+            await set.CommitAsync(ct).ConfigureAwait(false);
 
             return destination;
         }
@@ -146,7 +135,7 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
         }
         catch (Exception exception) when (exception is
             HttpRequestException or IOException or UnauthorizedAccessException
-            or TaskCanceledException)
+            or TaskCanceledException or PathSafetyException)
         {
             throw new LibraryArtworkException(
                 LocalGameErrors.ArtworkFailed,
@@ -154,26 +143,84 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
         }
     }
 
-    private static void Copy(string source, string destination)
+    private void Copy(string source, string destination)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        var temporary = destination + ".tmp-" + Guid.NewGuid().ToString("n");
         try
         {
-            File.Copy(source, temporary, overwrite: true);
-            File.Move(temporary, destination, overwrite: true);
+            EnsureDirectory(Path.GetDirectoryName(destination)!);
+            using var input = File.OpenRead(source);
+            using var set = new ConfinedFileSet(Root);
+            set.Write(Relative(destination), input, UnixModeOf(source));
+            set.Commit();
         }
         catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
+            IOException or UnauthorizedAccessException or PathSafetyException)
         {
             throw new LibraryArtworkException(
                 LocalGameErrors.ArtworkFailed,
                 $"Could not cache {source}: {exception.Message}");
         }
-        finally
+    }
+
+    private static UnixFileMode? UnixModeOf(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return null;
+        try
         {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
+            return File.GetUnixFileMode(path) & (UnixFileMode)0x1FF;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private string Relative(string destination)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Root));
+        var relative = Path.GetRelativePath(root, Path.GetFullPath(destination));
+        if (relative == "." || Path.IsPathRooted(relative)
+            || relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new PathSafetyException(
+                $"Artwork path escapes the cache root: {destination}");
+        }
+
+        return relative.Replace('\\', '/');
+    }
+
+    private void EnsureDirectory(string directory)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Root));
+        var full = Path.GetFullPath(directory);
+        if (!PathSafety.IsWithin(root, full))
+            throw new PathSafetyException(
+                $"Artwork path escapes the cache root: {directory}");
+        if (!Directory.Exists(root))
+            Directory.CreateDirectory(root);
+        var relative = Path.GetRelativePath(root, full);
+        if (relative == ".")
+            return;
+        var current = root;
+        foreach (var segment in relative.Split(
+            Path.DirectorySeparatorChar,
+            StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            if (Directory.Exists(current))
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0
+                    || new DirectoryInfo(current).LinkTarget is not null)
+                    throw new PathSafetyException(
+                        $"Refusing to cache through symbolic link: {current}");
+                continue;
+            }
+
+            if (File.Exists(current))
+                throw new PathSafetyException($"Artwork path is not a directory: {current}");
+            Directory.CreateDirectory(current);
         }
     }
 

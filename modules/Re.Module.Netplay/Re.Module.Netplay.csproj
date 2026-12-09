@@ -13,6 +13,7 @@
     <Using Include="Re.Product" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Application\Re.Application.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />

@@ -535,12 +535,17 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             var archive = RecipeProfileArchive.Capture(pack, name, document, context.Layout);
             var target = Path.GetFullPath(file);
             var directory = Path.GetDirectoryName(target);
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-            AtomicFile.Write(
-                target,
-                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-                    archive, RecipeProfileArchiveJson.Options));
+            var fileName = Path.GetFileName(target);
+            if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName))
+                throw new IOException("The export destination must name a file.");
+            using (var set = new ConfinedFileSet(directory))
+            {
+                set.Write(
+                    fileName,
+                    System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                        archive, RecipeProfileArchiveJson.Options));
+                set.Commit();
+            }
             return new RecipeProfileArchiveView(
                 true,
                 "exported",
@@ -552,7 +557,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         catch (Exception exception) when (exception is IOException
             or InvalidDataException
             or InvalidOperationException
-            or UnauthorizedAccessException)
+            or UnauthorizedAccessException
+            or PathSafetyException)
         {
             return RecipeActionResult.Failed(exception.Message);
         }

@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Re.GameKit;
 using Re.Platform;
 
 namespace Re.Module.Netplay;
@@ -298,34 +299,29 @@ internal sealed class NetplayRelayFetcher
 
     internal static void TryWriteCache(string path, byte[] bytes, DateTimeOffset now)
     {
-        var directory = Path.GetDirectoryName(path);
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            if (!string.IsNullOrEmpty(directory))
-                Directory.CreateDirectory(directory);
-            File.WriteAllBytes(temp, bytes);
-            File.SetLastWriteTimeUtc(temp, now.UtcDateTime);
-            File.Move(temp, path, overwrite: true);
+            var target = Path.GetFullPath(path);
+            var directory = Path.GetDirectoryName(target)
+                ?? throw new ArgumentException("The cache path has no directory.", nameof(path));
+            var fileName = Path.GetFileName(target);
+            if (string.IsNullOrEmpty(fileName))
+                throw new ArgumentException("The cache path has no file name.", nameof(path));
+            if (new DirectoryInfo(directory).LinkTarget is not null)
+            {
+                throw new PathSafetyException(
+                    $"Refusing to write the cache through linked '{directory}'.");
+            }
+            using var set = new ConfinedFileSet(directory);
+            set.Write(fileName, bytes);
+            set.Commit();
+            File.SetLastWriteTimeUtc(target, now.UtcDateTime);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or ArgumentException
-                or NotSupportedException)
+                or NotSupportedException or PathSafetyException)
         {
             // A cache write failure never invalidates an otherwise verified response.
-            TryDelete(temp);
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
         }
     }
 

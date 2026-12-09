@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Re.GameKit;
 using Re.Platform;
 
 namespace Re.Module.Netplay;
@@ -53,35 +54,27 @@ internal sealed class PartySessionStore(IPlatformPaths paths)
         ArgumentNullException.ThrowIfNull(record);
         if (!IsValidId(record.SessionId))
             throw new ArgumentException("The session id is not safe.", nameof(record));
+        if (new DirectoryInfo(Root).LinkTarget is not null)
+        {
+            throw new PathSafetyException(
+                $"Refusing to write a session record through linked '{Root}'.");
+        }
         Directory.CreateDirectory(Root);
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(
                 Root,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var path = PathFor(record.SessionId);
-        var temporary = Path.Combine(
-            Root,
-            $".{record.SessionId}.{Guid.NewGuid():N}.tmp");
-        var json = JsonSerializer.Serialize(record, Json);
-        try
+        var relative = record.SessionId + ".json";
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(record, Json);
+        using (var set = new ConfinedFileSet(Root))
         {
-            File.WriteAllText(temporary, json);
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(
-                    temporary,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            try
-            {
-                File.Delete(temporary);
-            }
-            catch (IOException)
-            {
-                // A failed cleanup leaves a dotfile inside the private directory, never a record.
-            }
+            set.Write(
+                relative,
+                bytes,
+                OperatingSystem.IsWindows()
+                    ? null
+                    : UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            set.Commit();
         }
     }
 
@@ -133,15 +126,16 @@ internal sealed class PartySessionStore(IPlatformPaths paths)
             return;
         try
         {
-            File.Delete(PathFor(sessionId));
+            if (new DirectoryInfo(Root).LinkTarget is not null)
+                return;
+            using var set = new ConfinedFileSet(Root);
+            set.Remove(sessionId + ".json");
+            set.Commit();
         }
-        catch (IOException)
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or PathSafetyException)
         {
             // A stale record is harmless; the daemon operation is the source of truth.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // The next status call will report the record as stale.
         }
     }
 

@@ -34,6 +34,67 @@ public sealed class PartySessionTests
     }
 
     [Fact]
+    public void Store_ReplacesASessionFileSymlinkWithoutTouchingItsTarget()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var record = Record("0123456789abcdef");
+        Directory.CreateDirectory(store.Root);
+        var outside = Path.Combine(paths.Home, "outside.json");
+        File.WriteAllText(outside, "sentinel");
+        var path = Path.Combine(store.Root, record.SessionId + ".json");
+        File.CreateSymbolicLink(path, outside);
+
+        store.Write(record);
+
+        File.ReadAllText(outside).Should().Be("sentinel");
+        new FileInfo(path).LinkTarget.Should().BeNull();
+        store.Read(record.SessionId).Should().BeEquivalentTo(record);
+    }
+
+    [Fact]
+    public void Store_RefusesALinkedSessionsDirectoryAndWritesNothingOutside()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var parent = Path.GetDirectoryName(store.Root)!;
+        Directory.CreateDirectory(parent);
+        var outside = Path.Combine(paths.Home, "outside-sessions");
+        Directory.CreateDirectory(outside);
+        Directory.CreateSymbolicLink(store.Root, outside);
+
+        var act = () => store.Write(Record("0123456789abcdef"));
+
+        act.Should().Throw<Re.GameKit.PathSafetyException>();
+        Directory.EnumerateFileSystemEntries(outside).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Store_RemoveDoesNotFollowALinkedSessionsDirectory()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var sessionId = "0123456789abcdef";
+        var parent = Path.GetDirectoryName(store.Root)!;
+        Directory.CreateDirectory(parent);
+        var outside = Path.Combine(paths.Home, "outside-sessions");
+        Directory.CreateDirectory(outside);
+        var record = Path.Combine(outside, sessionId + ".json");
+        File.WriteAllText(record, "{}");
+        Directory.CreateSymbolicLink(store.Root, outside);
+
+        store.Remove(sessionId);
+
+        File.Exists(record).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task InviteSource_PublishesOnlyAnUnexpiredRunningHostCode()
     {
         using var paths = new TempPaths();

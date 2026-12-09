@@ -2728,6 +2728,263 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task InstallerRefusesToWriteThroughASymlinkedParent()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        var install = Path.Combine(root, "install");
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(Path.Combine(install, ".rook"));
+        Directory.CreateDirectory(outside);
+        await File.WriteAllTextAsync(Path.Combine(install, ".rook", "install.json"), "{}");
+        Directory.CreateSymbolicLink(Path.Combine(install, "bin"), outside);
+        var recipePath = Path.Combine(root, "recipe.json");
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "installer-symlink",
+            name = "Installer Symlink",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "configure",
+                    steps = new object[]
+                    {
+                        new
+                        {
+                            type = "write_file",
+                            path = "bin/escape.txt",
+                            content = "escaped\n",
+                        },
+                    },
+                },
+            },
+        }));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var run = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", install, "--yes");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain(InstallerErrors.PathEscape);
+        File.Exists(Path.Combine(outside, "escape.txt")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ArtworkCacheRefusesASymlinkedCacheChild()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var logo = Path.Combine(root, "logo.png");
+        await File.WriteAllBytesAsync(logo, TinyPng());
+        var cache = Path.Combine(root, "artwork");
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(cache);
+        Directory.CreateDirectory(outside);
+        Directory.CreateSymbolicLink(Path.Combine(cache, "demo"), outside);
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_LIBRARY_ARTWORK"] = cache,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var add = await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true",
+            "--logo", logo);
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+
+        var cached = await host.RunAsync(
+            "--json", "library", "artwork", "cache", "--id", "demo", "--yes");
+
+        cached.Succeeded.Should().BeFalse();
+        (cached.StandardOutput + cached.StandardError).Should()
+            .Contain(LocalGameErrors.ArtworkFailed);
+        File.Exists(Path.Combine(outside, "logo.png")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task InstallerRefusesToExtractThroughASymlinkedDestination()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        var install = Path.Combine(root, "install");
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(Path.Combine(install, ".rook"));
+        Directory.CreateDirectory(outside);
+        await File.WriteAllTextAsync(Path.Combine(install, ".rook", "install.json"), "{}");
+        Directory.CreateSymbolicLink(Path.Combine(install, "bin"), outside);
+
+        var archive = Path.Combine(root, "payload.zip");
+        await using (var zip = new ZipArchive(File.Create(archive), ZipArchiveMode.Create))
+        {
+            var entry = zip.CreateEntry("game.txt");
+            await using var writer = new StreamWriter(entry.Open());
+            await writer.WriteAsync("payload");
+        }
+
+        var hash = Convert.ToHexStringLower(
+            SHA256.HashData(await File.ReadAllBytesAsync(archive)));
+        var recipePath = Path.Combine(root, "recipe.json");
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "installer-extract-symlink",
+            name = "Installer Extract Symlink",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "fetch",
+                    steps = new object[]
+                    {
+                        new
+                        {
+                            type = "download",
+                            url = new Uri(archive).AbsoluteUri,
+                            hash,
+                            hashAlgorithm = "sha256",
+                            to = "payload.zip",
+                            bytes = new FileInfo(archive).Length,
+                        },
+                        new { type = "extract", archive = "payload.zip", to = "bin" },
+                    },
+                },
+            },
+        }));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var run = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", install, "--yes");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain(InstallerErrors.PathEscape);
+        Directory.EnumerateFileSystemEntries(outside).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task InstallerCopyPreservesUnixModes()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        var install = Path.Combine(root, "install");
+        Directory.CreateDirectory(Path.Combine(install, ".rook"));
+        await File.WriteAllTextAsync(Path.Combine(install, ".rook", "install.json"), "{}");
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        var single = Path.Combine(install, "single.sh");
+        await File.WriteAllTextAsync(single, "#!/bin/sh\n");
+        File.SetUnixFileMode(single, mode);
+        var tree = Path.Combine(install, "tree");
+        Directory.CreateDirectory(Path.Combine(tree, "nested"));
+        Directory.CreateDirectory(Path.Combine(tree, "empty"));
+        var tool = Path.Combine(tree, "nested", "tool.sh");
+        await File.WriteAllTextAsync(tool, "#!/bin/sh\n");
+        File.SetUnixFileMode(tool, mode);
+
+        var recipePath = Path.Combine(root, "recipe.json");
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "installer-modes",
+            name = "Installer Modes",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "copy",
+                    steps = new object[]
+                    {
+                        new { type = "copy", from = "single.sh", to = "bin/single.sh" },
+                        new { type = "copy", from = "tree", to = "bin/tree" },
+                        new { type = "move", from = "bin/tree", to = "bin/moved-tree" },
+                    },
+                },
+            },
+        }));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var run = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", install, "--yes");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        File.GetUnixFileMode(Path.Combine(install, "bin", "single.sh")).Should().Be(mode);
+        File.GetUnixFileMode(Path.Combine(install, "bin", "moved-tree", "nested", "tool.sh"))
+            .Should().Be(mode);
+        Directory.Exists(Path.Combine(install, "bin", "moved-tree", "empty")).Should().BeTrue();
+        Directory.Exists(Path.Combine(install, "bin", "tree")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task InstallerCaseOnlyMoveIsANoOp()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        var install = Path.Combine(root, "install");
+        Directory.CreateDirectory(Path.Combine(install, ".rook"));
+        await File.WriteAllTextAsync(Path.Combine(install, ".rook", "install.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(install, "Tool.txt"), "keep");
+        var recipePath = Path.Combine(root, "recipe.json");
+        await File.WriteAllTextAsync(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "installer-case-move",
+            name = "Installer Case Move",
+            stages = new object[]
+            {
+                new
+                {
+                    name = "move",
+                    steps = new object[]
+                    {
+                        new { type = "move", from = "Tool.txt", to = "tool.txt" },
+                    },
+                },
+            },
+        }));
+        var settings = ComponentSettings(root, Path.Combine(root, "components.json"));
+        settings["RL_COMPONENTS_CATALOG"] = "";
+        settings["RL_LIBRARY_ROOT"] = Path.Combine(root, "library");
+        settings["RL_INSTALLER_CACHE"] = Path.Combine(root, "installer-cache");
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var run = await host.RunAsync(
+            "library", "install", "run", recipePath, "--install-dir", install, "--yes");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        (await File.ReadAllTextAsync(Path.Combine(install, "Tool.txt"))).Should().Be("keep");
+    }
+
+    [Fact]
     public void InstallerRecipeRejectsAPathThatEscapesTheRoot()
     {
         var root = Path.Combine(

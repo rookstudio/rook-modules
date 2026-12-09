@@ -1,0 +1,129 @@
+name: Upstream drift
+
+# Refreshes the generated Thunderstore supply on a schedule and on demand, then reports a
+# reviewable diff as a single tracking issue. The job never commits or pushes.
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: Refresh Thunderstore supply
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RookRoot: ${{ github.workspace }}/rook
+      CoreRoot: ${{ github.workspace }}/rook-core
+      RespectRoot: ${{ github.workspace }}/respect
+      ReLibAuthMicrosoftRoot: ${{ github.workspace }}/libs/ReLib
+      ReLibAuthElyByRoot: ${{ github.workspace }}/libs/ReLib
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook
+          path: rook
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook-core
+          path: rook-core
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Hoxiee/Respect.CommandLine
+          path: respect
+          ref: 592078ead1a78ce9e6d8c6fdae2446cb0abc5121
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/ReLib
+          path: libs/ReLib
+          ref: 643d04708804bd42cef5cb8a961ea88fbe0c8fb8
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Refresh the generated supply
+        run: >-
+          dotnet run --project tools/Re.Tool.EcosystemSync --configuration Release --
+          sync --refresh-upstream --refresh-loaders
+
+      - name: Rebuild the pack digest index
+        run: python3 scripts/build-pack-index.py
+
+      - name: Detect generated drift
+        id: drift
+        shell: bash
+        run: |
+          set -euo pipefail
+          code=0
+          ./scripts/check-upstream-drift.sh --check || code=$?
+          if [ "$code" -eq 0 ]; then
+            echo "drifted=false" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -eq 3 ]; then
+            echo "drifted=true" >> "$GITHUB_OUTPUT"
+          else
+            exit "$code"
+          fi
+
+      - name: Open or update the drift issue
+        if: steps.drift.outputs.drifted == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: '[upstream-drift] Thunderstore supply refresh needed'
+        run: |
+          set -euo pipefail
+          body="$RUNNER_TEMP/upstream-drift.md"
+          ./scripts/check-upstream-drift.sh --issue-body > "$body"
+          entry="$(MARKER="$TITLE" gh issue list --repo "$GITHUB_REPOSITORY" \
+            --state all --search 'in:title "upstream-drift"' --limit 100 \
+            --json number,title,state,createdAt \
+            --jq 'map(select(.title == env.MARKER)) as $matches
+                  | ($matches | map(select(.state == "OPEN")) | sort_by(.createdAt, .number) | last) as $open
+                  | ($matches | sort_by(.createdAt, .number) | last) as $newest
+                  | ($open // $newest) as $pick
+                  | if $pick == null then empty else "\($pick.number) \($pick.state)" end')"
+          if [ -z "$entry" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$body"
+            exit 0
+          fi
+          number=${entry%% *}
+          state=${entry##* }
+          if [ "$state" = "CLOSED" ]; then
+            gh issue reopen "$number" --repo "$GITHUB_REPOSITORY"
+          fi
+          gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
+
+      # Only reached after a successful clean detection. A failed refresh or check aborts the
+      # job before this step, so a transient failure cannot close the tracking issue.
+      - name: Close the drift issue when clean
+        if: steps.drift.outputs.drifted == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: '[upstream-drift] Thunderstore supply refresh needed'
+        run: |
+          set -euo pipefail
+          number="$(MARKER="$TITLE" gh issue list --repo "$GITHUB_REPOSITORY" \
+            --state open --search 'in:title "upstream-drift"' --limit 100 \
+            --json number,title \
+            --jq 'first(.[] | select(.title == env.MARKER)) | .number // empty')"
+          if [ -n "$number" ]; then
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" \
+              --comment "Upstream drift cleared: the generated Thunderstore supply matches a fresh refresh again."
+          fi

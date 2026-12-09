@@ -631,19 +631,26 @@ internal sealed class RecipeRuntime
         {
             var bytes = Convert.FromBase64String(art.Data);
             var directory = Path.Combine(_paths.Cache, "pack-art");
-            Directory.CreateDirectory(directory);
-            var path = Path.Combine(directory, $"{pack.Id}-{art.Sha256}.png");
-            if (!File.Exists(path)
+            var fileName = $"{pack.Id}-{art.Sha256}.png";
+            var path = Path.Combine(directory, fileName);
+            if (new DirectoryInfo(directory).LinkTarget is not null)
+                return null;
+            var linked = new FileInfo(path).LinkTarget is not null;
+            if (linked
+                || !File.Exists(path)
                 || !string.Equals(
                     AtomicFile.Sha256File(path), art.Sha256, StringComparison.Ordinal))
             {
-                AtomicFile.Write(path, bytes);
+                using var set = new ConfinedFileSet(directory);
+                set.Write(fileName, bytes);
+                set.Commit();
             }
             return new ImageRef(ImageRole.Icon, path) { FallbackSeed = pack.Id };
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
-            or FormatException)
+            or FormatException
+            or PathSafetyException)
         {
             return null;
         }

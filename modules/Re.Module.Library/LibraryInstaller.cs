@@ -1,5 +1,6 @@
 using Re.GameKit;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Re.Module.Sdk;
 
@@ -17,6 +18,11 @@ internal sealed class LibraryInstaller(
     {
         WriteIndented = true,
     };
+
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
 
     internal string DefaultRoot(string recipeId) =>
         Path.Combine(
@@ -186,11 +192,10 @@ internal sealed class LibraryInstaller(
             null);
         Directory.CreateDirectory(root);
         var artifacts = new Dictionary<string, string>(StringComparer.Ordinal);
-        await SaveStateAsync(state, ct).ConfigureAwait(false);
-
         var completed = completedBefore;
         try
         {
+            await SaveStateAsync(state, ct).ConfigureAwait(false);
             for (var stageIndex = startStage; stageIndex < recipe.Stages.Count; stageIndex++)
             {
                 var stage = recipe.Stages[stageIndex];
@@ -268,6 +273,27 @@ internal sealed class LibraryInstaller(
                 loaded, state, false, false, "install", completed, total, null,
                 exception.Code, exception.Message, null, null);
         }
+        catch (PathSafetyException exception)
+        {
+            state = state with
+            {
+                Status = "failed",
+                UpdatedAt = DateTimeOffset.UtcNow,
+                Error = exception.Message,
+            };
+            try
+            {
+                await SaveStateAsync(state, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (PathSafetyException)
+            {
+                // The journal itself is behind a link; report the original refusal.
+            }
+
+            return Result(
+                loaded, state, false, false, "install", completed, total, null,
+                InstallerErrors.PathEscape, exception.Message, null, null);
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             state = state with
@@ -327,7 +353,7 @@ internal sealed class LibraryInstaller(
             {
                 var archive = Artifact(step.Archive!, artifacts);
                 var destination = Resolve(root, step.To ?? ".");
-                Directory.CreateDirectory(destination);
+                EnsureDirectory(root, destination);
                 try
                 {
                     await ArchiveExtractor.ExtractAsync(archive, destination, ct)
@@ -344,35 +370,28 @@ internal sealed class LibraryInstaller(
                 break;
             }
             case "copy":
-                CopyPath(Source(step.From!, artifacts, root), Resolve(root, step.To!));
+                await CopyPathAsync(
+                    Source(step.From!, artifacts, root), Resolve(root, step.To!), root, ct)
+                    .ConfigureAwait(false);
                 break;
             case "move":
-            {
-                var source = Source(step.From!, artifacts, root);
-                var destination = Resolve(root, step.To!);
-                if (Directory.Exists(source))
-                    Directory.Move(source, destination);
-                else
-                    File.Move(source, destination, overwrite: true);
+                await MovePathAsync(
+                    Source(step.From!, artifacts, root), Resolve(root, step.To!), root, ct)
+                    .ConfigureAwait(false);
                 break;
-            }
             case "chmodx":
                 MakeExecutable(Resolve(root, step.Path!));
                 break;
             case "write_file":
-            {
-                var path = Resolve(root, step.Path!);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                await File.WriteAllTextAsync(path, step.Content!, ct).ConfigureAwait(false);
+                await WriteConfinedAsync(
+                    root, Resolve(root, step.Path!), step.Content!, ct).ConfigureAwait(false);
                 break;
-            }
             case "write_json":
             {
-                var path = Resolve(root, step.Path!);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 using var document = JsonDocument.Parse(step.Content!);
-                await File.WriteAllTextAsync(
-                    path,
+                await WriteConfinedAsync(
+                    root,
+                    Resolve(root, step.Path!),
                     JsonSerializer.Serialize(document.RootElement, Json),
                     ct).ConfigureAwait(false);
                 break;
@@ -512,19 +531,12 @@ internal sealed class LibraryInstaller(
     {
         await installs.SaveAsync(state, ct).ConfigureAwait(false);
         var path = Path.Combine(state.InstallRoot, ".rook", "install.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + ".tmp-" + Guid.NewGuid().ToString("n");
-        try
-        {
-            await File.WriteAllTextAsync(
-                temporary, JsonSerializer.Serialize(state, Json), ct).ConfigureAwait(false);
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-        }
+        EnsureDirectory(state.InstallRoot, Path.GetDirectoryName(path)!);
+        using var set = new ConfinedFileSet(state.InstallRoot);
+        set.Write(
+            RelativeTo(state.InstallRoot, path),
+            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(state, Json)));
+        await set.CommitAsync(ct).ConfigureAwait(false);
     }
 
     private static LibraryInstallResult Result(
@@ -601,30 +613,60 @@ internal sealed class LibraryInstaller(
         return full;
     }
 
-    private static void CopyPath(string source, string destination)
+    private static async Task CopyPathAsync(
+        string source,
+        string destination,
+        string root,
+        CancellationToken ct)
     {
         if (File.Exists(source))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.Copy(source, destination, overwrite: true);
+            await CopyFileConfinedAsync(source, destination, root, ct).ConfigureAwait(false);
             return;
         }
 
         if (!Directory.Exists(source))
             throw new InstallerException(
                 InstallerErrors.StepFailed, $"Copy source does not exist: {source}");
-        CopyDirectory(source, destination);
+        if (PathSafety.IsWithin(Path.GetFullPath(source), Path.GetFullPath(destination)))
+            throw new InstallerException(
+                InstallerErrors.StepFailed,
+                $"Copy destination is inside the source: {destination}");
+        using var set = new ConfinedFileSet(root);
+        await CopyDirectoryAsync(source, destination, root, set, ct).ConfigureAwait(false);
+        await set.CommitAsync(ct).ConfigureAwait(false);
     }
 
-    private static void CopyDirectory(string source, string destination)
+    private static async Task CopyFileConfinedAsync(
+        string source,
+        string destination,
+        string root,
+        CancellationToken ct)
     {
-        Directory.CreateDirectory(destination);
+        EnsureDirectory(root, Path.GetDirectoryName(destination)!);
+        using var set = new ConfinedFileSet(root);
+        await using var input = File.OpenRead(source);
+        await set.WriteAsync(
+            RelativeTo(root, destination), input, UnixModeOf(source), ct).ConfigureAwait(false);
+        await set.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task CopyDirectoryAsync(
+        string source,
+        string destination,
+        string root,
+        ConfinedFileSet set,
+        CancellationToken ct)
+    {
+        set.CreateDirectory(RelativeTo(root, destination));
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
                 throw new InstallerException(
                     InstallerErrors.StepFailed, $"Refusing to copy symlink: {directory}");
-            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            await CopyDirectoryAsync(
+                directory, Path.Combine(destination, Path.GetFileName(directory)), root, set, ct)
+                .ConfigureAwait(false);
         }
 
         foreach (var file in Directory.EnumerateFiles(source))
@@ -632,9 +674,190 @@ internal sealed class LibraryInstaller(
             if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
                 throw new InstallerException(
                     InstallerErrors.StepFailed, $"Refusing to copy symlink: {file}");
-            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            var target = Path.Combine(destination, Path.GetFileName(file));
+            await using var input = File.OpenRead(file);
+            await set.WriteAsync(
+                RelativeTo(root, target), input, UnixModeOf(file), ct).ConfigureAwait(false);
         }
     }
+
+    private static async Task MovePathAsync(
+        string source,
+        string destination,
+        string root,
+        CancellationToken ct)
+    {
+        if (PathEquals(source, destination))
+            return;
+
+        if (Directory.Exists(source))
+        {
+            if (IsLinked(source))
+                throw new InstallerException(
+                    InstallerErrors.StepFailed, $"Refusing to move symlink: {source}");
+            if (Directory.Exists(destination) || File.Exists(destination))
+                throw new InstallerException(
+                    InstallerErrors.StepFailed,
+                    $"Move destination already exists: {destination}");
+            if (PathSafety.IsWithin(Path.GetFullPath(source), Path.GetFullPath(destination)))
+                throw new InstallerException(
+                    InstallerErrors.StepFailed,
+                    $"Move destination is inside the source: {destination}");
+            EnsureNoLinkedDestinationParent(root, Path.GetDirectoryName(destination)!);
+            using var set = new ConfinedFileSet(root);
+            await CopyDirectoryAsync(source, destination, root, set, ct).ConfigureAwait(false);
+            await set.CommitAsync(ct).ConfigureAwait(false);
+            DeleteTree(source);
+            return;
+        }
+
+        EnsureDirectory(root, Path.GetDirectoryName(destination)!);
+        using (var set = new ConfinedFileSet(root))
+        {
+            await using var input = File.OpenRead(source);
+            await set.WriteAsync(
+                RelativeTo(root, destination), input, UnixModeOf(source), ct).ConfigureAwait(false);
+            await set.CommitAsync(ct).ConfigureAwait(false);
+        }
+
+        File.Delete(source);
+    }
+
+    private static async Task WriteConfinedAsync(
+        string root,
+        string destination,
+        string content,
+        CancellationToken ct,
+        UnixFileMode? mode = null) =>
+        await WriteConfinedAsync(
+            root, destination, Encoding.UTF8.GetBytes(content), ct, mode).ConfigureAwait(false);
+
+    private static async Task WriteConfinedAsync(
+        string root,
+        string destination,
+        byte[] bytes,
+        CancellationToken ct,
+        UnixFileMode? mode = null)
+    {
+        EnsureDirectory(root, Path.GetDirectoryName(destination)!);
+        using var set = new ConfinedFileSet(root);
+        set.Write(RelativeTo(root, destination), bytes, mode);
+        await set.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    private static bool PathEquals(string left, string right) =>
+        string.Equals(
+            Path.GetFullPath(left), Path.GetFullPath(right), PathComparison);
+
+    private static UnixFileMode? UnixModeOf(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return null;
+        try
+        {
+            return File.GetUnixFileMode(path) & (UnixFileMode)0x1FF;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void DeleteTree(string directory)
+    {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        {
+            if (IsLinked(entry))
+            {
+                File.Delete(entry);
+                continue;
+            }
+
+            if (Directory.Exists(entry))
+                DeleteTree(entry);
+            else
+                File.Delete(entry);
+        }
+
+        Directory.Delete(directory);
+    }
+
+    private static string RelativeTo(string root, string path)
+    {
+        var relative = Path.GetRelativePath(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)),
+            Path.GetFullPath(path));
+        if (relative == "." || Path.IsPathRooted(relative)
+            || relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new InstallerException(
+                InstallerErrors.PathEscape, $"Path escapes the install root: {path}");
+        }
+
+        return relative.Replace('\\', '/');
+    }
+
+    private static void EnsureDirectory(string root, string directory)
+    {
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var full = Path.GetFullPath(directory);
+        if (!PathSafety.IsWithin(fullRoot, full))
+            throw new InstallerException(
+                InstallerErrors.PathEscape, $"Path escapes the install root: {directory}");
+        if (!Directory.Exists(fullRoot))
+            Directory.CreateDirectory(fullRoot);
+        var relative = Path.GetRelativePath(fullRoot, full);
+        if (relative == ".")
+            return;
+        var current = fullRoot;
+        foreach (var segment in relative.Split(
+            Path.DirectorySeparatorChar,
+            StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            if (Directory.Exists(current))
+            {
+                if (IsLinked(current))
+                    throw new PathSafetyException(
+                        $"Refusing to write through symbolic link: {current}");
+                continue;
+            }
+
+            if (File.Exists(current))
+                throw new InstallerException(
+                    InstallerErrors.StepFailed, $"A file blocks the directory: {current}");
+            Directory.CreateDirectory(current);
+        }
+    }
+
+    private static void EnsureNoLinkedDestinationParent(string root, string directory)
+    {
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var full = Path.GetFullPath(directory);
+        if (!PathSafety.IsWithin(fullRoot, full))
+            throw new InstallerException(
+                InstallerErrors.PathEscape, $"Path escapes the install root: {directory}");
+        var relative = Path.GetRelativePath(fullRoot, full);
+        if (relative == ".")
+            return;
+        var current = fullRoot;
+        foreach (var segment in relative.Split(
+            Path.DirectorySeparatorChar,
+            StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            if (!Directory.Exists(current))
+                return;
+            if (IsLinked(current))
+                throw new PathSafetyException(
+                    $"Refusing to write through symbolic link: {current}");
+        }
+    }
+
+    private static bool IsLinked(string path) =>
+        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+        || new DirectoryInfo(path).LinkTarget is not null;
 
     private static void MakeExecutable(string path)
     {

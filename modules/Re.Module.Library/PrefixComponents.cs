@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text.Json;
+using Re.GameKit;
 
 namespace Re.Module.Library;
 
@@ -48,6 +50,7 @@ internal static class PrefixComponents
 {
     internal const string OverrideValue = "n,b";
     private const int ManifestSchemaVersion = 1;
+    private const string ManifestRelative = ".rook/components.json";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -181,45 +184,25 @@ internal static class PrefixComponents
         {
             foreach (var file in selected)
             {
-                var source = SafePath(component.Root, file.RelativePath);
-                if (!File.Exists(source))
-                {
-                    throw new ComponentException(
-                        ComponentErrors.FilesMissing,
-                        $"The verified component file is missing: {source}.");
-                }
-
-                var actual = VerifiedArchive.HashAsync(source, "sha256", CancellationToken.None)
-                    .GetAwaiter().GetResult();
-                if (!actual.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new ComponentException(
-                        ComponentErrors.ChecksumMismatch,
-                        $"Component file changed after install: {file.RelativePath}.");
-                }
-
                 var destination = Path.Combine(layout.Destination(file.Arch)!, file.Name);
                 var backup = SafePath(
                     layout.Prefix,
                     Path.Combine(".rook", "backups", component.Kind, file.Arch + "-" + file.Name));
-                var existed = File.Exists(destination);
-                changes.Add(new ApplyChange(file, destination, backup, existed));
+                changes.Add(new ApplyChange(file, destination, backup, File.Exists(destination)));
             }
 
-            Directory.CreateDirectory(SafePath(layout.Prefix, Path.Combine(".rook", "backups", component.Kind)));
+            using var set = new ConfinedFileSet(layout.Prefix);
             foreach (var change in changes)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(change.Destination)!);
+                var bytes = ReadVerified(change.File, component.Root);
                 if (change.Existed)
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(change.Backup)!);
-                    File.Copy(change.Destination, change.Backup, overwrite: true);
+                    set.Write(
+                        Relative(layout.Prefix, change.Backup),
+                        File.ReadAllBytes(change.Destination));
                 }
 
-                File.Copy(
-                    SafePath(component.Root, change.File.RelativePath),
-                    change.Destination,
-                    overwrite: true);
+                set.Write(Relative(layout.Prefix, change.Destination), bytes);
             }
 
             var files = changes.Select(change => new PrefixComponentFile(
@@ -238,16 +221,8 @@ internal static class PrefixComponents
                 appliedOverrides,
                 DateTimeOffset.UtcNow);
             manifest.Components.Add(record);
-            try
-            {
-                WriteManifest(layout.Prefix, manifest);
-            }
-            catch
-            {
-                manifest.Components.Remove(record);
-                Rollback(layout.Prefix, changes);
-                throw;
-            }
+            WriteManifest(set, manifest);
+            set.Commit();
 
             return record;
         }
@@ -257,7 +232,7 @@ internal static class PrefixComponents
             throw;
         }
         catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
+            IOException or UnauthorizedAccessException or PathSafetyException)
         {
             Rollback(layout.Prefix, changes);
             throw new ComponentException(
@@ -289,36 +264,48 @@ internal static class PrefixComponents
 
         try
         {
+            using var changes = new ConfinedFileSet(prefix);
             foreach (var file in record.Files)
             {
-                var destination = SafePath(prefix, file.Destination);
-                var backup = SafePath(prefix, file.Backup);
                 if (file.Existed)
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    File.Copy(backup, destination, overwrite: true);
+                    changes.Write(
+                        file.Destination,
+                        File.ReadAllBytes(SafePath(prefix, file.Backup)));
                 }
-                else if (File.Exists(destination))
+                else
                 {
-                    File.Delete(destination);
+                    changes.Remove(file.Destination);
                 }
             }
 
+            changes.Commit();
+
+            using var manifestSet = new ConfinedFileSet(prefix);
             manifest.Components.Remove(record);
-            WriteManifest(prefix, manifest);
+            WriteManifest(manifestSet, manifest);
+            manifestSet.Commit();
+
+            using var cleanup = new ConfinedFileSet(prefix);
+            var staged = false;
             foreach (var file in record.Files)
             {
-                var backup = SafePath(prefix, file.Backup);
-                if (File.Exists(backup))
-                    File.Delete(backup);
+                if (File.Exists(SafePath(prefix, file.Backup)))
+                {
+                    cleanup.Remove(file.Backup);
+                    staged = true;
+                }
             }
+
+            if (staged)
+                cleanup.Commit();
         }
         catch (ComponentException)
         {
             throw;
         }
         catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
+            IOException or UnauthorizedAccessException or PathSafetyException)
         {
             throw new ComponentException(
                 ComponentErrors.RevertFailed,
@@ -370,21 +357,16 @@ internal static class PrefixComponents
         }
     }
 
-    private static void WriteManifest(string prefix, PrefixComponentManifest manifest)
+    private static void WriteManifest(ConfinedFileSet set, PrefixComponentManifest manifest)
     {
-        var path = ManifestPath(prefix);
-        var directory = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(directory);
-        var temporary = path + ".tmp-" + Guid.NewGuid().ToString("n");
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(manifest, Json));
-            File.Move(temporary, path, overwrite: true);
+            set.Write(
+                ManifestRelative,
+                JsonSerializer.SerializeToUtf8Bytes(manifest, Json));
         }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is PathSafetyException)
         {
-            TryDelete(temporary);
             throw new ComponentException(
                 ComponentErrors.ManifestInvalid,
                 $"Could not write the prefix component manifest: {exception.Message}");
@@ -397,27 +379,56 @@ internal static class PrefixComponents
         {
             try
             {
+                using var set = new ConfinedFileSet(prefix);
                 if (change.Existed && File.Exists(change.Backup))
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(change.Destination)!);
-                    File.Copy(change.Backup, change.Destination, overwrite: true);
-                    File.Delete(change.Backup);
+                    set.Write(
+                        Relative(prefix, change.Destination),
+                        File.ReadAllBytes(change.Backup));
+                    set.Remove(Relative(prefix, change.Backup));
                 }
-                else if (!change.Existed && File.Exists(change.Destination))
+                else if (change.Existed)
                 {
-                    File.Delete(change.Destination);
+                    continue;
                 }
+                else
+                {
+                    set.Remove(Relative(prefix, change.Destination));
+                }
+
+                set.Commit();
             }
             catch (Exception exception) when (exception is
-                IOException or UnauthorizedAccessException)
+                IOException or UnauthorizedAccessException or PathSafetyException)
             {
                 // Keep the original failure; the manifest was not committed.
             }
         }
     }
 
-    private static string ManifestPath(string prefix) =>
-        SafePath(prefix, Path.Combine(".rook", "components.json"));
+    private static byte[] ReadVerified(ManagedComponentFile file, string root)
+    {
+        var source = SafePath(root, file.RelativePath);
+        if (!File.Exists(source))
+        {
+            throw new ComponentException(
+                ComponentErrors.FilesMissing,
+                $"The verified component file is missing: {source}.");
+        }
+
+        var bytes = File.ReadAllBytes(source);
+        var actual = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        if (!actual.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ComponentException(
+                ComponentErrors.ChecksumMismatch,
+                $"Component file changed after install: {file.RelativePath}.");
+        }
+
+        return bytes;
+    }
+
+    private static string ManifestPath(string prefix) => SafePath(prefix, ManifestRelative);
 
     private static string Relative(string root, string path) =>
         Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -435,20 +446,6 @@ internal static class PrefixComponents
         }
 
         return full;
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-        }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
-        {
-            // Best effort; the original failure is the useful diagnostic.
-        }
     }
 
     private sealed record ApplyChange(
