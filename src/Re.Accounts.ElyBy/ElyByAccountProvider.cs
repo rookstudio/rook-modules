@@ -52,7 +52,9 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
             var (code, uri) = await challenge.Task;
             try
             {
-                await request.PresentChallenge(code, uri, polling.Token);
+                await request.PresentChallenge(
+                    AccountChallenge.DeviceCode(code, uri),
+                    polling.Token);
             }
             catch
             {

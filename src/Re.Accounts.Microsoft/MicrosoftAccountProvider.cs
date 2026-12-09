@@ -54,7 +54,9 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
             var (code, uri) = await challenge.Task;
             try
             {
-                await request.PresentChallenge(code, uri, polling.Token);
+                await request.PresentChallenge(
+                    AccountChallenge.DeviceCode(code, uri),
+                    polling.Token);
             }
             catch
             {

@@ -47,6 +47,33 @@ public sealed class AccountModuleTests
     }
 
     [Fact]
+    public async Task BrowserChallengeRendersWithoutADeviceCode()
+    {
+        var provider = new FakeAccountProvider
+        {
+            OnLoginRequest = async (request, ct) =>
+            {
+                await request.PresentChallenge(
+                    AccountChallenge.Browser("https://example.test/authorize"), ct);
+                return new AccountLoginResult(
+                    new AccountDraft("fake:browser", "Browser User", "fake-profile"),
+                    new AccountCredential { AccessToken = "access", RefreshToken = "refresh" });
+            },
+        };
+        await using var host = await AccountHost.StartAsync(interactive: true, provider);
+
+        var run = await host.RunAsync("--json", "account", "login", "fake");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var prompt = ((TestPrompt)host.Host.Prompt).Calls;
+        var shown = prompt.Should().ContainSingle(call => call.Kind == "show").Subject;
+        shown.Options.Should().Contain(line => line.Contains(
+            "https://example.test/authorize", StringComparison.Ordinal));
+        shown.Options.Should().NotContain(line => line.Contains(
+            "Enter code", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ProviderTimeoutBecomesAFailurePayloadInsteadOfAnInterrupt()
     {
         var provider = new FakeAccountProvider
@@ -120,6 +147,9 @@ internal sealed class FakeAccountProvider : IAccountProvider
 
     public Func<CancellationToken, Task<AccountLoginResult>>? OnLogin { get; init; }
 
+    public Func<AccountLoginRequest, CancellationToken, Task<AccountLoginResult>>?
+        OnLoginRequest { get; init; }
+
     public Func<Account, AccountCredential, CancellationToken, Task<AccountLoginResult>>?
         OnRefresh { get; init; }
 
@@ -128,7 +158,9 @@ internal sealed class FakeAccountProvider : IAccountProvider
         CancellationToken ct = default)
     {
         LoginCalls++;
-        return OnLogin?.Invoke(ct) ?? Task.FromResult(Result());
+        return OnLoginRequest?.Invoke(request, ct)
+            ?? OnLogin?.Invoke(ct)
+            ?? Task.FromResult(Result());
     }
 
     public Task<AccountLoginResult> RefreshAsync(

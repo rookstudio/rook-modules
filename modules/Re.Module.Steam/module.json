@@ -5,7 +5,7 @@
   "id": "steam",
   "assembly": "Re.Module.Steam.dll",
   "entry": "Re.Module.Steam.SteamModule",
-  "minHostApi": 2,
+  "minHostApi": 3,
   "settings": [
     "RELIB_STEAM_ROOT",
     "RL_STEAM_ROOT",

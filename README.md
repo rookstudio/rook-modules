@@ -582,10 +582,10 @@ Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifes
 unsigned packages are accepted under permissive trust, the default, while pinned trust refuses
 them.
 
-Every module here builds against host contract 2 (`ModuleContract.Version` 2; packages version
-1.0.0, assembly 2.0.0.0) and declares `"minHostApi": 2`. A contract-1 binary is refused at
+Every module here builds against host contract 3 (`ModuleContract.Version` 3; packages version
+2.0.0, assembly 3.0.0.0) and declares `"minHostApi": 3`. An older-contract binary is refused at
 admission (its PE reference is checked before load), so a release on this line requires rebuilding
-the module against contract 2.
+the module against contract 3.
 
 The `Modules` workflow builds and tests every provider, runs the four sidecar unit tests, builds both
 netplay sidecars and packages every archive on push. A `modules-v*` tag runs the `Modules Release`

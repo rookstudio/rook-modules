@@ -596,7 +596,7 @@ The runtime MUST contain no family-specific game names. Family code lives in
 ### 9.1 Identity and distribution
 
 - Module id: `recipes`.
-- Manifest `kind: extension`, `distribution: registry`, `minHostApi: 2`.
+- Manifest `kind: extension`, `distribution: registry`, `minHostApi: 3`.
 - One module package carries the runtime, family libraries, official packs and a signed pack index.
 - The module MUST NOT declare `kind: game`; it registers an `IGameStatusProvider`.
 - Registry entry: one extension entry, not one per game in v1.

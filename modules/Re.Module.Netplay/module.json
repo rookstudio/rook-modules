@@ -6,7 +6,7 @@
   "id": "netplay",
   "assembly": "Re.Module.Netplay.dll",
   "entry": "Re.Module.Netplay.NetplayModule",
-  "minHostApi": 2,
+  "minHostApi": 3,
   "capabilities": [
     "netplay:host",
     "netplay:join",
