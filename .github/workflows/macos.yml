@@ -1,0 +1,74 @@
+name: macOS native
+
+# Builds and tests the data-pack runtime and the netplay sidecar on Apple silicon. The suite uses
+# fake stores and archives; no game client is installed and this is not a live game claim.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    name: Build and test the native runtime
+    runs-on: macos-latest
+    timeout-minutes: 35
+    env:
+      RookRoot: ${{ github.workspace }}/rook
+      CoreRoot: ${{ github.workspace }}/rook-core
+      RespectRoot: ${{ github.workspace }}/respect
+      ReLibAuthMicrosoftRoot: ${{ github.workspace }}/libs/ReLib
+      ReLibAuthElyByRoot: ${{ github.workspace }}/libs/ReLib
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook
+          path: rook
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/rook-core
+          path: rook-core
+          ref: main
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Hoxiee/Respect.CommandLine
+          path: respect
+          ref: 592078ead1a78ce9e6d8c6fdae2446cb0abc5121
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rookstudio/ReLib
+          path: libs/ReLib
+          ref: 643d04708804bd42cef5cb8a961ea88fbe0c8fb8
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install protobuf
+        run: brew install protobuf
+
+      - name: Build the recipes runtime
+        run: >-
+          dotnet build modules/Re.Module.Recipes/Re.Module.Recipes.csproj
+          --configuration Release --nologo -warnaserror
+
+      - name: Test the generated supply and pack runtime
+        run: |
+          dotnet test tests/Re.Tool.EcosystemSync.Tests/Re.Tool.EcosystemSync.Tests.csproj --configuration Release --nologo
+          dotnet test tests/Re.GameFamilies.Loaders.Tests/Re.GameFamilies.Loaders.Tests.csproj --configuration Release --nologo
+          dotnet test tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj --configuration Release --nologo
+
+      - name: Build the netplay sidecar
+        run: cargo build --release --locked --manifest-path net/Cargo.toml
