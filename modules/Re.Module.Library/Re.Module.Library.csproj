@@ -4,7 +4,6 @@
     <ModuleProject>true</ModuleProject>
     <AssemblyName>Re.Module.Library</AssemblyName>
     <RootNamespace>Re.Module.Library</RootNamespace>
-    <Version>3.0.0</Version>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "extension",
-  "version": "1.0.0",
+  "version": "0.1.0-pre",
   "id": "discord",
   "assembly": "Re.Module.Discord.dll",
   "entry": "Re.Module.Discord.DiscordModule",

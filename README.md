@@ -109,7 +109,7 @@ A development build can install the staged archive directly; it is unsigned unti
 runs:
 
 ```bash
-rl module install ./rook-modules/registries/discord/packages/discord-1.0.0.tar.gz --replace
+rl module install ./rook-modules/registries/discord/packages/discord-0.1.0-pre.tar.gz --replace
 ```
 
 The module speaks Discord's local IPC directly. It sets `details`/`state`/`start` from the current
@@ -588,7 +588,7 @@ set; CI sets that acknowledgement implicitly and the release job runs in the pro
 environment.
 
 Every module here builds against host contract 3 (`ModuleContract.Version` 3; packages version
-2.0.0, assembly 3.0.0.0) and declares `"minHostApi": 3`. An older-contract binary is refused at
+0.1.0-pre, assembly 3.0.0.0) and declares `"minHostApi": 3`. An older-contract binary is refused at
 admission (its PE reference is checked before load), so a release on this line requires rebuilding
 the module against contract 3.
 
@@ -604,8 +604,8 @@ a side effect.
 Verify a local package before publishing:
 
 ```bash
-rl module verify artifacts/modules/accounts.microsoft-1.0.0.tar.gz
-rl module verify artifacts/modules/steam-1.0.0.tar.gz
+rl module verify artifacts/modules/accounts.microsoft-0.1.0-pre.tar.gz
+rl module verify artifacts/modules/steam-0.1.0-pre.tar.gz
 rl module registry verify --registry registries/accounts/registry.json
 rl module registry verify --registry registries/steam/registry.json
 ```
@@ -617,7 +617,7 @@ the copies under `registries/<registry>/packages/`, not the staging directories.
 A user installs the provider explicitly:
 
 ```bash
-rl module install /path/to/accounts.microsoft-1.0.0.tar.gz
+rl module install /path/to/accounts.microsoft-0.1.0-pre.tar.gz
 # or, with a local/community registry:
 rl module registry install accounts.microsoft --registry <registry-url>
 # the default source serves the official entry:

@@ -1,9 +1,8 @@
 <Project>
   <PropertyGroup>
-    <!-- Packaging passes the module manifest version as ModuleVersion, not the global Version
-         property: a global Version would also re-version every referenced shared assembly and make
-         two packages carry different copies of the same shared DLL. -->
-    <Version Condition="'$(ModuleProject)' == 'true' and '$(ModuleVersion)' != ''">$(ModuleVersion)</Version>
+    <!-- Single version owner for every project in this tree. Module projects must not
+         set their own Version property; the module manifest carries the released version. -->
+    <Version>0.1.0-pre</Version>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -12,8 +11,6 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Version Condition="'$(ModuleVersion)' == ''">1.0.0</Version>
-    <PackageVersion>1.0.0</PackageVersion>
 
     <!-- The launcher, its SDK and ReLib are separate repositories. Override
          these on a machine or in CI; defaults match the local Rook workspace. -->

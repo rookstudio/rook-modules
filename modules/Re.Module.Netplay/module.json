@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "1.1.0",
+  "version": "0.1.0-pre",
   "id": "netplay",
   "assembly": "Re.Module.Netplay.dll",
   "entry": "Re.Module.Netplay.NetplayModule",

@@ -17,8 +17,8 @@ jobs:
       RookRoot: ${{ github.workspace }}\rook
       CoreRoot: ${{ github.workspace }}\rook-core
       RespectRoot: ${{ github.workspace }}\respect
-      ReLibAuthMicrosoftRoot: ${{ github.workspace }}\libs\relib
-      ReLibAuthElyByRoot: ${{ github.workspace }}\libs\relib
+      ReLibAuthMicrosoftRoot: ${{ github.workspace }}\libs\ReLib
+      ReLibAuthElyByRoot: ${{ github.workspace }}\libs\ReLib
     steps:
       - uses: actions/checkout@v4
 
