@@ -1,4 +1,6 @@
 
+using System.Diagnostics;
+
 namespace Re.GameFamilies.Loaders.Tests;
 
 public sealed class WineDllOverridesTests : IDisposable
@@ -8,10 +10,58 @@ public sealed class WineDllOverridesTests : IDisposable
 
     public WineDllOverridesTests() => Directory.CreateDirectory(_prefix);
 
+    private static string? FindWine()
+    {
+        var configured = Environment.GetEnvironmentVariable("RL_WINE");
+        if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
+            return configured;
+        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+                     .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(directory, "wine");
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static (int ExitCode, string Output, string Error) RunWine(
+        string wine,
+        string prefix,
+        params string[] arguments)
+    {
+        var start = new ProcessStartInfo(wine)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.Environment["WINEPREFIX"] = prefix;
+        start.Environment["WINEDEBUG"] = "-all";
+        start.Environment["DISPLAY"] = string.Empty;
+        foreach (var argument in arguments)
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        if (!process.WaitForExit(120_000))
+        {
+            process.Kill(entireProcessTree: true);
+            return (-1, output, error + " wine timed out");
+        }
+        return (process.ExitCode, output, error);
+    }
+
     public void Dispose()
     {
-        if (Directory.Exists(_prefix))
-            Directory.Delete(_prefix, recursive: true);
+        try
+        {
+            if (Directory.Exists(_prefix))
+                Directory.Delete(_prefix, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
     }
 
     [Fact]
@@ -75,6 +125,40 @@ public sealed class WineDllOverridesTests : IDisposable
         var text = File.ReadAllText(registry);
         Assert.Contains("[Software\\\\Wine\\\\DllOverrides]", text);
         Assert.Contains("\"winhttp\"=\"native,builtin\"", text);
+    }
+
+    [Fact]
+    public void RealWinePrefixRoundTripsTheOverride()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var wine = FindWine();
+        if (wine is null)
+            return;
+
+        var prefix = Path.Combine(_prefix, "pfx");
+        Directory.CreateDirectory(prefix);
+        var added = RunWine(wine, prefix, "reg", "add",
+            @"HKCU\Software\Wine\DllOverrides", "/v", "winhttp", "/d", "builtin", "/f");
+        Assert.True(added.ExitCode == 0, added.Output + added.Error);
+
+        var ensure = WineDllOverrides.Ensure(prefix, "winhttp", "native,builtin");
+
+        Assert.True(ensure.Succeeded, ensure.Detail);
+        Assert.True(ensure.Changed);
+        var set = RunWine(wine, prefix, "reg", "query",
+            @"HKCU\Software\Wine\DllOverrides", "/v", "winhttp");
+        Assert.True(set.ExitCode == 0, set.Output + set.Error);
+        Assert.Contains("native,builtin", set.Output + set.Error);
+
+        var removed = WineDllOverrides.Remove(prefix, "winhttp");
+
+        Assert.True(removed.Succeeded, removed.Detail);
+        var restored = RunWine(wine, prefix, "reg", "query",
+            @"HKCU\Software\Wine\DllOverrides", "/v", "winhttp");
+        Assert.True(restored.ExitCode == 0, restored.Output + restored.Error);
+        Assert.Contains("builtin", restored.Output + restored.Error);
+        Assert.DoesNotContain("native,builtin", restored.Output + restored.Error);
     }
 
     [Fact]
