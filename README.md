@@ -616,3 +616,8 @@ rl module registry install accounts.microsoft --registry <registry-url>
 # the default source serves the official entry:
 rl module registry install accounts.microsoft
 ```
+
+## License
+
+[MPL-2.0](LICENSE) for the modules and libraries, CC-BY-4.0 for documentation. See
+[LICENSING.md](LICENSING.md).

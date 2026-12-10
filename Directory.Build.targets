@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <Authors>Hoxiee</Authors>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseExpression>MPL-2.0</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/rookstudio/rook-modules</RepositoryUrl>
     <NoWarn Condition="'$(IsPackable)' == 'false'">$(NoWarn);CS1591</NoWarn>
