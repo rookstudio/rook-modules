@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-spell-brigade",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "The Spell Brigade",
   "aliases": [
     "TheSpellBrigade"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7cf81de3183fd818eb80a97b0a2a08ad0ecded6a8bd29f9d79fa9e1e73786f40",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdklEQVR42mOQkJD\u002BP5CYAUSwM36C41kevCgYWQ6bPKnqkeVGHQB3AD4DKHUAPv2jDhg8DiCkiZoOIJgLRh0w6BxASSIjpH7UAYPHAZRUPpRUTqMOGDwOIKXwoCYedcDgcQAliYqSRDvqgMHjgNFcMOAOGMjuOQDyQoDetSqANgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

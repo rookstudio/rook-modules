@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "for-the-king",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "For The King",
   "aliases": [
     "ForTheKing"
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "18676e9e972955ab31d0af70e26d0d8ad0094f9d7182859febef19464bced655",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdklEQVR42mOQkJD\u002BP5CYAUQsnFEFx68//qcpRrZr1AFwB\u002BBSgM1B6PKkqkeWG3XA4HQAKYmIGAfgw6MOGDwOIMUASh1AcUk46gCaOGC0JBx1ACFDqZlICeaCUQcMOgdQOxGOOmBwOoDcREQOJrkkHBkOGMjuOQAPdf2W8OwQiAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

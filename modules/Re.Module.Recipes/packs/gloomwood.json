@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "gloomwood",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Gloomwood",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "dcb5dcee8cd2277d6695ef2eae16ff34ce6f38280677514015c549d1f56bb5fb",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbElEQVR42mOQkJD\u002BP5CYAUScvuIGx//6LtIUI9s16gC4A2htKS486oDB44DRXDDqAGRBQpgUCwjhUQcMHgeQawA5mGBJOOqAQecAahY8ow4YGg4gxQBK1Y86YPA4gJLKh5LKadQBcAcMZPccAGeO1E4eNzdhAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

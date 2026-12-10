@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "little-witch-in-the-woods",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Little Witch in the Woods",
   "aliases": [
     "LittleWitchInTheWoods"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "22326acfa8b19fe9160b629f42e2a134487ae5c3c44745778a54bf9678d10dc2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUSkxfLAMVdyCApGlsMmT6p6ZLlRB2B1AD3xqAMGjwNISVSkYnxmjzpg8DiAkoKGkoJq1AGD0wGkVCaUqh91wOBxALkNCnIcQLAkHHXAgDhgtCQcdcCoAwbcAQPZPQcAufDkS3RabLkAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

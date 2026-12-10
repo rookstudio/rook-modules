@@ -24,7 +24,8 @@ internal static class SyncEngine
         LoaderDocument loaders,
         OverridesDocument overrides,
         IReadOnlyDictionary<string, string> curatedPacks,
-        StateDocument? previousState)
+        StateDocument? previousState,
+        IReadOnlyDictionary<string, byte[]>? art = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(loaders);
@@ -46,6 +47,11 @@ internal static class SyncEngine
         var loaderOverrides = overrides.Loaders ?? new Dictionary<string, string>();
         var storageOverrides = overrides.Storage ?? new Dictionary<string, StorageOverride>();
         var warnings = new List<string>();
+        foreach (var id in art?.Keys ?? [])
+        {
+            if (!games.ContainsKey(id))
+                throw new SyncException($"art cache names unknown game '{id}'.");
+        }
 
         foreach (var id in curated)
         {
@@ -164,7 +170,10 @@ internal static class SyncEngine
                 pin,
                 storageOverrides.GetValueOrDefault(game.Id),
                 tentativeVersion,
-                tentativeRevision);
+                tentativeRevision,
+                art is not null && art.TryGetValue(game.Id, out var bytes)
+                    ? PackArtFactory.FromPng(bytes, game.Id)
+                    : null);
             var fingerprint = PackBuilder.Fingerprint(pack);
             var version = tentativeVersion;
             var revision = tentativeRevision;

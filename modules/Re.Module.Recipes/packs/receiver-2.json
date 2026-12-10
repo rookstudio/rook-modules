@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "receiver-2",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Receiver 2",
   "aliases": [
     "Receiver2"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c2cfeb60b5f6059f7fdc210a55ec01de1217ecb6b7654fd7a454250f6ee1c3fa",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaElEQVR42mOQkJD\u002BP5CYAURI93zAiaNP8qFgfGpJVT/qAKwOQDeA2njUAYPTAcRqIAfjM3vUAUPDAZQWRKMOGH4OoCYedcDgcQClhQ25eNQBQ8MBo83y0X4BqZUNKQ4adQDcAQPZPQcADTAAqOKKJaMAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

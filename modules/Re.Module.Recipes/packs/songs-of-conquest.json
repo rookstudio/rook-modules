@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "songs-of-conquest",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Songs of Conquest",
   "aliases": [
     "SongsOfConquest"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "97b63ef775f7676e5e766680fc99d8a04f15353c5987ce94b127bf6305e6a8df",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUScO5OAE19ZK4iC8aklVf2oA\u002BAOwKcB3UBSMT7zRh0w6oBRBwweB5BSkFBiIbr8qAMGjwNIqWwoxSTnglEHjDpg1AF0cQA1Kx9SCqpRBwxOB9C6QTLqAKwOGMjuOQB4jVqT/IFxwwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

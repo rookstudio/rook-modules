@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "bloons-td-6",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "BloonsTD6",
   "aliases": [
     "BloonsTD6"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8657addb5377eff7d17817534b508553d93039c84c2f8a4bd20447816a50ba2c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAURMtYyD4yzDhSgYWQ6bPKnqkeVGHUCUAwhZQIkDRx0weBxAigWUYmS7Rh0wOB1AaqKjJFGOOmBwOmA0F4xMB4y2iEYdQK4BxBQ8FOeCUQcMuAMoTYSjDiDKAQPZPQcAYqRXHXnzOWIAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

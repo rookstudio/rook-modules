@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "getting-over-it",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Getting Over It with Bennett Foddy",
   "aliases": [
     "GettingOverItWithBennettFoddy"
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f2df9cc0233189d5e8dcc94333778919c429fee885004fa0afa4be0a05a06bfd",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mOQkJD\u002BP5CYAUSYOHLC8anNrSgYWQ6bPKnqkeVGHYDVAaRaSKqDRh0wOB1ArgHEYHxmjzpgaDqA0oJo1AGD3wGkVCbEJDp88qMOGDwOoFbBQmrBNeqAoeEAaifCUQcMTgeMtogG3AED2T0HABfcVU0ADXRYAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

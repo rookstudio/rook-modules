@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "slots-and-daggers",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Slots \u0026 Daggers",
   "aliases": [
     "SlotsDaggers"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "34303b9cd1558cbe49dc0de43f22fb162cd6d82908e2cf36a011e2abd8dc34dc",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAURc1vKA43/fvWmKke0adQDcAbS2FBcedcDQdAByIsKGRx0w/B0wmgtGngNITWSkqB91wOBxACkFC6kFET61ow4YPA6gpPKhpHIadcDgdAAlDQxSC6ZRB8AdMJDdcwDRMA0Ei\u002BAKaAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

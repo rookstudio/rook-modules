@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "big-walk",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Big Walk",
   "aliases": [
     "BigWalk"
@@ -302,6 +302,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "06ddbcd6d8d6753044c7399a3bf731d4d95a8cd6b034749f455605c5948707e6",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXklEQVR42mOQkJD\u002BP5CYAUR81q/HifOtKMP4zB51AFEOoCUedcCoA0YdMHgcgK/goHZBhCw36oDB44DRXDDqAFI0UdIAGXXA8HDAaC4Yee0BaidCkmvDkeGAgeyeAwAb03eeX1PqIAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-farmer-was-replaced",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "The Farmer Was Replaced",
   "aliases": [
     "TheFarmerWasReplaced"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2ec57532043e13ff91650384272067ad4a417c6c23bb63529f64efd46c5427b4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAURoz3XDiRkUT6NgfGpJVT/qALgD8GlAN5BUjM\u002B8UQcMHgdQkugoSZSjDhgaDqC0IBp1wNBwAK0sIKR/1AGD0wGkVCaUqh91wNBwAC3xqANGHTDqALgDBrJ7DgD1p4tSU0HdRAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

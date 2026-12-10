@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "riskofrain2",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Risk of Rain 2",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c55a2b42c228fbfadc9924bce3c7e683980eda71a265dddd04441ac2bb649ec4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdUlEQVR42mOQkJD\u002BP5CYAUQ8nb4Qjv/2KaNgZDls8qSqR5YbdQDcAfgMoDZGtmvUAYPHAeQaQEwixIdHHTA4HUCpBaToH3XA0HQApXjUAYPTAeQ2KIhJhBTXhqMOoIsDKLGQEgeNOmBwOoCeeNQBcAcMZPccAGpG9j/LOOjSAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

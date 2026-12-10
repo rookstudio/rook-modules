@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "dale-dawson-stationery-supplies",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Dale \u0026 Dawson Stationery Supplies",
   "aliases": [
     "DaleAndDawson"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "808769cd065197bee8105c8095424679c8a54d006226cfeb56de89d3a6d6298d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUT8LV8LxzX7elEwshw5GJ95ow7A6gB64lEHDE0HoCcqShLtqANGHTDqgMHpgNHacGQ6AJ\u002BFpDqIkHpkuVEHDE4H0DoRjjpgcDpgtDYccAcMZPccAGZBQv7Dony5AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

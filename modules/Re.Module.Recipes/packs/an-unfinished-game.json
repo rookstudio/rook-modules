@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "an-unfinished-game",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "An Unfinished Game",
   "aliases": [
     "AnUnfinishedGame"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b9380997bd3d42b2b12ec34fc8f8e9425d9acfca0e26e088aeb73926d093457d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAURk/4kZEDzqAKIccOAzH0V41AFDwwHkGkAMxmf2qAOGhgNoiUcdMHgcQM2Ch5SCadQBg9MBoy2ikekAUiojUhsgVK8NRx1AEwdQYgElDhx1ANwBA9k9BwDcjU7HSLzNLAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

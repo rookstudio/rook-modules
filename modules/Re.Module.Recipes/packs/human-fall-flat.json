@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "human-fall-flat",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Human Fall Flat",
   "aliases": [
     "HumanFallFlat"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "823c2ae289399a9eb4961229a558534a793d2594881c73543ec3ec0eacedda49",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUTozm3HiXvm76cI4zN71AFEOYBUB5Fi1qgDBo8DKE1o5OJRBwxOB9A6EY46YPA7YDQXjDqAUKIiNRGOOmDoOYDWjdJRBwxOB\u002BCzkJRGJjGVF8FW8ch0wEB2zwGJuxnvVE8fywAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

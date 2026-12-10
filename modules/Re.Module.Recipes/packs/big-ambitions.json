@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "big-ambitions",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Big Ambitions",
   "aliases": [
     "BigAmbitions"
@@ -236,6 +236,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7dbebbc3e91e2cd898fc17c1e700ddeddfe679e956f9732fe3a7ec2bd864884f",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUR8XjkbJ64yC6cI4zN71AFEOYCWeNQBg9MBlCQqUvWPOmDwOACfBZQ6AJ/8qAMGjwMoMZAS9aMOGJwOGC2KR\u002BuC0aJ4tC6gZiKjSat4eDpgILvnACYqUccJ1sLHAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

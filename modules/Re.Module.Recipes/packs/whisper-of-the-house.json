@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "whisper-of-the-house",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Whisper of the House",
   "aliases": [
     "WhisperOfTheHouse"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6bec49f8cf85b30e13bbc7531d93942fae463de048e2b089689b2af22c4fa8d2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUTMPKYDx4qp8ngxslpsmBT9ow4YdcCoA\u002BAOoJUFhPSPOmBwOoBUAylx8KgDRh0w6oDB6QBSCx5SC6ZRBwxOB1DTQpq3iEYdQBMHjOaCAXfAQHbPAcNvsT5XVdChAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

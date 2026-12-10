@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "granny-chapter-two",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Granny: Chapter Two",
   "aliases": [
     "GrannyChapterTwo"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b710e96b8d0fca7f945cd95ef8b6766ef2f5f2f70b16d47608fb1855f51c79b4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUQETLyEE\u002BvUs1GE8Zk96gCsDiDFAGIwPvNGHTB4HEBpQiMXjzpgaDqA1EQ36oCh4QBSDKDUASSXhKMOoLsD6IlHHTDqgFEHDB4H4CtoKC2I8MmPOgDugIHsngMA\u002Bx6NBYowT3MAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

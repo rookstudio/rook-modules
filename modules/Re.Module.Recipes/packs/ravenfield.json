@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ravenfield",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Ravenfield",
   "aliases": null,
   "upstream": {
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "fc28736395c6ae2f0f4c5f7af72fd8f76302bab357a7517fd63b815c9429d27e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbElEQVR42mOQkJD\u002BP5CYAUR0XmCA4z/bDPFiZLXYMCn6Rx0AdwAhTdR0ADIedcDQdAA18agDBo8D8CUiQomO1ERJckk46gC6OGA0F4w6YNQBow6gpAFCSQNl1AGDxwGUWkIuHnUA3AED2T0HAE/nGJ9p1YLgAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "everything-is-crab",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Everything is Crab",
   "aliases": [
     "EverythingIsCrab"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6db8c7869dede820a8de83e0a43817f2bb81ef0cc37e2f4c2ad12340685aeb81",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAe0lEQVR42mOQkJD\u002BP5CYAUTc3iQKx0IR81Awshw5GJ95ow6AO4CaFpLioFEHDB4HUJKoKEm0ow4YPA7AZwCpFhBST3IuGHUAXRxASiKjFJNcG446gC4OoCSRUZJIRx0wOB1ASkFCqfpRBwxOB5BqISUOGnUA3AED2T0HAP2T1HFMzgBoAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "green-hell-vr",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Green Hell VR",
   "aliases": [
     "GreenHellVR"
@@ -93,6 +93,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "dcb98306e7c273d06824789f21d1052d45fa6636474a3c4a84cadeb32dfb91d4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbElEQVR42mOQkJD\u002BP5CYAUQ0Xe2A4283D\u002BLFyGqxYVL0jzoA7gBCmmiFRx0wOB1AzURGSP\u002BoA4aGAyhNaKMOGPoOoDYedcDgdAAlBQ8lBdOoAwanA0itXEitvEYdMPgdQOsGyagDsDpgILvnADOt8D6DlYN7AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

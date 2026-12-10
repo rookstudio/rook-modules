@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lost-skies-ic",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Lost Skies Island Creator",
   "aliases": [
     "LostSkiesIslandCreator"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "5c191ce05c222a0c98ee247681ac5833db4b25edc60f60f152900fd51e6e7046",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAc0lEQVR42mOQkJD\u002BP5CYAURcFv\u002BFE9ut\u002BkMRxmf2qAOwOoAUA4jB\u002BMwbdcDgdACpBlLi4FEHDE4HUFrwkOLAUQcMHgfgS0SkJjJC6pHlRh0weBxAaYVDLh51wOBxADUbIKQk0lEHDB4HjPaMBtwBA9k9BwC/dsZ7hfTiTAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "voodoo-fishin",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Voodoo Fishin\u0027",
   "aliases": [
     "VoodooFishin"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "d05a01a32bddb14462b9bc2e75e59b5808115368725a29ed329ef5b9ddb2d49d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZElEQVR42mOQkJD\u002BP5CYAUQEroyF45mL\u002B2mKke0adQBRDkCWI8aBhNSPOmDoOYCQBZQ4cNQBg8cB5CYiYhyAT37UAYPHAZRYSImDRh0wNB0wWh2PtgdGq\u002BNRB4w6gCYOGMjuOQB1MKj4bqU0lwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

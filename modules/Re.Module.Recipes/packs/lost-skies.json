@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lost-skies",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Lost Skies",
   "aliases": [
     "LostSkies"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "75cd1d54106545678c8c55be6770a6cb61dd8c5c783a8676cc47416a198e1e82",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUQEnL0Nx2X7JfFiZLXYMCn6Rx0AdwAhTdR0ADIedcDQdAA18agDhoYDKCloCKkfdcDgdAA1KxtC\u002BkcdMDQdQCkedcDgdACtLcWFRx0weBxASmVCakFFcS4YGQ4YyO45APYK10jFk7wYAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

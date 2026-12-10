@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "limitless-survivor",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Limitless Survivor",
   "aliases": [
     "LimitlessSurvivor"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "25cf1fde612b7b891f27a8e56941587b9042430d96d77a0b2aabe2ddb8182e28",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUTstZ4Ax9b191Awshw5GJ95ow7A6gBSDKBU/agDRh0w6oCh6QBS8agDhoYDKLWEXDzqgMHjAFISHakFEcUtolEH0N0Bo7XhqANGq\u002BMBccBAds8BWlCc/EHxawAAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

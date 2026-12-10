@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "among-us-3d",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Among Us 3D",
   "aliases": [
     "AmongUs3D"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "add973e70917a1a7d3e8873e166c2443d61772ced889d23343bed2ce21f514f3",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUR0Oj2GYzWnu3gxslpsmBT9ow4gygGELCTVQaMOGHXAqAMGvwNIMYBS9aMOGDwOwKeBUOVCauWFLDfqgFEHjDpgaDiAkkYnIf2jDhg8DqCkgUFJA2bUAXAHDGT3HADJ/mSEbD5mGQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

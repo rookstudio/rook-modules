@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "potion-craft",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Potion Craft",
   "aliases": [
     "PotionCraft"
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "35c37463f40c5d1060b9f1de0d77d54a26be3ee28f1275f42b924b728b8ed176",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAUTM7WGE465WXRSMLEcOxmfeqAOIcgCpDiJF/6gDBo8DKLGQEgeNOmBoOIDaiXDUAYPTAeQaQA6muCQcdQBNHEBrS6maC0YdQHMHkNKoJLURii4/6oDB6YDR6nhAHDCQ3XMA5ZhgiSeojNMAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

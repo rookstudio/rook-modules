@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "hard-time-3",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Hard Time III",
   "aliases": [
     "HardTime3"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f12783a4a74d02fe57b82c74daa3b8d9a6739f3100bd4cde9e16d9a3d1c16f0e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdklEQVR42mOQkJD\u002BP5CYAUTodnLB8WwpaRSMLEcOxmfeqAPgDsBnIboBpGJ85o06YPA4gBQLSU10FOeCUQfQxQGUJCpKEu2oAwanA0ipTEitfKhSEo46gOYOoCcedcDgcQAliYoS9aMOGJwOGG2SDYgDBrJ7DgC8r\u002BQvjZolkAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

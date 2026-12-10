@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nucleares",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Nucleares",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "52b066df7e91405154f56055bc87882c037fd69d98a127798c107b28a7af0f6d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAUT0OxyEYyH2jygYWY4cjM\u002B8UQfAHUBNC0lx0KgDBqcDCGFSEx0\u002BPOqAweMAWic8XHjUAYPHAaMl4agDSCk8qIlHHTDqgFEHDB4HUNLRoKQjM\u002BoAuAMGsnsOAIwCwR0rdJ\u002BAAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

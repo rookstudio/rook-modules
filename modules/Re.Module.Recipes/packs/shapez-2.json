@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "shapez-2",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Shapez 2",
   "aliases": [
     "Shapez2"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "278d9ed56dddff7cb364eb1e8063c38b671c7472b6f646b8308993382a7b7699",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAUQsj3pCNP7/7SNeTIpZow6AOwCfAaRaQEg9styoA0YdMOqAweMAcg0gpiDCJz/qgMHjAEoMpET9qAMGpwNIaVCQg0cdMDgdQGtLqdoqHnXAqAOGpwMGsnsOAJwUA1Uasf3MAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

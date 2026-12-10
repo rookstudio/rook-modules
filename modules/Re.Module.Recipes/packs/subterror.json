@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "subterror",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Subterror",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f9c96e25c86349fde7b2408d86449ca24d33b1b7ed16429209219c1a69f24b08",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUR8PZSJE6fIXUfB\u002BNSSqn7UAVgdgG4ApQ7Ap3/UAUPTAZTiUQcMTgeQksgoxch2jTpgcDqA1gXRqAMGvwMoMZAYB486YOg7gNJG6agDBr8D6IlHHQB3wEB2zwE\u002BQf1eN8L3RwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

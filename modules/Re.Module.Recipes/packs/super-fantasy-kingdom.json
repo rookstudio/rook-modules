@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "super-fantasy-kingdom",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Super Fantasy Kingdom",
   "aliases": [
     "SuperFantasyKingdom"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c473f559ecd0807831b2470d4bb5565abf40ec9d48ff80373692bbb0ae74e180",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUTo9Z3Gib8ISKFgfGpJVT/qALgD0DXRC486YPA4gFDCohUedcDgcQApBQ2lmGAuGHXAgDiAlMqEUOFCSuU06oDB44DRXDDqAFISGaWY5Fww6oABdwA1E92oA3A6YCC75wB4K\u002BUxx7NeigAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

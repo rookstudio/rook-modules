@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cult-of-pin",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Cult of PiN",
   "aliases": [
     "CultOfPiN"
@@ -531,6 +531,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "cead308233d5acb389fc8719b105ac1e4aad8dbeb1faea08c84debd474aa4536",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUSsiNkEx3k1C2mKke0adQBZDkBWiw2POmDoO4BUAylx8KgDBo8DqGUgqQ4edcDgdAAhCyjFow4YnA7Al4goqWwImTfqgMHpAGo2OAjhUQcMTgeM5oIBccBAds8B\u002BlHYHKO47WYAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

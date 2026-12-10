@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "book-of-travels",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Book of Travels",
   "aliases": [
     "BookOfTravels"
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7f2df9cba7db5ee26e2550505c921b6d979adbbbe7beab84b93cff106ddff19c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAURUfZ6HE6vwLEXB\u002BNSSqn7UAVgdQKqFlDho1AGD0wGEDCAVUz0XjDqA7g6gJR51wOBxAL5EQ\u002B3KCFlu1AGDxwHkGkBMwUP12nDUAaMOGHUATRxArQYGqQ2YUQfAHTCQ3XMAptSPfMHOJkYAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

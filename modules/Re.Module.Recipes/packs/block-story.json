@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "block-story",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Block Story",
   "aliases": [
     "BlockStory"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4ec2280b4187e1d2e1d8eeacac8799bac2969a5efe76244e7622f310bc4a1ebb",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUQIKeXgxFeiXFEwPrWkqh91ANwB\u002BDSgG0gqxmfeqAMGjwNISUSUWIguP\u002BqAweMAcg0gpyCiOBeMOmDUAaMOoIkDRltEow6gxEJKHDTqgMHjAGpaSIqDRh0Ad8BAds8BEq6ENHubdh4AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

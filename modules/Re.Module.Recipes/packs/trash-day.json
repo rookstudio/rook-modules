@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "trash-day",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Trash Day",
   "aliases": [
     "TrashDay"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1f785a9736bea0995d0a9fd32f08e783e13be8d4a168145665738d2a42a700e5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAURcb1tHNPZhtMWLSTFr1AFYHUCJgcQ4eNQBg9MBpFhIaSJEVjvqgMHpAGpaQAiPOmBwOoDSgofmuWDUAXR3AKWJcNQBQ88BtG6QjDpg6DuA1Mpq1AFEOWAgu\u002BcAdvTy57ovwwoAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

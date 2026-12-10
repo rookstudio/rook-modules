@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "electoral-carnage",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Electoral Carnage",
   "aliases": [
     "ElectoralCarnage"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1789d212f858568b73a36f9822d20396eb4a75f0c7455e1a48172c9749489794",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUSo64UTjYXmOODFpJg16gC4A/AZQMhCUh2ELDfqgKHhAGrjUQcMPQeM5oKR4YDR2nDUAfgsoNQB\u002BORHHTB4HDBaEo46gJoWkuKgUQfAHTCQ3XMAD1/5H5CBlyYAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

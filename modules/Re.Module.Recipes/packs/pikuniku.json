@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "pikuniku",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Pikuniku",
   "aliases": null,
   "upstream": {
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6f91d246fe195ed0079408664a890a3539f6ade66de927fbaa2888eab7b9cf37",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAc0lEQVR42mOQkJD\u002BP5CYAUQkrvsBx6Zv9tEUI9s16gC4A3ApwIZJsYCQ/lEHDE0HUIpHHTD0HEBJIiNk3qgDBqcDqFnQEMKjDhg8DqB14YMLjzpgcDqAlIKEmERKcat41AF0dwAlBQupBdeoA\u002BAOGMjuOQDceAHW\u002B5gcPQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

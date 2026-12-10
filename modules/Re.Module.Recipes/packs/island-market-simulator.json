@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "island-market-simulator",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Island Market Simulator",
   "aliases": [
     "IslandMarketSimulator"
@@ -302,6 +302,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "23b9aed4c11d2475cae7fb1508474d5bd0b133f3a7a4e53fc3e5d75e51aa0a1c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAURon6vGiRVY6lAwPrWkqh91ANwB\u002BDSgG0gqxmfeqAOGhgOojUcdMPgdQGrBQ2rBNOqAwemA0dpw1AHUSlSkJtpRBwweB1Da6CAXjzpgcDpgtFU8IA4YyO45ANSQ0fronze6AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

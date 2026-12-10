@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "grey-hack",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Grey Hack",
   "aliases": [
     "GreyHack"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1e3c50189bd737b37ea2b49fc30fbe275fded63a4ded777636dc423e51f48d03",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdElEQVR42mOQkJD\u002BP5CYAUS8L50/IHjUAXAHrC7aDse0thTZrlEHDB4H4FKAzUHo8qSqJ5gLRh0w4A4gJRER4wCql4SjDhhwB4xWx8PfAZQmMlL0jzpgcDqAlMqEUvWjDhg8DiC3QUGOA0huFY8MBwxk9xwAw\u002BkEKC21cz8AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

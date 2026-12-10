@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "schedule-i",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Schedule I",
   "aliases": [
     "ScheduleI"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "63e9315df16c068693c208113046567009fa458866366b4e87ae60403a151df1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUR0N5XixMVNk1AwPrWkqh91ANwB6JrwYVIdgA\u002BPOmBwOoASA4lx8KgDBr8DRnPByHQAKZUJJYkOXX7UAYPTAZQmMlLMGnXA0HAAtSujUQcMPQeM5gK6OGAgu\u002BcAY\u002BN3HJwkosEAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

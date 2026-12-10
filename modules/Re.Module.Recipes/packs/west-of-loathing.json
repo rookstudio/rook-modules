@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "west-of-loathing",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "West of Loathing",
   "aliases": [
     "WestofLoathing"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7139be3197dc03be4b60d1092b1862a997ecaa87d76738bb4b1428551a11efc6",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUS0PY8fEDzqAKIc4CD0FAUTMpQU9aMOGJwOINVCShw06oDB4wBqWkiKg0YdMDQcQO2CaNQBg9MB\u002BAygNia5JBx1wKBzAKmJcNQBQ88B1LSAJj2j4emAgeyeAwBqqbMktuwpZQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

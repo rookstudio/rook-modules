@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "below-the-stone",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Below the Stone",
   "aliases": [
     "BelowTheStone"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "87aa37bf3692d0e74237af76258b055a3bb98b5b752c124a47eb50debe6ec7d9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAeUlEQVR42mOQkJD\u002BP5CYAURoXlsIx39q0vFiZLXYMCn6Rx0AdwA\u002BCwgZSKqDkeVGHTA0HEBJIiOkf9QBg8cB\u002BCwgZCCpDia5JBx1wIA7gNp41AGD0wGkVEaUJDqq1IajDqC5A2hdEI06YHA6gFJLyMWjDoA7YCC75wCSn0G72wnm6AAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

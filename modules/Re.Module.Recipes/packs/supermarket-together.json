@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "supermarket-together",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Supermarket Together",
   "aliases": [
     "SupermarketTogether"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f8a870be736f2385d585570c8d01b31335fd25a6a7f87698ce6419406ef2e0bc",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUSUn1InGj8\u002BW4gXk2LWqANGHTDqALgD8BlAqgWE1CPLjTpgcDqAkkRFaqIddcDgccBoSTjqAFIKIlIx1UvCUQfQxAGUJDpKEuWoAwaPA6hZ\u002BZBSkI06AO6AgeyeAwA8EB3teEE1mAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

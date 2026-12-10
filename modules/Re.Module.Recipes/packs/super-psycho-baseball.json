@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "super-psycho-baseball",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Super Psycho Baseball",
   "aliases": [
     "SuperPsychoBaseball"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "07e88506f87e65c7caefadc2b1c7715102465b76269d6bd2face5a7ebe048cad",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUSkrYogGv9IdseLSTFr1AFwBxAylFZ41AFDwwGkJCpSE\u002B2oAwaPA6hZ0JCif9QBg8cBpBQelDqA4pJw1AE0cQApBpLqAIpbRKMOoLsDRoviUQeMOmBAHDCQ3XMAcbOC3KqsNroAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

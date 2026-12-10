@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "graveyard-keeper-2",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Graveyard Keeper 2",
   "aliases": [
     "GraveyardKeeper2"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "23c719867636b9385e909732d348f0062d9042e59f856620727a730aa0233ac0",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUT4azTCcd2rWzTFyHaNOgDuAHINwIZJMWvUAYPHAfgMINUCQupJzgWjDhhwB4wWxaMOGM0FI8MBlFhIiYNGHTA4HUBPPOqAweMAUhqZpDZK8akddQDcAQPZPQcAvmii2/R7Fl0AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

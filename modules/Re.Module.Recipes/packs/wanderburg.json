@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "wanderburg",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Wanderburg",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "45d904563e7505a9d5e2c50a3056f670fcf0f2fe5cc98b2e9a17b46309658089",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUT4/5s2IHjUAXAHOE2yxInRNeFTS6r6UQcMTgfQOuGNOmBwOmC0JBx1ACmJkNSCiOq5YNQBNHEArSwgpH/UAYPHAZQ0QChpoIw6YHA6YLRVPCAOGMjuOQAkWoA8vhV9XAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

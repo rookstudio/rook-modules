@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lethal-company",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Lethal Company",
   "aliases": [
     "LethalCompany"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ecb919140a4864390d6364d4d05e689f4f5ede282c0b36bf91bc68c0fe881184",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAURc3eiCE/8RLqAI4zN71AFwB1BqCbl41AFDwwH4EhExeNQBQ88BlFpIioNGHTB4HEBrSymqDUcdQBcHUKuBQWoDZtQBg9MBhAwk1QEUl4SjDhh0DqC0YzLqAKwOGMjuOQADN\u002BTWrQO1WQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "bad-north",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Bad North",
   "aliases": [
     "BadNorth"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8ab487d161bad87b51648cb4babd5d6cc83a138b987594e9bf467124beeb7e74",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAUT0tu2B40RnJxSMLEcOxmfeqAPgDkBXhA\u002BTaiE\u002BPOqAwekASi0gRf\u002BoAwanA0ZzwagDaF0ZjTpgcDqA3AYFpepHHTA4HUBKQUIOHnXA4HTAaItowB0wkN1zAJLaxdddZwwAAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

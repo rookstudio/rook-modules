@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "pulsar-lost-colony",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Pulsar: Lost Colony",
   "aliases": [
     "PulsarLostColony"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "fc24d7bf7b65e96e2ad389fb488274b4eb52b403394c721bb570c42913c7fb7c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUQ83peME\u002Bu5KFCE8Zk96gC4A4jVQA2MbNeoA0YdMOqAweMAUgoiUiygSUk46oABd8BodTzaHqDEQqqUhKMOGHAHjFbHI88B1C6IRh2A1QED2T0HAK3tTmggFxQxAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

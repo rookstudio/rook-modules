@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "vtol-vr",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "VTOL VR",
   "aliases": [
     "VTOL_VR"
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "741e998df5e5d36ff370577bd82a8b0e617e6cef88e185a85df7853fb6ec12c5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAeUlEQVR42mOQkJD\u002BP5CYAUSwZhfC8UrNVBSMLIdNnlT1yHKjDoA7gJChtMKjDhg8DkBPOKQkSkrUjzpg8DiAEgsoceCoAwaPA0ixgFJMcm046gC6O4DWiXDUAYPfAdQsaGiSC0YdQBMHkNuxIKdBQnJtODIcMJDdcwDsgdxenV8mbAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

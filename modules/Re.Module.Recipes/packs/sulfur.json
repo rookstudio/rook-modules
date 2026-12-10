@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "sulfur",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "SULFUR",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6d9a1f9e710abcc3c9b0305003ebaa965c9445764c8aafe13faf64da339f8f35",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUTo/\u002BcYEDzqALgDArh\u002BwDG6ImQ5bPKkqkeWG3XA4HEAuQZgw6Q4aNQBg9MBo0XxqANILWhILahGHTA4HUDIUFrhUQeMOmDUAYPHAZQ0QilppI46AO6AgeyeAwDLtJAlFjE67wAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

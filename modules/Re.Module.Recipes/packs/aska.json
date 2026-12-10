@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "aska",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "ASKA",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8ef5418af44f619490383d8ff02017f7cdbb86cf71599d15746d5443c8dcb4f7",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUQwdnjBMZujH00xsl2jDoA7gNaW4sKjDhiaDkBORNjwqANGHTDqgKHvAEIGkuoAfPKjDhicDiDFAErVjzpgcDqA0oKGFP2jDhicDhhtFQ\u002BIAwayew4AmEVnH2MkFEAAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

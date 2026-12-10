@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "inside-the-backrooms",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Inside The Backrooms",
   "aliases": [
     "InsideTheBackrooms"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c91648cda1a74c397cae1aaea489b391d955108898ea3fbed2bedea3035095f9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUTEd50aEDzqAKwO0Px6BAWja0KXJ1X9qAMGpwPINQAbJsVBow4YnA4gNZGRmkhHHTD4HTCaC0YdQKqFlCTKUQcMHgdQ0uCgpMEy6oDB4wBKGqGUNFJHHQB3wEB2zwGZzmzVVMjergAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

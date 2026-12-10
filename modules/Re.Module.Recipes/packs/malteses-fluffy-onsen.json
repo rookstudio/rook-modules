@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "malteses-fluffy-onsen",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Maltese\u0027s Fluffy Onsen",
   "aliases": [
     "MaltesesFluffyOnsen"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b49cdb0f5a2c8436ee501fdb8881a5cf64bacef5ebd743161caaec02a3d60167",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdklEQVR42mOQkJD\u002BP5CYAUQ8/eEJx9sstuDFyGqxYVL0jzoA7gBSLCTVgfjUjjpg8DiAUMKiZiIlmAtGHTAgDqCWgaQ6eNQBg8cBpBhAqoUU54JRB9DFAaO14agDSDGA0kQ46oDB6QBSEhmlmOKe0fB0wEB2zwF547sjKSeBqAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

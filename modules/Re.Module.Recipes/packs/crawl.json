@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crawl",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Crawl",
   "aliases": null,
   "upstream": {
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "42c96029b771c8d5f18166157ae2439355ff75ff5eb0d93eeead78e39b7de599",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUQE/PYcEDzqAKIccCAqjyI86oCh5wBCBpBqIT75UQcMHgeQawAxiRaf/KgDBo8DqFnwkJJIRx0wNB1AaiIcdcDQc8Boq3hkOmC0NhxwBwxk9xwAKkibFLgLU30AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

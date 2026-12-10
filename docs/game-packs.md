@@ -206,6 +206,9 @@ data-driven, but both keep loader installation, placement and launch mechanics c
   `catalog/state.json`, the generated `packs/*.json` and `catalog/thunderstore.json`.
 - `scripts/ecosystem-refresh.sh` fetches the live schema, resolves loader packages, rebuilds the
   supply and rebuilds `packs/index.json`. It is a reviewed release step, not a runtime path.
+- Every generated pack carries a deterministic signed 32×32 PNG identicon derived from its id and
+  display name. A reviewed PNG at `catalog/art/<pack-id>.png` (or `--art-cache <dir>`) replaces
+  the identicon. The generator reads only local bytes; the runtime never fetches an image URL.
 - `ecosystem-sync check` (part of `gate.sh`) proves the committed supply is byte-for-byte what the
   committed snapshot, loader pins, overrides and curated packs produce. A hand-edited pack or a
   stale state file fails the gate.
@@ -646,8 +649,11 @@ The runtime MUST contain no family-specific game names. Family code lives in
 ### 9.6 Presentation
 
 - Generic fetch page with pack display name, game/loader/profile facts and one next command.
-- Logo: v1 official packs include a signed 32×32 indexed sprite (palette + rows) so the runtime
-  does not decode images; larger assets are release metadata only.
+- Logo: v1 official packs include a signed 32×32 RGBA PNG as base64 inside the pack, so the
+  digest is covered by the module signature. The runtime caches the decoded bytes under
+  `pack-art/<id>-<sha256>.png`; a surface that cannot draw skips it. There is no pack-supplied path
+  and no remote image URL. Generated packs default to a deterministic identicon; curated packs
+  carry the reviewed sprite.
 - Doc: game pack authoring guide + upstream sync guide + security checklist.
 
 ### 9.7 Diagnostics
@@ -1117,7 +1123,9 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
    inside v1; separate later.
 6. Is a data-only package kind ever needed for community authors, or are signed packs inside a
    module sufficient? Deferred.
-7. How is the pack logo supplied: signed 32×32 sprite JSON or PNG decode? Recommended: sprite JSON v1.
+7. How is the pack logo supplied: signed 32×32 PNG bytes inside the pack. Closed: `art` is a
+   `png32/v1` base64 payload bound by the pack digest; generated packs get a deterministic
+   identicon and reviewed art arrives through the local `catalog/art` cache.
 8. Should pack ids be able to equal compiled module ids during migration? Recommended: no; refuse
    coexistence, use a temporary `recipe-<id>` prefix if needed.
 9. What is the exact upstream sync cadence and owner? Recommended: release-time only, pinned revision.

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "goblin-cleanup",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Goblin Cleanup",
   "aliases": [
     "GoblinCleanup"
@@ -184,6 +184,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4d12593f59dadb8587998c38343c672d3c612c4aacab9aff25017f8ddbbe39eb",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUSoXLs5IHjUAWQ5oOFvGl486oCh6QB8BhCykFQHIcuNOmBwOoCeeNQBg8cB1CxoSNE/6oBRB4w6YHA6gJCBpDqA4hbRqAPo7gBKGpmkOmjUAXAHDGT3HABwUqU3We6SaQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

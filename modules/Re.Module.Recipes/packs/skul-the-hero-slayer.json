@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "skul-the-hero-slayer",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Skul: The Hero Slayer",
   "aliases": [
     "SkulTheHeroSlayer"
@@ -173,6 +173,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7a155044ad044362bd385f586c42c705c6cb3c50112771a43515547b9ca83f5b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUQc/tIDx07/96NgZDlyMD7zRh2A1QGkGECp\u002BlEHDB4HoGuiFx51wKgDRh0w6oBRBwwNBxCqbChRP\u002BqAoekAShulow4YnA4g1wBiMNVbxcPTAQPZPQcArrR1ZhHujeoAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

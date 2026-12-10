@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "iron-nest",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "IRON NEST: Heavy Turret Simulator",
   "aliases": [
     "IronNestHeavyTurretSimulator"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "163ff65629122d9e3166c7c18f1de5f6400f0774212eedfd8eb85d10c0c08ee7",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUQcVhPEieOaflCE8Zk96gC4A8g1gBiMz\u002BxRBwxOB1BiIKn6Rx0wNBxA7YJo1AGD0wHUtJAUB406YNQBow4YPA6gZgOE5rXhqANo4gB8iZDSBgnFuWBkOGAgu\u002BcAhvdLxBxcTkwAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

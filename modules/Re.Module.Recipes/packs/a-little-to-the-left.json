@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "a-little-to-the-left",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "A Little to the Left",
   "aliases": [
     "ALittleToTheLeft"
@@ -302,6 +302,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7016c34ebcf94933c148e98dd999540c68c6dd43419dfe16530266b84ac71ac8",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUSUH74/IHjUAXAHBGSIwjG6ImQ5bPKkqkeWG3XA4HEAKQkH3QJSHUhxLhh1AM0dQKkFpOgfdcDgccBoSTjqAHILEnLwqAMGvwNoXRCNOmDUAaMOwOqAgeyeAwBegowotViJNAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "a-webbing-journey",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "A Webbing Journey",
   "aliases": [
     "AWebbingJourney"
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "9a928ae00c89dc537e53e288f7ed4f825cd799aebac169a05d4d69a65c3fe2f6",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUR4fvwPx3zepTTFyHaNOgCrA\u002BiJRx0weBxAbKIhJpGSon7UAYPHAfgSCiELKFE/6oDB4wBSEhGlDiCYC0YdMOAOILWgIbWgGnXA4HcApRaQon/UAYPHAaO14YA7YCC75wDNBaNgIgBJ5QAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

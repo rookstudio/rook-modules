@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "pummel-party",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Pummel Party",
   "aliases": [
     "PummelParty"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "92f2d390e6f71c3477c8b5892b519a27511e8caf25f16c3f47859b6cd7ae720e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAURwi7LDcZTKdhSMLIdNnlT1yHKjDoA7gFwDsGFSHDTqgMHjAEoMpET9qAMGpwNItZASB406YPA4gFAFQ0kixIdHHTA0HEDtBsmoA0YdMOqAwekASisccvGoA\u002BAOGMjuOQCLJ3Fr\u002BY\u002B1kgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

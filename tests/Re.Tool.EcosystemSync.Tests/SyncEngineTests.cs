@@ -28,6 +28,11 @@ public sealed class SyncEngineTests
         pack.Loader.RootFolder.Should().Be("BepInExPack_Valheim");
         pack.Game.Executables.Should().Equal("valheim.exe");
         pack.Validate().Should().BeEmpty();
+        pack.Art.Should().NotBeNull();
+        pack.Art!.Kind.Should().Be(PackArt.KindName);
+        pack.Art.Width.Should().Be(32);
+        pack.Art.Height.Should().Be(32);
+        Convert.FromBase64String(pack.Art.Data).Should().NotBeEmpty();
 
         var catalog = ThunderstoreCatalog.Parse(result.Catalog);
         catalog.Errors.Should().BeEmpty();
@@ -38,6 +43,49 @@ public sealed class SyncEngineTests
         var state = Json.Parse<StateDocument>(result.State, "state");
         state.Find("valheim")!.Version.Should().Be("1.0.0");
         state.Find("valheim")!.Revision.Should().Be("2026-12-08");
+    }
+
+    [Fact]
+    public void GeneratedArtIsDeterministicAndDistinctPerGame()
+    {
+        var first = ParsePack(Build(Snapshot(), Loaders(), Overrides()).Packs["valheim"]);
+        var second = ParsePack(Build(Snapshot(), Loaders(), Overrides()).Packs["valheim"]);
+        var snapshot = Snapshot() with
+        {
+            Games = [Game("other"), Game("valheim")],
+        };
+        var other = ParsePack(Build(snapshot, Loaders(), Overrides()).Packs["other"]);
+
+        first.Art!.Data.Should().Be(second.Art!.Data);
+        first.Art.Sha256.Should().Be(second.Art.Sha256);
+        first.Art.Data.Should().NotBe(other.Art!.Data);
+    }
+
+    [Fact]
+    public void AReviewedArtPngReplacesTheGeneratedSprite()
+    {
+        var png = PackArtFactory.Create("valheim", "Valheim").Data;
+        var bytes = Convert.FromBase64String(png);
+        var art = new Dictionary<string, byte[]> { ["valheim"] = bytes };
+
+        var pack = ParsePack(Build(Snapshot(), Loaders(), Overrides(), art: art).Packs["valheim"]);
+
+        pack.Art!.Sha256.Should().Be(
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)));
+        pack.Art.Data.Should().Be(png);
+    }
+
+    [Fact]
+    public void AnUnreadableArtCacheIsRefused()
+    {
+        var art = new Dictionary<string, byte[]>
+        {
+            ["valheim"] = [137, 80, 78, 71, 13, 10, 26, 10],
+        };
+
+        Action build = () => Build(Snapshot(), Loaders(), Overrides(), art: art);
+
+        build.Should().Throw<SyncException>().WithMessage("*art cache PNG*");
     }
 
     [Fact]
@@ -340,8 +388,15 @@ public sealed class SyncEngineTests
         LoaderDocument loaders,
         OverridesDocument overrides,
         StateDocument? state = null,
-        IReadOnlyDictionary<string, string>? curated = null) =>
-        SyncEngine.Build(snapshot, loaders, overrides, curated ?? new Dictionary<string, string>(), state);
+        IReadOnlyDictionary<string, string>? curated = null,
+        IReadOnlyDictionary<string, byte[]>? art = null) =>
+        SyncEngine.Build(
+            snapshot,
+            loaders,
+            overrides,
+            curated ?? new Dictionary<string, string>(),
+            state,
+            art);
 
     private static GamePack ParsePack(string json) =>
         JsonSerializer.Deserialize<GamePack>(json, GamePackJson.Options)!;

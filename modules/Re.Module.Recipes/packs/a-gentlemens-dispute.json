@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "a-gentlemens-dispute",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "A Gentlemen\u0027s Dispute",
   "aliases": [
     "AgentlemensDispute"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "244f89eea4e53fa8c8d197c3fbbf7b06b80d2af8840e628608c1e420e5b6a122",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAURc3zyFaKzzYQNeTIpZow7A6gBKDCTGwaMOGPwOIDXRUZIoRx0wNB1ASaIbdcDgdQApiYjURIdP7agDBo8DqNngIEX/qAMGjwOo1cgk1UGjDhicDqB1g2TUAVgdMJDdcwAmKgn\u002B3\u002BmxxwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

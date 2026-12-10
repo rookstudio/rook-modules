@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crab-game",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Crab Game",
   "aliases": [
     "CrabGame"
@@ -150,6 +150,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3e13ec80107e6d882de83f8e3477d1e6dc58f046f6b9f2f5b72068c4f8c0bb2d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZElEQVR42mOQkJD\u002BP5CYAUTIPr8Px8eWSeLFyGqxYVL0jzoAqwNINZASB486YHA6YDQXjDqAkIWkOnDUAUPDAbRKZIT0jzpgaDqAUjzqgKHnAGo3SEYdMPQcMJoL6OKAgeyeAwDCySaLVA3u8AAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

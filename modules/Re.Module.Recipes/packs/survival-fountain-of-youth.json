@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "survival-fountain-of-youth",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Survival: Fountain of Youth",
   "aliases": [
     "SurvivalFountainOfYouth"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "26a05dff23fbf083ca943a49dfe86ab221c1add8904d0055c543d39506804d75",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYElEQVR42mOQkJD\u002BP5CYAURs5WeA419TA1Ewshw2eVLVI8uNOgCrA0gxgFL1ow4YGg6gJR51wOBxAKHChVZ41AGjDhh1wKgDRh0wOB1A6wbJqAMGpwNGW0QD7oCB7J4DAFoh\u002BB3cz7GzAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

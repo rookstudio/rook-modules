@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "rhythm-doctor",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Rhythm Doctor",
   "aliases": [
     "RhythmDoctor"
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "abc4688ec26fe3d4a31ecf4746f9ab2f53a371ec27056aec1104d6f77d5155e3",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUTsf/IBjovSTqBgZDlyMD7zRh0AdwC6InyYVAvx4VEHDB4HkGIApQ4gOReMOmDUAaMOoLsDqGkBITzqgKHhAFIqF1IdNOqAweMASi0hF486YGg4gNKCaNQBRDlgILvnALYwPkjrCBNsAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

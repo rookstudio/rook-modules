@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "baby-steps",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Baby Steps",
   "aliases": [
     "BabySteps"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "28b16b3cf02b6fbfa15d45f7cfca1051c2b22a42247af46b1f89a791cc1e3d5d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUTEuoTAcdvdzXgxslpsmBT9ow7A6gBqWkAIjzpg8DgAnwGELCTVQchyow4YdcCoAwanAygpWEgtuEYdMDQdQEmiG3XA0HDAaEk46gBCDiC14Bl1AFEOGMjuOQBC8NSChqOjkwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

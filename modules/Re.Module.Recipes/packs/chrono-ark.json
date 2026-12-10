@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "chrono-ark",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Chrono Ark",
   "aliases": [
     "ChronoArk"
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "99c350e813db5079fe1dc67b1877136f0d8dc04aee23173c21d7d2013edb2202",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUTkF/PB8a5jESgYWQ6bPKnqkeVGHQB3ACUGUqJ\u002B1AGDxwGUWECJA0cdMDgdQKqBlDh41AFDwwGUFkSjDhgaDiC3QUGMA/HJjzpgcDqAnnjUAYPHAaMtogF3wEB2zwFC8EPcVD3liAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

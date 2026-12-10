@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "garfield-kart-furious-racing",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Garfield Kart - Furious Racing",
   "aliases": [
     "GarfieldKartFuriousRacing"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "927c8b1f6c4363e40baf5a4d3d01e1a7b1c46121e30a1c089617772cd297332e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUTcmOaOE08J0UXB\u002BNSSqn7UAXAHUGIBJQ4cdcDgccBoLhh1AD4N1HYAyblg1AGDzgGk4lEHDA0HUJLoKEmUow4YnA6gdYNk1AGD0wGjJeGAO2Agu\u002BcAJeQv8J8FQ5sAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

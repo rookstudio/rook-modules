@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "frukt",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "FRUKT",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "09b445fce8ccb1891cffdf267ed61c80c35aae7b85ad1c8564d77f778071a694",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUT8OX0WJw6RFkbB\u002BNSSqn7UAXAH4NNAbQcgy406YHA6gBQDKFU/6oDB6QBCiYxSPOqAwe8AUgseUgumUQcMfgeM5oKR6QByExExmOqt4lEH0MQBlFpCLh51ANwBA9k9BwANb7843k837AAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

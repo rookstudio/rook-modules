@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "muck",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Muck",
   "aliases": null,
   "upstream": {
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "34a694b2b3c8273c24d0dfb4a5356dcd98a4bcb98292e4ae02a970bcc24e870e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUQEi6vjxCnPbqBgfGpJVT/qAKwOQDeAUgfg0z/qgFEHjDpgaDqAUjzqgMHvAGomMkJ41AGDxwH4DKBmokM3b9QBg9MBlCQqUhPtqAMGpwNo3TEZdQBWBwxk9xwAxTz4gxJBXaoAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "flipping-is-hard",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Flipping is Hard",
   "aliases": [
     "FlippingIsHard"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a2bc1bc4950f85617f1ac6099e9be3af199e795216de43a052abeec110d8357a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUQc3r4ZJ\u002BbcUUkRxmf2qAPgDiDXAGIwPrNHHTB4HEAtA0l18KgDhoYDSLWA5iXhqAMG3AGj1fGoA0ZzwfB3AKWVDSn6Rx0weBxAaWFDLh51ANwBA9k9BwBE\u002BzpZwMUbCAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

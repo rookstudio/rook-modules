@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "dyson-sphere-program",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Dyson Sphere Program",
   "aliases": [
     "DysonSphereProgram"
@@ -91,6 +91,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6fe36a997be33250c49cb1f41bf8085986b07f85eb94b04256a5dec0e8c765b5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAURs7JyGE6c030fB\u002BNSSqn7UAVgdgG4ApQ7Ap3/UAYPHAZRYSImDRh0weBxALQNJdfCoAwaPAwgZSis86oDB6QBSEx2piXLUAUPPAdTGow4Y/A4gJRFRqn7UAXAHDGT3HABc322ndQRfQwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

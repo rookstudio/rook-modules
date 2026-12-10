@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "iracing-arcade",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "iRacing Arcade",
   "aliases": [
     "IRacingArcade"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f1277a1f345e942c64d7e8a6f3801bd884780363ee76eb07dd20bc223ab6bea4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUSIfysmGkd5dOPFpJg16gCsDiBkAaV41AGD0wGkJCJKEyGy2lEHDB4HkFJ4UBOPOmBoOICaBc\u002BoA4amA0abZCPDAfgMoKSyIWTeqAMGjwPINYCYREhxq3hkOGAgu\u002BcA3cTs5ThsdfsAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

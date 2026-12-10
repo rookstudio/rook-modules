@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "starsand",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Starsand",
   "aliases": null,
   "upstream": {
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "384c460561386a652bd09a02c316a282f5c3274d2a3cac2c16dc5fd5ba6896aa",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYUlEQVR42mOQkJD\u002BP5CYAUTw1x8aEDzqALgDVr1RGxA86oDB44DRXDDqAFI0EUpYow4Ymg7AZwClhQ0\u002B80YdMDgdQEmiIjXRjjpgcDqAkAGkWkj1XDDqgFEHDE8HDGT3HACBY2RUyJzF6gAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

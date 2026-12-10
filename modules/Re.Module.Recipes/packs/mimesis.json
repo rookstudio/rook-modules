@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "mimesis",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Mimesis",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "71e25c4d88f7b36ef3085d00ac3fb6536f1a5e1ddabb97127bc206119ef56058",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUS8qY2DY7c4G7wYWS02TIr\u002BUQdgdQAhA0l1AD61ow4YnA4glIgoxaMOGJwOwJdoqJ0IkeVGHTB4HEBJ5UJJ5TXqgMHjAEoaIJQ0UEYdMHgcMJoLRh0w2iIacAcMZPccALZ1qBGH2VNAAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

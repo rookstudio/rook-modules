@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "cairn",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Cairn",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "5f72c610d4d2b83484824281890986fdc9dbea69ecacfeb3d6dd6816d58342b7",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUTozOYmGt9IrMeLSTFr1AFwB\u002BAzgJCFpDoIWW7UAUPDAdTGow4YnA6gZkFDiv5RBwweB1Ba2JCLRx0wNB1AaSIcdcDgdAC1DCTVwaMOGJwOoKSjQYwHRh2A1QED2T0HAHCjwLWUp5sKAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

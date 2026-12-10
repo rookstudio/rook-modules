@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "alterum",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Alterum",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "05afad5582e6ad97e3024639a1dcf4a501623d63c0317bda0e5a814f5b9687a3",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAUS8vToBji86CaNgZDlyMD7zRh0AdwA1LSTFQaMOGDwOICURosuTqp7iXDDqgAF3wGhRPPzrAnriUQcMHgdQUtBQUlCNOmBoOoBSPOqAoeeA0eqYLg4YyO45AM2pPDPjZRVwAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

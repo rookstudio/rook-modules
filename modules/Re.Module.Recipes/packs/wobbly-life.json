@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "wobbly-life",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Wobbly Life",
   "aliases": [
     "WobblyLife"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1697e974bbe8fa412a9a7b7c3e4fbd4944c8ea7fcb026454c02956436271d1a0",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUSstbtMND5xaAVeTIpZow4gygGELKTEQaMOGJwOoCRREeOBUQcMfgeM5oJRB4zWhqMOIGQgqQ6gekk46gCaOIASCylx0KgDBo8DRnPBgDtgILvnANQQ/WNkaR4FAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

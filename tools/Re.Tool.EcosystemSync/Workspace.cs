@@ -33,6 +33,10 @@ internal sealed class Workspace
 
     public string StatePath => Path.Combine(CatalogDirectory, "state.json");
 
+    /// <summary>Reviewed 32x32 PNGs keyed by pack id. The directory is optional; a missing file
+    /// means the generator keeps the deterministic identicon for that pack.</summary>
+    public string ArtDirectory => Path.Combine(CatalogDirectory, "art");
+
     public string PackPath(string id) => Path.Combine(PacksDirectory, id + ".json");
 
     public bool HasSnapshot => File.Exists(SnapshotPath);

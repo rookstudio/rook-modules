@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "cast-n-chill",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Cast n Chill",
   "aliases": [
     "CastNChill"
@@ -236,6 +236,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "0b647b22aac42623a115347198ff9ab9108d0b43ee62402402a29e88c953f465",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAX0lEQVR42mOQkJD\u002BP5CYAURcFywnGi9uPYUXk2LWqAOwOoASA4lx8KgDhp4DqI1HHTDqgFEHDH4HjNaGow4YdcCoA0i1kBIHjTpg8DgAnwZSExkh9chyow6AO2Agu\u002BcAOxzi3g76JMUAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

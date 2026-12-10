@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nasb",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Nickelodeon All\u2011Star Brawl",
   "aliases": null,
   "upstream": {
@@ -90,6 +90,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "edaa79d60e3b89fb8fe3d60c6214653080e061636acef8363dcb66c2d768a11d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAURwv3HAiT3fr0fB\u002BNSSqn7UAXAHoGuiFx51wNBwAKFER2qiHHXA4HcApRaS4qBRBwxOB4yWhKMOIFQQETKU5iXhqANo4gBKLKDEgaMOGDwOGM0FA\u002B6AgeyeAwAXJuiYuiDeZwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

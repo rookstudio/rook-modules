@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "among-us",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Among Us",
   "aliases": [
     "AmongUs"
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a455b80245755bc696ad10607953360ecc1d3b0b536466a8e1f7a08fab662aef",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUQ0HKuB47I6ZrwYWS02TIr\u002BUQfAHUBIEzUdgIxHHTB4HECuAeRginPBqANo4oDRXDDqAEospMRBow4YPA6g1BJy8agDRh0w6oCh6QBKK6tRB2B1wEB2zwEWuxG0WCMVBgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

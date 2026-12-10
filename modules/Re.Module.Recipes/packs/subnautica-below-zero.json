@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "subnautica-below-zero",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Subnautica: Below Zero",
   "aliases": [
     "SubnauticaBZ"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "bc1644a52d59daf86e6c9c45dd7aee935ac63aa4bba5d752a7735ecbc47cdab3",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUQw237FiU/\u002BukMRxmf2qAPgDqDUEnLxqAMGjwPwJTp8iYgYjM\u002B8UQcMTgeMFsWjDiBkAKkWUj0XjDqA5g6gJx51wOB0ACUFC6n6Rx0weBxAiYWUOGjUAXAHDGT3HACNucTzXNfxlAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

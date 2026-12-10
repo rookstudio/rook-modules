@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "content-warning",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Content Warning",
   "aliases": [
     "ContentWarning"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c68c37867126229f17a7fb3e6e4e5929737aceb0c908d733d804246a8c99c29f",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAURUel2E41k/36NgZDls8qSqR5YbdQDcAfgMoNQB\u002BPSPOmDUAaMOGJwOoCcedcCoA0YdMHgcQEpBQykmuUU06gC6OGC0Nhx1ALmJiBwHjjoAqwMGsnsOAF9g69ZlAJERAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

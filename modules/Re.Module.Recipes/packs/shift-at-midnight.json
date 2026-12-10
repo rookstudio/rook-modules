@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "shift-at-midnight",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Shift At Midnight",
   "aliases": [
     "ShiftAtMidnight"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "9eebcbe0ee31aacc1ec6ea7ba31fb49c8aedb57d6b8fb91124ac2f8135f414c5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUQcvradaBwR4IcXk2LWqAPgDsBnAKkWEFKPLDfqgMHjAFISDjXxqAMGjwNGc8GoA0ipbCjFBHPBqAMG3AG0ToSjDhicDqBWI5PURuyoAwaPAyjpiFDSURl1ANwBA9k9BwDqAFDLk\u002BhjwAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

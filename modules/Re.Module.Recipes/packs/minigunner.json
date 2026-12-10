@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "minigunner",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Minigunner",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b7be0d9341c2fcbfe8e0bf6bf2b867372c43da70a02274b71dbf9d171730a863",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAUTc9H\u002BIE9fkb6II4zN71AFwB1DLQFIdPOqAoekAauJRBwweB5CSiChNhARLwlEHDDoHELKQVAeNOmBwOoCUREdqIqW4JBx1AN0dQM2ChpD\u002BUQcMDQdQu2My6gCsDhjI7jkAhr1bd2yj7aIAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "peaks-of-yore",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Peaks of Yore",
   "aliases": [
     "PeaksOfYore"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "e29dca15f5e838088e94ab040d460bd837f1497fca1661f9072ccd84795fca45",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUQ8X11ONBZa8REvJsWsUQfAHUCuAeRgZLtGHTB4HEBKoiM1kVKcC0YdQBcH4NNAbQeQnAtGHUAXB4zWhqMOGHXAqANIKYhIxVQvCUcdQBMHUNNCUhw06gC4Awayew4AOnbEX5RbeV4AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

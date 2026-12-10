@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "painting-vr",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Painting VR",
   "aliases": [
     "PaintingVr"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "d40534c5ecd4248e56ddc110254e8ce1ea451a2f54cc3bd6a73fa0684463874c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUQsrxIlGjOnqOHFpJg16gC4A/AZQKoFhNQjy406YNQBow4YPA4YLQlHHUBuIiLGAfjkRx0wNBxAbTzqgMHvAFITHSUF06gDBo8DaJ3wcOFRB8AdMJDdcwAAYCRkwYNwdgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

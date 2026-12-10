@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "beton-brutal",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "BETON BRUTAL",
   "aliases": [
     "BetonBrutal"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "42e0eaa688a736b6f038be65d835466f316c7944913570e798903e3e043e809a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAURkfyuF4652DxSMLIdNnlT1yHKjDsDqAEKYVAfgw6MOGDwOIGQoKRaQYtaoAwaPA0ZzwagDRh0w6gBSLCTVgaMOGBoOoKSRSYn6UQcMHgdQs6AhRf\u002BoA\u002BAOGMjuOQAMwdHk9NxGAwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

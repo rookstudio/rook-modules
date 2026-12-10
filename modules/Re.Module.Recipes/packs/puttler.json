@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "puttler",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Puttler",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "fd33d6aa339ac0cb5d08f88e8796fa68f55ae3944279f55071fbd30543d634d5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUREc1zFiVdac6JgfGpJVT/qAKwOIGQAujyp6kcdMDgdQMhQShIhPjzqgKHpAGriUQcMHgeMloSjDqCkAUJJA2XUAUPDAdSujEYdMDgdQG5BQk7HhGBtODIdMJDdcwDNx9e4/yYwKwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

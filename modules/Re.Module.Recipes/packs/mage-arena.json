@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "mage-arena",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Mage Arena",
   "aliases": [
     "MageArena"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "56f2aa9aaf978a035a8002c36073f24c798d2e168dc9ce815f0a2b669e38f439",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUREsV6F4zCXc3gxslpsmBT9ow6AOwCfBZQ6AJ/8qAMGjwMoMZAS9aMOGHXAqAMGpwMIVSaU4lEHDH4HkNrAoKQBM\u002BqAwekAUhoUxFhIcS4YdQBdHDDaKh5wBwxk9xwAzR2zxZlgtW4AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

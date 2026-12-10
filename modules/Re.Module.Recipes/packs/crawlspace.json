@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crawlspace",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Crawlspace",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6f288d207b89c063cf7a1dea15344418232ea89a3d28f74f4d8aa1f0288d5602",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUTcTuiAYyMfRxSMLEcOxmfeqAPgDkBXREsHIONRBwweB5BrADEYn9mjDhiaDqCk4Bl1wOB1ADULHlIcOOqAweOA0Vww6gBSKhNSKx\u002Bqt4hGHUBzB9C6QTLqAKwOGMjuOQAkBMpRekhNbgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

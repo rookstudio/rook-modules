@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "hands-over",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "HANDS OVER",
   "aliases": [
     "HandsOver"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3cc799ac872998876334c67b08ff6cbb32d4c6418d5bc58ebfe3a3e05400a62b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAURslWHFiWsSsynC\u002BMwedQDcAdQykFQHjzpgcDqAkAWU4lEHDE4HkJKIKE2EBEvCUQcMiANIsZBUB1JcEo46gC4OGM0Fow4gJRGR6gCKa8NRB9DdAaNF8YA4YCC75wAN3O7ajk1F3gAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

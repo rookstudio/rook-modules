@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "sons-of-the-forest",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Sons Of The Forest",
   "aliases": [
     "SonsOfTheForest"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7a8e0545b1aa5f587b3539dae5f9fc9e5a16f19d87200faf71134e72504600a4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAURsO3SPaHyimAEvJsWsUQcQ5QBCFlLioFEHDB4HUCtRkeqBUQcMDQeQ6iBSzBp1wOBxAKUJjVw86oBRB4w6YHA6gNYF0agDBqcDSLGQVAdSvUU0PB0wkN1zAFT2xxXdP5xIAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "ducks-can-drive",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Ducks Can Drive",
   "aliases": [
     "DucksCanDrive"
@@ -238,6 +238,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f1c5f1b0a42245704f0ed3186ef2d817be206d2caf323919b5e884473dc35f56",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUToP7OD42N9V/BiZLXYMCn6Rx2A1QGkGkiJg0cdMDgdQKmFNM8Fow6guQOoWdAQwqMOGBoOoLQyGnXA0HAAPg3UroyQ5UYdMDgdQE886oDB4wBKCh5KCqZRB8AdMJDdcwCmU2wPV6PgTAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

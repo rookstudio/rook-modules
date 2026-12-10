@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "necropolis",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Necropolis",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "bf6dc07c6cb25a88d143e467698ee04620d3b0e2a7831b0b545a014eb0af8676",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXklEQVR42mOQkJD\u002BP5CYAUQY3zsCx2Jl5ngxslpsmBT9ow6AO4AUCyjFyHaNOmDwOGA0F4w6gJAmajqAYC4YdcCoA0YdMOgcQM3KZ9QBow4YdcCoA0YdgNMBA9k9BwBV9Z7d9UMNEwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "yapyap",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "YAPYAP",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "85dfb8a12ae0e6e8c25b8082982d057d42b4a396ea92874426a4ef372e2cd40b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAX0lEQVR42mOQkJD\u002BP5CYAURsX8ZHNG7Ym4UXk2LWqAOIcgCpFpCiftQBg8cBlFhAiQNHHTA0HEDtRDjqgKHnAGrjUQcMfgfQE486YNQBow4Ymg6gtMEy6gCsDhjI7jkAr76RwE7ysKIAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

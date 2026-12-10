@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "return-from-core",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Return From Core",
   "aliases": [
     "ReturnFromCore"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "84c5397cb59898f6518111ffe8532f109843ec63177c72802b0bc5cb5d53a182",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUTsn3Z0QPCoA4hyQOEeHRRMyFBS1I86YPA4gBILKHHgqAMGjwNoZQEh/aMOGBoOoDQRjjpgaDiAkkRHSaIcdcDgcQApiYxSTHFJOOoAmjuA1g2SUQdgdcBAds8BORJcy8qwwvkAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

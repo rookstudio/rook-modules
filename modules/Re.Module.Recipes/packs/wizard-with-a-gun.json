@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "wizard-with-a-gun",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Wizard With A Gun",
   "aliases": [
     "WizardWithAGun"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "474ea0130a074a1e89facfd919f7343edb41b19d40c7e996b006ec02f662ba46",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAURcC96KE6fMe4qC8aklVf2oA7A6AN0ASh2AT/\u002BoA4amAyjFow4YnA6gVSIjpH/UAUPDAdSujEYdMDgdMFoSjjpgtEU06gBSCiJKEh1VSsLh6YCB7J4DAA3zw70nUq\u002BiAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

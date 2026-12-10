@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "arcus-chroma",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Arcus Chroma",
   "aliases": [
     "ArcusChroma"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ab607d20ad0541848886321e5a910ca3c2157ae04ea813fdd5ccbdf09cb187c1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAURoXD2IEy/R2YaC8aklVf2oA7A6gJAB6PKkqh91wOB3AKkWkuqgUQcMfgeQWvBQUjCNOmBoOIDSymjUAUPDAZRULpSoH3XA4HEAJQULJQXXqAMGpwNGa8MBccBAds8BH4/rFNIo68sAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

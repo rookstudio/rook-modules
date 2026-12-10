@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "casualties-unknown",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Casualties: Unknown",
   "aliases": [
     "CasualtiesUnknown"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a6edfd2c66ddd3d9f0edc87b10da38f06bf05fb083b9befdb8a07e7e0cd6d5aa",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUR0agrCMeOyC3gxslpsmBT9ow6AO4CQJmo6ABmPOmDwOGA0F4w6AJ8FpCQqYhxMMBeMOmBAHEBNC2meC0YdMOqAUQeMOmDUATRxAK0tpWqreHg6YCC75wAwg6Kh1sp6cwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

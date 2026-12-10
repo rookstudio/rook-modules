@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "hot-lava",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Hot Lava",
   "aliases": [
     "HotLava"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "561e483bc2c300e42f6b5f597ee36976f7e28f4a6005ad5ed7e699f60dc0e850",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAURYX2nHiR8kGKNgfGpJVT/qALIcQCoedcDQcAApBpBqIT61ow4YPA6gpOChpGAadcDgdACpBlLi4FEHDB4HUKtyIbXyGnXA0HQANfGoAwanAyitfEhJpKMOgDtgILvnAPNNdH7kaRxdAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

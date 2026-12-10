@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "gtfo",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "GTFO",
   "aliases": null,
   "upstream": {
@@ -297,6 +297,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a77d55aff089b42add46edc33336e38608418bf001b8e0f79072749929a7271e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUQU9eTD8S5TBRSMLIdNnlT1yHKjDoA7gBIDKVE/6oDB6QBSEhE2TIqDRh0wOB1AqoWkOmjUAYPTAZRaQi4edcDgdACtE\u002BGoA0YdMOqAwekAQg1NShokFNeGI8MBA9k9BwC8YJk1\u002BEhqXAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

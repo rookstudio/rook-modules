@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "magicraft",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Magicraft",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4a373df7ff4708b075f0580b21c31233bd7382e8732a4941cd64aa25bc5f8f1a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mOQkJD\u002BP5CYAUS8PeIKxwaT61Ewshw5GJ95ow6AO4CaFpLioFEHDE4HEEqE\u002BNSSqn7UAUPTAZQWRKMOGJwOIKUyojQRUlwbjjqAJg4YLQlHHUDIUFrhUQcMHgeQW5kQg/GZPeoAuAMGsnsOALhxnbSMAX\u002BvAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

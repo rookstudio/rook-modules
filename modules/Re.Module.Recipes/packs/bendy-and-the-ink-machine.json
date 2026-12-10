@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "bendy-and-the-ink-machine",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Bendy and the Ink Machine",
   "aliases": [
     "BendyAndTheInkMachine"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "78e218e9a21d4a1c09961e78f67a59deb58b060de73bd1bf40b3597b672733b2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUSw7SqF4zZbT7wYWS02TIr\u002BUQdgdQA1LSCERx0weByAzwBCFpLqIGS5UQcMTgdQkqhITbSjDhicDqB1QTTqgMHpAFIsJNWBFNeGow6guwNGW8WjDqAnHnUA3AED2T0HAIOBIulEaNw3AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

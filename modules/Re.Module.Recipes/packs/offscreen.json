@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "offscreen",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Offscreen",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "d30c31159b1c9c5113dc04eda3f8f77d70b96f81fa6c0ab7f7d5752c60a8a229",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUQo3K0cEDzqALgDJpz1hGNCmpDVYsOk6B91wNBwACELSXXQqAMGpwMoSXSUJMpRBwweB4yWhKMOIMVCUh1I9Vww6gC6O2C0WT7yHEBqoqMkUY46AO6AgeyeAwDGJX\u002B0OCT4wwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

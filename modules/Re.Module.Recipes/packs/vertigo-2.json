@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "vertigo-2",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Vertigo 2",
   "aliases": [
     "Vertigo2"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "09f0359ef12992af0a4efcf268b5f02a08e8736af7d5623c339fb08b6a328524",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXUlEQVR42mOQkJD\u002BP5CYAUR84UrDjb8vQsX41JKoftQBCAega6ITHnXAEHUAqYlw1AHDzwGjuWB4OoCSyoeCymnUAUPUAaQWVKMOGHoOGG2Wj/YLRqvjgXDAQHbPAX5EmdSsIhfLAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

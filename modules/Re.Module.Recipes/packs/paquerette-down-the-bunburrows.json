@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "paquerette-down-the-bunburrows",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Paquerette Down the Bunburrows",
   "aliases": [
     "PaqueretteDownTheBunburrows"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2ab78edd1d52889a2e153e9a0d82e127edbf7ea7f89df23ff9b42dbdf0e0c9a1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAeUlEQVR42mOQkJD\u002BP5CYAUScWy8Gx1XOu1Awshw2eVLVI8uNOgDuAEKG4rOAVAci41EHDA0HELKQEgeNOmDwOIAUA0i1EJ/aUQcMTgeMVsej7QFaO4DiknDUATRxALkNCnIwyblg1AF0dwAljUxSGzSjDoA7YCC75wBdT3DIij\u002B/gwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

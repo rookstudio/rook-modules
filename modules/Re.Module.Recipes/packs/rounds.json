@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "rounds",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "ROUNDS",
   "aliases": null,
   "upstream": {
@@ -93,6 +93,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7cbab52beaa1c7458d815277c214342fdd15bf08efd2f4774387976af44b612e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAfUlEQVR42mOQkJD\u002BP5CYAUQ4XdeG43krxGmKke0adQDcAbgUYMOkWEBI/6gDBo8DCGmipgMI5oJRBwy4AwgZSKoDKC4JRx1AFweQW5mQk0gJloSjDhhwB5BSkJCDRx0wOB1ASkFEiYVUKQlHHUBzB5BiAKXqRx0Ad8BAds8BPzC6JTnb\u002BtIAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

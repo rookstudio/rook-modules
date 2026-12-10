@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "pac-man-world-re-pac",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "PAC-MAN WORLD Re-PAC",
   "aliases": [
     "PacManWorldRePac"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "980b46805da4b16d1871b14ac3ddd2d85a2ef62aabf8202bab0f4ea10d2e7de0",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUT4b\u002BccEDzqALgDYndb4sTomvCpJVX9qAMGjwNISTikOoDquWDUAXR3AKkWkKJ\u002B1AGD0wGUJjJS9I86YPA4gJAmWuFRBwweB1BS8FBSMI06YGg6gNJG6agDsDpgILvnAEf9RMmNiXN3AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

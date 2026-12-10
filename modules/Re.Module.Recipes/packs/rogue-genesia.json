@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "rogue-genesia",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Rogue : Genesia",
   "aliases": [
     "RogueGenesia"
@@ -292,6 +292,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "9fe9921b20c1dc990828cef96a245947098c1440d203959c2e99fe9cefe8c2ce",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUTcZmbBifP61qBgfGpJVT/qAKwOINVCShw06oDB6QBCBpCKqZ4LRh1AEwdQagm5eNQBQ8MBpCZKUtSPOmBoOGA0F4w8B1DaACGlgTLqgKHpAEoaIKMOwOmAgeyeAwCb6cjh6Iv1pAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

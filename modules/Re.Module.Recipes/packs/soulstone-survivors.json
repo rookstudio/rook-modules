@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "soulstone-survivors",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Soulstone Survivors",
   "aliases": [
     "SoulstoneSurvivors"
@@ -304,6 +304,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f7578d38b6292657fe941d5c9c431a36efa58924a8a2af976933208ae481371a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAc0lEQVR42mOQkJD\u002BP5CYAUQ05ofD8TXp5XgxslpsmBT9ow6AOwCfBYQMJNXByHKjDhicDiDFAErVjzpgcDqAUEFDKR51wOB3AK0ro1EHDE4H4DOA2gURyS2iUQfQxQGjJeGoA8g1gJyCimAuGJkOGMjuOQAiUiw43Q/tqgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

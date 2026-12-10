@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "cryo",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "CRYO",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ee155251e893f64716737bcb10679e2da8de7f85270212b6679257c2a66d0eaf",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUSE9\u002BQSjVms1\u002BLFpJg16gCsDiBkIKkOwCc/6oDB4wBqJSpSE\u002B2oA4aGA0h1EClmjTpg8DiAlIKI0kRIcUk46gCaOICaiYwU/aMOGJwOoHWDZNQBQ88BtMSjDoA7YCC75wAegft2jVLHKAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "smushi-come-home",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Smushi Come Home",
   "aliases": [
     "SmushiComeHome"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1e447cbc27cb8b0f8e61b568a38cf6754bccbeb5400f453c480d9d0f0e506405",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUQ8iv2DE/MIbaMI4zN71AFEOYCWeNQBg9MBpCQiYjA\u002B80YdMHgcQE0LSXHQqAMGjwNIqXxITXQU54JRB9DFAaRYSKoD8akddcDgccBobTjqAGp2RGheEg5PBwxk9xwAD///cLSvqhsAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

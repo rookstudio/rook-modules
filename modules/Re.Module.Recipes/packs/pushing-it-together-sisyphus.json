@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "pushing-it-together-sisyphus",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Pushing it! Together - Sisyphus Co-op",
   "aliases": [
     "PushingItTogetherSisyphusCoOp"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1e29ab7b372449bab18c4f197800d902aa18639746ca5c1b9bc7d6b53f17f63a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUQ4c23Gib/bz6II4zN71AFwB5BiAKkW4lM76oDB6QBCBuBLVMSoH3XA4HcAPfGoAwaPA0Zrw1EHUFKwUKJ\u002B1AFDwwGUNkhGHTD8HEBNPOoAuAMGsnsOAH0nClz8iiDLAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

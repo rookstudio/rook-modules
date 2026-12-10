@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "vigil",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Vigil",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "bb08f553bd4685344d826466bae58a7e2b0e646f95749a32a70cd6b11b4500f5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUTY7erAiVmmGaBgfGpJVT/qAKIcQEs86oDB6QD0RERpIsSnf9QBg8cBtLKAkP5RBwweB4yWhKMOoCRRUZJoRx0weBxASkFDKaa4Nhx1AE0cMJoLBtwBA9k9BwDROnaBmeg3jwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

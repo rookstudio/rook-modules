@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "in-falsus",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "In Falsus",
   "aliases": [
     "InFalsus"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ef10f4d50205bf7b505403ab16339c114984c417a903ddb1aa83f85c1bad3851",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAURsj2yG47qLzDTFyHaNOgDuAHINwIZJMWvUAYPTAYQsoBSPOmDoOYCaBc\u002BoA4aGA0gteCgpmEYdMHgcQOvCBxcedcDgccBoi2jUAeRWJpSqH3UA3AED2T0HACECL0bimncpAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

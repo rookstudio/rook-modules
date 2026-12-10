@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "scam-with-your-friends",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Scam With Your Friends",
   "aliases": [
     "ScamWithYourFriends"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "92559fc65675640c744f63c2f4b6cbde4983b5de465c2d1fde62055b6469b584",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYElEQVR42mOQkJD\u002BP5CYAUT8zubCicXmnkfB\u002BNSSqn7UAUQ5gJZ41AFDwwGjuWBkOIASCyhx4KgDhoYDqJ0IRx0w\u002BB1ATzzqgMHpgNGScGQ6gBQLKMUEW0Qj0wED2T0HAIsHS9wgBJpUAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

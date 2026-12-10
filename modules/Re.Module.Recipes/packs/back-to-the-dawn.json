@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "back-to-the-dawn",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Back to the Dawn",
   "aliases": [
     "BacktotheDawn"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2be8d20c24265f4ad243d5e023705d533358f2957bfbfe0a847cb948eb78b98b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdUlEQVR42mOQkJD\u002BP5CYAURc2vkTjpniqlAwshw5GJ95ow7A6gB64lEHDE4HoCcaauNRBwxOB\u002BAreEgtmAipR5YbdcDgcQC5BhBKZDSpDUcdQBMHkFuQEJMI8eFRBwweB4y2ikcdQEnBQ0nBNOoAuAMGsnsOAEYPNBe33jktAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

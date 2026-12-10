@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "chill-with-you",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Chill with You : Lo-Fi Story",
   "aliases": [
     "ChillWithYouLoFiStory"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1aac466e0ef986657dd9423d32cace234ede78c8a7b6a1c7937384666a056c30",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUREds6C4/2GnXgxslpsmBT9ow4gygGUWEDIvFEHDA0HjOaCkeEAQpqo6QBkPOqAwekAUgoSYhyAT37UAYPHAaMl4agDCBlKKzzqgKHhAGoXRKMOwOqAgeyeAwAG1lQE2ixrdgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nuclear-option",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Nuclear Option",
   "aliases": [
     "NuclearOption"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3e2682842ea7c87ca5129de904719c697f13cd7fcd90b8d4778559876d5ca7a2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUQ8XFQDxw0B5TTFyHaNOgDuAFwKaIGR7Rp1wNBwADUT3agDhocDSElkow4Ymg4g1UJSHTTqgMHpAGoZSKqDRx0weBxA64YoRblg1AGDzgGUJtJRB2B1wEB2zwEb07PoOAMlTgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

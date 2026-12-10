@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "sun-haven",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Sun Haven",
   "aliases": [
     "SunHaven"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "75adaafbbd9966384ed67cac836d6bc8199c2588626edb0c26811e6fc601bd84",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUT4My0hGktYf8aLSTJr1AEwB5BrADkYxcGjDhiUDiCUqEhNhHjVjzpgSDqAokQ36oBRB4w6YEg6gKZ41AGjDhh1wKBxACkFCakFD8U9o5HhgIHsngMASTcgIWcNxksAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

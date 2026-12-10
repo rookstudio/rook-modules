@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "tiny-terrys-turbo-trip",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Tiny Terry\u0027s Turbo Trip",
   "aliases": [
     "TinyTerrysTurboTrip"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4aa70a6fbb01fb955488a377c26430d8c04df1b23126357da29d1fbb306f544a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAWUlEQVR42mOQkJD\u002BP5CYAUT8//BiQPCoA0YdMOoAuAPsA5gGBI86YPA4YDQXjDqAlIRDyFCa54JRB9DcAbROeKMOGJwOGC0JRx1ArYKF1IJr1AFwBwxk9xwABVGgRnx5/wsAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

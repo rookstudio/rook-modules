@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "paralives",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Paralives",
   "aliases": null,
   "upstream": {
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "0fe8020cbafeb38c2f5917bfcb028d4412df40d0240944d4f7a6af6da59751a0",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZElEQVR42mOQkJD\u002BP5CYAUQ8rW4YEDzqAKIc4HDrPgomZCgp6kcdMDgdQMgAdHlS1Y86YHA6gBILKXHQqAMGpwPoiUcdMDgdMJoLRh1A6wbJqAMGpwOomehISZSjDoA7YCC75wCsM\u002Bsz/liQsgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

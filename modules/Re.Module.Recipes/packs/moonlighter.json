@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "moonlighter",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Moonlighter",
   "aliases": null,
   "upstream": {
@@ -98,6 +98,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ebe9f23e5bc6d9688f8008c790e1fbe48f89fa775a44eaf8e9596bd033cc19ed",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaElEQVR42mOQkJD\u002BP5CYAURIx7PgxBM916FgfGpJVT/qAKwOQDeA2njUAYPfAfTEow4YnA4gVJCQksgImTfqgMHjAEoMpET9qAOGhgNoiUcdMHgcMNoiGnUAJQUNJQXVqAPgDhjI7jkASbgItd0HmT4AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

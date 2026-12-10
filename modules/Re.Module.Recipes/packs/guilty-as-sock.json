@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "guilty-as-sock",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Guilty as Sock!",
   "aliases": [
     "GuiltyasSock"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "e798c925ddb3bfffc28f5b000bc98aeae531e9f5debafe86d49c691376871188",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUTIz1AYEDzqAKwOuDzdiqZ41AGD0wHkGoANk2LWqAMGjwNIMYBSB1CcC0YdQBMH0LrwoWouGHUAzR1AScFCTKIddcDgdAC1KhdSC65RBwxOB5Ba\u002BZBaOY06AKsDBrJ7DgAPrshJowQrLQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

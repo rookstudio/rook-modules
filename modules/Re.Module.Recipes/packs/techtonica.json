@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "techtonica",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Techtonica",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "197ba481cb60b896056033b0b058ae1fb15d16936fdf008772a0145cd8601612",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUSEBLTB8bk5/2iKke0adQBWB6BjalqIjkcdMOqAUQcMHgcQq4EYB5Gif9QBg8cBo7XhqANobSkuPOqAweMAUgoeUgsqqteGow6giQPwaaC2A0iuDUeGAwayew4AFmfez5RvdfkAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

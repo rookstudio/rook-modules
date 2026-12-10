@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "rogue-tower",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Rogue Tower",
   "aliases": [
     "RogueTower"
@@ -91,6 +91,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c7710f9d56eebff3714e3e70011d1b4bc7d519bcbcf6d3780bb025ca9ec83a77",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUREaPvA8bvTMjTFyHaNOmDUAaMOgDuAWA3EOJAU9aMOGDwOQNdEzUSJz\u002BxRB4w6YNQBg8cBxGqgBiZYEo46YEAcQK4BpCY6snLBqAPo4gBSGhSkOpDiXDAyHDCQ3XMAsrjl1fSOcEcAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

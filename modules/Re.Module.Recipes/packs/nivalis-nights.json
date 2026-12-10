@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nivalis-nights",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Nivalis Nights",
   "aliases": [
     "NivalisNights"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "d9353f1775589695016aa4b63d80a43056c5c0bb9b37ec9fcf94900b868ead71",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAURIGz/AiT9IBqNgfGpJVT/qAKwOQDeA2njUAYPfAYQSFSUWUiUXjDpg1AGjDqCJA2hd\u002BODCow4YnA4g1OCgFI86YPA7YDQXjEwH0DrhUVQbjgwHDGT3HAA/KKKFT9qh3wAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

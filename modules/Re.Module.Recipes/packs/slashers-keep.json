@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "slashers-keep",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Slasher\u0027s Keep",
   "aliases": [
     "SlashersKeep"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2d35d31625d8e6921ae1e5badb5d52570c034c41ac377f8a611635d938dea5e0",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAURM3JMKx2ob7uDFyGqxYVL0jzqAKAcQspBUB406YPA7gJ541AGDxwGkFDykFlT41I46YPA4gJLKhZLKa9QBg8cBlCQ6ShLlqAOGhgOojUcdMPQdQM2Oy6gD4A4YyO45AG1DFrP7DO47AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

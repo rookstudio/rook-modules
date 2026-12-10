@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "clover-pit",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "CloverPit",
   "aliases": [
     "CloverPit"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1927a8d93d4c1a573a8d2d1096308c9f1f49e12ea946811433a120a92aaaa511",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUQcbhLEiU2mzUDB\u002BNSSqn7UAXAHoGsixUJSHYSMRx0weBxArAZyEiE\u002B/aMOGDwOoJUFhPSPOmDwOIBaBQupBdeoAwaPA0ZzwagDRltEow6gJNFRkihHHQB3wEB2zwHSyOWFiIfivwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

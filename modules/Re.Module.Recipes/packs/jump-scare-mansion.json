@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "jump-scare-mansion",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Spooky\u0027s Jump Scare Mansion: HD Renovation",
   "aliases": [
     "SpookysJumpScareMansionHdRenovation"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8d358cc698074f678eaf0767d3894ac2ef02b84c80b1e63e47dfc7851e5d483d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUS8zT4Mx10uTCgYWQ6bPKnqkeVGHYDVAYQwqQ7Ah0cdMDQcQKoFpKgfdcCoA0YdMDgdQEnBQqqDRh0wOB1ATzzqgMHjAEoaoZQ0UkcdMHgcQE0LSXHQqAPgDhjI7jkAeV/VWPgUy9MAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

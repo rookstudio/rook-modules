@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "very-very-valet",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Very Very Valet",
   "aliases": [
     "VeryVeryValet"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "0fdf66e7c74ca6d46930b3f68b9f24288b3e1a26914f2433a481c490dfcd982f",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUTMDC7HiWP2LqQI4zN71AFwB\u002BDTQIqBxKhHlht1wNB0AKWJcNQBg98BpBhAqfpRBwxOBxAqaCjFow4YnA4gtzIhJxESbBGNOmBAHEBJg4OSBsuoA0YdMOoAuAMGsnsOAIBvn0bwksJpAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

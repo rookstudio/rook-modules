@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "shadows-over-loathing",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Shadows Over Loathing",
   "aliases": [
     "ShadowsOverLoathing"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2e198045cf1fe01d33b6d36089eeb5f2ada7d999d3050701ed4fc29d3d43f193",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUR8DYiD4zJRZxSMLIdNnlT1yHKjDsDqAHriUQcMHgcQSli0wqMOGDwOGC0JRx2AzwBqY4K5YNQBA\u002BKA0Vww6gBSEiGpDqB6Lhh1AE0cQG5BQo4DKG4VD08HDGT3HAAyKJUJfVTuKwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

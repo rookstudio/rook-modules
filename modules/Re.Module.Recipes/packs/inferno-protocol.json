@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "inferno-protocol",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Inferno Protocol",
   "aliases": [
     "InfernoProtocol"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "9282c3fac28d9bc1791070c8c430d2464d4dca80299a3ae4d3cb83f5826f368a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUSYX3TDifdUKlKE8Zk96gC4A0gxgFQL8akddcDgdAC\u002BREOOA/DpH3XA4HQANS0ghEcdMDgdQMgCSvGoAwanA/AlImpaiG7eqAMGjwNGS8JRB1BiISUOGnUA3AED2T0HAF\u002B\u002BxZUrTLT7AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

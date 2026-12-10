@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ostranauts",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Ostranauts",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4e032a3ac3f70ee8fdbb8a02678fa477f398773349e0049a9706717bca564111",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUREG0bjxFt0LFAwPrWkqh91AFYHEDIAXZ5U9aMOGHoOoDYedcDgdwCpiY7URDnqgKHvgNHqeLQ9MFodD08HUGIgJepHHTB4HDBaEg64Awayew4A5\u002B\u002BkIp51L38AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

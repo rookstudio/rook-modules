@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "hotds",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "House of the Dying Sun",
   "aliases": null,
   "upstream": {
@@ -90,6 +90,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "80304d42b1fb2f2dfe75534b8f26e46333ad1a0896b4026b35a4669418b45f37",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYUlEQVR42mOQkJD\u002BP5CYAURMX/sYjpmaPqFgZDlyMD7zRh2A1QH0xKMOGJwOGM0Fow4g1UBKHDzqgMHpgNFcMDIdQChh0QqPOmBoOoDSgmrUAYPfAbSujEYdgNUBA9k9BwDnH7I11oawfwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "voidwrought",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Voidwrought",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3c24933105b4fae4c768a1ecc08f789ba294c7f51a0109e2bceec25fb050a1b9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYElEQVR42mOQkJD\u002BP5CYAUT8V141IHjUAVgdsODUPhSMrgldnlT1ow4YdcCoAwa/A0i1kFQHjTpg8DuAUgtJcdCoAwaPAygpWChRP\u002BqAoeEAWuJRB4w6YNQBcAcMZPccACELRMKETLtZAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

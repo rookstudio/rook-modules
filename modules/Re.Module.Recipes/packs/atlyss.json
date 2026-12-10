@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "atlyss",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "ATLYSS",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "256c599770eb850eabf44cf613a583f2fdad1fe2b1e675db874c93b9d3f32411",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAc0lEQVR42mOQkJD\u002BP5CYAUT4ys7DiUUqPqBgfGpJVT/qALgDSLGAUoxs16gDBo8DyDUAGybFrFEHDB4HEDKUkoIIHx51wOBxAK0LH6rmglEH0MQBpCQcauJRBwxOB1BSsBBTcI06YHA6YLRnNOAOGMjuOQDHAnYt3WP8AAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

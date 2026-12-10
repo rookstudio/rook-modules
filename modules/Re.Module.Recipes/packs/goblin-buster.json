@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "goblin-buster",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Goblin Buster: Incremental Tower Defense",
   "aliases": [
     "GoblinBusterIncrementalTowerDefense"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "50887e9ee1802d01d4cee9d9532e0e32d6e508661c4bf20ac466b10c33853ddf",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUSU7xciGscZCOPFpJg16oBRB4w6gCwHUBOPOmBoOIDUREaK\u002BlEHDB4H4NNAqOAhtWBClht1wOBxADUtJMVBow4YPA4gt0FBDiY5F4w6gC4OIKUyoaTgISsXjAwHDGT3HADBy8F2o8sGJQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

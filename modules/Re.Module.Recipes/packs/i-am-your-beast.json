@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "i-am-your-beast",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "I Am Your Beast",
   "aliases": [
     "IAmYourBeast"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f7ed0cddb38576a245826b46f1253087fbb3d8342608b49f03a267baff576e01",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbElEQVR42mOQkJD\u002BP5CYAURM37mAaBzh44QXk2LWqAPgDsBnAKkWEFKPLDfqgMHjAEoSHSWJctQBQ9MBlCbCUQcMfgdQUrmQ6qBRBwxOB4zmgpHpAGpVLqRWXqMOGJwOoHXHZNQBWB0wkN1zAJa9cCiRu3QVAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

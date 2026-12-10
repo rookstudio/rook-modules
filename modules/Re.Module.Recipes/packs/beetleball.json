@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "beetleball",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Beetleball",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2f2929b93f42ea32c4e1f1dc437275680ce860dd113d096c34b6b5629cb9e55f",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAURsmv1lQPCoA\u002BAOmKCuDceENCGrxYZJ0T/qgMHpAGpaQAiPOmDwOACfAZQWNvjMG3XA4HEAKYmO1ERKcS4YdQBdHDCaC0YdMOqAUQeMloQD7oCB7J4DAAmT8Sr6FDmcAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

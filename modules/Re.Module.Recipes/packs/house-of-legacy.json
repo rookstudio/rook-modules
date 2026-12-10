@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "house-of-legacy",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "House of Legacy",
   "aliases": [
     "HouseOfLegacy"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "9c807b5a856bbe6282a327b920fb90d0f9805de02865b04ad86abda721f24671",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUS01wQQjY\u002B9P44Xk2LWqAPgDiBkKCkWkGLWqAOGhgNISVSkOmjUAYPHAaMl4agDSCk8qIlHHTB4HIAvkVGaCPHJjzpg8DiAmg0OUvSPOmBwOmC0STYgDhjI7jkAKK/36TJzKUoAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

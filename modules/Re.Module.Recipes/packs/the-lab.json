@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-lab",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "The Lab",
   "aliases": [
     "TheLab"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "49c93268dee8e3f116a5812f4943a4154e737c73a02e4b248a7b35b758afe645",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUQoT54Mx1Y7WVAwshw2eVLVI8uNOgDuAFIMJBXjM3vUAYPTAZQYSKr\u002BUQcMTgfQuiAadcDgdAApiY7URIpP7agDhoYDaIlHHTB4HDDaIhp1ACUFDyUF06gD4A4YyO45ACYFMiHX3mZ6AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "old-market-simulator",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Old Market Simulator",
   "aliases": [
     "OldMarketSimulator"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f6f5ee223d6a123e2d2da627b9004c4bdaa7cdf02850b14c956fa256274a8f42",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUSIz11JNE7ckYcXk2LWqAOwOoCQBZTiUQcMPQeQkqiISbSjDhh6DiDVQTTPBaMOGHXAqANo4gB8FlDqAHzyow4YPA4YbRGNOoBWBQ0h/aMOgDtgILvnAPPjOZRC24M1AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

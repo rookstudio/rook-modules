@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "sineus-arena-survivors",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Sineus Arena Survivors",
   "aliases": [
     "SineusArenaSurvivors"
@@ -301,6 +301,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "17e5f6c88ef02ab5f02df9030f66be7010cc21d41e9de257a1e899506d8f1489",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUSIl2wmGl9wvIoXk2LWqAOwOoCQBZTiUQcMTgeQkqhITYT41I46YPA4YLQkHHUAJRZS4qBRBwxNB5CaSEcdMDQcQOtGCEW14agD6OIAShIdJYly1AFwBwxk9xwADGG51Jh8YukAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

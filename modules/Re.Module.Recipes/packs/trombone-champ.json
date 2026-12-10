@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "trombone-champ",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Trombone Champ",
   "aliases": [
     "TromboneChamp"
@@ -91,6 +91,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "615622318e396b37bdaf4df7c809b6a6f5855ec6a8acdd8136339c443352830e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdUlEQVR42mOQkJD\u002BP5CYAUSUBiTC8ZpD61Ewshw2eVLVI8uNOgCrAwhhUh2AD486YPA4gJChtMKjDhg8DhgtCUcdQIoFlOJRBwxOB5BSmVBaGREsCUcdMOAOoKSBQaqDRx0wOB1ASmVCjIUU54KR4YCB7J4DALpyGnHKbK4nAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

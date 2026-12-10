@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lootun",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Lootun",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "495c8495a1f8cf8aafc7e8588f3f311f16727e0c599be570fd7096e28aa2ee66",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAc0lEQVR42mOQkJD\u002BP5CYAUTI8yjixG86d1GE8Zk96gCsDqDUQlIcNOqAweMAYhMNMQ4kRf\u002BoAwaPAwhpoqYDSC4JRx1AdwcQMpBUB1BcEo46gC4OoMRAStSPOmBoOICWeNQBg9MBpFQm5OBRB2B1wEB2zwELTgTqbp7Y/AAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

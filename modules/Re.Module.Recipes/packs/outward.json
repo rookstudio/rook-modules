@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "outward",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Outward",
   "aliases": null,
   "upstream": {
@@ -97,6 +97,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "87446de34835398809afeb7ce92816335f714e5f268765eab0cb6d716b6130a5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUSIHmmE48u6l1Ewshw2eVLVI8uNOoAoB1AbjzpgcDqAkkRFifpRBwxNB5CKRx0wNBwwWhKOOoBcA0hNdGTlglEH0MUB1DKQVAePOmBwOoDWldGoA7A6YCC75wB95en099yuUwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

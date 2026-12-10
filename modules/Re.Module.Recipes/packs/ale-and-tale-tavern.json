@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ale-and-tale-tavern",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Ale \u0026 Tale Tavern",
   "aliases": [
     "AleAndTaleTavern"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a0d261774f598ebe2b5cc6ce8d16cb8ba355774fdb725f3c2e01dd48ac74a64b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAURwSvyA47I91ngxslpsmBT9ow6AO4CQJmo6ABmPOmDwOIBaBpLq4FEHDB4HkGIAqRZSnAtGHTDqgFEHDDoHkIpHHTD0HEDNRich/aMOGDwOoDShkYtHHQB3wEB2zwHyqZzRiv\u002Bk5gAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

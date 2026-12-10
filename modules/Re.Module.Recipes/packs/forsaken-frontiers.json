@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "forsaken-frontiers",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Forsaken Frontiers",
   "aliases": [
     "ForsakenFrontiers"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a399202b1142954af00b6a895d8f3fca3b5ada5b9413ca1a402cb4067bfbb0ba",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUR85\u002BsjGhtcUMWLSTFr1AFkOYCaeNQBg8cB5CYicjCyXaMOGJwOoCcedcDgdMBoLhh1AKUNDprnglEHDLgDRovi4ekAaiUqUhPtqAPgDhjI7jkAujDpGTXgpxcAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

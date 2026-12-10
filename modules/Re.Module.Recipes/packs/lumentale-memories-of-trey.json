@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lumentale-memories-of-trey",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "LumenTale: Memories of Trey",
   "aliases": [
     "LumenTaleMemoriesOfTrey"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "5c2115e7de7fb0051ef1c98bbb3dc3fdaab908b9b7a7bb0f46890d893cf5fe80",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAUTMjKiC49/7a/FiZLXYMCn6Rx0w6oBRB8AdQEgTNR2AjEcdMHgcgM8AShIZIfNGHTB4HECuAcQkQnzyow4YPA4gZCg1KyuCuWDUAYPOAdROhKMOGHoOoCUedQDcAQPZPQcAKvpPFyqk1FQAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "paper-animal-adventure",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Paper Animal Adventure",
   "aliases": [
     "PaperAnimalAdventure"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6a76a2871699c1b08e0aec0a1cde6eeedf6617d65fd79c29c93bf3c0622179a2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAURUcjyF47BgYbwYWS02TIr\u002BUQfAHYDPAkodgE9\u002B1AGD0wGkWkhJohx1wOB0wGguGHXAaC4YdQClFpLioFEHDE0HULPROuqAwekAWndMRh2A1QED2T0HAJ0q9cL31SSdAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

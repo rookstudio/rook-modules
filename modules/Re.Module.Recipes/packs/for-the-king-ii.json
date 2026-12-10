@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "for-the-king-ii",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "For The King II",
   "aliases": [
     "ForTheKingII"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "fdd7dd2cce79145285fb578a47f36072804c7b623b5959d4b1264467fa4ded93",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUQsYEnBiUOOTUDB\u002BNSSqn7UAXAH4NNAbQcgy406YPA4AJ8BlDoAn/5RBwxOB5BqICUOHnXA0HAALfGoAwaPA2hV0BDSP\u002BqAweOA0Vww6gByG5XEJEKKW0QjwwED2T0HAIe7hl07JWJ6AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

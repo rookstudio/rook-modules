@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "cursed-words",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Cursed Words",
   "aliases": [
     "CursedWords"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "9a46b1492fa87d8e473b6258639ef5b3c6d03bf7f7a6638b5114eca1fbf57179",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAeUlEQVR42mOQkJD\u002BP5CYAUT0tqnD8UKPoygYWY4cjM\u002B8UQfAHYCuCB8m1UJ8eNQBg9MBlFpAiv5RBwxOB4zmgpHpAEoqF0oqr1EHDB4H4DOAlERFjINILglHHUAXB1DTQlIcNOqAweMAUhIhJR0RquSC4emAgeyeAwAnolmsvx76vgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ultrakill",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "ULTRAKILL",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "355f48d1af41c2fd4e6eea3abd93741e4107f4a7ded9ff4d7fac82937d106d79",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZElEQVR42mOQkJD\u002BP5CYAURMfJ6FE8\u002BZwkgRxmf2qAPgDiBWAzEOIkX/qAMGjwNIsZBUB1I9F4w6gCYOGM0Fow4gxQBK8agDBqcDaG0pRSXhqAPo4oDRXDDqgNHacMAdMJDdcwCvBPxqJJ1RigAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

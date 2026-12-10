@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "burglin-gnomes",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Burglin\u0027 Gnomes",
   "aliases": [
     "BurglinGnomes"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "60c008ea9960ed73ee84e4690e99adcecd92313ccf39c2cb19b9199308278dad",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZElEQVR42mOQkJD\u002BP5CYAUTsnHViQPCoA\u002BAO2MB\u002BHydG14RPLanqRx0wNBxAyAJSHTjqgMHpgNGScNQBpCQcauJRBwxOB1BSsJBaOY06YGg4gNIGyagDhp4DRlvFA\u002BKAgeyeAwAsJYD1a9cPqwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -25,7 +25,9 @@ library, netplay and optional Discord Rich Presence:
   `rl recipe ...` commands. The generated supply covers every Thunderstore game the family can
   install (314 generated packs plus curated R.E.P.O. and Valheim, 316 total) and lists all 412
   games with their support reason; `scripts/ecosystem-refresh.sh` refreshes it from the pinned
-  schema and `gate.sh` rejects a hand-edited or stale supply. Effectful operations are enabled only
+  schema and `gate.sh` rejects a hand-edited or stale supply. Every generated pack carries a signed
+  32×32 PNG identicon; reviewed sprites under `catalog/art/<pack-id>.png` replace them without a
+  runtime image fetch. Effectful operations are enabled only
   for a signed module whose embedded pack digest index matches every pack; `RL_RECIPE_EFFECTS=0`
   is a read-only opt-out. A scheduled
   [upstream drift workflow](.github/workflows/upstream-drift.yml) runs the generator refresh plus
@@ -568,7 +570,8 @@ the same checkout.
 cargo xwin build --release --locked --manifest-path net/Cargo.toml \
   --target x86_64-pc-windows-msvc
 ./scripts/package-module.sh
-RL_MODULE_SIGNING_KEY=/path/to/module-key.pem ./scripts/package-pack-feed.sh --tag modules-v1.2.3
+RL_RELEASE_SIGNING=1 RL_MODULE_SIGNING_KEY=/path/to/module-key.pem \
+  ./scripts/package-pack-feed.sh --tag modules-v1.2.3
 ./scripts/build-registry.py --dir registries/accounts --name 'Rook account providers'
 ./scripts/build-registry.py --dir registries/steam --name 'Rook Steam games'
 ./scripts/build-registry.py --dir registries/library --name 'Rook local game library'
@@ -580,7 +583,9 @@ Packages are written to `artifacts/modules/`; generated registries live at
 `registries/library/registry.json` and `registries/netplay/registry.json`. Publish each registry and its `packages/` directory together.
 Set `RL_MODULE_SIGNING_KEY=/path/to/key.pem` while packaging to sign the manifest and registry;
 unsigned packages are accepted under permissive trust, the default, while pinned trust refuses
-them.
+them. An official module key is refused from a developer shell unless `RL_RELEASE_SIGNING=1` is
+set; CI sets that acknowledgement implicitly and the release job runs in the protected `production`
+environment.
 
 Every module here builds against host contract 3 (`ModuleContract.Version` 3; packages version
 2.0.0, assembly 3.0.0.0) and declares `"minHostApi": 3`. An older-contract binary is refused at
@@ -591,8 +596,10 @@ The `Modules` workflow builds and tests every provider, runs the four sidecar un
 netplay sidecars and packages every archive on push. A `modules-v*` tag runs the `Modules Release`
 workflow, which packages signed archives and the signed recipe-pack feed and attaches them to a
 GitHub release; it requires the `MODULE_SIGNING_KEY` repository secret, which signs both the module
-packages and the feed. The central registry is still published separately so a package release
-cannot move the public index as a side effect.
+packages and the feed. The job declares `environment: production`; configure required reviewers and
+a wait timer there, because the workflow can only name the environment, not protect itself. The
+central registry is still published separately so a package release cannot move the public index as
+a side effect.
 
 Verify a local package before publishing:
 

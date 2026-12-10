@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "hollow-knight-silksong",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Hollow Knight: Silksong",
   "aliases": [
     "HollowKnightSilksong"
@@ -106,6 +106,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "78ce3e1b125af226eb3f02fcee0e25b6dd07ae086db551c26ac6fba2051b9694",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUR4xyoPCB51ANwBE96chWNCmpDVYsOk6B91wOBxACUWUuKgUQcMTgdQaiEpDhp1wOBxAL5EQ\u002B1ESHJJOOoAujhgtCQcdQC5iYhS9aMOGDwOICURktpopXouGJ4OGMjuOQBq3rbIPdqfjwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

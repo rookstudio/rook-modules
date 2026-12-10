@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "last-train-outta-wormtown",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Last Train Outta\u0027 Wormtown",
   "aliases": [
     "LastTrainOuttaWormtown"
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "518012e7a54e2c726251fd02d71faf760f13b9195c8bb1f8f71c1f2944afe330",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUSsuv8AgWWfomJkOWzypKpHkht1wKgDRh2AcAAlFlLgoFEHDBEHUBuPOmDoOYBQoiJV/agDBqcDqFnwkFAwjTpgiDhgtEk26oBRB9DDAQPZPQcAcawx1qZv\u002BNwAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "slip-skid",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "displayName": "Slip \u0026 Skid",
   "aliases": [
     "SlipSkid"
@@ -102,6 +102,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "98fbceab46be3652b0bfb89465465a2586906bd81144d44dc4b6495bcd591b57",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAURs1vyGEz\u002BZwYqC8aklVf2oA7A6AN0AauNRBwx\u002BB5CayEhNpKMOGJwOoKSgoaSgGnXA0HAAtSujUQcMTgeQUnhQE486YPA4gFqVC6kF16gDhqYDSK2MRh1AlAMGsnsOAEEFDRFk8/KJAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

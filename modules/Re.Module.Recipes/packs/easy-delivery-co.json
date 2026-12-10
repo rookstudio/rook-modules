@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "easy-delivery-co",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Easy Delivery Co",
   "aliases": [
     "EasyDeliveryCo"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "653930c7d39e9dd1ac1a3045a06a72bf8c5f62ff4931e2c7b46caf847953b0fc",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUScP/liQPCoA\u002BAOEIsrxokptQSf2aMOGDwOIFYDMQ4iRf\u002BoAwaPA0ZzwagDCCUcaibCUQcMfgfQuhEy6oCh7wBqJtJRBwweB5BbkJCDKW4RDU8HDGT3HAAPuVJLZiWvSwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

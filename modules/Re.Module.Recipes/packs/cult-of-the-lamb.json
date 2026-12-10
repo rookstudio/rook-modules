@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cult-of-the-lamb",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Cult of the Lamb",
   "aliases": [
     "COTL"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8eecc5567308751ba9168420344bdc4e4831acbd09947e0cce3e49aebed50947",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUTMZQyGY90LC1Ewshw5GJ95ow4gygGkOogU/aMOGJoOoBSPOmBwOoDWluLCow4YPA6gpGChpOAadcDgdAAhA0i1kOotolEHDLgDRpvlw9MBlCQ6ShLlqAPgDhjI7jkA/xDWO4ZLs70AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

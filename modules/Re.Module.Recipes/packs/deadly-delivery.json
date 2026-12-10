@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "deadly-delivery",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Deadly Delivery",
   "aliases": [
     "DeadlyDelivery"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "121681fb7fc37b0792e12a09d161da7d63e9abdd063d9ea8e301bc28b96307e4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUTcTLeDY/Npy/FiZLXYMCn6Rx1AlAMIWUiqg0YdMPgdQM1ERgiPOmDwOIBWBQ0h/aMOGJoOoGbBNOqAweMAShIdJYly1AFDwwGj1fGoA0ZzAV0cMJDdcwDxdFK0Otul9QAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "re-legend",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Re:Legend",
   "aliases": [
     "ReLegend"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8c7722f49e6baf19f2944dca668d04222435ddd80fae360d6c15db54426c2189",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXUlEQVR42mOQkJD\u002BP5CYAUTEnirCiXk6blKE8Zk96gCiHEBLPOqAoekAShLdqANGHTDqgMHrAFIMoNQByGpHHTA0HEDtBsmoA0YdMOqAoe8AUguqUQcQ5YCB7J4DACmffGgytEIOAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "over-the-hill",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Over the Hill",
   "aliases": [
     "OverTheHill"
@@ -236,6 +236,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a49ebd9c3e44c6b7127a09a4b663c72bce024dc63a97df8c0f09d0634faae010",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUR4JbyE46wXuSgYWQ6bPKnqkeVGHUCUAwhZQIkDRx0wOB1ATQsI4VEHDE4HELKAUjzqgMHpAEoqH0oqp1EHDB4HjNaGow4YbRWPOoCUREVqIqS4RTQyHDCQ3XMATYb8KPYT0goAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

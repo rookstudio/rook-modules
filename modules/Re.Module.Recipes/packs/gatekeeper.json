@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "gatekeeper",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Gatekeeper",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "5270dd91295eca0822d6f0d622035e8e5107135afc49aef5cf078508db8c6ec0",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUSsOtEEx/9i7GiKke0adQDcAbS2FBcedcDgcQBywkDH1Ex06HjUAYPHAfg0kGIgMeoJ5oJRBwyIA0Zrw1EHkFuQEIMprg1HHUAXB5BbkBDjYIpzwagDRh0wMhwwkN1zAJ\u002B5L7uQ1diZAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

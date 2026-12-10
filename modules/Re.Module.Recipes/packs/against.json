@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "against",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "AGAINST",
   "aliases": null,
   "upstream": {
@@ -90,6 +90,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "fb1283b5ff9edd30c07b075653237d10017d12863423d3428ad30d3d2004f2a9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUTEqvjA8Z4JZ1Awshw5GJ95ow4gywHo8qSqH3XA4HQAJQZSon7UAYPTAaRaSImDRh0wOB1A68po1AFD3wGjRfGoA0ZzwfB0ALkdC0rVjzoA7oCB7J4DAJDTaIgrcnPTAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

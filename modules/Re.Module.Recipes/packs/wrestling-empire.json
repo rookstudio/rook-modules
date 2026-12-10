@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "wrestling-empire",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Wrestling Empire",
   "aliases": [
     "WrestlingEmpire"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "086278ab0477403e2a4ac475168e0f1cc787723815114241cdb7785780abe659",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUSsf5k7IHjUAXAHvN/1DI7RFSHLYZMnVT2y3KgDBo8D8BlAqQPw6R91wOBxACkWUIpJzgWjDqCLAygpeCgpmEYdMHgcQKuChia5YNQBNHHAaKt41AGjteGAO2Agu\u002BcAcl7BUkgLtJcAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

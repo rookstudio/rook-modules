@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "dusk",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "DUSK",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "79a67c92d16ec20a391b78be878e8c870a328e9f072539121b16858461dcdffe",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUTsvv4Bjr\u002Bt2I4XI6vFhknRP\u002BoAuAMIaaIVHnXA4HEAoYRFzURKMBeMOmDAHUDIQFIdQHFJOOoAujiAlMKD0kRKcUk46gC6O4DaiXDUAaMOGHXAqANGHYDVAQPZPQcA7FGJpxPpZVYAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

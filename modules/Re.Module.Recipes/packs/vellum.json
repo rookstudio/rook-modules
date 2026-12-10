@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "vellum",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Vellum",
   "aliases": null,
   "upstream": {
@@ -232,6 +232,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6fa2c39ecb8ecc65e34327d4ce1c62e8e7593f6a5e994222c1b198e8e2bce6ec",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUTkvooeEDzqALgDPqgHDQgedcDQdAChhDXqgKHpAHwGUFrY4DNv1AGjDhh1wOBxAD4LKS2I8MmPOmBoOoBUPOqAoeEAUiyktEFCckk4MhwwkN1zAKq1klSog3XQAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

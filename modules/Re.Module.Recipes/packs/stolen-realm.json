@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "stolen-realm",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Stolen Realm",
   "aliases": [
     "StolenRealm"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "69d04793374721e64161a495f6bf1ef830ca2b31eca14be4ab13acc8786e572e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXElEQVR42mOQkJD\u002BP5CYAUTcvvgfJ35d4YiC8aklVf2oA7A6gFQLKXHQqAOGhgOojUcdMPQcMJoLRp4D6IlHHTDqgFEHDA0HjDbLR4YDqFn5kOLAUQfAHTCQ3XMAGI2Rz9d1J9sAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

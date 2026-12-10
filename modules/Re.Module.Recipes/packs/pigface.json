@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "pigface",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "PIGFACE",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "dab196d12ca25c37170de9604850e3549ecbcd0321318b6d3f8f9f2de938dc10",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUTYt7gNCB51AFEOkL2zmyI86oCh4QBSDCDVQnxqRx0wNBxASqIiNdGOOmBwOoBSC0jRP\u002BqAwemA0ZJwZDoAnwZKG574zBt1wNBwALXxqAOwOmAgu\u002BcA0OMKeN2W1iIAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

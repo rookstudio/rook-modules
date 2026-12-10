@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cat-mail-co",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Cat Mail Co.",
   "aliases": [
     "CatMailCo"
@@ -302,6 +302,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2fcecabc775eb174566710b4cb82528d11f0ca66598d8f3133ef7e90913156c2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUTYVLfA8bJTF/BiZLXYMCn6Rx1AlAMosYCQeaMOGHXAqAMGpwNItZCSgmvUAUPDAbTEow4YPA6gpOChpGAadcDgccBoSTjqAEo6IpR0VEYdAHfAQHbPAU0jLtFztM6xAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "angry-birds-vr-isle-of-pigs",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Angry Birds VR: Isle of Pigs",
   "aliases": [
     "AngryBirdsVrIsleOfPigs"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "95adf101ed5cd2900402677c8bfb19a351316987df13ce3d9bcb81a0b42b495d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYUlEQVR42mOQkJD\u002BP5CYAUQwbTwOx7M0F6FgZDls8qSqR5YbdQDcAfgMoNQB\u002BPSPOmDUAaMOGDwOIKUgIhVTvSQcdcCoA0YdMOAOGG2SjTpgNBcMfwfQE486AO6AgeyeAwDY9zeECWRYhgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

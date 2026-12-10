@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "patapon-1-2-replay",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "PATAPON 1\u002B2 REPLAY",
   "aliases": [
     "Patapon12Replay"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "78065d178b880bd58c2d3fe1f7813f70eb46e9c5e1031f1f9f23541605e67025",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXUlEQVR42mOQkJD\u002BP5CYAUSI87MQjSeGL8SLSTFr1AFYHUDIAkrxqAMGvwPoiUcdMHgcQOuEhwuPOmBoOIDSymjUAUPfAaO5YGQ4YLRFNOoAanY8Rh1AlgMGsnsOAM3t4BZYuK8aAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "papers-please",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Papers, Please",
   "aliases": [
     "PapersPlease"
@@ -304,6 +304,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "e676809eb39e62767fc9fd5190430b9cbc6f9f6800eb3cc6517f1fe82179bc37",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUT4TDTFiUO6d6NgfGpJVT/qALgD8GmgtgOQ5UYdMDgdQIoBlKofdcDgcQChhEWJAyguCUcdQBcHjOaCUQeMOmDUAZQUPJQUTKMOGJoOGO2a0cQBA9k9BwA3e9qVHyV4jgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

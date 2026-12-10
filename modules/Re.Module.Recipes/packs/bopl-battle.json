@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "bopl-battle",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Bopl Battle",
   "aliases": [
     "BoplBattle"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "d76b86d6d9bcaec6554b9fd568af9b1336f7658e0aef2745c31af33e13e8aabc",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAc0lEQVR42mOQkJD\u002BP5CYAUTE8doRjX\u002B4W\u002BPFpJg16gC4AwgZSis86oCh6QBKE\u002BmoAwanA0gxkFQHUFwSjjqALg4gJdGRmkgpzgWjDhh0DiAVjzpgaDiA3MqEHEywJBx1wIA4gJSChNLKiGAuGJkOGMjuOQBPWjCz8J5XZAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "airframe-ultra",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Airframe Ultra",
   "aliases": [
     "AirframeUltra"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4b9bda9e9a1815a1993d5e97468566c38650815ee8ca24f311cbb73e02b10723",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAURwt4fgxrZuqBifWhLVjzoA4QB0TXTCow4YRA4glLDwJTJSEynJuWDUAXRxACmJh1IHUpwLRh1AdwdQmghHHTA0HEBKg4JSBxAsCUcdMOAOGG2Wj/YLRpvlA\u002BGAgeyeAwCggZBXqzBCwQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

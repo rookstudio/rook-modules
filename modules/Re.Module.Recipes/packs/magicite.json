@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "magicite",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Magicite",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "849a4a49149953210db5695d06708219fa6a76e538128b1e7924f6183bcff9b1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mOQkJD\u002BP5CYAUS09QrBsdSbPSgYWQ6bPKnqkeVGHQB3AD4DqI2R7Rp1wOBxALEayMH4zB51wOB0AKUWkuKgUQcMTgeM5oKR6QBKGhiUqB91wOBxACUWUOLAUQcMTgdQ0wJCeNQBcAcMZPccAPm9SGj4\u002BfNCAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

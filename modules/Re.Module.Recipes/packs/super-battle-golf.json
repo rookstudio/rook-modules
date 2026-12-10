@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "super-battle-golf",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Super Battle Golf",
   "aliases": [
     "SuperBattleGolf"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c66138c781a5156b4b6feaba692f5ce24019d39ee8b0bcd519ceb5219b7e0cca",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUR4BPvAcZe7DApGlsMmT6p6ZLlRB2B1ACFMqgPw4VEHDB4HEDKUFAtIMWvUAYPHAaQYSKoDKM4Fow4YdA4gFY86YGg4gNzKhBxMsCQcdcCAOGC0RTTqgNHacMAdMJDdcwCmBFTqUSuEtwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

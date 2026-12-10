@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "void-crew",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Void Crew",
   "aliases": [
     "VoidCrew"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "771c83d5101f1debf2f1266d6e59ddfecb1dc5241cad7ad25651a7d590373ad7",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUR4HgmG428zNfFiZLXYMCn6Rx0AdwApFpLqQHxqRx0w6oBRBwxNB5CKRx0wNBxASeVCSeU16oDB6QBaF0SjDhicDqBVo5OQ/lEHDB4HUFrhkItHHQB3wEB2zwGkGpXcWQPEsAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

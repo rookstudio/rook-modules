@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "nine-sols",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Nine Sols",
   "aliases": [
     "NineSols"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3846eb148522e89cc938a526df539512352f31742d761c987daed0bd87e75c95",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYElEQVR42mOQkJD\u002BP5CYAUTIs3ANCB51AFYHzBRLoykedcDgdACxGohxICnqRx0wNBxASzzqgMHpAEKJiFAFQ0qiHHXA4HTAaC4YmQ6gpLKhpLIadcCoA0YdAHfAQHbPAe9D12PfQrlrAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

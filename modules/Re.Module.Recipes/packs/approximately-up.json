@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "approximately-up",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Approximately Up",
   "aliases": [
     "ApproximatelyUp"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "303e95d3e96c9b97f8c1358d97447818bf02d391594f9609172896eefd1be4b8",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mOQkJD\u002BP5CYAUR01v\u002BG40356SgYWY4cjM\u002B8UQfAHYCuCJ8D8KklVf2oA4aGA2iJRx0weBxASSKjJJGOOmDwOICUhEOpAyjOBaMOoIkDRnPBqANoZQEh/aMOGDwOoKSjQUlHZtQBcAcMZPccAI8hNce1pxZaAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

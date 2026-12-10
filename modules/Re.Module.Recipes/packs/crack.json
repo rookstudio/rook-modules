@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crack",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "CRACK",
   "aliases": null,
   "upstream": {
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f22101a77012397a9cf23659f761cea74337f68c897828738b7792cde69198a1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUT8FZOA48oPXCgYWY4cjM\u002B8UQdgdQA98agDBo8DSEl06ImK1ESLrHbUAYPHAaRYQCkmuSQcdQBdHECuAeQkUoK5YNQBA\u002BKA0Vww6gBaVTajDhiaDqB1g2TUAVgdMJDdcwAHILn58TKvmwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ultimate-chicken-horse",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Ultimate Chicken Horse",
   "aliases": [
     "UltimateChickenHorse"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "bb2f4425836a452208a0bfdb886cebb2e498180fb58ef62e980e316ea309ca2e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUTI6/0dEDzqAKwOmOPTRFM86oDB6QBcCmiBke0adcDQcAA1E92oAwavA/BZSM1ER1ZJOOoAujtgtEU0Mh1ASkFCaSIkWBKOOmBAHEBK5UOJhVRpFQ9PBwxk9xwAhUrT9XDOaKkAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

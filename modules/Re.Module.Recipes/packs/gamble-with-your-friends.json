@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "gamble-with-your-friends",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Gamble With Your Friends",
   "aliases": [
     "GambleWithYourFriends"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "738decc5e324400ec3d9b2bd3872d9bc9b79c9bce9c4bc5b8cb62e7a9bd8f8d7",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mOQkJD\u002BP5CYAURk/nkMxxVzf\u002BLFyGqxYVL0jzoA7gBaWUBI/6gDBqcDSDWQEgePOmDwOIBSS8jFow4YGg4gVPBQUjCNOmDwOICaBQ/Na8NRB9DcAbRulI46YHA6gFoNDFIT8agD4A4YyO45AHrA1IqJKRAMAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "slipstream-rogue-space",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Slipstream: Rogue Space",
   "aliases": [
     "SlipstreamRogueSpace"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ab5256fb7b0d62bd23f9f018bfde2aafa1db0c74dfecab9d7ca9075ff0abc741",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUQ0FDHixGtKfCnC\u002BMwedQBWBxAygFQL8cmPOmBwOoAUAyhVP\u002BqAweMAahUspBZcow4YnA6gdWU06oDB6YDRknDUAYQMpRUedcDQdAClldWoA7A6YCC75wBAXipJQnLSNQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

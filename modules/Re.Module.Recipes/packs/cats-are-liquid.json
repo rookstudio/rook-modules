@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cats-are-liquid",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Cats are Liquid - A Better Place",
   "aliases": [
     "CatsAreLiquidABP"
@@ -106,6 +106,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "831c8cf6271ce7352d0ec242118e2dc9198ba67f52e46dc96d3c9e054f65f9be",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdElEQVR42mOQkJD\u002BP5CYAUR8Mt8Gx4/OSqFgZDlyMD7zRh1AlAOojUcdMDgdgC/RUdNCdPNGHTB4HEBKQUKpAwjmglEHDLgDSElEpCY6qtSGow6giQOo2QAhpYEy6oDB44DRVvGoA2jdEMWFRx0Ad8BAds8BPVqLe8sdepYAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crime-simulator",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Crime Simulator",
   "aliases": [
     "CrimeSimulator"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "666e4f39bdf5064387df58e041b44b039ae3cacbbd5d965f2e2447f405846c4c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUQkqd/AiUNydFEwPrWkqh91ANwB\u002BDRQ2wHIcqMOGDwOIMVAUjHVc8GoA2juAEoMJFX/qAMGjwNIKYgoTYQUl4SjDqCJAyipfCipnEYdMOqAUQcMDQeMVsd0ccBAds8Bi69A8SKyn7oAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

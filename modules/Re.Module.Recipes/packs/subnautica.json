@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "subnautica",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Subnautica",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "42253ca132ec039798ad20bf578de1afb8c78d8c4641070c8ae2234210cd3011",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAURsfbIFjp269VEwshw2eVLVI8uNOgCrA0gxgFL1ow4YPA6gJFFRon7UAYPTAYQSGaV41AGD3wGjuWBkOmC0Nhx1ACWJjpJEOeqAwemA0aJ4QBwwkN1zAFiM0h4oLLG2AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

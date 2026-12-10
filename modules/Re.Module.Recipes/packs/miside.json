@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "miside",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "MiSide",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "195ee9853751b135752fb068c621cf6349a1bc1ecae831eeef18c67c2f9c6189",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUTY/2gkGmeob8aLSTFr1AFYHUCpBaToH3XA4HEAIU3UdAAyHnXA4HEAPgNIKViIcRDJuWDUAXRxALUqF1IT5agDhqYDSC2oRh0w9B1ASzzqgKHhgNGSkC4OGMjuOQDy3T7QpIpipwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

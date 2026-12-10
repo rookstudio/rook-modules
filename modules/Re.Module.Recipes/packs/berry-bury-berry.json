@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "berry-bury-berry",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Berry Bury Berry",
   "aliases": [
     "BerryBuryBerry"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "53c4b1de14dbc27970cd452053a83b80bc18f204011dfe6eb672df5a76d81dad",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUQkF1jixIxa/hRhfGaPOgDuAGI1EOMgUvSPOmBwOoCeeNQBg8cBhBIONRMhySXhqAPo7gBqFjSE9I86YHA6YLRJNuoAWldAow4YnA4YbRENuAMGsnsOANhRicvsPVuBAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

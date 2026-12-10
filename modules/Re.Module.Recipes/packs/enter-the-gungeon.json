@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "enter-the-gungeon",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Enter the Gungeon",
   "aliases": [
     "ETG"
@@ -101,6 +101,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a1e99d5ec86bf200e07f1b83639ac1b532c3b21013403de458e285402e1423a1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUTM3NSME395dAIF41NLqvpRB8AdgK6JXnjUAYPHAZQkOkoS5agDhoYDqI1HHTD4HUBqoqIk0Y46YGg4gJqJbtQBg9cBlDQ6KWm0jjpg1AGjDoA7YCC75wAcYfPS\u002BRqyxwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

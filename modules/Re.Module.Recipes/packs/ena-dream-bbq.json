@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ena-dream-bbq",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "ENA: Dream BBQ",
   "aliases": [
     "ENADreamBBQ"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f8903dc9ea151b3b5de16b9ebb4ecf742b753a52a224fb233361597bc3ec78e2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAUSo3CzHie8cUaYI4zN71AFwB\u002BDTQG0HIMuNOmDwOICURIhPLanqRx0wNB0wWhQP/7qA1ERHaqIkWBKOOmBAHEBJwUNJwTTqgMHpgNHacNQBo7lgQBwwkN1zAEcIsLSk4\u002B9jAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

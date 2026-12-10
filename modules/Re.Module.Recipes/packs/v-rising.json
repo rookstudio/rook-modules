@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "v-rising",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "V Rising",
   "aliases": [
     "VRising"
@@ -304,6 +304,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "540a45c7440f1e7a9f5d867ee23375543b96eadd8f185f0528cc5e32f12db29b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAURwTXOH43sTOWmKke0adQDcAbgUUMNB\u002BMwbdcDQcAC18agDhr4DSE10ow4YdcCoA4aGA2hd\u002BODCow4YnA4gpUFBagOErFbxqAPo7oDRXDAgDhjI7jkAAvgY0TvflJcAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

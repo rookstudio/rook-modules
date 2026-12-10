@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "vampire-crawlers",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Vampire Crawlers",
   "aliases": [
     "VampireCrawlers"
@@ -302,6 +302,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "416bf3c4041ad82a794dd14e1e784687c4d34ab93da7db4a2e6fcdc6e4c81d37",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbUlEQVR42mOQkJD\u002BP5CYAUQ8L\u002BgnGi9UOY8Xk2LWqAPgDiDXAHIwsl2jDhicDqAnHnXA4HHAaEk46gBaFz6jDhj8DiCl8KA0kVJcEo46gCYOINcAcjDBXDDqgAFxAL5ERmkipLhVPDIcMJDdcwCUxkUP/pAcfgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "ai-limit",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "AI LIMIT",
   "aliases": [
     "AiLimit"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "35b00fdb9ac1db65c3f1aedeb39e53ac71a5d6314014ee53bed683a82a943fae",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUR0/\u002BHAif86H0fB\u002BNSSqn7UAXAHoGvCh0l1AD486oCh4QBCFlLioFEHDB4HUGoJuXjUAYPHAaMl4agDSNFETTzqgMHjAEoaoZQ0UkcdMDgdMFodD4gDBrJ7DgArQFrnVmULzwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

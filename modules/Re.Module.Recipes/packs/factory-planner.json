@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "factory-planner",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Factory Planner",
   "aliases": [
     "FactoryPlanner"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f2d90270ebf79c24467bea15938398f7e99786b8971ed536a6c5839807a0348a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAURkLImG47ash3gxslpsmBT9ow7A6gBqWkAIjzpgcDqAkIGkOoDiXDDqgAF3wGhRPDIcQG5BQg5GtmvUAYPHAaQkIkoxxblg1AE0d8Boi2jUAaPV8YA4YCC75wAnsLfooOtf8AAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

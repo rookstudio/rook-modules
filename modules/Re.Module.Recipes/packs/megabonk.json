@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "megabonk",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Megabonk",
   "aliases": null,
   "upstream": {
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "83ee0229492e98d711a448674917a2a5f7ed1183813ba9c85751c44e7b6d3ad4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAX0lEQVR42mOQkJD\u002BP5CYAURstufAiZVn\u002B1GE8Zk96gCyHIBPLanqRx0wNBxASzzqgKHhgNGScGQ4gFoGkurgUQcMTQdQE486YPA4YLQkHHUAPg3UdgDBXDAyHTCQ3XMAPmGximwJt6UAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

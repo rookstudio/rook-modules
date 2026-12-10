@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "screw-drivers",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Screw Drivers",
   "aliases": [
     "ScrewDrivers"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f0e8c0e8b3d48d62ec34646fb65b52573f38c0d6243f4d75fade9deb8febc6a1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUSo3nsLx7kc61Ewshw2eVLVI8uNOgDuAEospMRBow4YGg6gNh51wOB0ACkFESUWUqUkHHXAqANGHUATB4yWhKMOGM0Fow4gxUJSG6FUzwXD0wED2T0HAA1B8ARkQB7TAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

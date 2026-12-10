@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "tunguska-the-visitation",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Tunguska: The Visitation",
   "aliases": [
     "TunguskaTheVisitation"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "01009583bab40fa9b940bb76626513d1e282465f2cf90ee845879793cc7e06e4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaElEQVR42mOQkJD\u002BP5CYAUQ4Fx3Cia9bSVGE8Zk96gC4A0gxgFQL8akddcDgdACtE\u002BGoAwanA/AVFpQmQopLwlEH0MUBo7lg1AHUSlSkJtpRBwweB4yWhKMOwGcBtRPhqAOwOmAgu\u002BcAQwG/yZuCoB8AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cities-skylines-ii",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Cities: Skylines II",
   "aliases": [
     "CitiesSkylines2"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "fab216cc33c6778b23c3552fa8ea3437f64b80511341b26fbd208eb826f2ac63",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAUSc4dsEx/tyP9MUI9s16gC4A4jVQIwDSVE/6oDB6QBSLaTEQaMOGDwOoCSRUZJIRx0weBxAiYWUOGjUAUPDAbTEow4YPA6gpGChpOAadcCoA0YdAHfAQHbPAeXJ50sTLb5pAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

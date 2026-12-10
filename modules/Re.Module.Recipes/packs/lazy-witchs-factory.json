@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lazy-witchs-factory",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Lazy Witch\u0027s Factory",
   "aliases": [
     "LazyWitchsFactory"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "920277f9f2267069c40fdb970a67c8833253527532f7e183a6f16eca25038097",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaUlEQVR42mOQkJD\u002BP5CYAUSUb/QkGqvoXMGLSTFr1AGjDhh1AFYHELKAUjzqgMHvAEKJjtRESnEuGHUA3R1AaUFD81ww6gCaOIAUC0l1ID61ow4YdcCoAwanA0i1kBIHjToA7oCB7J4DAEuWnq9AATRiAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

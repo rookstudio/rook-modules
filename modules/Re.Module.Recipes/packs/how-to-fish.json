@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "how-to-fish",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "How to Fish",
   "aliases": [
     "HowToFish"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7dc482ab23ada27066b2326a7e3c017b2eff92ea50ea07381eb7be288a235244",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYUlEQVR42mOQkJD\u002BP5CYAURM\u002BdsCx8\u002Be5ePFyGqxYVL0jzqALAdQikcdMPQdMJoLRh0wmguGpwNobSkuPOqAweOA0ZJw1AGkGEiqA/CpHXXA4HEArRIZIf2jDoA7YCC75wD2y8Y63zmhPQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

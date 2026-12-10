@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "superhot-vr",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "SUPERHOT VR",
   "aliases": [
     "SuperhotVr"
@@ -236,6 +236,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b8645a51810bec87364b324ec9714bbe3229ebd1fb79858ebc6c729035ea8fb5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAUTkpjyH4ynPy1Awshw5GJ95ow6AO4AUC9ENJNXByGpHHTA4HUDIQFIdgE/tqAMGpwNGc8HIdAAllQslldeoAwaPA6jZAKF5Lhh1AM0dMFobjkwH0KqyIaR/1AFwBwxk9xwA8OqIazOCNh4AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

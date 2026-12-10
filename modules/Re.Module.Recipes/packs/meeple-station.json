@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "meeple-station",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Meeple Station",
   "aliases": [
     "MeepleStation"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "e97f4727bbd8600f1923df026a82e1f3799b29f1e1950812e0c5dab8e33f8956",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUQYzm2B4zPT99EUI9s16gCsDkDH1LQQHY86YHA6gBQDiMEU54JRBwy4A0h1EM1LwlEH0MQBpFhIqgPxqR11wNBwALUT4agDhp4DqF0ZjTpg1AGjDsDqgIHsngMA3OheWc/hgn8AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

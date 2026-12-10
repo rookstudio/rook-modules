@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "grilluminati",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Grilluminati",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b1d6fd4ba56d85ef63275d3c399dbaccda6140a1ed656aa29c8e60da5ccd8e92",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAc0lEQVR42mOQkJD\u002BP5CYAUTMcn\u002BBE8\u002BJ2E4Rxmf2qAPgDiBWAzEOIkX/qAMGjwMIaaKmA0jOBaMOoIsD8BlASSIjZN6oAwanA6hZ0BDCow4YGg6gtCAadcDQcAC5BQk5DiBYG446YEAcMNoqHnAHDGT3HAAyUzADVuEpcgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

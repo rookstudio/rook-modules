@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "tiny-rogues",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Tiny Rogues",
   "aliases": [
     "TinyRogues"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b5c09ae89c761ccce249dfb9031624c33bf7f302671470dc67574d35ffd979e2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdUlEQVR42mOQkJD\u002BP5CYAURodirAMd9CM5piZLtGHYDVAfTEow4YPA7AlUhogZHtGnXA4HEAvoIInwGEChpC5o06YGg4gJAFlDhw1AGDxwGUWEiJg0YdMDgdQM1ERpPacNQBNHEAKZURpYmQ4tpweDpgILvnAG2zHb48tobRAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

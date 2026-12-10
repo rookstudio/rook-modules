@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "grime",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "GRIME",
   "aliases": null,
   "upstream": {
@@ -175,6 +175,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2e5bad1c4af65c3596710b6749adca48dbed9b9f6a907fdea70bb5ab082972cc",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUQs7DsEx/tOZdEUI9s16gC4A3ApwOYgdHlS1SPLjTpgaDiA2njUAYPfAaQUJMQkQnx41AGD0wGUGEiMg0cdMPgdQGqioyRRjjpgcDpgtDYcmQ6gpJFJifpRB8AdMJDdcwArxvXfIgv8vQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

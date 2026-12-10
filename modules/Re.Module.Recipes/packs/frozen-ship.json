@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "frozen-ship",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Frozen Ship",
   "aliases": [
     "FrozenShip"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "f60aa4f369cb0e2670feb23a5feac5a5fa4509b56c875e6a7b3b703e90b26fcb",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUTUftKE4zsLp6NgZDlyMD7zRh2A1QGkGkiJg0cdMHgcgM8AQhaS6iBkuVEHDB4HUFrYkItHHTA4HUBpQUOK/lEHDB4HjJaEow6gVgOD1EQ56oDB44DRntGAO2Agu\u002BcAJPdxa\u002B0g2OkAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

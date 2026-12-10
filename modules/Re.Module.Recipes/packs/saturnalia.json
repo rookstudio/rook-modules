@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "saturnalia",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Saturnalia",
   "aliases": null,
   "upstream": {
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ec3065af4bc1925cfa2b27a49dade368cd66aacdd187fcd803d0124e30d9acb2",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUS8lzozIHjUAQgH/P2CwLS2GMmuUQcMEQcgyxHjQELqRx0wOB2AzwBqY4Il4agDBsQBRGqgtOBBx6MOGHXAqAMGkQNGW8WjDhhtFQ\u002B0Awayew4AzgPQ9K0QaRsAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

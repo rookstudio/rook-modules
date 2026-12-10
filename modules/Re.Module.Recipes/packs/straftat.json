@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "straftat",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "STRAFTAT",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b0f60a23da06c6beb57e3ba6456bd1c901956124c0947e967c3301f5b8afdf32",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXklEQVR42mOQkJD\u002BP5CYAUSkpaQMCB51AFkOaIjOxItHHTA0HUCKgaQ6AJ/aUQcMTgcQMoDURIpPftQBQ8MB1C6IRh0wOB1AKwsI6R91wKgDRh0w6oBRB8AdMJDdcwAtvmmVyfFvagAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

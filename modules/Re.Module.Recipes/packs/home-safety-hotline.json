@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "home-safety-hotline",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Home Safety Hotline",
   "aliases": [
     "HomeSafetyHotline"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "413a131db16632a4c72057a0114f80b99573460fb25f5d37f08cd351a1a45f1d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdUlEQVR42mOQkJD\u002BP5CYAUR8aX\u002BCE9ts20ERxmf2qAPgDiDXAGIwPrNHHTB4HEBKoqPEQnT9ow4YPA4gxUJSHUj1XDDqAJo4gFoFC6kF16gDBo8DRnPBqANISXSkJlKqt4pHHUATB1Da\u002BSAXjzoA7oCB7J4DAAjNFtz6QY/bAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

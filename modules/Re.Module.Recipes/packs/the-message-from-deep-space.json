@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-message-from-deep-space",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "The Message from Deep Space",
   "aliases": [
     "TheMessageFromDeepSpace"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "97105035198f1fb29e9452e9cbe49fd7c36bc3b060505d4b03ba3909983db3ae",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUTsfXsIjj81PkbByHLkYHzmjToAqwNIMYBS9aMOGJwOGM0FI9MB1LSQFAeNOmBoOAA9EZGKRx0w9BxA64Jo1AGD3wGjuWBkOoDWFRBFreKR4YCB7J4DAFZkhykq1WwrAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

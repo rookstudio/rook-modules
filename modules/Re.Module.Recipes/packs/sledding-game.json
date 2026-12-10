@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "sledding-game",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Sledding Game",
   "aliases": [
     "SleddingGame"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "28cc0e976ed476f81ac231f1f46c6954a87b8b90bb740ece18f11737ca2fee73",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAURUbpeD4zvMR/BiZLXYMCn6Rx2A1QHUtIAQHnXAqANGHTA0HEBpQTTqgKHhAHITETkY2a5RBwweB5BS0FCKKW4RjTqAJg6gVuVCauU16oDB4wBKKh9KKqdRB8AdMJDdcwAJ6ylMtQshoQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

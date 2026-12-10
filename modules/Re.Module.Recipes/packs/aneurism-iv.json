@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "aneurism-iv",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "ANEURISM IV",
   "aliases": [
     "ANEURISMIV"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1ff2a2c1093c29a80ad3cad17f9c48dd4ca9b26c4cd6568f1ec4f83b773ed50d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaElEQVR42mOQkJD\u002BP5CYAURc5Q6D4/szC1Awshw2eVLVI8uNOoAsB5CKRx0w9BxAigGUqh91wOBxAKHChVZ41AGD0wGkJjJKEumoAwaPA0ZbRKMOoLTRQS4edcDgdMBoq3hAHDCQ3XMAf\u002B1oJEjTTbUAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

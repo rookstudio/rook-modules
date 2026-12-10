@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "inscryption",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Inscryption",
   "aliases": null,
   "upstream": {
@@ -99,6 +99,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "b91e54ad4c3efadc5c07e61a543f9951993028441d58b2a1737f6fadd5ce6fd5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUQwPgiB447WTppiZLtGHQB3AK0txYVHHTDqgFEHDE4HIBcUtMCjDhj8DsBXeRBTWZGiftQBg8cB\u002BDRQ2wEkt4hGHUAXB5DbqCRU0NCkNhx1wKgDhqcDBrJ7DgCNUVJyHGNevAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

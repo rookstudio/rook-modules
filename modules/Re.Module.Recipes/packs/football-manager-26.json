@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "football-manager-26",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Football Manager 26",
   "aliases": [
     "FootballManager26"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "452baa891da83a6b3fdd151561d2f521e0c19515bec4c6691e05ca2fa00f4a7d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mOQkJD\u002BP5CYAUTkc/gOCB51ANwBcfkP4ZiQJmS12DAp\u002BkcdMDgdQE0LCOFRBwxNB1ATjzpg8DgAXyKitMLBZ96oAwaPA0gpeEgtqCjOBaMOoLsDaN0QHXXA4HQAKQURpYmQ4pJweDpgILvnAFsEcq2oSPvfAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "word-play",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Word Play",
   "aliases": [
     "WordPlay"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "052c976b816249094296547e6503a25f5760ba7b6e803bdb1ed503a2dcfd87a3",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUQYHfwPx3WlbDTFyHaNOgDuAHINwIZJMWvUAYPTAYQMJNUB\u002BORHHTA4HTCaC0amA0gxgFIHUFwbjjqA5g6gJx51wOB0AKmJjpLKadQBg8cBlBQ8lBRMow6AO2Agu\u002BcATH1Jui/xaGIAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

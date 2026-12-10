@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "betrayal-beach",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Betrayal Beach",
   "aliases": [
     "BetrayalBeach"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "208a31614b23a8c5b0d7d7fa221d7e673cc2e2d5b31a19cc8ebcb7e08870e84d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXklEQVR42mOQkJD\u002BP5CYAUTE/o2F42s//FEwshw5GJ95ow4gywHo8qSqH3XA0HfAaC4Y/g6gJx51wOB0wGguGHXAaG04Mh1ASqIj1QH49I86YPA4YLQkHHAHDGT3HACHXp43qE/5DgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

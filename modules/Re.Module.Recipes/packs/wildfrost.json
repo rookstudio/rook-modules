@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "wildfrost",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Wildfrost",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ca809e857d9ffb295c288426f0488cfb04b86ed49c4ca90e0fce1770c1f944ea",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUSI\u002BsrDMWPDdhSMLIdNnlT1yHKjDiDKAdTGow4Yeg5AT1Sk4lEHDA0HUFKwUKJ\u002B1AGDxwGUJjRy8agDBqcDRmvDUQeMOmBkOoDWllJUG44MBwxk9xwAc8BskCh4iDkAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

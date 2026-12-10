@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lycans",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Lycans",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "66790fa912820d07beb98e93d67fce565d747b18bd9b998e2242c251ef1e840d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUQIi1jjxFy9xynC\u002BMwedQBWB1BqISkOGnXA4HEAKYmI1ESHT\u002B2oAwaPA0ZzwagDSKmM8KklVf2oA4amA0abZMPTAaRUJpQmQoK14agDBtwB9MSjDoA7YCC75wAJpKpeIVUsagAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

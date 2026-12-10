@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "shadows-of-doubt",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Shadows of Doubt",
   "aliases": [
     "ShadowsofDoubt"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1f13447eb488663bc43b59ac8e41b2237d210771c25a826c684d00b58d5d53e4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAURI877HibPPsqBgfGpJVT/qAKwOQDeA2njUAUPPAYQSHSWJctQBg8cBtE54uPCoAwaPAyhNaOTiUQcMHgdQs\u002BAhpWAadcDgccBoq3jUAZRYQIkDRx0Ad8BAds8BxpArIxFxitgAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

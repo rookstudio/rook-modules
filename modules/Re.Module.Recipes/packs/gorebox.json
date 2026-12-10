@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "gorebox",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "GoreBox",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "161e370b44ad11642a6a6b930b24df42c59ba94f50684af6ad9048cb449fb16a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAUQYCyThxEsPSlOE8Zk96oBRB4w6AO4ASi0hF486YPA4gJqJjpREOeqAweMAfAUHtQsigrlg1AGDzgGkOogU/aMOGDwOwGcBpQ6guCQcdQBdHECuAcQkUqqXhMPTAQPZPQcA1v9Vmb2zBiYAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

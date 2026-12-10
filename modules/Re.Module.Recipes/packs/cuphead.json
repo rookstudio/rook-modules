@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "cuphead",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Cuphead",
   "aliases": null,
   "upstream": {
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a2f82626f7c0f721ffce788d23af9beda99a230caa8b06e44b3b50491563e70b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAURk7v\u002BDE/NsqqEI4zN71AFEOYCWeNQBg9MBpCQiYjA\u002B80YdMHgcQEpBQmrBg0/tqAMGjwNGa8NRB1DLQFIdPOqAwekASi0gRf\u002BoAwaPA2hlASH9ow6AO2Agu\u002BcAqs8j69JsVtkAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

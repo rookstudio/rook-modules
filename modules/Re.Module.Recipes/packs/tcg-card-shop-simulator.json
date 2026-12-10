@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "tcg-card-shop-simulator",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "TCG Card Shop Simulator",
   "aliases": [
     "TCGCardShopSimulator"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "a7481c8008e0cbc2f354ace909d40cc295b23e8e6ba760ce2d5dabd70f8ea2ad",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAURotUQRjXcsbcaLSTFr1AFwB5BiIKkOwKd21AGD0wGEDCA1keKTH3XA4HEAuQaQkwgJloSjDhgQB1CrciG18hp1wOBxwGiLaNQBoyXhqAMoaYBQ0kAZdQDcAQPZPQcALhwZPMQzRKAAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

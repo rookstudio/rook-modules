@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "unfair-flips",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Unfair Flips",
   "aliases": [
     "UnfairFlips"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3232dc84ffabc06774842bc10d9e1746df1027b349a0cb3142dcd358f2cb60f7",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAURUP0iH4zJLH7wYWS02TIr\u002BUQfAHUBIEzUdgIxHHTA4HUDNREZI/6gDBqcDSDWQEgePOmDwOIBaBQupHhh1wNB0AKmJbtQBQ8MBpCQiUhMd1UvCUQfQ3QGjzXK6OGAgu\u002BcAx1jLt31kzRAAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

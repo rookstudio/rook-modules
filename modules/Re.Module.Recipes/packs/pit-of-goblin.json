@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "pit-of-goblin",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Pit of Goblin",
   "aliases": [
     "PitOfGoblin"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3a3e74a6c5f63f331606037491d48194ec09bc3a4a88929476c3a097c0c8485a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUQs\u002BVINx9\u002BmO\u002BLFyGqxYVL0jzoA7gBCmmiFRx0wNB1AaSIcdcDgdwA1CxpC\u002BkcdMDQdQCkedcDgdAApiY7URIpP7agDRh0w6oDB6QBCBpBaGVHcMxoZDhjI7jkAg\u002Bjy9xcbCToAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

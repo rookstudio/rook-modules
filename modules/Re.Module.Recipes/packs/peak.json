@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "peak",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "PEAK",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4d1e06c23c32795551d3666f8de359f466b0fc64a89aa10d6193a27bafd63523",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYElEQVR42u3XMQ4AEAyFYceQGCzuyMklJmI3aBppI//wTMU3voYY07RM2EcuzSQAjoDax9MA8Am4vXADlMwD8AmQfqgBAfAJkD6oAQPwA5CUCC1Q3YgAAAAA4E\u002BA5Xq\u002BAOC3nYiMc\u002BBFAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

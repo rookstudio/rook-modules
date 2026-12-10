@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "holdfast-nations-at-war",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Holdfast: Nations At War",
   "aliases": [
     "HoldfastNationsAtWar"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "2d28c5128685e138fd60f31114d48a242e2633b07ddc3511e446585bf5f87d25",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYUlEQVR42mOQkJD\u002BP5CYAUQ8MoqG47qGCppiZLtGHQB3ALkGYMOkmDXqgMHjAEKG0gqPOmBoOoDSRDrqgFEHjDpgcDpgtDYcdQA\u002BAyitcChuFY86YMAdMNo1o4sDBrJ7DgBkizZ4ZVNlIQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

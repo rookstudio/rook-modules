@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "brutalistick-vr",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "BRUTALISTICK VR",
   "aliases": [
     "BrutalistickVr"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "1dbe2fa44d69fc3eab0807f0bba1eed325387ce33e921a3bfe10fabd7bd694f8",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcUlEQVR42mOQkJD\u002BP5CYAUSs/hyGE0txlKJgfGpJVT/qALgD8GmgtgOQ5UYdMHgcQIqBpGKq54JRB9DdAbTEow4YPA6gpKChpKAadcDgcQC5lQkxDsAnP\u002BqAweOA0RbRqAOo2QAhJZGOOgDugIHsngMAb0/oNVeA9PMAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "keywe",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "KeyWe",
   "aliases": null,
   "upstream": {
@@ -92,6 +92,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "141da97f4dedca03c9c425bc4087fd7e8f5e88c9ed1d8434909606a9335957d9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAUT8rjuFE9co\u002B6BgfGpJVT/qAKIcQEs86oDB4wBSEhmlGNmuUQcMHgeQawA2TPNcMOoAmjgAnwHUroxIzgWjDqC7AyhJVKQm2lEHjDpg1AGDxwGjteGAO2Agu\u002BcAVfKm92ihSJgAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

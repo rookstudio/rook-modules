@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "bombanana",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "BOMBANANA!",
   "aliases": null,
   "upstream": {
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "d7b54c63112847280ea93bc14d1c99f06cb982c02bfb799a15325b9cbbb614dc",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUREhrXAsfhVE7wYWS02TIr\u002BUQcQ5QBKLCBk3qgDBo8DaJXICOkfdcDgccBoLhh1ACUGUqJ\u002B1AFDwwHUbpCMOmBwOoCQodSsjAiWhKMOGHAHkJKIyMGjDsDqgIHsngMAzdQyGbQgguUAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

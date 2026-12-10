@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "atrio-the-dark-wild",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Atrio: The Dark Wild",
   "aliases": [
     "AtrioTheDarkWild"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "cfeffe029f57d541f1f35639f390e7d836dc58aff255df473971e804b9cb27cb",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYElEQVR42mOQkJD\u002BP5CYAURsF3pPNM5IEMCLSTFr1AFYHUCpBaToH3XA4HQAPfGoAwanA0ZzwagDRnPByHQAuQ0KcjCyXaMOGJwOoHVBNOqAoecASjsmow4gygED2T0HABK2CvzgmaIlAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

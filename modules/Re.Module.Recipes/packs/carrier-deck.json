@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "carrier-deck",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Carrier Deck",
   "aliases": [
     "CarrierDeck"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8c06df868451f17a221cfb6a39ae2146356992f0e9d4acd66e80983f0cab0762",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUQIy1/GiR1e36UI4zN71AFYHUCphaQ4aNQBg9MB9MSjDhicDhjNBaMOGK0NRx1AigHEYIpzwagD6OIAWhc\u002BuPCoA4aGA0gtmEhRP\u002BoAuAMGsnsOADtwxo6EKTTPAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

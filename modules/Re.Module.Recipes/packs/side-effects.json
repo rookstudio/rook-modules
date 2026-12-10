@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "side-effects",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "SIDE EFFECTS",
   "aliases": [
     "SideEffects"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "7051ca6da2611aaa6208b6546e03ed481a79d8d3cb9887c743404b82a0825307",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUTw3vkLx5nb76NgZDlyMD7zRh0AdwC6InrhUQcMDQdQOxGOOmBwOmC0JBx1wKgDRh1AqSXk4lEHDE4HEGpEUFL5kJULRh1AFwfQygJC\u002BkcdAHfAQHbPAcQF8aXxMrr7AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

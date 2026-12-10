@@ -51,7 +51,8 @@ internal static class Program
             .ConfigureAwait(false);
         var curated = workspace.ReadCurated(curatedIds);
         var state = workspace.ReadState();
-        var result = SyncEngine.Build(snapshot, loaders, overrides, curated, state);
+        var art = LoadArtCache(options.ArtCache ?? workspace.ArtDirectory, options.Quiet);
+        var result = SyncEngine.Build(snapshot, loaders, overrides, curated, state, art);
 
         if (options.Command == "check")
         {
@@ -192,6 +193,34 @@ internal static class Program
         };
     }
 
+    /// <summary>Reads the optional reviewed-art cache. Only regular <c>&lt;pack-id&gt;.png</c>
+    /// files are read; a link or an oversized file is refused before it enters a signed pack.</summary>
+    private static IReadOnlyDictionary<string, byte[]> LoadArtCache(string directory, bool quiet)
+    {
+        if (!Directory.Exists(directory))
+            return new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (new DirectoryInfo(directory).LinkTarget is not null)
+            throw new SyncException($"art cache '{directory}' is a link; refusing to trust it.");
+        var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(directory, "*.png")
+                     .Order(StringComparer.Ordinal))
+        {
+            var id = Path.GetFileNameWithoutExtension(path);
+            if (!Re.GameKit.PathSafety.TryFileStem(id, 64, out var reason))
+                throw new SyncException($"art cache file '{path}' has an unsafe id: {reason}");
+            if (new FileInfo(path).LinkTarget is not null)
+                throw new SyncException($"art cache file '{path}' is a link; refusing it.");
+            var bytes = File.ReadAllBytes(path);
+            if (bytes.Length > 64 * 1024)
+                throw new SyncException($"art cache file '{path}' is larger than 64 KiB.");
+            PackArtFactory.FromPng(bytes, id);
+            files.Add(id, bytes);
+        }
+        if (!quiet && files.Count > 0)
+            Console.WriteLine($"art: {files.Count} reviewed sprites from {directory}");
+        return files;
+    }
+
     private static async Task<LoaderDocument> LoadLoadersAsync(
         Workspace workspace,
         SnapshotDocument snapshot,
@@ -292,7 +321,8 @@ internal static class Program
         bool RefreshLoaders,
         bool Offline,
         bool Quiet,
-        int Concurrency)
+        int Concurrency,
+        string? ArtCache)
     {
         public static Options Parse(string[] args)
         {
@@ -305,6 +335,7 @@ internal static class Program
             var offline = false;
             var quiet = false;
             var concurrency = 6;
+            string? artCache = null;
             for (var index = 0; index < args.Length; index++)
             {
                 var argument = args[index];
@@ -347,6 +378,9 @@ internal static class Program
                     case "--quiet":
                         quiet = true;
                         break;
+                    case "--art-cache":
+                        artCache = Value();
+                        break;
                     default:
                         throw new SyncException($"unknown option '{argument}'.");
                 }
@@ -365,7 +399,8 @@ internal static class Program
                 refreshLoaders,
                 offline,
                 quiet,
-                concurrency);
+                concurrency,
+                artCache);
         }
 
         private static string FindRoot(string? given)

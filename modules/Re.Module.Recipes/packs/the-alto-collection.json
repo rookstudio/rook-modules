@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-alto-collection",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "The Alto Collection",
   "aliases": [
     "TheAltoCollection"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8c10b1be1de3ee076281e0d63161df4823dc3880c1edc5fd88ef519162d95a9e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUTo5p2AY3mNdygYWY4cjM\u002B8UQfAHYDPQnQDSMX4zBt1wNBwALXxqAOGvgNITXSjDhh6DqCmBYTwqAOGhgOo3SAZdcDgdACtKyBceNQBg9MBlDZCSSnIRh0Ad8BAds8BObS3iQPAIkwAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

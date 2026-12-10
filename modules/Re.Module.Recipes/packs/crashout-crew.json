@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "crashout-crew",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Crashout Crew",
   "aliases": [
     "CrashoutCrew"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "95b4f2902c02a9edb4303b7b6b1a1d23760a4de47cf22768998c2fc0f8d68fe1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAd0lEQVR42mOQkJD\u002BP5CYAUS0es6C42sbl6FgZDls8qSqR5YbdQDcAYQMxWcBqQ5ExqMOGDwOoCSRUZJIRx0weBxAScFCifpRBwxOB5BSmRCTCPHJjzpg8DhgtCQcdQCtLCCkf9QBg8cBlBQ8lBRMow6AO2Agu\u002BcAojmKEzR6/40AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

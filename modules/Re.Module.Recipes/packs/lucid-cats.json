@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "lucid-cats",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Lucid Cats",
   "aliases": [
     "LucidCats"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6b6dd69a756ae337567068e261dcfb91b0fdfab0228c90ee75628d0d169c4bd9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdElEQVR42mOQkJD\u002BP5CYAUT4t6\u002BD402HH6BgZDlyMD7zRh0AdwC6InwOwKeWVPWjDhiaDqA0EY46YHA6gFwDiMH4zB51wNBwAC3xqAMGpwMoTXSkJMpRBwweB9DaUopqw1EH0MUB5HYsKFU/6gC4Awayew4ARBn2U592zYoAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "another-crabs-treasure",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Another Crab\u0027s Treasure",
   "aliases": [
     "AnotherCrabsTreasure"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ea74c754f2c4aa9f6d6408290ee60b9fef61b3d034b4dc0e015b60c01428cef9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAURoBqnixCWHJqJgfGpJVT/qALgD0DXhw6Q6AB8edcDgcQAliY6SRDnqgMHpAEoSFamJdtQBg8cB1Ex0pCTKUQcMTQdQs7IadcCoA0YdMHgcMNoiGnAHDGT3HAA1w/tOYMDrPgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

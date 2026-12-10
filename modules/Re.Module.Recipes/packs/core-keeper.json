@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "core-keeper",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Core Keeper",
   "aliases": [
     "CoreKeeper"
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "099077fca8f906514e13723a2a97082e0124706fa072c03ac2a6557bac75c9b6",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUT0v7tJNO4oW4AXk2LWqANGHTDqAKwOoNQCUvSPOmDwOICQJmo6ABmPOmDwOICUwoOaeNQBg9MBhBIdqYmU4pJw1AF0cQAphQc18agDBo8DRlvFA\u002B6AgeyeAwBkWSxSTPnZEQAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

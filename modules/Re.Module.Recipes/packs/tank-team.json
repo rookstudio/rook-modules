@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "tank-team",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Tank Team",
   "aliases": [
     "TankTeam"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "ab97606f73c2df5d256d3bb15a4f7f80c52fea27903ded60a959aef3e88a698c",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaElEQVR42mOQkJD\u002BP5CYAURoz31KNL5xowUvJsWsUQfAHYDPAEIWkuogZLlRBwweB4zmglEHjOaCUQeQkuhITaQU54JRBwy4A0aL4pFXF5BSkFCqftQBg8cBlBQ8lBRMow6AO2Agu\u002BcAxfLcR5K85NMAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

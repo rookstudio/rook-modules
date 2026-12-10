@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "stacklands",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Stacklands",
   "aliases": null,
   "upstream": {
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "cdcbc0fe50c45df4e62cc58e4fde079040ad93fc61836e22e6e5b30d3cebe79b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAb0lEQVR42mOQkJD\u002BP5CYAUScPrUPJ5aZrEsRxmf2qAPgDiBWAzUwsl2jDhicDiAlEZFqIToedcDgdAAlBpKqf9QBQ8MB1K6MRh0wOB2Az0JqF0QEW0SjDhgQB5CbiChVP\u002BqAweOA0Z7RgDtgILvnAEF0yCBylfmuAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

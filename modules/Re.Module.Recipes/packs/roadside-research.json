@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "roadside-research",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Roadside Research",
   "aliases": [
     "RoadsideResearch"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "38663e448232ea21a233c3a073b640b561a6906d4daa9fb0b6222737ce89566e",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAXUlEQVR42mOQkJD\u002BP5CYAUQcnnMSJ35ZHUQRxmf2qAPgDiDXAGIwPrNHHTDqgFEHDB4HkFLwUGIhuv5RB4w6YNQBg8cBoyXhqANGc8GoA6iZ6Ehx4KgD4A4YyO45ADLY99fYhYN3AAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

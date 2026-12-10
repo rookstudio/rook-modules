@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "on-together",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "On-Together: Virtual Co-Working",
   "aliases": [
     "OnTogetherVirtualCoWorking"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "987fe835569f59e22b88bfe25d78ad9545da818e9b4932a1b6179c610a05d5aa",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcElEQVR42mOQkJD\u002BP5CYAUSsONIDx0oXC1Awshw5GJ95ow4YdcCoA\u002BAOoKaFpDho1AFDwwHoiYhUPOqAoeEAWic8XHjUAYPHAZQkKkoS7agDBo8DKGlgUNKAGXXA4HQAKZUJqZUPVVrFw9MBA9k9BwCpG0k7MHT7cgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

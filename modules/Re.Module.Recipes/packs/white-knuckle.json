@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "white-knuckle",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "White Knuckle",
   "aliases": [
     "WhiteKnuckle"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4234f745001ffafde3c2af95265fab83c59f135c224ecc4716ebd11e8650dc61",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAY0lEQVR42mOQkJD\u002BP5CYAUSEG84nGtevccCLSTFr1AFYHUDIQFIdgE9\u002B1AFDwwHUxqMOGPwOIDXRUVIwjTpgaDiAlnjUAYPTAZQ2OGheEo46gOYOGM0Fow4Y7RkNiAMGsnsOAIa2hylV2JMZAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

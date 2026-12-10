@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "airport-security-sucks",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Airport Security Sucks!",
   "aliases": [
     "AirportSecuritySucks"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "bd44fb25f9218d7f59b8fa91afacb94c94bb66f16b59f7ed3744a4341b1e44f9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbElEQVR42mOQkJD\u002BP5CYAUScfvIfJ3a6UYSC8aklVf2oA\u002BAOQNdEioWkOggZjzpgaDoAn1pS1Y86YHA6gNJER0qiHHXA4HEArS2lqDYcdcCoA0YdQBcHUFL5UFI5jTpgcDpgtEU0IA4YyO45AKfZBM0SHa3\u002BAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

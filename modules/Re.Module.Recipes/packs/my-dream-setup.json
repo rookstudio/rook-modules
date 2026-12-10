@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "my-dream-setup",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "My Dream Setup",
   "aliases": [
     "MyDreamSetup"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6ca6d7c716d14367371c4f2dcad06de4a06afa8d65f2800a9bf95535490aa90f",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAX0lEQVR42mOQkJD\u002BP5CYAUTUt6fixH8s6ynC\u002BMwedQDcAZRaQi4edcDgdAC\u002BRENMoiRF/6gDBqcDSDWQEgePOmBoOGC0KB51ACUFzagDhqcDRnPBqANGcwFNHDCQ3XMAfkPdOtK3/oYAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "bomb-rush-cyberfunk",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Bomb Rush Cyberfunk",
   "aliases": [
     "BombRushCyberfunk"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "8757ef8227b89b393510ba80ea95fa374ca97d469695a304a34b52abba7b7521",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdElEQVR42mOQkJD\u002BP5CYAURs0fGEY6v07ygYWQ6bPKnqkeVGHQB3ACkGkorxmT3qgKHhAFIdRIpZow4YPA6gpKChpKAadcDgccBoLhh1ACmaqIlHHTB4HEBKoiI1EeJTO\u002BqAweMASjoalKgfdQDcAQPZPQcAg\u002BAorjShtVwAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

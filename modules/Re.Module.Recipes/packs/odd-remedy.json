@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "odd-remedy",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Odd Remedy",
   "aliases": [
     "OddRemedy"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "dcf9031498df5e6e63a04d37f066eea5fbc737a1117cd9f65efbb7f41c9caf3b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUS8DsCNdz1/j4LxqSVV/agD4A4gxQJKMbJdow4YnA6gJx51wOBxACkFCSFDSSmYRh0wOB0wWh2POoDWhc\u002BoAwanA8gtSMhJhCS3iEYdQBcHjJaEA\u002B6AgeyeAwBbAu7z5\u002BgnoAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

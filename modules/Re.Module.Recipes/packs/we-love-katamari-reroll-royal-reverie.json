@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "we-love-katamari-reroll-royal-reverie",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "We Love Katamari REROLL\u002B Royal Reverie",
   "aliases": [
     "WeLoveKatamariRerollRoyalReverie"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6bfa7301459cc09385a57009fc1c8d6812f6972be8b06cd651b1f14c294fbf93",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAcklEQVR42mOQkJD\u002BP5CYAUTo/roIx0n9G1Ewshw5GJ95ow4gygGkOogU/aMOGDwOIKSJVnjUAYPHAZQULJQUXKMOGDwOoGblQ4oHRh0wOB1AKFGRmggpLglHHUB3B5BqISUOGnXA4HHAaM9owB0wkN1zAKcXcOvX1REDAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

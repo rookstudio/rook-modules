@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "dredge",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "DREDGE",
   "aliases": null,
   "upstream": {
@@ -90,6 +90,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3024bf3cca8845f5eddb940ab0c71f933bf735dbdb280cf3b878e7c7b5d0b293",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUTslLoEx1YmP1Awshw2eVLVI8uNOgDuAFIMJBXjM3vUAYPHAaQYQKqF\u002BNSOOmDwOGA0F4w6gFoGkurgUQcMHgcQMpRWeNQBg9MBtE6Eow4Y/A6gdcdk1AFYHTCQ3XMAnpp2QtxMr/sAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

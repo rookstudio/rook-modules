@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "waterpark-simulator",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Waterpark Simulator",
   "aliases": [
     "WaterparkSimulator"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "c315203bf04db8b44d40b072d7e9d60b51cf1e2ae584fcb41d38dca7c76af8f5",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAUQkBOTDcVvhEbwYWS02TIr\u002BUQdgdQA1LSCERx0weBxArgHkYGS7Rh0wOB1A64Jo1AGD0wGkGEiqAyguCUcdMOgcQCoedcDQdwAt8agDBqcDRntGA\u002BKAgeyeAwCdH96JXz7eeAAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

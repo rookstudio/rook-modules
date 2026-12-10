@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "make-way",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Make Way",
   "aliases": [
     "MakeWay"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "e97d39c5e684dc151b3932b3b1b970411a2b28bc3a49bc6f9c205c5466803551",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUR05vzCiVlyjqFgfGpJVT/qAKIcQEs86oCh4QD0REUqHnXA0HMAJQaSqn/UAaMOGHXA4HTAaEk4Mh1Aq0RGSP\u002BoAwaPA0hpSFLqAIpbxcPTAQPZPQcAeQfo8DpCAzwAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

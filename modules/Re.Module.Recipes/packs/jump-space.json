@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "melonloader-thunderstore/v1",
   "id": "jump-space",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "displayName": "Jump Space",
   "aliases": [
     "JumpSpace"
@@ -234,6 +234,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "fff7b65867be8d772220131c2aa9b1c651803902374641bedf04b5e10844178b",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbklEQVR42mOQkJD\u002BP5CYAUQUaobBseeSOzTFyHaNOgCrAwhhUiwghEcdMDgdQKkFNM8Fow6giQPwWUDNggfdvFEHDA0HULsgGnXA4HQAPgsodQDFJeGoAwbcAaPV8chrD9A6ERIsCUemAwayew4AsgYZhkWpxbcAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

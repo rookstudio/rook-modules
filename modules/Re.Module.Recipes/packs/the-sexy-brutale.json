@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "the-sexy-brutale",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "The Sexy Brutale",
   "aliases": [
     "TheSexyBrutale"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "4357cc568b4fc4581cc8a9995ae261feee155d12f5e5dda96c000367effe37f9",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZUlEQVR42mOQkJD\u002BP5CYAUQYL5qDE/9/b0MRxmf2qANGHTDqALgD8GmgtgOQ5UYdMDQdgC9REaN\u002B1AGD3wGkWkiqg0YdMDgdQErBQ4mF6PpHHTA4HUBPPOqAUQeMOgDugIHsngMAgY5B5za9i04AAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

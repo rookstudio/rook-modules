@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "h3vr",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "H3VR",
   "aliases": null,
   "upstream": {
@@ -90,6 +90,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3196a7dd6c900df1136aeadac0023d7708bad89d0361cbd0f90d84731b26365d",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAdElEQVR42mOQkJD\u002BP5CYAUTsPNgKxzyPIvBiZLXYMCn6Rx2A1QGEDCTVAfjUjjpgcDqAUCKiFI86YHA6gJKCh5KCadQBg8cBpBQkpFZWFOeCUQfQxQHkFiTkNEhIzgWjDhhwB4wWxaMOoCUedQDcAQPZPQcAOy6mVto8mXwAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

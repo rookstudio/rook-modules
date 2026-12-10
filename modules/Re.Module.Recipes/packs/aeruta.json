@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "aeruta",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Aeruta",
   "aliases": null,
   "upstream": {
@@ -298,6 +298,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "6f28be244f94a18ebf8cb32c4b600c59c3420204e4cb79686c318e9cb5203b63",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUTUlrbCsXifIwpGliMH4zNv1AFYHUCqgZQ4eNQBg9MBhAwk1QFUzwWjDqC5A0ZzwagDRnPByHQAIUNJSWSkmDXqgMHjgNGScNQB5CYicvCoA7A6YCC75wABeWARFHEZJwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

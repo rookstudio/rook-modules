@@ -78,7 +78,8 @@ internal static class PackBuilder
         LoaderPin pin,
         StorageOverride? storage,
         string version,
-        string revision)
+        string revision,
+        PackArt? art = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(selection);
@@ -169,6 +170,7 @@ internal static class PackBuilder
                 Default = "steam-handoff",
                 Modes = ["steam-handoff"],
             },
+            Art = art ?? PackArtFactory.Create(game.Id, game.DisplayName),
             Provenance = "official-signed",
         };
         var errors = pack.Validate();

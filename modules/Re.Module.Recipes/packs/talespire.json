@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "talespire",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "TaleSpire",
   "aliases": null,
   "upstream": {
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "12f5e62abe4e953681a90736fdac49b500f81e6ebe27c80f7fbb1d196fe5ce72",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAbElEQVR42mOQkJD\u002BP5CYAURkLuuGY/nW03gxslpsmBT9ow6AO4BWFhDSP\u002BqAUQeMOmBoOIDSgmjUAUPDAZQYSIn6UQcMHgcQKlyoWVARzAWjDhgQBxAylFZ41AGD0wGkJCJy8KgDsDpgILvnAKaxfbw0ooFTAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

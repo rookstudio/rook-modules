@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "project-gorgon",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Project Gorgon",
   "aliases": [
     "ProjectGorgon"
@@ -302,6 +302,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "666edfa983d9588fe410959b636042048d7da028788c39fecbdbc74e26335f6a",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUS8neMCx74vdVAwshw5GJ95ow6AO4CaFpLioFEHDE4H0DoRjjpgcDqAWA3EOIgU/aMOGDwOIMVCUh1I9Vww6oBRB4w6gCYOGG0VjzpgNBcMuAMGsnsOAOZ3vNJrH8lpAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

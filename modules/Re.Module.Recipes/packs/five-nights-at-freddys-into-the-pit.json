@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "five-nights-at-freddys-into-the-pit",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Five Nights at Freddy\u0027s: Into the Pit",
   "aliases": [
     "FiveNightsAtFreddysIntoThePit"
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "d0adaac2b5b3ad1fffe134d715dc33e36efb8849de956ce70f2627e1b75a6a62",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAa0lEQVR42mOQkJD\u002BP5CYAURMLnkEx6ukNqFgZDls8qSqR5YbdcCoA0YdMOqAUQfAHYDPAGpjZLtGHTB4HEBKIqTEQqrkglEH0MQBlBQslKgfdcDQdACliXDUAYPfAZQYSKr\u002BUQfAHTCQ3XMAWmQcSaW5NbEAAAAASUVORK5CYII="
   },
   "share": null,
   "netplay": null,

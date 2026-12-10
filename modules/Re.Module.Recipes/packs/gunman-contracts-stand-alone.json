@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "gunman-contracts-stand-alone",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Gunman Contracts - Stand Alone",
   "aliases": [
     "GunmanContractsStandAlone"
@@ -300,6 +300,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "69f707b94c063f8a5e0e1bfac9c0bcf5dac09f5200523c33f92f42c84b6e2eec",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAURMnhWKE5e1TKQI4zN71AFYHUCJgaTqH3XA4HEAPgsodQA\u002B\u002BVEHDB4HjOaCUQeQm4iIceCoA0YdMOqAoeEAWhU0hPSPOmDwOICQJmo6gOSe0chwwEB2zwFNtH1c3ilbPwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

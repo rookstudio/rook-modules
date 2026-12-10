@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "timberborn",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "Timberborn",
   "aliases": null,
   "upstream": {
@@ -96,6 +96,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "9506e8af4f88d1d8d13617aa3ccd4dcd0f4570cfa914ea5e7b0bbabeeca41674",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZklEQVR42mOQkJD\u002BP5CYAUSkN5UTjU8\u002BzsaLSTFr1AFwB5BiAKUOQFY76oCh4QBCFpLqoFEHDH4HUDOREcKjDhg8DhitDUcdMOqAUQfQqsFBSP\u002BoAwaPA6iVqEh10KgD4A4YyO45ALNcJvGRRjABAAAAAElFTkSuQmCC"
   },
   "share": null,
   "netplay": null,

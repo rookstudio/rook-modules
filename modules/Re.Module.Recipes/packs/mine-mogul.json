@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "mine-mogul",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "displayName": "MineMogul",
   "aliases": [
     "MineMogul"
@@ -94,6 +94,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "e620f6ae4ad8f7ea0a75599a68bbdae618112a70a549d9f386e78c811cc8dea4",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAaklEQVR42mOQkJD\u002BP5CYAURkrY/EiX1Wd1GE8Zk96gCyHIBPLanqRx0weBxASiIiNdHhUzvqgMHjAFISEaUOIJgLRh0w6oBRBwy4A0itbEitrEYdMPgdMJoLRh1AaSIjRf\u002BoA\u002BAOGMjuOQBfDU9sw4VUNgAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,

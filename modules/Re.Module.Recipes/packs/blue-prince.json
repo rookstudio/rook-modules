@@ -3,7 +3,7 @@
   "kind": "game-pack",
   "family": "bepinex-thunderstore/v1",
   "id": "blue-prince",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "displayName": "Blue Prince",
   "aliases": [
     "BluePrince"
@@ -302,6 +302,13 @@
       "steam-handoff"
     ],
     "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "e03508ec62e9025ea68406d0a23447a63059f2c9fcd1e8df8407cb1cda25aeb1",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAZ0lEQVR42mOQkJD\u002BP5CYAUSoKe4dEDzqALgDDLbL48SUWoLP7FEHDA0HkOogUswadcDQcACpFtA8F4w6gO4OoCUedcDgdACtGyGjDhicDqCkoKGkoBp1wNBwALUbpaMOwOqAgeyeAwDfUbZu3RVKKwAAAABJRU5ErkJggg=="
   },
   "share": null,
   "netplay": null,
