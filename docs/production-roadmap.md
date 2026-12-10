@@ -42,16 +42,21 @@ Severity is about shipping effectful game packs, not about the launcher starting
 
 | ID | Gap | Severity | Owner | Exit criterion |
 |---|---|---|---|---|
-| PR-1 | Embedded official packs are bound to `packs/index.json`; both are covered by the module signature. A separately shipped feed now has a detached `index.sig`, a host `IPackAdmission` port and pack-level revocation. The signed `feed-v2026-12-10.1` feed is published on the registry branch and installs through `rl feed install`; a `registry-v*` tag still needs the registry signing secret before it can rebuild that branch. | Medium | rook-modules, rook-registry | A signed pack index anchored outside the module and revocation state are verified before any separately shipped effectful pack is admitted. The published feed is verified end to end; remaining automation and key custody are release operations. |
-| PR-2 | Recipe loader/profile/share writes now use `ConfinedFileSet` (trusted configured root, no-follow below it, sealed user-data roots) and adversarial Linux tests pass. Generic `AtomicFile`, archive extraction and non-recipe modules still use path checks and are being migrated. | High | rook, family library | Every effectful write goes through the shared no-follow primitive; adversarial symlink/TOCTOU tests pass on Linux and Windows. |
-| PR-3 | The pack downloader has pinned origins and archive identity checks. The generated supply is now pinned: `catalog/ecosystem.json` records the schema revision and document digest, `catalog/loaders.json` pins every loader archive by version and SHA-256, and `ecosystem-sync check` fails the gate when the committed packs/catalog/state do not match those inputs. A live upstream drift job that opens a refresh review before a release is still release-operation work. | Medium | family library, tooling | The pinned snapshot, pins and byte-for-byte gate check are in place; a scheduled upstream diff/notification is wired into release operations. |
-| PR-4 | Pack/profile migration parity is complete for the documented old shape: `MigrationParityTests` reads the old `repo`/`valheim` loader/profile documents at the same data key and paths, and composition refuses a pack id a compiled module already owns. | High | recipes, family library | A fixture from the old documents migrates to the same IDs, paths, enabled-mod set and loader state; duplicate game IDs are refused at composition. |
-| PR-5 | Key custody is a local filename convention. The role keys are not in an HSM, KMS or offline signing ceremony; CI secrets and rotation ownership are release-process work, not repository code. | High | release operations | Written custody policy, two-person release approval, offline backup and tested rotation/revocation runbook for all four roles. |
-| PR-6 | The automated `registry-v*` workflow is now exercised end to end: `registry-v2026-12-10.1` published 19 immutable package assets, the signed index and revocations, and the pinned recipe-pack feed; a default client verifies the registry and installs a module from the published URLs. | Low | rook-registry | The automated tagged release publishes immutable package assets and the signed index/revocations; a default client resolves and installs from the published URLs. |
-| PR-7 | Windows and macOS are not proven for the complete flow. The local matrix covers Linux; Proton/Windows loader replacement, path casing and executable selection remain unverified. | High | any | Live install/update/loader/mods/launch smoke on Windows and macOS, plus a Proton prefix test, with recorded artifacts. |
-| PR-8 | Profile import ownership is validated (absolute, existing, non-link launch paths; portable archives validate paths/digests/package ownership), share attachments carry a core deny policy for executables/loader cores/control files, and the dynamic command bridge is live. | Medium | rook, recipes | Import refuses unowned paths; share attachments are config-only with seals; the dynamic bridge is either registered for official games or explicitly documented as out of scope. |
-| PR-9 | The production gate needs the signing keys to sign base modules and release sums. A normal developer gate stays unsigned by design; the release workflow is the only place the keys exist. | Medium | rook | CI-only signing policy is documented and enforced; a developer-machine gate cannot accidentally produce a release-looking artifact. |
-| PR-10 | Curated packs carry a signed 32x32 PNG; generated packs still rely on generic cards and no catalogue asset refresh path exists. | Low | recipes | A signed sprite/catalogue primitive and an asset refresh path; no raw remote image URL is trusted. |
+| PR-2 | Recipe loader/profile/share writes and `AtomicFile` on Linux now use `ConfinedFileSet` with no-follow parents; adversarial Linux tests pass. Archive extraction is still on the shared primitive, while the portable Windows/macOS path keeps lexical checks and reparse-point refusal. | High | rook, family library | Every effectful write goes through the shared no-follow primitive; adversarial symlink/TOCTOU tests pass on Linux and Windows. |
+| PR-5 | The custody policy, rotation/revocation runbooks and protected `environment: production` declarations are in the tree, and a gate check rejects a signing job without that environment, a signing secret in another workflow, or an official key used outside CI. Required reviewers, the offline backup and the HSM/KMS or ceremony itself remain repository settings and release operations. | High | release operations | Configure required reviewers and a wait timer on each `production` environment; record an offline backup restore and a two-person signed release drill. |
+| PR-7 | Windows and macOS are not proven for the complete flow. CI covers native Windows daemon/desktop builds and Windows module tests; a real Wine-prefix test now round-trips the registry mutation Proton uses, but macOS has no native live coverage and loader replacement, path casing and executable selection remain unverified. | High | any | Live install/update/loader/mods/launch smoke on Windows and macOS, plus a Proton prefix test, with recorded artifacts. |
+
+## Closed since the last review
+
+| ID | What closed it |
+|---|---|
+| PR-1 | The signed `feed-v2026-12-10.1` pack feed is published on the registry branch, imports through `rl feed install`, and is admitted only through `IPackAdmission` after detached-index signature and pack-level revocation checks. The registry tag path imports the same pinned feed. |
+| PR-3 | `catalog/ecosystem.json` pins the schema revision and digest, `catalog/loaders.json` pins every loader archive by version and SHA-256, and `ecosystem-sync check` fails the gate on generated drift. The scheduled [upstream-drift workflow](../.github/workflows/upstream-drift.yml) refreshes and opens or updates one tracking issue. |
+| PR-4 | `MigrationParityTests` migrates the old `repo`/`valheim` documents to the same ids, paths, enabled-mod set and loader state; composition refuses a pack id owned by a compiled module. |
+| PR-6 | `registry-v2026-12-10.1` published immutable package assets, signed index/revocations and the pinned recipe-pack feed; a default client verified the registry and installed from the published URLs. |
+| PR-8 | Import ownership refuses unowned paths; share attachments are config-only with the core deny policy and seals; the dynamic command bridge is registered for official games. |
+| PR-9 | Official update/module keys are refused outside GitHub Actions unless `RL_RELEASE_SIGNING=1` is explicit; the launcher and module release jobs compare the key fingerprint with the embedded anchor; a gate check keeps signing secrets and scripts inside the protected release jobs. |
+| PR-10 | Every generated pack carries a signed 32×32 RGBA `png32/v1` sprite; `catalog/art/<id>.png` is the reviewed refresh path. The generator reads local bytes only, and the runtime never fetches an image URL. |
 
 ## Roadmap
 
@@ -74,11 +79,12 @@ Done:
 
 ### P2 — effectful v1
 
-The Thunderstore supply closed the tooling part of PR-3: `tools/Re.Tool.EcosystemSync` generates
-314 packs (BepInEx 5/6 and recursive MelonLoader) plus the 412-game catalog from the pinned schema,
-and `gate.sh` refuses a hand-edited or stale supply. Close the remaining PR-2 migration and the release-operations parts of PR-1/PR-3. The pack runtime must not write or launch based only on
-`RL_RECIPE_EFFECTS`; the signed pack index and revocation state become the admission gate. The old
-`repo`/`valheim` fixture must prove migration parity before this phase is called done.
+The Thunderstore supply closed PR-3 and PR-10: `tools/Re.Tool.EcosystemSync` generates 314 packs
+(BepInEx 5/6 and recursive MelonLoader) plus the 412-game catalog from the pinned schema, gives
+every generated pack a signed sprite, and `gate.sh` refuses a hand-edited or stale supply. Close
+the remaining PR-2 migration. The pack runtime must not write or launch based only on
+`RL_RECIPE_EFFECTS`; the signed pack index and revocation state are the admission gate. The old
+`repo`/`valheim` fixture proves migration parity.
 
 Acceptance:
 
@@ -91,9 +97,9 @@ Acceptance:
 
 ### P3 — release hardening and custody
 
-Close PR-5, PR-6, PR-9. Move role keys into the release environment's custody model, exercise the
-tagged registry release, and make the public branch the only source used by default clients. Add
-rotation and revocation drills for every role.
+PR-6 and PR-9 are closed. Finish PR-5: configure the protected environments with required reviewers
+and a wait timer, record the offline backup, and run the two-person release drill for every role.
+Make the public branch the only source used by default clients.
 
 Acceptance:
 
@@ -105,8 +111,8 @@ Acceptance:
 
 ### P4 — cross-platform and ecosystem
 
-Close PR-7 and PR-10. Add Windows/macOS/Proton live coverage and signed catalogue artwork. Share and
-import work lands only with the allowlists and ownership checks described in PR-8.
+PR-10 is closed. Finish PR-7: add Windows/macOS/Proton live coverage with recorded artifacts. Share
+and import work stays behind the allowlists and ownership checks described in PR-8.
 
 ## Reproduction
 
@@ -114,6 +120,7 @@ With the role keys already present outside the repository:
 
 ```bash
 # Module packages and base modules
+RL_RELEASE_SIGNING=1 \
 RL_MODULE_SIGNING_KEY="$KEYS/module-private.pem" \
 RL_REQUIRE_SIGNED_MODULES=1 \
   rook-modules/scripts/package-module.sh
@@ -124,9 +131,11 @@ rook-registry/scripts/build-revocations.sh \
 rook-registry/scripts/sign-registry-set.sh "$KEYS/registry-private.pem"
 
 # Launcher artifacts and update manifest
+RL_RELEASE_SIGNING=1 \
 RL_MODULE_SIGNING_KEY="$KEYS/module-private.pem" \
 RL_UPDATE_SIGNING_KEY="$KEYS/update-private.pem" \
 RL_REQUIRE_SIGNED_MODULES=1 rook/gate.sh
+RL_RELEASE_SIGNING=1 \
 RL_UPDATE_SIGNING_KEY="$KEYS/update-private.pem" \
   rook/scripts/build-update-manifest.sh "$(rook/scripts/release.sh version)" stable \
   "Rook $(rook/scripts/release.sh version)" rl-linux-x64.tar.gz

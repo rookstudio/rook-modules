@@ -25,6 +25,9 @@ jobs:
     name: Build and publish modules
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # Declared protected environment: configure required reviewers and a wait timer in the
+    # repository settings. The workflow cannot create that protection itself.
+    environment: production
     env:
       RookRoot: ${{ github.workspace }}/rook
       CoreRoot: ${{ github.workspace }}/rook-core
@@ -96,6 +99,13 @@ jobs:
           }
           umask 077
           printf '%s\n' "$MODULE_SIGNING_KEY" >"$RL_MODULE_SIGNING_KEY"
+          module_sha=$(openssl pkey -in "$RL_MODULE_SIGNING_KEY" -pubout 2>/dev/null \
+            | sha256sum | awk '{print $1}')
+          [ "$module_sha" = "6d5a2a4fbd0c2f906949a73f08bf959bc15a1f64de37a50506132a61b389fe38" ] || {
+            printf 'modules release: MODULE_SIGNING_KEY public half is %s, expected module anchor\n' \
+              "$module_sha" >&2
+            exit 1
+          }
           ./scripts/package-module.sh
 
       - name: Package the signed recipe-pack feed

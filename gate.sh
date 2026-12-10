@@ -16,11 +16,10 @@ export MSBUILDDISABLENODEREUSE=1
 
 cd "$(dirname "$0")"
 
-# 416 tests across 9 projects, including the generated Thunderstore supply (52 in
-# Re.Module.Recipes.Tests, 42 in the Thunderstore family, 49 in the loaders family and 11 in
-# Re.Tool.EcosystemSync.Tests). Raise this with new coverage; lower it only when tests were removed
-# deliberately, in a commit that says why.
-MIN_TESTS=416
+# 462 tests across 9 projects, including the generated Thunderstore supply, the signed pack-art
+# cache and the real Wine-prefix registry round trip. Raise this with new coverage; lower it only
+# when tests were removed deliberately, in a commit that says why.
+MIN_TESTS=462
 SOLUTION=rook-modules.slnx
 CONTRACT_SOURCE=${RookRoot:-../rook}/src/Re.Module.Contracts/ModuleContracts.cs
 
@@ -98,6 +97,9 @@ done
 step 'netplay sidecar tests'
 command -v cargo >/dev/null || fail 'cargo is required to test the netplay sidecar'
 cargo test --manifest-path net/Cargo.toml --release --locked --quiet || fail 'netplay sidecar tests'
+
+step 'release custody policy'
+./scripts/check-release-custody.sh || fail 'release custody policy is missing'
 
 step 'module manifests match their registry entries'
 contract_version=$(sed -n 's/.*public const int Version = \([0-9][0-9]*\);.*/\1/p' \
