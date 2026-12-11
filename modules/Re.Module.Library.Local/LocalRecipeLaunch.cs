@@ -8,7 +8,7 @@ namespace Re.Module.Library.Local;
 /// any game instance: the shared <c>LaunchWorkflow</c> owns consent, the kernel journal, process
 /// supervision and play-time, while this class only describes the exact argv and starts the
 /// approved request verbatim.</summary>
-internal sealed class LocalRecipeLaunch(LibraryRepository repository) : ILaunchable
+internal sealed class LocalRecipeLaunch(LibraryRecipeStore repository) : ILaunchable
 {
     internal const string Kind = "library:recipe";
 
@@ -122,7 +122,7 @@ internal sealed class LocalRecipeLaunch(LibraryRepository repository) : ILauncha
 /// <summary>The filesystem authority one local recipe asks the kernel to grant. The recipe owns
 /// no game bytes: every root is borrowed from the person's install, so a launch may start there
 /// without claiming custody the library does not have.</summary>
-internal sealed class LocalRecipeStorage(LibraryRepository repository) : IStorageBoundaryProvider
+internal sealed class LocalRecipeStorage(LibraryRecipeStore repository) : IStorageBoundaryProvider
 {
     /// <inheritdoc />
     public async Task<StorageBoundaryDeclaration> DescribeAsync(

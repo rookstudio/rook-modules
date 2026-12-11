@@ -97,6 +97,9 @@ for project in modules/*/Re.Module.*.csproj; do
     printf 'package-module: %s has no version\n' "$manifest" >&2
     exit 1
   }
+  if [ "$(jq -r '.distribution // "registry"' "$manifest")" = bundled ]; then
+    continue
+  fi
 
   entry=
   for candidate in registries/*/modules/"$id".json; do

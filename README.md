@@ -38,12 +38,16 @@ library, netplay and optional Discord Rich Presence:
   with favorite/hidden/categories/tags/notes/custom-artwork overlay and launch routing. It is a
   bundled base module, not a registry entry.
 - `library.local` — local launch recipes for native games, Wine/Proton prefixes, emulator
-  frontends and wrapper commands, plus read-only imports from Lutris, Steam, Heroic, GOG, Bottles
-  and RetroArch, the managed runner/component catalogs and the recipe installer. It is bundled
-  with the base launcher and contributes its entries to the platform registry.
+  frontends and wrapper commands. It is bundled with the base launcher and contributes its entries
+  to the platform registry.
+- `library.compat` — optional managed Wine/Proton runners, DXVK/VKD3D components and prefix tools.
+- `library.import` — optional read-only import from Lutris, Steam shortcuts/apps, Heroic, GOG,
+  Bottles, RetroArch and a Rook export.
+- `library.install` — optional typed, checksum-verified installer recipes.
+- `library.metadata` — optional artwork cache and online metadata providers.
 
-The account providers, Steam, netplay, Discord and recipes are `optional` registry entries; the
-base launcher does not bundle them. Ely.by is an
+The account providers, Steam, netplay, Discord, recipes and the four `library.*` providers are
+`optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
 the official account-provider set. The Steam and local-library modules are generic: they take an
 app id or a local recipe and never name a game in the launcher. The module architecture is public,
@@ -74,7 +78,18 @@ rl module registry install steam
 
 `library` and `library.local` are not installed from a registry: they ship in the base launcher
 archive and are removed by deleting their directories from the module set. The old `library`
-registry entry is retired so a user-installed copy cannot shadow the bundled one.
+registry entry is retired so a user-installed copy cannot shadow the bundled one. The optional
+providers are installed from the `library` child registry:
+
+```bash
+rl module registry install library.compat
+rl module registry install library.import
+rl module registry install library.install
+rl module registry install library.metadata
+```
+
+`library.local` works without them: system Wine/Proton and an explicit `--runner` remain the
+fallback, and only the optional commands disappear.
 
 The game-pack runtime is published as the signed `recipes` registry entry:
 
@@ -413,6 +428,10 @@ manifest live under `<prefix>/.rook/`; the managed archives live under
 embedded catalog for tests or mirrors. VKD3D-Proton's `.tar.zst` archive needs a system `tar` with
 zstd support. Applying is explicit; launch never downloads or mutates a prefix.
 
+The runner, prefix and component commands below are provided by the optional
+`library.compat` module; `library.local` still launches with an explicit system runner when compat
+is not installed.
+
 Prefix configuration tools use the same runner and prefix as the profile. `winetricks` waits for
 the process and reports its exit code; only Wine profiles are supported, because winetricks expects
 a plain Wine command. Install it with the distribution package or point `RL_WINETRICKS` at an
@@ -465,6 +484,8 @@ entry; `rl library status <recipe>` keeps the recipe-specific profile detail. En
 the shared product database and appear as `library:<id>` cards in `rl status` and `rl overview`.
 The 1.3 schema nests metadata and profiles; entries written by 1.2 are not migrated.
 
+The installer commands require the optional `library.install` module.
+
 A local installer recipe describes typed effects rather than a shell script. The engine supports
 JSON and a small YAML subset, verifies every download, refuses paths outside the install root, and
 journals each step so a failed run can be repaired:
@@ -485,7 +506,8 @@ under `RL_INSTALLER_CACHE`; `RL_LIBRARY_ROOT` selects the default root. Planning
 files or downloads. YAML support is deliberately limited to indentation maps/lists, scalars, inline
 JSON and literal/folded blocks; anchors, aliases, tags and multi-document streams are refused.
 
-The whole library can be exported to one JSON document and imported on another machine. The file
+The whole library can be exported by `library.local` to one JSON document and imported on another
+machine; the import side needs `library.import`. The file
 contains recipes and metadata, not game files or prefixes; import is additive and never overwrites:
 
 ```bash
@@ -493,7 +515,8 @@ rl library export --output ~/rook-library.json
 rl library import --from rook --file ~/rook-library.json --yes
 ```
 
-Local recipes can also be imported without modifying the source launcher:
+The importer is the optional `library.import` module. Local recipes can also be imported without
+modifying the source launcher:
 
 ```bash
 rl library import --from lutris --yes
@@ -516,6 +539,7 @@ RetroArch import reads `.lpl` playlists under `$XDG_CONFIG_HOME/retroarch` or
 `RL_RETROARCH_CONFIG`. Source roots can be overridden with `RL_HEROIC_CONFIG`, `RL_GOG_ROOT`,
 `RL_BOTTLES_ROOT` and `RL_RETROARCH_CONFIG`.
 
+The artwork cache and online metadata commands require the optional `library.metadata` module.
 Artwork paths can be moved into a Rook-owned cache so a source launcher's files are not needed at
 draw time:
 

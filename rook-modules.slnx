@@ -22,6 +22,18 @@
   <Folder Name="/modules/library.local/">
     <Project Path="modules/Re.Module.Library.Local/Re.Module.Library.Local.csproj" />
   </Folder>
+  <Folder Name="/modules/library.metadata/">
+    <Project Path="modules/Re.Module.Library.Metadata/Re.Module.Library.Metadata.csproj" />
+  </Folder>
+  <Folder Name="/modules/library.install/">
+    <Project Path="modules/Re.Module.Library.Install/Re.Module.Library.Install.csproj" />
+  </Folder>
+  <Folder Name="/modules/library.import/">
+    <Project Path="modules/Re.Module.Library.Import/Re.Module.Library.Import.csproj" />
+  </Folder>
+  <Folder Name="/modules/library.compat/">
+    <Project Path="modules/Re.Module.Library.Compat/Re.Module.Library.Compat.csproj" />
+  </Folder>
   <Folder Name="/modules/steam/">
     <Project Path="modules/Re.Module.Steam/Re.Module.Steam.csproj" />
   </Folder>

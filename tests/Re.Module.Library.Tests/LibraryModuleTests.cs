@@ -12,7 +12,11 @@ using Re.Application;
 using Re.Application.Operations;
 using Re.Application.Play;
 using Re.Kernel.Contracts;
+using Re.Module.Library.Compat;
+using Re.Module.Library.Import;
+using Re.Module.Library.Install;
 using Re.Module.Library.Local;
+using Re.Module.Library.Metadata;
 using Re.Module.Sdk;
 using Re.Module.Testing;
 using Re.Platform;
@@ -79,33 +83,77 @@ public sealed class LibraryModuleTests
                 "re.product/library.profile.set",
                 "re.product/library.profile.remove",
                 "re.product/library.profile.use",
-                "re.product/library.runner.list",
-                "re.product/library.runner.catalog",
-                "re.product/library.runner.update",
-                "re.product/library.runner.install",
-                "re.product/library.runner.remove",
-                "re.product/library.prefix.init",
-                "re.product/library.prefix.winetricks",
-                "re.product/library.prefix.winecfg",
-                "re.product/library.prefix.regedit",
-                "re.product/library.install.plan",
-                "re.product/library.install.run",
-                "re.product/library.install.status",
-                "re.product/library.install.repair",
-                "re.product/library.component.list",
-                "re.product/library.component.install",
-                "re.product/library.component.remove",
-                "re.product/library.component.apply",
-                "re.product/library.component.revert",
-                "re.product/library.component.status",
                 "re.product/library.export",
-                "re.product/library.import",
-                "re.product/library.artwork.cache",
-                "re.product/library.metadata.fetch",
                 "re.product/library.remove",
             ]);
         new LocalLibraryModule().Groups.Should().ContainSingle().Which.Rank.Should().Be(35);
     }
+
+    [Fact]
+    public void OptionalLibraryModulesDeclareTheirOwnSurface()
+    {
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        services.Provide(new ModuleOptions(
+            false, null, new Dictionary<string, string>(StringComparer.Ordinal)).WithSettings([]));
+
+        var compat = ModuleConformance.Inspect(
+            new CompatLibraryModule(), services, ModuleKind.Extension);
+        compat.IsValid.Should().BeTrue(
+            string.Join("; ", compat.Issues.Select(issue => issue.Message)));
+        compat.Commands.Select(CommandId).Should().BeEquivalentTo(
+        [
+            "re.product/library.runner.list",
+            "re.product/library.runner.catalog",
+            "re.product/library.runner.update",
+            "re.product/library.runner.install",
+            "re.product/library.runner.remove",
+            "re.product/library.prefix.init",
+            "re.product/library.prefix.winetricks",
+            "re.product/library.prefix.winecfg",
+            "re.product/library.prefix.regedit",
+            "re.product/library.component.list",
+            "re.product/library.component.install",
+            "re.product/library.component.remove",
+            "re.product/library.component.apply",
+            "re.product/library.component.revert",
+            "re.product/library.component.status",
+        ]);
+
+        var import = ModuleConformance.Inspect(
+            new ImportLibraryModule(), services, ModuleKind.Extension);
+        import.IsValid.Should().BeTrue(
+            string.Join("; ", import.Issues.Select(issue => issue.Message)));
+        import.Commands.Select(CommandId).Should().BeEquivalentTo(
+            ["re.product/library.import"]);
+
+        var install = ModuleConformance.Inspect(
+            new InstallLibraryModule(), services, ModuleKind.Extension);
+        install.IsValid.Should().BeTrue(
+            string.Join("; ", install.Issues.Select(issue => issue.Message)));
+        install.Commands.Select(CommandId).Should().BeEquivalentTo(
+        [
+            "re.product/library.install.plan",
+            "re.product/library.install.run",
+            "re.product/library.install.status",
+            "re.product/library.install.repair",
+        ]);
+
+        var metadata = ModuleConformance.Inspect(
+            new MetadataLibraryModule(), services, ModuleKind.Extension);
+        metadata.IsValid.Should().BeTrue(
+            string.Join("; ", metadata.Issues.Select(issue => issue.Message)));
+        metadata.Commands.Select(CommandId).Should().BeEquivalentTo(
+        [
+            "re.product/library.artwork.cache",
+            "re.product/library.metadata.fetch",
+        ]);
+    }
+
+    private static string CommandId(Type type) =>
+        type.GetCustomAttributes(typeof(CommandAttribute), false)
+            .Cast<CommandAttribute>()
+            .Single().Id;
 
     [Fact]
     public void ConformanceDoesNotRequireTheProcessSessionSeam()
@@ -276,7 +324,7 @@ public sealed class LibraryModuleTests
         {
             var id = $"bulk-{index:0000}";
             await store.SetAsync(
-                new EntityRef(LibraryRepository.Kind, id),
+                new EntityRef(LibraryRecipeStore.Kind, id),
                 new LocalGame(
                     id,
                     $"Bulk {index:0000}",
@@ -320,7 +368,7 @@ public sealed class LibraryModuleTests
         Directory.CreateDirectory(Path.GetDirectoryName(logo)!);
         File.WriteAllText(logo, "not a real image");
         await store.SetAsync(
-            new EntityRef(LibraryRepository.Kind, "demo"),
+            new EntityRef(LibraryRecipeStore.Kind, "demo"),
             new LocalGame(
                 "demo",
                 "Demo",
@@ -450,8 +498,8 @@ public sealed class LibraryModuleTests
         Directory.CreateDirectory(root);
         try
         {
-            var first = new LibraryRepository(new SqliteAppStore(database));
-            var second = new LibraryRepository(new SqliteAppStore(database));
+            var first = new LibraryRecipeStore(new SqliteAppStore(database));
+            var second = new LibraryRecipeStore(new SqliteAppStore(database));
             var game = new LocalGame(
                 "demo",
                 "Demo",
@@ -485,7 +533,7 @@ public sealed class LibraryModuleTests
     public async Task DoctorReportsAMissingLocalExecutable()
     {
         var store = new InMemoryStore();
-        var repository = new LibraryRepository(store);
+        var repository = new LibraryRecipeStore(store);
         await repository.SaveAsync(new LocalGame(
             "missing",
             "Missing",
@@ -495,11 +543,7 @@ public sealed class LibraryModuleTests
                     "default", "Default", "/definitely/not/a/game", IsDefault: true),
             ]));
 
-        var findings = await new LibraryDoctorProbe(
-            repository,
-            new ModuleOptions(
-                false, null, new Dictionary<string, string>(StringComparer.Ordinal))
-                .WithSettings(["RL_WINETRICKS"])).InspectAsync();
+        var findings = await new LibraryDoctorProbe(repository).InspectAsync();
 
         findings.Should().ContainSingle()
             .Which.Code.Should().Be("library.executable-missing");
@@ -2390,7 +2434,7 @@ public sealed class LibraryModuleTests
         var root = Path.Combine(
             Path.GetTempPath(), "re-library-tool-tests", Guid.NewGuid().ToString("n"));
         var store = new InMemoryStore();
-        var repository = new LibraryRepository(store);
+        var repository = new LibraryRecipeStore(store);
         await repository.SaveAsync(new LocalGame(
             "wine",
             "Wine",
@@ -2408,14 +2452,16 @@ public sealed class LibraryModuleTests
                 ["RL_WINETRICKS"] = Path.Combine(root, "missing-winetricks"),
             }).WithSettings(["RL_WINETRICKS"]);
 
-        var findings = await new LibraryDoctorProbe(repository, options).InspectAsync();
+        var local = await new LibraryDoctorProbe(repository).InspectAsync();
+        var compat = await new CompatibilityDoctorProbe(repository, options).InspectAsync();
+        var findings = local.Concat(compat).ToArray();
 
         findings.Select(finding => finding.Code).Should().Contain(
             LibraryDoctorProbe.ExecutableMissing);
         findings.Select(finding => finding.Code).Should().Contain(
-            LibraryDoctorProbe.PrefixMissing);
+            CompatibilityDoctorProbe.PrefixMissing);
         findings.Select(finding => finding.Code).Should().Contain(
-            LibraryDoctorProbe.WinetricksMissing);
+            CompatibilityDoctorProbe.WinetricksMissing);
     }
 
     [Fact]
@@ -2444,7 +2490,7 @@ public sealed class LibraryModuleTests
         File.Delete(Path.Combine(prefix, "drive_c", "windows", "system32", "d3d11.dll"));
 
         var store = new InMemoryStore();
-        var repository = new LibraryRepository(store);
+        var repository = new LibraryRecipeStore(store);
         await repository.SaveAsync(new LocalGame(
             "broken",
             "Broken",
@@ -2456,15 +2502,15 @@ public sealed class LibraryModuleTests
                     RunnerKind: LibraryRunnerKinds.Wine,
                     IsDefault: true),
             ]));
-        var findings = await new LibraryDoctorProbe(
+        var findings = await new CompatibilityDoctorProbe(
             repository,
             new ModuleOptions(
                 false, null, new Dictionary<string, string>(StringComparer.Ordinal))
                 .WithSettings(["RL_WINETRICKS"])).InspectAsync();
 
         var codes = findings.Select(finding => finding.Code).ToArray();
-        codes.Should().Contain(LibraryDoctorProbe.ComponentFilesMissing);
-        codes.Should().Contain(LibraryDoctorProbe.ComponentOverridesMissing);
+        codes.Should().Contain(CompatibilityDoctorProbe.ComponentFilesMissing);
+        codes.Should().Contain(CompatibilityDoctorProbe.ComponentOverridesMissing);
     }
 
     [Fact]
@@ -3349,7 +3395,13 @@ public sealed class LibraryModuleTests
         IReadOnlyDictionary<string, string>? configuration = null,
         IReadOnlyList<string>? settings = null) =>
         await ModuleTestHost.StartAsync(
-            new CombinedLibraryModule(new LibraryModule(), new LocalLibraryModule()),
+            new CombinedLibraryModule(
+                new LibraryModule(),
+                new LocalLibraryModule(),
+                new CompatLibraryModule(),
+                new ImportLibraryModule(),
+                new InstallLibraryModule(),
+                new MetadataLibraryModule()),
             new ModuleTestHostOptions
             {
                 Services = services,

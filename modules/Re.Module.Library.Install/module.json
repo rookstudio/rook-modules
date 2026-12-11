@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "version": "0.1.0-pre",
+  "id": "library.install",
+  "assembly": "Re.Module.Library.Install.dll",
+  "entry": "Re.Module.Library.Install.InstallLibraryModule",
+  "minHostApi": 3,
+  "settings": [
+    "RL_LIBRARY_ROOT",
+    "RL_INSTALLER_CACHE"
+  ],
+  "capabilities": [
+    "library:installer",
+    "library:install-state"
+  ],
+  "distribution": "registry"
+}

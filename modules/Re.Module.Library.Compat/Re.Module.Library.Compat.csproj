@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ModuleProject>true</ModuleProject>
+    <AssemblyName>Re.Module.Library.Compat</AssemblyName>
+    <RootNamespace>Re.Module.Library.Compat</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Re.Product" />
+    <InternalsVisibleTo Include="Re.Module.Library.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Application\Re.Application.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Steam\Re.Steam.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Vocab.Core\Re.Vocab.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="runner-catalog.json"
+                      LogicalName="Re.Module.Library.runner-catalog.json" />
+    <EmbeddedResource Include="component-catalog.json"
+                      LogicalName="Re.Module.Library.component-catalog.json" />
+  </ItemGroup>
+</Project>

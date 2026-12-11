@@ -9,7 +9,7 @@ namespace Re.Module.Library.Local;
 /// install state, profiles as <see cref="GameTarget"/> rows, and the facts a catalog renders
 /// without knowing what a local recipe is.</summary>
 internal sealed class LibraryGameStatus(
-    LibraryRepository repository,
+    LibraryRecipeStore repository,
     string id,
     string displayName) : IGameStatus
 {

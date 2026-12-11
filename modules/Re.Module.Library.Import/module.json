@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "version": "0.1.0-pre",
+  "id": "library.import",
+  "assembly": "Re.Module.Library.Import.dll",
+  "entry": "Re.Module.Library.Import.ImportLibraryModule",
+  "minHostApi": 3,
+  "settings": [
+    "RL_LUTRIS_DATA",
+    "RL_LUTRIS_CONFIG",
+    "RL_STEAM_ROOT",
+    "RELIB_STEAM_ROOT",
+    "RL_STEAM_HOME",
+    "RL_HEROIC_CONFIG",
+    "RL_GOG_ROOT",
+    "RL_BOTTLES_ROOT",
+    "RL_RETROARCH_CONFIG"
+  ],
+  "capabilities": [
+    "library:import",
+    "library:steam-apps",
+    "library:heroic",
+    "library:gog",
+    "library:bottles",
+    "library:retroarch"
+  ],
+  "distribution": "registry"
+}

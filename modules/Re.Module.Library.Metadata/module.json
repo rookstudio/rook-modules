@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "version": "0.1.0-pre",
+  "id": "library.metadata",
+  "assembly": "Re.Module.Library.Metadata.dll",
+  "entry": "Re.Module.Library.Metadata.MetadataLibraryModule",
+  "minHostApi": 3,
+  "settings": [
+    "RL_LIBRARY_ARTWORK",
+    "RL_IGDB_CLIENT_ID",
+    "RL_IGDB_CLIENT_SECRET",
+    "RL_STEAMGRIDDB_API_KEY"
+  ],
+  "capabilities": [
+    "library:metadata",
+    "library:artwork-cache",
+    "library:online-metadata"
+  ],
+  "distribution": "registry"
+}

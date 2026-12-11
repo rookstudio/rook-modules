@@ -1,0 +1,41 @@
+using Re.Abi;
+using Re.Module.Sdk;
+using Re.Product;
+
+[assembly: LauncherModuleContract(ModuleContract.Version)]
+
+namespace Re.Module.Library.Compat;
+
+/// <summary>The optional compatibility provider for the library. It owns managed Wine/Proton
+/// runners, DXVK/VKD3D components and prefix tools; the recipe module imports only the narrow
+/// <see cref="ICompatibilityRuntime"/> seam and falls back to system Wine/Proton when this module
+/// is absent.</summary>
+public sealed class CompatLibraryModule : ILauncherModule
+{
+    /// <inheritdoc />
+    public string Id => "library.compat";
+
+    /// <inheritdoc />
+    public IReadOnlyList<ModuleCommandGroup> Groups =>
+    [
+        new("library", "Manage Wine/Proton runners and prefix components", 35),
+    ];
+
+    /// <inheritdoc />
+    public void Register(IModuleBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var store = builder.Services.Require<IStore>();
+        var repository = new LibraryRecipeStore(store);
+        var managedRunners = new ManagedRunnerRepository(store);
+        var managedComponents = new ManagedComponentRepository(store);
+        var options = builder.Services.Require<ModuleOptions>();
+        var operations = new CompatibilityOperations(
+            repository, managedRunners, managedComponents, options);
+
+        builder.AddPlugin(
+            CompatLibraryPlugin.Id,
+            new CompatLibraryPlugin(operations));
+        builder.AddDoctorProbe(new CompatibilityDoctorProbe(repository, options));
+    }
+}

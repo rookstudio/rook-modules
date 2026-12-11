@@ -6,7 +6,7 @@ namespace Re.Module.Library.Local;
 /// repository on every surface read, so importing or removing a recipe changes the home screen
 /// without a module reload; it constructs one card wrapper per entry and does not cache them.</summary>
 internal sealed class LibraryGameStatusProvider(
-    LibraryRepository repository) : IGameStatusProvider
+    LibraryRecipeStore repository) : IGameStatusProvider
 {
     /// <inheritdoc />
     public async Task<IReadOnlyList<IGameStatus>> ListAsync(CancellationToken ct = default)

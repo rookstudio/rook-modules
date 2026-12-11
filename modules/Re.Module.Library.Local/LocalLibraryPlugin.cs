@@ -1,5 +1,6 @@
 using Re.Abi;
 using Re.Module.Sdk;
+using Re.Product;
 using Re.Vocab.Core;
 
 namespace Re.Module.Library.Local;
@@ -7,14 +8,18 @@ namespace Re.Module.Library.Local;
 /// <summary>Registers the local-recipe surface, its platform card provider and the launchable
 /// subject the core library routes through <c>LaunchWorkflow</c>.</summary>
 internal sealed class LocalLibraryPlugin(
-    LibraryOperations operations,
-    LocalRecipeLaunch launch,
-    LocalRecipeStorage storage) : IPlugin
+    LibraryRecipeStore repository,
+    IPlayStats? playStats) : IPlugin
 {
     internal static readonly PluginId Id = new("re.product.library.local");
 
     public void Configure(IPluginBuilder builder)
     {
+        var compatibility = builder.Import<ICompatibilityRuntime>(ImportPolicy.Optional);
+        var operations = new LibraryOperations(repository, compatibility, playStats);
+        var launch = new LocalRecipeLaunch(repository);
+        var storage = new LocalRecipeStorage(repository);
+
         builder.Contribute(
             VocabularyPoints.SubjectKinds,
             new SubjectKindDeclaration(

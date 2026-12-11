@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "version": "0.1.0-pre",
+  "id": "library.compat",
+  "assembly": "Re.Module.Library.Compat.dll",
+  "entry": "Re.Module.Library.Compat.CompatLibraryModule",
+  "minHostApi": 3,
+  "settings": [
+    "RL_RUNNERS_ROOT",
+    "RL_RUNNERS_CACHE",
+    "RL_RUNNERS_CATALOG",
+    "RL_COMPONENTS_ROOT",
+    "RL_COMPONENTS_CACHE",
+    "RL_COMPONENTS_CATALOG",
+    "RL_WINETRICKS",
+    "RL_STEAM_ROOT",
+    "RELIB_STEAM_ROOT",
+    "RL_STEAM_HOME",
+    "RL_LUTRIS_DATA",
+    "RL_LUTRIS_CONFIG"
+  ],
+  "capabilities": [
+    "library:runners",
+    "library:prefix",
+    "library:runner-discovery",
+    "library:runner-managed",
+    "library:runner-catalog",
+    "library:runner-update",
+    "library:components",
+    "library:dxvk",
+    "library:vkd3d",
+    "library:prefix-tools",
+    "library:winetricks",
+    "library:doctor"
+  ],
+  "distribution": "registry"
+}

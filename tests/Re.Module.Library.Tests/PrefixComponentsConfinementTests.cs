@@ -1,4 +1,8 @@
+using Re.Module.Library.Compat;
+using Re.Module.Library.Import;
+using Re.Module.Library.Install;
 using Re.Module.Library.Local;
+using Re.Module.Library.Metadata;
 using System.Security.Cryptography;
 using System.Text;
 using FluentAssertions;

@@ -8,10 +8,10 @@ using Re.Product;
 
 namespace Re.Module.Library.Local;
 
-/// <summary>The local-recipe capability of the library. It owns recipe storage, profile
-/// validation, imports, the recipe installer and the compatibility surface; it contributes its
-/// entries to the platform registry and exports the launchable subject the core library routes.
-/// It does not reference the core library module.</summary>
+/// <summary>The local-recipe capability of the library. It owns recipe storage and profile
+/// validation, contributes its entries to the platform registry and exports the launchable
+/// subject the core library routes. It does not reference the core library module or the optional
+/// compatibility, import, install and metadata modules.</summary>
 public sealed class LocalLibraryModule : ILauncherModule
 {
     /// <inheritdoc />
@@ -20,7 +20,7 @@ public sealed class LocalLibraryModule : ILauncherModule
     /// <inheritdoc />
     public IReadOnlyList<ModuleCommandGroup> Groups =>
     [
-        new("library", "Manage, import and launch local games", 35),
+        new("library", "Manage and launch local games", 35),
     ];
 
     /// <inheritdoc />
@@ -28,15 +28,8 @@ public sealed class LocalLibraryModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var store = builder.Services.Require<IStore>();
-        var repository = new LibraryRepository(store);
-        var managedRunners = new ManagedRunnerRepository(store);
-        var managedComponents = new ManagedComponentRepository(store);
-        var installRecords = new LibraryInstallRepository(store);
-        var options = builder.Services.Require<ModuleOptions>();
-        var installer = new LibraryInstaller(repository, installRecords, options);
-        var artworkCache = new LibraryArtworkCache(options);
+        var repository = new LibraryRecipeStore(store);
         var playStats = builder.Services.Find<IPlayStats>();
-        var http = builder.Services.Find<HttpClient>();
 
         var registry = builder.Services.Find<IGameStatusRegistry>();
         if (registry is not null)
@@ -49,16 +42,9 @@ public sealed class LocalLibraryModule : ILauncherModule
                 builder.AddGame(new LibraryGameStatus(repository, game.Id, game.Name));
         }
 
-        var launchable = new LocalRecipeLaunch(repository);
-        var storage = new LocalRecipeStorage(repository);
         builder.AddPlugin(
             LocalLibraryPlugin.Id,
-            new LocalLibraryPlugin(
-                new LibraryOperations(
-                    repository, managedRunners, managedComponents, installer, options,
-                    artworkCache, playStats, http),
-                launchable,
-                storage));
-        builder.AddDoctorProbe(new LibraryDoctorProbe(repository, options));
+            new LocalLibraryPlugin(repository, playStats));
+        builder.AddDoctorProbe(new LibraryDoctorProbe(repository));
     }
 }

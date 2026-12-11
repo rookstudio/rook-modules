@@ -11,6 +11,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\modules\Re.Module.Library\Re.Module.Library.csproj" />
     <ProjectReference Include="..\..\modules\Re.Module.Library.Local\Re.Module.Library.Local.csproj" />
+    <ProjectReference Include="..\..\modules\Re.Module.Library.Metadata\Re.Module.Library.Metadata.csproj" />
+    <ProjectReference Include="..\..\modules\Re.Module.Library.Install\Re.Module.Library.Install.csproj" />
+    <ProjectReference Include="..\..\modules\Re.Module.Library.Import\Re.Module.Library.Import.csproj" />
+    <ProjectReference Include="..\..\modules\Re.Module.Library.Compat\Re.Module.Library.Compat.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Testing\Re.Module.Testing.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
