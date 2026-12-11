@@ -232,6 +232,15 @@ internal sealed partial class LibraryOperations
                 $"No library entry matches '{input.Id}'. Run 'rl library list'.");
         }
 
+        if (entry.Stale)
+        {
+            return ProductCommandResult.Refusal(
+                LibraryErrors.LaunchFailed,
+                $"The live status of '{entry.Name}' is unavailable; the library is showing the "
+                + "last known state. Run 'rl library list' when the source responds, then try "
+                + "again.");
+        }
+
         if (entry.Facts.TryGetValue("launch.kind", out var kind)
             && entry.Facts.TryGetValue("launch.subject", out var subject)
             && kind.Length > 0

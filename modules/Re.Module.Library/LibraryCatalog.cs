@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Re.Abi;
 using Re.Product;
 
 namespace Re.Module.Library;
@@ -42,7 +45,8 @@ public sealed record LibraryEntryView(
     IReadOnlyList<string> Capabilities,
     IReadOnlyDictionary<string, string> Facts,
     DateTimeOffset? AddedAt = null,
-    string? Notes = null);
+    string? Notes = null,
+    bool Stale = false);
 
 /// <summary>One platform target as the library row reads it.</summary>
 public sealed record LibraryTargetView(
@@ -73,16 +77,31 @@ public sealed record LibraryEntryDetail(LibraryEntryView Entry);
 
 /// <summary>Projects the live game registry and the user overlay into one stable list. The
 /// catalog owns no game state: it reads <see cref="IGameStatusRegistry"/>, applies
-/// <see cref="LibraryOverlayRepository"/>, and returns the same rows every surface can render.</summary>
+/// <see cref="LibraryOverlayRepository"/>, and returns the same rows every surface can render. It
+/// also keeps one durable last-known projection per game so a failed registry read, or an id a
+/// successful read stops reporting because a provider failed, stays visible as stale. A missing
+/// id is pruned only after <see cref="SnapshotRetention"/>: the registry isolates a failing
+/// provider instead of throwing, so one successful read is not proof that a game was
+/// deleted.</summary>
 internal sealed class LibraryCatalog(
     IGameStatusRegistry? registry,
     LibraryOverlayRepository overlay,
-    IPlayStats? playStats)
+    IPlayStats? playStats,
+    IStore? store = null)
 {
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(1);
 
+    private readonly LibrarySnapshotRepository? _snapshots =
+        store is null ? null : new LibrarySnapshotRepository(store);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private (DateTimeOffset At, long Version, IReadOnlyList<LibraryEntryView> Entries)? _cache;
+
+    /// <summary>How long a snapshot for an id missing from a successful registry read stays
+    /// visible as stale before it is pruned. A single successful read is not proof of deletion:
+    /// <see cref="IGameStatusRegistry"/> isolates a failing provider instead of throwing, so an
+    /// outage looks exactly like an empty provider. The grace window keeps offline cards visible
+    /// across that outage while still letting a genuinely removed game disappear.</summary>
+    internal static readonly TimeSpan SnapshotRetention = TimeSpan.FromDays(7);
 
     /// <summary>Invalidates the short list cache after a write the catalog can observe.</summary>
     public void Invalidate() => _cache = null;
@@ -144,23 +163,235 @@ internal sealed class LibraryCatalog(
     private async Task<IReadOnlyList<LibraryEntryView>> BuildAsync(CancellationToken ct)
     {
         var statuses = await ReadStatusesAsync(ct).ConfigureAwait(false);
+        if (statuses is null)
+            return await BuildFromSnapshotsAsync(ct).ConfigureAwait(false);
+
         var overlays = await overlay.ListAsync(ct).ConfigureAwait(false);
         var stats = await ReadStatsAsync(ct).ConfigureAwait(false);
 
-        var entries = await Task.WhenAll(statuses.Select(status =>
+        var projections = await Task.WhenAll(statuses.Select(status =>
             ProjectAsync(status, overlays, stats, ct))).ConfigureAwait(false);
-        return entries
-            .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(entry => entry.Id, StringComparer.Ordinal)
-            .ToArray();
+        var live = projections.Select(projection => projection.Entry).ToArray();
+        var entries = new List<LibraryEntryView>(live);
+
+        if (registry is not null && _snapshots is not null)
+        {
+            entries.AddRange(await ReconcileSnapshotsAsync(
+                live,
+                projections
+                    .Where(projection => projection.Healthy)
+                    .Select(projection => projection.Entry.GameId)
+                    .ToHashSet(StringComparer.Ordinal),
+                overlays,
+                ct).ConfigureAwait(false));
+        }
+
+        return Sort(entries);
     }
 
-    private async Task<IReadOnlyList<IGameStatus>> ReadStatusesAsync(CancellationToken ct)
+    private static LibraryEntryView[] Sort(IEnumerable<LibraryEntryView> entries) => entries
+        .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(entry => entry.Id, StringComparer.Ordinal)
+        .ToArray();
+
+    /// <summary>Reads the live contributions. A null result means the registry exists but could
+    /// not answer; an empty list is a successful read. The two stay distinct so a failed read
+    /// never touches snapshots, while a successful read only marks an absent id missing instead of
+    /// treating one short list as proof of deletion.</summary>
+    private async Task<IReadOnlyList<IGameStatus>?> ReadStatusesAsync(CancellationToken ct)
     {
-        return registry is null
-            ? []
-            : await registry.ListAsync(ct).ConfigureAwait(false);
+        if (registry is null)
+            return [];
+        try
+        {
+            return await registry.ListAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
+
+    private async Task<IReadOnlyList<LibraryEntryView>> BuildFromSnapshotsAsync(
+        CancellationToken ct)
+    {
+        if (_snapshots is null)
+            return [];
+        IReadOnlyDictionary<string, LibrarySnapshot> snapshots;
+        try
+        {
+            snapshots = await _snapshots.ListAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return [];
+        }
+
+        var overlays = await overlay.ListAsync(ct).ConfigureAwait(false);
+        return Sort(snapshots.Values.Select(snapshot =>
+            StaleView(
+                snapshot,
+                overlays.TryGetValue(snapshot.EntryId, out var user) ? user : null)));
+    }
+
+    private static LibraryEntryView StaleView(
+        LibrarySnapshot snapshot,
+        LibraryOverlayEntry? user = null)
+    {
+        var entry = snapshot.Entry;
+        var facts = new Dictionary<string, string>(entry.Facts, StringComparer.Ordinal)
+        {
+            ["stale"] = "true",
+            ["stale.capturedAt"] = snapshot.CapturedAt.ToString(
+                "O", CultureInfo.InvariantCulture),
+        };
+        return entry with
+        {
+            // A cleared overlay member is null, so fall back to the raw contribution facts, not
+            // to the snapshot's already-resolved value (which may contain the cleared overlay).
+            SortName = user?.SortName ?? Fact(entry.Facts, "sortName"),
+            Categories = user?.Categories ?? ListFact(entry.Facts, "categories"),
+            Tags = user?.Tags ?? ListFact(entry.Facts, "tags"),
+            Favorite = user?.Favorite ?? BoolFact(entry.Facts, "favorite") ?? false,
+            Hidden = user?.Hidden ?? BoolFact(entry.Facts, "hidden") ?? false,
+            Notes = user?.Notes ?? Fact(entry.Facts, "notes"),
+            ArtworkPath = user?.Artwork?.Primary ?? Fact(entry.Facts, "artwork"),
+            Ready = false,
+            InstallState = LauncherGameInstallState.Unavailable,
+            InstallDetail = "Live status unavailable; showing the last known state.",
+            Summary = "Status unavailable: the live game status did not report this game. "
+                + "Showing the last known state.",
+            Next = "rl library list",
+            Facts = facts,
+            Stale = true,
+        };
+    }
+
+    /// <summary>Reconciles the durable snapshots with a successful registry read. A live id
+    /// refreshes its snapshot, an id the read no longer reports is marked missing and returned as
+    /// a stale row, and only a missing id that has stayed missing past
+    /// <see cref="SnapshotRetention"/> is pruned. A steady library costs no snapshot writes, and
+    /// missing ids are re-read before marking/pruning so one process cannot overwrite a newer
+    /// durable transition from another.</summary>
+    private async Task<IReadOnlyList<LibraryEntryView>> ReconcileSnapshotsAsync(
+        IReadOnlyList<LibraryEntryView> liveEntries,
+        IReadOnlySet<string> healthyIds,
+        IReadOnlyDictionary<string, LibraryOverlayEntry> overlays,
+        CancellationToken ct)
+    {
+        var repository = _snapshots;
+        if (repository is null)
+            return [];
+
+        try
+        {
+            var stored = await repository.ListAsync(ct).ConfigureAwait(false);
+            var cached = stored.ToDictionary(
+                pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+            var now = DateTimeOffset.UtcNow;
+            var live = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in liveEntries)
+            {
+                live.Add(entry.GameId);
+                cached.TryGetValue(entry.GameId, out var current);
+                if (!healthyIds.Contains(entry.GameId))
+                {
+                    // The contribution is present but its inspection failed. Its previous
+                    // snapshot is still the last successful projection; keep the content and
+                    // clear a stale missing mark because the id did come back.
+                    if (current is { MissingSince: not null })
+                    {
+                        var cleared = current with { MissingSince = null };
+                        await repository.WriteAsync(cleared, ct).ConfigureAwait(false);
+                        cached[entry.GameId] = cleared;
+                    }
+
+                    continue;
+                }
+
+                var fingerprint = FingerprintOf(entry);
+                if (current is not null
+                    && current.Fingerprint == fingerprint
+                    && current.MissingSince is null)
+                {
+                    continue;
+                }
+
+                // Re-read immediately before mutation: another process may have refreshed or
+                // marked this id since the initial list. The persisted record is the base.
+                var persisted = await repository.GetAsync(entry.GameId, ct).ConfigureAwait(false);
+                if (persisted is not null
+                    && persisted.Fingerprint == fingerprint
+                    && persisted.MissingSince is null)
+                {
+                    cached[entry.GameId] = persisted;
+                    continue;
+                }
+
+                var snapshot = new LibrarySnapshot(
+                    entry.GameId,
+                    persisted is not null && persisted.Fingerprint == fingerprint
+                        ? persisted.CapturedAt
+                        : now,
+                    fingerprint,
+                    entry);
+                await repository.WriteAsync(snapshot, ct).ConfigureAwait(false);
+                cached[entry.GameId] = snapshot;
+            }
+
+            var stale = new List<LibraryEntryView>();
+            foreach (var id in cached.Keys.ToArray())
+            {
+                if (live.Contains(id))
+                    continue;
+
+                // Re-read the durable record before marking or pruning. A process-local cached
+                // mark must never overwrite a newer cross-process transition.
+                var snapshot = await repository.GetAsync(id, ct).ConfigureAwait(false);
+                if (snapshot is null)
+                {
+                    cached.Remove(id);
+                    continue;
+                }
+
+                if (snapshot.MissingSince is { } missingSince)
+                {
+                    if (now - missingSince < SnapshotRetention)
+                    {
+                        stale.Add(StaleView(
+                            snapshot,
+                            overlays.TryGetValue(id, out var user) ? user : null));
+                        continue;
+                    }
+
+                    // The id has been missing across the whole grace window, which is the
+                    // evidence that it is genuinely gone rather than a provider outage.
+                    await repository.DeleteAsync(id, ct).ConfigureAwait(false);
+                    cached.Remove(id);
+                    continue;
+                }
+
+                var marked = snapshot with { MissingSince = now };
+                await repository.WriteAsync(marked, ct).ConfigureAwait(false);
+                cached[id] = marked;
+                stale.Add(StaleView(
+                    marked,
+                    overlays.TryGetValue(id, out var staleUser) ? staleUser : null));
+            }
+
+            return stale;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // Snapshot persistence is durability hygiene; a broken store must not hide the live
+            // library. The next successful build retries from the durable rows.
+            return [];
+        }
+    }
+
+    private static string FingerprintOf(LibraryEntryView entry) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(entry)));
 
     private async Task<IReadOnlyDictionary<string, GameStats>> ReadStatsAsync(
         CancellationToken ct)
@@ -210,19 +441,21 @@ internal sealed class LibraryCatalog(
         }
     }
 
-    private static async Task<LibraryEntryView> ProjectAsync(
+    private static async Task<(LibraryEntryView Entry, bool Healthy)> ProjectAsync(
         IGameStatus contribution,
         IReadOnlyDictionary<string, LibraryOverlayEntry> overlays,
         IReadOnlyDictionary<string, GameStats> stats,
         CancellationToken ct)
     {
         GameStatus status;
+        var healthy = true;
         try
         {
             status = await contribution.InspectAsync(ct).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            healthy = false;
             status = new GameStatus(
                 contribution.Id,
                 contribution.DisplayName,
@@ -241,7 +474,7 @@ internal sealed class LibraryCatalog(
                     instance, status.DisplayName))
                 .ToArray();
         var source = SourceOf(status);
-        return new LibraryEntryView(
+        return (new LibraryEntryView(
             ShortIdOf(status.Id, source),
             status.Id,
             status.DisplayName,
@@ -277,7 +510,8 @@ internal sealed class LibraryCatalog(
             CapabilitiesOf(status.Capabilities),
             facts,
             DateTimeFact(facts, "addedAt"),
-            user?.Notes ?? Fact(facts, "notes"));
+            user?.Notes ?? Fact(facts, "notes")),
+            healthy);
     }
 
     private static string ShortIdOf(string id, string source) =>

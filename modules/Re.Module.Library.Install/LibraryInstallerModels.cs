@@ -129,6 +129,41 @@ public sealed record LibraryInstallStatus(
     string? Error,
     string? RecipePath);
 
+/// <summary>One recorded anomaly found by <c>library install verify</c>.</summary>
+public sealed record LibraryInstallVerificationIssue(
+    string Path,
+    string Kind,
+    string? Expected = null,
+    string? Actual = null);
+
+/// <summary>The read-only result of verifying an installed recipe against its ownership manifest.</summary>
+public sealed record LibraryInstallVerification(
+    string RecipeId,
+    string? Name,
+    string InstallRoot,
+    string Status,
+    bool Clean,
+    int OwnedFiles,
+    int OwnedDirectories,
+    int Missing,
+    int Modified,
+    int Unowned,
+    IReadOnlyList<LibraryInstallVerificationIssue> Issues,
+    IReadOnlyList<string> Unverifiable);
+
+/// <summary>The result of previewing or applying an uninstall. Only paths recorded as owned by the
+/// installer are removed; every unowned sibling stays and is reported as kept.</summary>
+public sealed record LibraryInstallUninstallResult(
+    bool Accepted,
+    bool Preview,
+    string RecipeId,
+    string InstallRoot,
+    string Status,
+    IReadOnlyList<string> Removed,
+    IReadOnlyList<string> Kept,
+    string? Warning,
+    string? Next);
+
 /// <summary>One installer failure with a stable code.</summary>
 internal sealed class InstallerException(string code, string message) : Exception(message)
 {
@@ -154,4 +189,10 @@ public static class InstallerErrors
     public const string ExecuteFailed = "installer.execute-failed";
     public const string WineFailed = "installer.wine-failed";
     public const string GameConflict = "installer.game-conflict";
+    public const string OwnershipMissing = "installer.ownership-missing";
+    public const string OwnershipInvalid = "installer.ownership-invalid";
+    public const string OwnershipConflict = "installer.ownership-conflict";
+    public const string NotSucceeded = "installer.not-succeeded";
+    public const string RemoveFailed = "installer.remove-failed";
+    public const string Busy = "installer.busy";
 }

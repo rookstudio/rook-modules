@@ -31,7 +31,7 @@ public sealed class LibraryModule : ILauncherModule
         var overlay = new LibraryOverlayRepository(store);
         var registry = builder.Services.Find<IGameStatusRegistry>();
         var playStats = builder.Services.Find<IPlayStats>();
-        var catalog = new LibraryCatalog(registry, overlay, playStats);
+        var catalog = new LibraryCatalog(registry, overlay, playStats, store);
         var launchWorkflow = builder.Services.Find<LaunchWorkflow>();
         var managedProcesses = builder.Services.Find<IManagedProcessHost>();
         builder.AddPlugin(

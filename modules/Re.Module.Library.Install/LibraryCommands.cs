@@ -18,6 +18,10 @@ public static class InstallCommandRegistration
             LibraryInstallStatusCommand, LibraryInstallStatusInput, ProductCommandResult>();
         builder.AddCommand<
             LibraryInstallRepairCommand, LibraryInstallRepairInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryInstallUninstallCommand, LibraryInstallUninstallInput, ProductCommandResult>();
+        builder.AddCommand<
+            LibraryInstallVerifyCommand, LibraryInstallVerifyInput, ProductCommandResult>();
     }
 }
 /// <summary>Plans a local installer recipe without changing files.</summary>
@@ -98,3 +102,44 @@ public sealed record LibraryInstallRepairInput(
     [property: Flag("--yes", help: "Resume the recorded plan and write files.",
         Effect = ParamEffect.Process)]
     bool Yes = false);
+
+/// <summary>Removes only the paths an install recorded as owned.</summary>
+[Command("re.product/library.install.uninstall", Summary = "Uninstall a recipe",
+    PayloadType = "LibraryInstallUninstallResult", Execution = CommandExecution.Standard,
+    Description =
+        "Removes only the files and empty directories recorded in the install's ownership "
+        + "manifest. Unowned siblings stay in place and are reported as kept; a symbolic link or "
+        + "an escaping path refuses the whole operation. Without --yes it lists the paths it would "
+        + "remove. A succeeded, failed or interrupted install can be removed; only an install "
+        + "still marked running is refused, so repair that one first.",
+    Examples = new[]
+    {
+        "rl library install uninstall example",
+        "rl library install uninstall example --yes",
+    })]
+public sealed class LibraryInstallUninstallCommand(IInstallOperations service)
+    : ProductCommand<IInstallOperations, LibraryInstallUninstallInput>(
+        service, "library.install.uninstall");
+
+/// <summary>Input for uninstalling an installed recipe.</summary>
+public sealed record LibraryInstallUninstallInput(
+    [property: Argument("id", help: "Recipe id.")] string Id,
+    [property: Flag("--yes", help: "Remove the recorded owned paths.",
+        Effect = ParamEffect.Process)]
+    bool Yes = false);
+
+/// <summary>Checks an installed recipe against its ownership manifest.</summary>
+[Command("re.product/library.install.verify", Summary = "Verify an installed recipe",
+    PayloadType = "LibraryInstallVerification", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Reads the ownership manifest and checks every owned file for existence, size and its "
+        + "recorded SHA-256. Reports missing, modified, unowned and unsafe paths without changing "
+        + "anything. Execute and wine steps are reported as unverifiable instead of successful.",
+    Examples = new[] { "rl library install verify example" })]
+public sealed class LibraryInstallVerifyCommand(IInstallOperations service)
+    : ProductCommand<IInstallOperations, LibraryInstallVerifyInput>(
+        service, "library.install.verify");
+
+/// <summary>Input for verifying an installed recipe.</summary>
+public sealed record LibraryInstallVerifyInput(
+    [property: Argument("id", help: "Recipe id.")] string Id);

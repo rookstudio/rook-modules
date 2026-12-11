@@ -162,6 +162,81 @@ internal sealed class LibraryInstaller(
     internal Task<LibraryInstallState?> StateAsync(string id, CancellationToken ct) =>
         installs.GetAsync(id, ct);
 
+    internal async Task<LibraryInstallUninstallResult> UninstallAsync(
+        LibraryInstallState state,
+        bool apply,
+        CancellationToken ct)
+    {
+        if (state.Status is not ("succeeded" or "failed" or "interrupted"))
+        {
+            throw new InstallerException(
+                InstallerErrors.NotSucceeded,
+                $"Recipe '{state.RecipeId}' is in '{state.Status}' state; wait for the running "
+                + "install or repair it before uninstalling. A failed or interrupted install can "
+                + "be uninstalled because only recorded owned paths are removed.");
+        }
+
+        var root = Path.GetFullPath(state.InstallRoot);
+        var next = state.GameId is { Length: > 0 } gameId
+            ? $"rl library remove {gameId} --yes"
+            : "rl library list";
+        if (!Directory.Exists(root))
+        {
+            if (apply)
+                await installs.DeleteAsync(state.RecipeId, ct).ConfigureAwait(false);
+            return new LibraryInstallUninstallResult(
+                true,
+                !apply,
+                state.RecipeId,
+                root,
+                apply ? "removed" : "planned",
+                [],
+                [],
+                "The install root was already missing; only the install record remains.",
+                next);
+        }
+
+        using var lease = LibraryInstallLease.Acquire(root, ct);
+        var manifest = InstallOwnershipTracker.Load(root)
+            ?? throw new InstallerException(
+                InstallerErrors.OwnershipMissing,
+                $"No ownership manifest exists for '{state.RecipeId}' in {root}; refusing to "
+                + "guess which files belong to the install.");
+        if (!manifest.RecipeId.Equals(state.RecipeId, StringComparison.Ordinal)
+            || !manifest.InstallRoot.Equals(root, PathComparison))
+        {
+            throw new InstallerException(
+                InstallerErrors.OwnershipConflict,
+                $"The ownership manifest does not belong to '{state.RecipeId}' at {root}.");
+        }
+
+        var result = LibraryInstallerMaintenance.Uninstall(state, manifest, apply);
+        if (apply && result.Status == "removed")
+            await installs.DeleteAsync(state.RecipeId, ct).ConfigureAwait(false);
+        return result;
+    }
+
+    internal Task<LibraryInstallVerification> VerifyAsync(
+        LibraryInstallState state,
+        CancellationToken ct)
+    {
+        var root = Path.GetFullPath(state.InstallRoot);
+        var manifest = InstallOwnershipTracker.Load(root)
+            ?? throw new InstallerException(
+                InstallerErrors.OwnershipMissing,
+                $"No ownership manifest exists for '{state.RecipeId}' in {root}.");
+        if (!manifest.RecipeId.Equals(state.RecipeId, StringComparison.Ordinal)
+            || !manifest.InstallRoot.Equals(root, PathComparison))
+        {
+            throw new InstallerException(
+                InstallerErrors.OwnershipConflict,
+                $"The ownership manifest does not belong to '{state.RecipeId}' at {root}.");
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(LibraryInstallerMaintenance.Verify(state, manifest));
+    }
+
     private async Task<LibraryInstallResult> ExecuteAsync(
         LoadedInstallRecipe loaded,
         string root,
@@ -193,6 +268,11 @@ internal sealed class LibraryInstaller(
         Directory.CreateDirectory(root);
         var artifacts = new Dictionary<string, string>(StringComparer.Ordinal);
         var completed = completedBefore;
+        // Validate and open the root before writing a running record. A root owned by another
+        // recipe must refuse without leaving a poisoned state row for this recipe.
+        using var lease = LibraryInstallLease.Acquire(root, ct);
+        var ownership = await InstallOwnershipTracker
+            .OpenAsync(root, recipe, ct).ConfigureAwait(false);
         try
         {
             await SaveStateAsync(state, ct).ConfigureAwait(false);
@@ -211,8 +291,35 @@ internal sealed class LibraryInstaller(
                         Error = null,
                     };
                     await SaveStateAsync(state, ct).ConfigureAwait(false);
-                    await ExecuteStepAsync(
-                        recipe, stage.Steps[stepIndex], root, artifacts, ct).ConfigureAwait(false);
+                    try
+                    {
+                        await ExecuteStepAsync(
+                            recipe, stage.Steps[stepIndex], root, artifacts, ct)
+                            .ConfigureAwait(false);
+                        await ownership.AfterStepAsync(stage.Steps[stepIndex], true, ct)
+                            .ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // A failed/cancelled step can still leave partial outputs; claim them
+                        // before the failure record is persisted so uninstall can clean them.
+                        try
+                        {
+                            await ownership.AfterStepAsync(
+                                stage.Steps[stepIndex],
+                                false,
+                                CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception captureException) when (captureException is not
+                            OutOfMemoryException)
+                        {
+                            // Preserve the original failure; a lost claim is reported as
+                            // unverifiable on the next manifest read.
+                        }
+
+                        throw;
+                    }
+
                     completed++;
                     var nextStep = stepIndex + 1;
                     var nextStage = stageIndex;
@@ -816,7 +923,7 @@ internal sealed class LibraryInstaller(
         return relative.Replace('\\', '/');
     }
 
-    private static void EnsureDirectory(string root, string directory)
+    internal static void EnsureDirectory(string root, string directory)
     {
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var full = Path.GetFullPath(directory);
@@ -849,7 +956,7 @@ internal sealed class LibraryInstaller(
         }
     }
 
-    private static void EnsureNoLinkedDestinationParent(string root, string directory)
+    internal static void EnsureNoLinkedDestinationParent(string root, string directory)
     {
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var full = Path.GetFullPath(directory);
@@ -873,9 +980,27 @@ internal sealed class LibraryInstaller(
         }
     }
 
-    private static bool IsLinked(string path) =>
-        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
-        || new DirectoryInfo(path).LinkTarget is not null;
+    internal static bool IsLinked(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+                || new DirectoryInfo(path).LinkTarget is not null;
+        }
+        catch (Exception exception) when (exception is FileNotFoundException
+            or DirectoryNotFoundException)
+        {
+            try
+            {
+                return new FileInfo(path).LinkTarget is not null;
+            }
+            catch (Exception nested) when (nested is IOException
+                or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
 
     private static void MakeExecutable(string path)
     {

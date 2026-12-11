@@ -140,6 +140,8 @@ public sealed class LibraryModuleTests
             "re.product/library.install.run",
             "re.product/library.install.status",
             "re.product/library.install.repair",
+            "re.product/library.install.uninstall",
+            "re.product/library.install.verify",
         ]);
 
         var metadata = ModuleConformance.Inspect(

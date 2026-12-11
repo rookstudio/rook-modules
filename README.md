@@ -504,7 +504,9 @@ journals each step so a failed run can be repaired:
 rl library install plan ~/Recipes/example.yaml
 rl library install run ~/Recipes/example.yaml --install-dir ~/Games/Example --yes
 rl library install status example
+rl library install verify example
 rl library install repair example --yes
+rl library install uninstall example --yes
 ```
 
 Supported steps are `download` (URL plus SHA-256/SHA-512), `extract` (ZIP/tar), `copy`, `move`,
@@ -515,6 +517,22 @@ install root must be empty or carry the recipe's `.rook/install.json` journal. D
 under `RL_INSTALLER_CACHE`; `RL_LIBRARY_ROOT` selects the default root. Planning never creates
 files or downloads. YAML support is deliberately limited to indentation maps/lists, scalars, inline
 JSON and literal/folded blocks; anchors, aliases, tags and multi-document streams are refused.
+
+Every install records `.rook/ownership.json` for the files and directories it created; paths that
+already existed are an external baseline and are never claimed. `install verify` checks owned
+files against their recorded size and SHA-256, reports unowned/unsafe paths, and marks
+`execute`/`wine` steps unverifiable instead of guessing. `install uninstall` removes only owned
+paths, refuses symlink or escaping paths, preserves unowned siblings, and deletes the journal and
+ownership manifest last so a partial failure remains retryable. It can clean up `failed` or
+`interrupted` installs; it refuses while an install is still `running`. The game entry is separate:
+remove it with `rl library remove <gameId> --yes` when appropriate.
+
+The unified library keeps the last successful projection of every game as a durable snapshot. If
+the registry or one of its providers stops reporting an id, the row remains visible with
+`STALE`, `ready=false` and an unavailable install state for a seven-day grace window; live status
+wins again when the provider returns. `library play` refuses a stale row rather than launching a
+last-known command. A genuinely removed id disappears after the grace window; a failed registry
+read never rewrites or purges snapshots.
 
 The whole library can be exported by `library.local` to one JSON document and imported on another
 machine; the import side needs `library.import`. The file

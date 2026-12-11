@@ -38,6 +38,10 @@ internal sealed class InstallOperations(
                     await InstallStatusAsync(value, ct).ConfigureAwait(false),
                 ("library.install.repair", LibraryInstallRepairInput value) =>
                     await InstallRepairAsync(value, ct).ConfigureAwait(false),
+                ("library.install.uninstall", LibraryInstallUninstallInput value) =>
+                    await InstallUninstallAsync(value, ct).ConfigureAwait(false),
+                ("library.install.verify", LibraryInstallVerifyInput value) =>
+                    await InstallVerifyAsync(value, ct).ConfigureAwait(false),
                 _ => ProductCommandResult.Failure(
                     $"Installer operation '{operation}' is not available in this build."),
             };
@@ -141,6 +145,118 @@ internal sealed class InstallOperations(
 
         var result = await _installer.RepairAsync(loaded, state, ct).ConfigureAwait(false);
         return InstallResult(result with { Action = "repair" });
+    }
+
+    private async Task<ProductCommandResult> InstallUninstallAsync(
+        LibraryInstallUninstallInput input,
+        CancellationToken ct)
+    {
+        var state = await _installer.StateAsync(input.Id.Trim(), ct).ConfigureAwait(false);
+        if (state is null)
+        {
+            return ProductCommandResult.Refusal(
+                InstallerErrors.NotInstalled,
+                $"No installer record for '{input.Id}'. Run 'rl library install plan RECIPE'.");
+        }
+
+        var result = await _installer.UninstallAsync(state, input.Yes, ct).ConfigureAwait(false);
+        var fields = new List<ResultField>
+        {
+            new("Action", result.Preview ? "install.uninstall.preview" : "install.uninstall"),
+            new("Recipe", result.RecipeId),
+            new("Status", result.Status),
+            new("Install root", result.InstallRoot),
+            new(result.Preview ? "Would remove" : "Removed",
+                result.Removed.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Kept", result.Kept.Count.ToString(CultureInfo.InvariantCulture)),
+        };
+        if (result.Warning is not null)
+            fields.Add(new ResultField("Warning", result.Warning));
+        if (result.Next is not null)
+            fields.Add(new ResultField("Next", result.Next));
+
+        var rows = result.Removed
+            .Select(path => new[]
+            {
+                ProductPresentation.Cell(result.Preview ? "remove" : "removed", Emphasis.Warning),
+                ProductPresentation.Cell(path),
+            })
+            .Concat(result.Kept.Select(path => new[]
+            {
+                ProductPresentation.Cell("kept", Emphasis.Muted),
+                ProductPresentation.Cell(path),
+            }))
+            .ToArray();
+        var view = new PresentationView(
+        [
+            new FieldsSection(fields.Select(field =>
+                PresentedField.Of(field.Label, field.Value)).ToArray())
+            {
+                Title = result.Preview ? "Uninstall preview" : "Uninstall",
+            },
+            new TableSection(["Result", "Path"], rows) { Title = "Paths" },
+        ]);
+        return new RichProductResult(result.Accepted, fields, view, result);
+    }
+
+    private async Task<ProductCommandResult> InstallVerifyAsync(
+        LibraryInstallVerifyInput input,
+        CancellationToken ct)
+    {
+        var state = await _installer.StateAsync(input.Id.Trim(), ct).ConfigureAwait(false);
+        if (state is null)
+        {
+            return ProductCommandResult.Refusal(
+                InstallerErrors.NotInstalled,
+                $"No installer record for '{input.Id}'. Run 'rl library install plan RECIPE'.");
+        }
+
+        var verification = await _installer.VerifyAsync(state, ct).ConfigureAwait(false);
+        var fields = new List<ResultField>
+        {
+            new("Action", "install.verify"),
+            new("Recipe", verification.RecipeId),
+            new("Name", verification.Name ?? verification.RecipeId),
+            new("Install root", verification.InstallRoot),
+            new("Status", verification.Status),
+            new("Clean", verification.Clean ? "yes" : "no"),
+            new("Owned files", verification.OwnedFiles.ToString(CultureInfo.InvariantCulture)),
+            new("Owned directories",
+                verification.OwnedDirectories.ToString(CultureInfo.InvariantCulture)),
+            new("Missing", verification.Missing.ToString(CultureInfo.InvariantCulture)),
+            new("Modified", verification.Modified.ToString(CultureInfo.InvariantCulture)),
+            new("Unowned", verification.Unowned.ToString(CultureInfo.InvariantCulture)),
+        };
+        if (verification.Unverifiable.Count > 0)
+        {
+            fields.Add(new ResultField(
+                "Unverifiable",
+                string.Join("; ", verification.Unverifiable)));
+        }
+
+        var rows = verification.Issues.Select(issue => new[]
+        {
+            ProductPresentation.Cell(issue.Kind,
+                issue.Kind is "missing" or "modified" or "unsafe"
+                    ? Emphasis.Warning
+                    : Emphasis.Muted),
+            ProductPresentation.Cell(issue.Path),
+            ProductPresentation.Cell(issue.Expected ?? ""),
+            ProductPresentation.Cell(issue.Actual ?? ""),
+        }).ToArray();
+        var view = new PresentationView(
+        [
+            new FieldsSection(fields.Select(field =>
+                PresentedField.Of(field.Label, field.Value)).ToArray())
+            {
+                Title = "Install verification",
+            },
+            new TableSection(["Issue", "Path", "Expected", "Actual"], rows)
+            {
+                Title = "Findings",
+            },
+        ]);
+        return new RichProductResult(verification.Clean, fields, view, verification);
     }
 
     private static ProductCommandResult InstallPreview(
