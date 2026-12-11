@@ -110,54 +110,32 @@ internal sealed partial class LibraryOperations(
                 $"No library entry matches '{input.Id}'.");
         }
 
+        var patch = new LibraryOverlayPatch(
+            Favorite: input.Favorite,
+            NoFavorite: input.NoFavorite,
+            Hidden: input.Hidden,
+            NoHidden: input.NoHidden,
+            SortName: input.SortName,
+            ClearSortName: input.ClearSortName,
+            Categories: input.Categories,
+            ClearCategories: input.ClearCategories,
+            Tags: input.Tags,
+            ClearTags: input.ClearTags,
+            Notes: input.Notes,
+            ClearNotes: input.ClearNotes,
+            Logo: input.Logo,
+            Cover: input.Cover,
+            Banner: input.Banner,
+            Hero: input.Hero,
+            Icon: input.Icon,
+            ClearArtwork: input.ClearArtwork);
         await overlay.UpdateAsync(
             entry.GameId,
-            current =>
-            {
-                var favorite = input.NoFavorite
-                    ? false
-                    : input.Favorite
-                        ? true
-                        : current?.Favorite;
-                var hidden = input.NoHidden
-                    ? false
-                    : input.Hidden
-                        ? true
-                        : current?.Hidden;
-                var sortName = input.ClearSortName
-                    ? null
-                    : input.SortName is { } requestedSort
-                        ? Optional(requestedSort)
-                        : current?.SortName;
-                var categories = input.ClearCategories
-                    ? null
-                    : input.Categories is { } requestedCategories
-                        ? ListOrNull(requestedCategories)
-                        : current?.Categories;
-                var tags = input.ClearTags
-                    ? null
-                    : input.Tags is { } requestedTags
-                        ? ListOrNull(requestedTags)
-                        : current?.Tags;
-                var notes = input.ClearNotes
-                    ? null
-                    : input.Notes is { } requestedNotes
-                        ? Optional(requestedNotes)
-                        : current?.Notes;
-                var artwork = input.ClearArtwork
-                    ? null
-                    : MergeArtwork(current?.Artwork, input);
-                return new LibraryOverlayEntry(
-                    entry.GameId,
-                    favorite,
-                    hidden,
-                    sortName,
-                    categories,
-                    tags,
-                    notes,
-                    artwork,
-                    DateTimeOffset.UtcNow);
-            },
+            current => LibraryOverlayMerge.Apply(
+                current,
+                entry.GameId,
+                patch,
+                LibraryOverlayArtworkOwner.Overlay),
             ct).ConfigureAwait(false);
         catalog.Invalidate();
 
@@ -167,24 +145,6 @@ internal sealed partial class LibraryOperations(
             LibraryPresentation.EntryFields(updated),
             LibraryPresentation.EntryView(updated),
             new LibraryEntryDetail(updated));
-    }
-
-    private static LibraryOverlayArtwork? MergeArtwork(
-        LibraryOverlayArtwork? current,
-        LibraryOrganizeInput input)
-    {
-        if (input.Logo is null && input.Cover is null && input.Banner is null
-            && input.Hero is null && input.Icon is null)
-        {
-            return current;
-        }
-
-        return new LibraryOverlayArtwork(
-            Optional(input.Logo) ?? current?.Logo,
-            Optional(input.Cover) ?? current?.Cover,
-            Optional(input.Banner) ?? current?.Banner,
-            Optional(input.Hero) ?? current?.Hero,
-            Optional(input.Icon) ?? current?.Icon);
     }
 
     private static bool Matches(LibraryEntryView entry, LibraryListInput input)

@@ -37,11 +37,22 @@ public sealed class LibraryOverlayRepository(IStore store)
 {
     public const string Kind = "library.overlay";
 
+    private sealed class State
+    {
+        public long Version;
+    }
+
     private static readonly ConditionalWeakTable<IStore, SemaphoreSlim> Gates = new();
+    private static readonly ConditionalWeakTable<IStore, State> States = new();
 
     private readonly IStoreAtomic? _atomic = store as IStoreAtomic;
     private readonly SemaphoreSlim _writeGate =
         Gates.GetValue(store, _ => new SemaphoreSlim(1, 1));
+    private readonly State _state = States.GetValue(store, _ => new State());
+
+    /// <summary>A monotonic version shared by every repository instance over this store. Callers
+    /// can cache a derived view and rebuild when a write through any instance advances it.</summary>
+    public long Version => Interlocked.Read(ref _state.Version);
 
     public async Task<IReadOnlyDictionary<string, LibraryOverlayEntry>> ListAsync(
         CancellationToken ct = default)
@@ -81,7 +92,10 @@ public sealed class LibraryOverlayRepository(IStore store)
                         .TryAddAsync(Entity(entryId), candidate, ct)
                         .ConfigureAwait(false);
                     if (added.Written)
+                    {
+                        Advance();
                         return candidate;
+                    }
                     if (added.Status != StoreWriteStatus.AlreadyExists)
                         throw new InvalidOperationException(
                             $"Overlay insert failed with status {added.Status}.");
@@ -92,7 +106,10 @@ public sealed class LibraryOverlayRepository(IStore store)
                     .UpdateAsync(Entity(entryId), update, ct)
                     .ConfigureAwait(false);
                 if (updated.Written)
+                {
+                    Advance();
                     return updated.Value!;
+                }
                 if (updated.Status != StoreWriteStatus.Missing)
                     throw new InvalidOperationException(
                         $"Overlay update failed with status {updated.Status}.");
@@ -108,21 +125,8 @@ public sealed class LibraryOverlayRepository(IStore store)
             var current = await GetAsync(entryId, ct).ConfigureAwait(false);
             var next = update(current);
             await store.SetAsync(Entity(entryId), next, ct).ConfigureAwait(false);
+            Advance();
             return next;
-        }
-        finally
-        {
-            _writeGate.Release();
-        }
-    }
-
-    public async Task SaveAsync(LibraryOverlayEntry entry, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            await store.SetAsync(Entity(entry.EntryId), entry, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -135,15 +139,20 @@ public sealed class LibraryOverlayRepository(IStore store)
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await store
+            var deleted = await store
                 .DeleteAsync<LibraryOverlayEntry>(Entity(entryId), ct)
                 .ConfigureAwait(false);
+            if (deleted)
+                Advance();
+            return deleted;
         }
         finally
         {
             _writeGate.Release();
         }
     }
+
+    private void Advance() => Interlocked.Increment(ref _state.Version);
 
     private static EntityRef Entity(string entryId) => new(Kind, entryId);
 }

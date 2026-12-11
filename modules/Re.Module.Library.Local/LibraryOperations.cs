@@ -773,19 +773,25 @@ internal sealed partial class LibraryOperations(
         LibraryAddInput input,
         CancellationToken ct)
     {
-        var entry = new LibraryOverlayEntry(
-            OverlayId(id),
-            input.Favorite ? true : null,
-            input.Hidden ? true : null,
-            Optional(input.SortName),
-            ListOrNull(input.Categories),
-            ListOrNull(input.Tags),
-            Optional(input.Notes),
-            null,
-            DateTimeOffset.UtcNow);
-        if (!HasPresentation(entry))
+        var patch = new LibraryOverlayPatch(
+            Favorite: input.Favorite,
+            Hidden: input.Hidden,
+            SortName: input.SortName,
+            Categories: input.Categories,
+            Tags: input.Tags,
+            Notes: input.Notes);
+        if (!patch.HasChanges)
             return;
-        await overlay.UpdateAsync(entry.EntryId, _ => entry, ct).ConfigureAwait(false);
+
+        var entryId = OverlayId(id);
+        await overlay.UpdateAsync(
+            entryId,
+            current => LibraryOverlayMerge.Apply(
+                current,
+                entryId,
+                patch,
+                LibraryOverlayArtworkOwner.Recipe),
+            ct).ConfigureAwait(false);
     }
 
     private async Task UpdateOverlayAsync(
@@ -794,103 +800,42 @@ internal sealed partial class LibraryOperations(
         HashSet<string> clear,
         CancellationToken ct)
     {
-        if (!HasPresentation(input, clear))
+        var patch = new LibraryOverlayPatch(
+            Favorite: input.Favorite,
+            NoFavorite: input.NoFavorite,
+            Hidden: input.Hidden,
+            NoHidden: input.NoHidden,
+            SortName: input.SortName,
+            ClearSortName: clear.Contains("sort-name"),
+            Categories: input.Categories,
+            ClearCategories: clear.Contains("categories"),
+            Tags: input.Tags,
+            ClearTags: clear.Contains("tags"),
+            Notes: input.Notes,
+            ClearNotes: clear.Contains("notes"),
+            Logo: input.Logo,
+            ClearLogo: clear.Contains("logo"),
+            Cover: input.Cover,
+            ClearCover: clear.Contains("cover"),
+            Banner: input.Banner,
+            ClearBanner: clear.Contains("banner"),
+            Hero: input.Hero,
+            ClearHero: clear.Contains("hero"),
+            Icon: input.Icon,
+            ClearIcon: clear.Contains("icon"));
+        if (!patch.HasChanges)
             return;
 
         var entryId = OverlayId(id);
         await overlay.UpdateAsync(
             entryId,
-            current =>
-            {
-                var next = current ?? new LibraryOverlayEntry(entryId);
-                var artworkTouched = clear.Contains("logo") || input.Logo is not null
-                    || clear.Contains("cover") || input.Cover is not null
-                    || clear.Contains("banner") || input.Banner is not null
-                    || clear.Contains("hero") || input.Hero is not null
-                    || clear.Contains("icon") || input.Icon is not null;
-                var artwork = artworkTouched
-                    ? next.Artwork is null
-                        ? null
-                        : next.Artwork with
-                        {
-                            Logo = clear.Contains("logo") || input.Logo is not null
-                                ? null : next.Artwork.Logo,
-                            Cover = clear.Contains("cover") || input.Cover is not null
-                                ? null : next.Artwork.Cover,
-                            Banner = clear.Contains("banner") || input.Banner is not null
-                                ? null : next.Artwork.Banner,
-                            Hero = clear.Contains("hero") || input.Hero is not null
-                                ? null : next.Artwork.Hero,
-                            Icon = clear.Contains("icon") || input.Icon is not null
-                                ? null : next.Artwork.Icon,
-                        }
-                    : next.Artwork;
-                if (artwork is { } value
-                    && value.Logo is null && value.Cover is null && value.Banner is null
-                    && value.Hero is null && value.Icon is null)
-                {
-                    artwork = null;
-                }
-
-                return next with
-                {
-                    Favorite = input.NoFavorite
-                        ? false
-                        : input.Favorite
-                            ? true
-                            : next.Favorite,
-                    Hidden = input.NoHidden
-                        ? false
-                        : input.Hidden
-                            ? true
-                            : next.Hidden,
-                    SortName = clear.Contains("sort-name")
-                        ? null
-                        : input.SortName is not null
-                            ? Optional(input.SortName)
-                            : next.SortName,
-                    Categories = clear.Contains("categories")
-                        ? null
-                        : input.Categories is not null
-                            ? ListOrNull(input.Categories)
-                            : next.Categories,
-                    Tags = clear.Contains("tags")
-                        ? null
-                        : input.Tags is not null
-                            ? ListOrNull(input.Tags)
-                            : next.Tags,
-                    Notes = clear.Contains("notes")
-                        ? null
-                        : input.Notes is not null
-                            ? Optional(input.Notes)
-                            : next.Notes,
-                    Artwork = artwork,
-                    UpdatedAt = DateTimeOffset.UtcNow,
-                };
-            },
+            current => LibraryOverlayMerge.Apply(
+                current,
+                entryId,
+                patch,
+                LibraryOverlayArtworkOwner.Recipe),
             ct).ConfigureAwait(false);
     }
-
-    private static bool HasPresentation(LibraryOverlayEntry entry) =>
-        entry.Favorite is not null
-        || entry.Hidden is not null
-        || entry.SortName is not null
-        || entry.Categories is { Count: > 0 }
-        || entry.Tags is { Count: > 0 }
-        || entry.Notes is not null;
-
-    private static bool HasPresentation(LibrarySetInput input, HashSet<string> clear) =>
-        input.Favorite || input.NoFavorite
-        || input.Hidden || input.NoHidden
-        || input.SortName is not null || clear.Contains("sort-name")
-        || input.Categories is not null || clear.Contains("categories")
-        || input.Tags is not null || clear.Contains("tags")
-        || input.Notes is not null || clear.Contains("notes")
-        || input.Logo is not null || clear.Contains("logo")
-        || input.Cover is not null || clear.Contains("cover")
-        || input.Banner is not null || clear.Contains("banner")
-        || input.Hero is not null || clear.Contains("hero")
-        || input.Icon is not null || clear.Contains("icon");
 
     private static string OverlayId(string gameId) => LibraryGameStatus.IdPrefix + gameId;
 

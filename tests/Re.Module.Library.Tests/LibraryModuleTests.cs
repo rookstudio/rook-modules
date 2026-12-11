@@ -312,6 +312,96 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task LocalSetInvalidatesTheCatalogCache()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+
+        var first = await host.RunAsync("--json", "library", "list", "--refresh");
+        first.Succeeded.Should().BeTrue(first.StandardOutput + first.StandardError);
+        Payload(first.StandardOutput).GetProperty("games")[0]
+            .GetProperty("favorite").GetBoolean().Should().BeFalse();
+
+        var set = await host.RunAsync(
+            "library", "set", "demo", "--favorite", "--notes", "fresh");
+        set.Succeeded.Should().BeTrue(set.StandardOutput + set.StandardError);
+
+        var second = await host.RunAsync("--json", "library", "list");
+        second.Succeeded.Should().BeTrue(second.StandardOutput + second.StandardError);
+        var entry = Payload(second.StandardOutput).GetProperty("games").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == "demo");
+        entry.GetProperty("favorite").GetBoolean().Should().BeTrue();
+        entry.GetProperty("notes").GetString().Should().Be("fresh");
+    }
+
+    [Fact]
+    public async Task OrganizeAndSetShareArtworkPrecedence()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var first = Path.Combine(root, "first.png");
+        var second = Path.Combine(root, "second.png");
+        await File.WriteAllBytesAsync(first, TinyPng());
+        await File.WriteAllBytesAsync(second, TinyPng());
+        await using var host = await StartAsync(new ModuleServices());
+
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true",
+            "--logo", first)).Succeeded.Should().BeTrue();
+        Payload((await host.RunAsync("--json", "library", "status", "demo")).StandardOutput)
+            .GetProperty("logoPath").GetString().Should().Be(first);
+
+        (await host.RunAsync(
+            "library", "organize", "demo", "--logo", second))
+            .Succeeded.Should().BeTrue();
+        Payload((await host.RunAsync("--json", "library", "status", "demo")).StandardOutput)
+            .GetProperty("logoPath").GetString().Should().Be(second);
+
+        (await host.RunAsync("library", "set", "demo", "--logo", first))
+            .Succeeded.Should().BeTrue();
+        Payload((await host.RunAsync("--json", "library", "status", "demo")).StandardOutput)
+            .GetProperty("logoPath").GetString().Should().Be(first);
+
+        (await host.RunAsync("library", "organize", "demo", "--clear-artwork"))
+            .Succeeded.Should().BeTrue();
+        Payload((await host.RunAsync("--json", "library", "status", "demo")).StandardOutput)
+            .GetProperty("logoPath").GetString().Should().Be(first);
+
+        (await host.RunAsync("library", "set", "demo", "--clear", "logo"))
+            .Succeeded.Should().BeTrue();
+        Payload((await host.RunAsync("--json", "library", "status", "demo")).StandardOutput)
+            .GetProperty("logoPath").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task ExportIncludesTheUserOverlay()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "library.json");
+        await using var host = await StartAsync(new ModuleServices());
+
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+        (await host.RunAsync(
+            "library", "set", "demo", "--favorite", "--notes", "exported"))
+            .Succeeded.Should().BeTrue();
+
+        var export = await host.RunAsync("library", "export", "--output", path, "--yes");
+        export.Succeeded.Should().BeTrue(export.StandardOutput + export.StandardError);
+
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        var game = document.RootElement.GetProperty("games")[0];
+        game.GetProperty("favorite").GetBoolean().Should().BeTrue();
+        game.GetProperty("notes").GetString().Should().Be("exported");
+    }
+
+    [Fact]
     public async Task LocalRecipePublishesItsProfilesAsTargets()
     {
         await using var host = await StartAsync(new ModuleServices());

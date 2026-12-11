@@ -82,7 +82,7 @@ internal sealed class LibraryCatalog(
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(1);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private (DateTimeOffset At, IReadOnlyList<LibraryEntryView> Entries)? _cache;
+    private (DateTimeOffset At, long Version, IReadOnlyList<LibraryEntryView> Entries)? _cache;
 
     /// <summary>Invalidates the short list cache after a write the catalog can observe.</summary>
     public void Invalidate() => _cache = null;
@@ -92,23 +92,18 @@ internal sealed class LibraryCatalog(
         bool refresh = false,
         CancellationToken ct = default)
     {
-        if (!refresh && _cache is { } cached
-            && DateTimeOffset.UtcNow - cached.At < CacheLifetime)
-        {
+        if (!refresh && _cache is { } cached && CacheValid(cached))
             return cached.Entries;
-        }
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!refresh && _cache is { } raced
-                && DateTimeOffset.UtcNow - raced.At < CacheLifetime)
-            {
+            if (!refresh && _cache is { } raced && CacheValid(raced))
                 return raced.Entries;
-            }
 
+            var version = overlay.Version;
             var entries = await BuildAsync(ct).ConfigureAwait(false);
-            _cache = (DateTimeOffset.UtcNow, entries);
+            _cache = (DateTimeOffset.UtcNow, version, entries);
             return entries;
         }
         finally
@@ -116,6 +111,11 @@ internal sealed class LibraryCatalog(
             _gate.Release();
         }
     }
+
+    private bool CacheValid(
+        (DateTimeOffset At, long Version, IReadOnlyList<LibraryEntryView> Entries) cache) =>
+        cache.Version == overlay.Version
+        && DateTimeOffset.UtcNow - cache.At < CacheLifetime;
 
     /// <summary>Finds one entry by full id, then by the local short id when the full id misses.</summary>
     public async Task<LibraryEntryView?> FindAsync(
