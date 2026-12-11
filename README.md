@@ -48,8 +48,9 @@ library, netplay and optional Discord Rich Presence:
 
 The library modules share one runtime assembly, `src/Re.Module.Library.Runtime` (not a module or
 registry entry). It holds runner expansion, command-line/path parsing, status views, the YAML
-subset and verified-archive helpers over `Re.Product` models. Each module package carries its own
-module-owned copy, so the runtime never becomes a second cross-module contract.
+subset and verified-archive helpers over `Re.Product` models. Each package carries its own copy
+for standalone resolution, while the loader shares one module-owned copy per generation; the
+host does not reference it, so it never becomes a second cross-module contract.
 
 The account providers, Steam, netplay, Discord, recipes and the four `library.*` providers are
 `optional` registry entries; the base launcher does not bundle them. Ely.by is an
