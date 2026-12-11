@@ -689,7 +689,7 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
-    public async Task IndependentOverlayRepositoriesCannotLoseUpdates()
+    public async Task IndependentOverlayStoresShareTheDurableVersion()
     {
         var root = Path.Combine(
             Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
@@ -697,9 +697,8 @@ public sealed class LibraryModuleTests
         Directory.CreateDirectory(root);
         try
         {
-            var store = new SqliteAppStore(database);
-            var first = new LibraryOverlayRepository(store);
-            var second = new LibraryOverlayRepository(store);
+            var first = new LibraryOverlayRepository(new SqliteAppStore(database));
+            var second = new LibraryOverlayRepository(new SqliteAppStore(database));
 
             await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
                 (index % 2 == 0 ? first : second).UpdateAsync(
@@ -712,6 +711,43 @@ public sealed class LibraryModuleTests
             var stored = await first.GetAsync("eco:test");
             stored.Should().NotBeNull();
             stored!.Notes.Should().Be(new string('x', 20));
+            (await first.GetVersionAsync()).Should().Be(20);
+            (await second.GetVersionAsync()).Should().Be(20);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CatalogSeesOverlayWritesFromAnotherStore()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var database = Path.Combine(root, "product.db");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var first = new LibraryOverlayRepository(new SqliteAppStore(database));
+            var second = new LibraryOverlayRepository(new SqliteAppStore(database));
+            var registry = new GameStatusRegistry();
+            registry.Add(new FakeGameStatus("eco:test", "Test Game"));
+            var catalog = new LibraryCatalog(registry, first, null);
+
+            var initial = await catalog.ListAsync();
+            initial.Single(entry => entry.Id == "eco:test").Favorite.Should().BeFalse();
+
+            await second.UpdateAsync(
+                "eco:test",
+                current => (current ?? new LibraryOverlayEntry("eco:test")) with
+                {
+                    Favorite = true,
+                });
+
+            var refreshed = await catalog.ListAsync();
+            refreshed.Single(entry => entry.Id == "eco:test").Favorite.Should().BeTrue();
         }
         finally
         {

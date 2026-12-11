@@ -92,16 +92,22 @@ internal sealed class LibraryCatalog(
         bool refresh = false,
         CancellationToken ct = default)
     {
-        if (!refresh && _cache is { } cached && CacheValid(cached))
+        if (!refresh && _cache is { } cached
+            && await CacheValidAsync(cached, ct).ConfigureAwait(false))
+        {
             return cached.Entries;
+        }
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!refresh && _cache is { } raced && CacheValid(raced))
+            if (!refresh && _cache is { } raced
+                && await CacheValidAsync(raced, ct).ConfigureAwait(false))
+            {
                 return raced.Entries;
+            }
 
-            var version = overlay.Version;
+            var version = await overlay.GetVersionAsync(ct).ConfigureAwait(false);
             var entries = await BuildAsync(ct).ConfigureAwait(false);
             _cache = (DateTimeOffset.UtcNow, version, entries);
             return entries;
@@ -112,10 +118,14 @@ internal sealed class LibraryCatalog(
         }
     }
 
-    private bool CacheValid(
-        (DateTimeOffset At, long Version, IReadOnlyList<LibraryEntryView> Entries) cache) =>
-        cache.Version == overlay.Version
-        && DateTimeOffset.UtcNow - cache.At < CacheLifetime;
+    private async Task<bool> CacheValidAsync(
+        (DateTimeOffset At, long Version, IReadOnlyList<LibraryEntryView> Entries) cache,
+        CancellationToken ct)
+    {
+        if (DateTimeOffset.UtcNow - cache.At >= CacheLifetime)
+            return false;
+        return cache.Version == await overlay.GetVersionAsync(ct).ConfigureAwait(false);
+    }
 
     /// <summary>Finds one entry by full id, then by the local short id when the full id misses.</summary>
     public async Task<LibraryEntryView?> FindAsync(

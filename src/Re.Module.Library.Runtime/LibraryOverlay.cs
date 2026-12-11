@@ -30,6 +30,10 @@ public sealed record LibraryOverlayArtwork(
     public string? Primary => Logo ?? Cover ?? Banner ?? Hero ?? Icon;
 }
 
+/// <summary>The durable overlay generation stored beside the entries. It is written after every
+/// successful overlay mutation and read by catalog caches in any process.</summary>
+public sealed record LibraryOverlayState(long Version);
+
 /// <summary>Durable overlay records in the shared product store. The entity id is the full
 /// <c>GameStatus.Id</c>, so an entry keeps its user adjustments across module reloads and
 /// source changes.</summary>
@@ -37,22 +41,24 @@ public sealed class LibraryOverlayRepository(IStore store)
 {
     public const string Kind = "library.overlay";
 
-    private sealed class State
-    {
-        public long Version;
-    }
+    private const string StateId = "__version";
 
     private static readonly ConditionalWeakTable<IStore, SemaphoreSlim> Gates = new();
-    private static readonly ConditionalWeakTable<IStore, State> States = new();
 
     private readonly IStoreAtomic? _atomic = store as IStoreAtomic;
     private readonly SemaphoreSlim _writeGate =
         Gates.GetValue(store, _ => new SemaphoreSlim(1, 1));
-    private readonly State _state = States.GetValue(store, _ => new State());
 
-    /// <summary>A monotonic version shared by every repository instance over this store. Callers
-    /// can cache a derived view and rebuild when a write through any instance advances it.</summary>
-    public long Version => Interlocked.Read(ref _state.Version);
+    /// <summary>Reads the durable overlay generation. Every successful write advances it in the
+    /// product store, so a catalog in another process sees the change on its next check instead
+    /// of serving a stale in-memory list until a TTL expires.</summary>
+    public async Task<long> GetVersionAsync(CancellationToken ct = default)
+    {
+        var state = await store
+            .GetAsync<LibraryOverlayState>(new EntityRef(Kind, StateId), ct)
+            .ConfigureAwait(false);
+        return state?.Version ?? 0;
+    }
 
     public async Task<IReadOnlyDictionary<string, LibraryOverlayEntry>> ListAsync(
         CancellationToken ct = default)
@@ -93,7 +99,7 @@ public sealed class LibraryOverlayRepository(IStore store)
                         .ConfigureAwait(false);
                     if (added.Written)
                     {
-                        Advance();
+                        await AdvanceAsync(ct).ConfigureAwait(false);
                         return candidate;
                     }
                     if (added.Status != StoreWriteStatus.AlreadyExists)
@@ -107,7 +113,7 @@ public sealed class LibraryOverlayRepository(IStore store)
                     .ConfigureAwait(false);
                 if (updated.Written)
                 {
-                    Advance();
+                    await AdvanceAsync(ct).ConfigureAwait(false);
                     return updated.Value!;
                 }
                 if (updated.Status != StoreWriteStatus.Missing)
@@ -119,32 +125,88 @@ public sealed class LibraryOverlayRepository(IStore store)
                 $"Overlay entry '{entryId}' changed repeatedly during the update.");
         }
 
+        LibraryOverlayEntry next;
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var current = await GetAsync(entryId, ct).ConfigureAwait(false);
-            var next = update(current);
+            next = update(current);
             await store.SetAsync(Entity(entryId), next, ct).ConfigureAwait(false);
-            Advance();
-            return next;
         }
         finally
         {
             _writeGate.Release();
         }
+
+        await AdvanceAsync(ct).ConfigureAwait(false);
+        return next;
     }
 
     public async Task<bool> DeleteAsync(string entryId, CancellationToken ct = default)
     {
+        bool deleted;
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var deleted = await store
+            deleted = await store
                 .DeleteAsync<LibraryOverlayEntry>(Entity(entryId), ct)
                 .ConfigureAwait(false);
-            if (deleted)
-                Advance();
-            return deleted;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+
+        if (deleted)
+            await AdvanceAsync(ct).ConfigureAwait(false);
+        return deleted;
+    }
+
+    private async Task AdvanceAsync(CancellationToken ct)
+    {
+        if (_atomic is not null)
+        {
+            for (var attempt = 0; attempt < 4; attempt++)
+            {
+                var added = await _atomic
+                    .TryAddAsync(StateEntity, new LibraryOverlayState(1), ct)
+                    .ConfigureAwait(false);
+                if (added.Written)
+                    return;
+                if (added.Status != StoreWriteStatus.AlreadyExists)
+                {
+                    throw new InvalidOperationException(
+                        $"Overlay version insert failed with status {added.Status}.");
+                }
+
+                var updated = await _atomic
+                    .UpdateAsync<LibraryOverlayState>(
+                        StateEntity,
+                        state => state with { Version = state.Version + 1 },
+                        ct)
+                    .ConfigureAwait(false);
+                if (updated.Written)
+                    return;
+                if (updated.Status != StoreWriteStatus.Missing)
+                {
+                    throw new InvalidOperationException(
+                        $"Overlay version update failed with status {updated.Status}.");
+                }
+            }
+
+            throw new InvalidOperationException(
+                "Overlay version changed repeatedly during the update.");
+        }
+
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var current = await store
+                .GetAsync<LibraryOverlayState>(StateEntity, ct)
+                .ConfigureAwait(false);
+            await store
+                .SetAsync(StateEntity, new LibraryOverlayState((current?.Version ?? 0) + 1), ct)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -152,7 +214,7 @@ public sealed class LibraryOverlayRepository(IStore store)
         }
     }
 
-    private void Advance() => Interlocked.Increment(ref _state.Version);
+    private static EntityRef StateEntity => new(Kind, StateId);
 
     private static EntityRef Entity(string entryId) => new(Kind, entryId);
 }
