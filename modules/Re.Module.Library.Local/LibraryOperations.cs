@@ -139,14 +139,15 @@ internal sealed partial class LibraryOperations(
             input.Hidden,
             Optional(input.Notes),
             DateTimeOffset.UtcNow);
-        if (!await repository.TryAddAsync(game, ct).ConfigureAwait(false))
+        var added = await repository.AddAsync(game, ct).ConfigureAwait(false);
+        if (!added.Added)
         {
             return ProductCommandResult.Refusal(
-                LocalGameErrors.Duplicate,
-                $"A local game with id '{id}' already exists. Remove it before adding another.");
+                added.Code ?? LocalGameErrors.Duplicate,
+                added.Message ?? $"A local game with id '{id}' already exists.");
         }
 
-        return StatusResult(game, profile);
+        return StatusResult(added.Game!, added.Game!.DefaultProfile);
     }
 
     private async Task<ProductCommandResult> SetAsync(

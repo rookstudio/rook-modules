@@ -14,9 +14,9 @@ namespace Re.Module.Library.Metadata;
 public interface IMetadataOperations : IProductOperations;
 
 /// <summary>Caches local artwork and fetches optional online metadata. It writes only through
-/// the shared recipe store and the managed artwork cache; manual values always win.</summary>
+/// the recipe authority and the managed artwork cache; manual values always win.</summary>
 internal sealed class MetadataOperations(
-    LibraryRecipeStore repository,
+    ILibraryRecipeAuthority repository,
     ModuleOptions options,
     LibraryArtworkCache artworkCache,
     HttpClient? http = null) : IMetadataOperations
@@ -80,12 +80,17 @@ internal sealed class MetadataOperations(
         {
             if (input.Yes)
             {
-                var (updated, cacheEntries) = artworkCache.Cache(game);
+                var (_, cacheEntries) = artworkCache.Cache(game);
                 entries.AddRange(cacheEntries);
                 cached += cacheEntries.Count(entry => entry.Status is "cached" or "reused");
                 skipped += cacheEntries.Count(entry => entry.Status == "missing");
                 if (cacheEntries.Any(entry => entry.Status is "cached" or "reused"))
-                    await repository.SaveAsync(updated, ct).ConfigureAwait(false);
+                {
+                    await repository.UpdateMetadataAsync(
+                        game.Id,
+                        new LibraryMetadataPatch(Artwork: ArtworkPatch(cacheEntries)),
+                        ct).ConfigureAwait(false);
+                }
             }
             else
             {
@@ -239,33 +244,16 @@ internal sealed class MetadataOperations(
             }
         }
 
-        var saved = await repository.UpdateAsync(
+        var saved = await repository.UpdateMetadataAsync(
             id,
-            current =>
-            {
-                var currentMetadata = current.MetadataOrEmpty;
-                var currentArtwork = current.ArtworkOrEmpty;
-                foreach (var entry in artworkEntries.Where(entry => entry.Status == "cached"))
-                {
-                    if (entry.CachedPath is not null)
-                        currentArtwork = LibraryArtworkCache.WithRole(
-                            currentArtwork, entry.Role, entry.CachedPath);
-                }
-
-                return current with
-                {
-                    Metadata = currentMetadata with
-                    {
-                        Year = currentMetadata.Year ?? patch.Metadata.Year,
-                        Developer = currentMetadata.Developer ?? patch.Metadata.Developer,
-                        Publisher = currentMetadata.Publisher ?? patch.Metadata.Publisher,
-                        Platform = currentMetadata.Platform ?? patch.Metadata.Platform,
-                        Description = currentMetadata.Description ?? patch.Metadata.Description,
-                        Genres = currentMetadata.Genres ?? patch.Metadata.Genres,
-                    },
-                    Artwork = currentArtwork,
-                };
-            },
+            new LibraryMetadataPatch(
+                Year: patch.Metadata.Year,
+                Developer: patch.Metadata.Developer,
+                Publisher: patch.Metadata.Publisher,
+                Platform: patch.Metadata.Platform,
+                Description: patch.Metadata.Description,
+                Genres: patch.Metadata.Genres,
+                Artwork: ArtworkPatch(artworkEntries)),
             ct).ConfigureAwait(false);
         if (saved is null)
             return NotFound(id);
@@ -317,5 +305,23 @@ internal sealed class MetadataOperations(
                 },
             ]),
             result);
+    }
+
+    private static LibraryArtworkPatch ArtworkPatch(IReadOnlyList<LibraryArtworkEntry> entries)
+    {
+        var paths = entries
+            .Where(entry => entry.CachedPath is not null
+                && entry.Status is "cached" or "reused")
+            .GroupBy(entry => entry.Role, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Last().CachedPath!,
+                StringComparer.Ordinal);
+        return new LibraryArtworkPatch(
+            Logo: paths.GetValueOrDefault("logo"),
+            Cover: paths.GetValueOrDefault("cover"),
+            Banner: paths.GetValueOrDefault("banner"),
+            Hero: paths.GetValueOrDefault("hero"),
+            Icon: paths.GetValueOrDefault("icon"));
     }
 }

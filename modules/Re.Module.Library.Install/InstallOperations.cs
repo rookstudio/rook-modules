@@ -14,7 +14,7 @@ public interface IInstallOperations : IProductOperations;
 /// <summary>Plans and runs typed local installer recipes. Every effect is a validated step and
 /// the engine never uses a shell.</summary>
 internal sealed class InstallOperations(
-    LibraryRecipeStore games,
+    ILibraryRecipeAuthority games,
     LibraryInstallRepository installs,
     ModuleOptions options) : IInstallOperations
 {

@@ -5,6 +5,9 @@
   "id": "library.install",
   "assembly": "Re.Module.Library.Install.dll",
   "entry": "Re.Module.Library.Install.InstallLibraryModule",
+  "after": [
+    "library.local"
+  ],
   "minHostApi": 3,
   "settings": [
     "RL_LIBRARY_ROOT",

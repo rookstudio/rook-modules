@@ -17,7 +17,7 @@ public interface IImportOperations : IProductOperations;
 /// Bottles, RetroArch or a Rook export. Discovery never runs another launcher and import never
 /// overwrites an existing id.</summary>
 internal sealed class ImportOperations(
-    LibraryRecipeStore repository,
+    ILibraryRecipeAuthority repository,
     ModuleOptions options) : IImportOperations
 {
     private const string RookSource = "rook";
@@ -133,19 +133,22 @@ internal sealed class ImportOperations(
 
             try
             {
-                if (!await repository.TryAddAsync(game, ct).ConfigureAwait(false))
+                var added = await repository.AddAsync(game, ct).ConfigureAwait(false);
+                if (!added.Added)
                 {
                     skipped++;
                     entries.Add(new LibraryImportEntry(
                         game.Id, game.Name, source, "skipped",
-                        "An entry with this id already exists; import never overwrites."));
+                        added.Message is null
+                            ? "An entry with this id already exists; import never overwrites."
+                            : $"{added.Code}: {added.Message}"));
                     continue;
                 }
 
                 imported++;
                 entries.Add(new LibraryImportEntry(
                     game.Id, game.Name, source, "imported",
-                    ImportDetail(game, candidate.Detail)));
+                    ImportDetail(added.Game ?? game, candidate.Detail)));
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

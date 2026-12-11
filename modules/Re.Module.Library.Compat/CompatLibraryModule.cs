@@ -7,9 +7,10 @@ using Re.Product;
 namespace Re.Module.Library.Compat;
 
 /// <summary>The optional compatibility provider for the library. It owns managed Wine/Proton
-/// runners, DXVK/VKD3D components and prefix tools; the recipe module imports only the narrow
-/// <see cref="ICompatibilityRuntime"/> seam and falls back to system Wine/Proton when this module
-/// is absent.</summary>
+/// runners, DXVK/VKD3D components and prefix tools; it requires <c>library.local</c> for the
+/// <see cref="ILibraryRecipeAuthority"/> and exports the narrow <see cref="ICompatibilityRuntime"/>
+/// seam that the recipe module imports. Without this module the recipe module falls back to system
+/// Wine/Proton.</summary>
 public sealed class CompatLibraryModule : ILauncherModule
 {
     /// <inheritdoc />
@@ -26,7 +27,7 @@ public sealed class CompatLibraryModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var store = builder.Services.Require<IStore>();
-        var repository = new LibraryRecipeStore(store);
+        var repository = builder.Services.Require<ILibraryRecipeAuthority>();
         var managedRunners = new ManagedRunnerRepository(store);
         var managedComponents = new ManagedComponentRepository(store);
         var options = builder.Services.Require<ModuleOptions>();

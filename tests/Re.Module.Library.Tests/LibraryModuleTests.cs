@@ -96,6 +96,7 @@ public sealed class LibraryModuleTests
         services.Provide<IStore>(new InMemoryStore());
         services.Provide(new ModuleOptions(
             false, null, new Dictionary<string, string>(StringComparer.Ordinal)).WithSettings([]));
+        services.Provide<ILibraryRecipeAuthority>(new StubRecipeAuthority());
 
         var compat = ModuleConformance.Inspect(
             new CompatLibraryModule(), services, ModuleKind.Extension);
@@ -509,8 +510,8 @@ public sealed class LibraryModuleTests
                 ]);
 
             var adds = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
-                (index % 2 == 0 ? first : second).TryAddAsync(game)));
-            adds.Count(added => added).Should().Be(1);
+                (index % 2 == 0 ? first : second).AddAsync(game)));
+            adds.Count(added => added.Added).Should().Be(1);
 
             var updates = await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
                 (index % 2 == 0 ? first : second).UpdateAsync(
@@ -534,7 +535,7 @@ public sealed class LibraryModuleTests
     {
         var store = new InMemoryStore();
         var repository = new LibraryRecipeStore(store);
-        await repository.SaveAsync(new LocalGame(
+        await repository.AddAsync(new LocalGame(
             "missing",
             "Missing",
             Profiles:
@@ -2435,7 +2436,7 @@ public sealed class LibraryModuleTests
             Path.GetTempPath(), "re-library-tool-tests", Guid.NewGuid().ToString("n"));
         var store = new InMemoryStore();
         var repository = new LibraryRecipeStore(store);
-        await repository.SaveAsync(new LocalGame(
+        await repository.AddAsync(new LocalGame(
             "wine",
             "Wine",
             Profiles:
@@ -2491,7 +2492,7 @@ public sealed class LibraryModuleTests
 
         var store = new InMemoryStore();
         var repository = new LibraryRecipeStore(store);
-        await repository.SaveAsync(new LocalGame(
+        await repository.AddAsync(new LocalGame(
             "broken",
             "Broken",
             Profiles:
@@ -3632,6 +3633,34 @@ public sealed class LibraryModuleTests
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             });
         }
+    }
+
+    private sealed class StubRecipeAuthority : ILibraryRecipeAuthority
+    {
+        public Task<IReadOnlyList<LocalGame>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<LocalGame>>([]);
+
+        public Task<LocalGame?> GetAsync(string id, CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
+
+        public Task<LibraryAddResult> AddAsync(
+            LocalGame game,
+            CancellationToken ct = default) =>
+            Task.FromResult(LibraryAddResult.Refused(
+                LocalGameErrors.Invalid, "The conformance host does not store recipes."));
+
+        public Task<LocalGame?> UpdateMetadataAsync(
+            string id,
+            LibraryMetadataPatch patch,
+            CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
+
+        public Task<LocalGame?> UpdateProfileOverridesAsync(
+            string id,
+            string profileId,
+            Func<IReadOnlyDictionary<string, string>, IReadOnlyDictionary<string, string>> update,
+            CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
     }
 
     private sealed class RouteHttpHandler(

@@ -15,7 +15,7 @@ public interface ICompatibilityOperations : IProductOperations;
 /// <summary>Managed runners, DXVK/VKD3D components and Wine prefix tools. The class also
 /// implements the narrow <see cref="ICompatibilityRuntime"/> seam the recipe module imports.</summary>
 internal sealed partial class CompatibilityOperations(
-    LibraryRecipeStore repository,
+    ILibraryRecipeAuthority repository,
     ManagedRunnerRepository managedRunners,
     ManagedComponentRepository managedComponents,
     ModuleOptions options)
@@ -579,32 +579,12 @@ internal sealed partial class CompatibilityOperations(
             new LibraryRunnerList(runners));
     }
 
-    private async Task<LocalGame?> UpdateProfileAsync(
+    private Task<LocalGame?> UpdateProfileAsync(
         string id,
         string profileId,
-        Func<LocalLaunchProfile, LocalLaunchProfile> update,
-        CancellationToken ct)
-    {
-        var updated = await repository.UpdateAsync(
-            id,
-            game =>
-            {
-                var current = game.FindProfile(profileId);
-                if (current is null)
-                    return game;
-                var replacement = update(current);
-                return game with
-                {
-                    Profiles = game.ProfileList
-                        .Select(profile => profile.Id.Equals(current.Id, StringComparison.Ordinal)
-                            ? replacement
-                            : profile)
-                        .ToArray(),
-                };
-            },
-            ct).ConfigureAwait(false);
-        return updated?.FindProfile(profileId) is null ? null : updated;
-    }
+        Func<IReadOnlyDictionary<string, string>, IReadOnlyDictionary<string, string>> update,
+        CancellationToken ct) =>
+        repository.UpdateProfileOverridesAsync(id, profileId, update, ct);
 
     private Task<LocalGame?> RestoreOverridesAsync(
         string id,
@@ -615,10 +595,10 @@ internal sealed partial class CompatibilityOperations(
         UpdateProfileAsync(
             id,
             profileId,
-            profile =>
+            currentOverrides =>
             {
                 var overrides = new Dictionary<string, string>(
-                    profile.DllOverridesOrEmpty, StringComparer.Ordinal);
+                    currentOverrides, StringComparer.Ordinal);
                 foreach (var (dll, value) in applied)
                 {
                     if (!overrides.TryGetValue(dll, out var current)
@@ -633,10 +613,7 @@ internal sealed partial class CompatibilityOperations(
                         overrides.Remove(dll);
                 }
 
-                return profile with
-                {
-                    DllOverrides = overrides.Count == 0 ? null : overrides,
-                };
+                return overrides;
             },
             ct);
 

@@ -89,7 +89,9 @@ rl module registry install library.metadata
 ```
 
 `library.local` works without them: system Wine/Proton and an explicit `--runner` remain the
-fallback, and only the optional commands disappear.
+fallback, and only the optional commands disappear. The optional providers depend on
+`library.local` through `after: ["library.local"]` and write recipes through its
+`ILibraryRecipeAuthority`; installing one without the bundled module is refused by the loader.
 
 The game-pack runtime is published as the signed `recipes` registry entry:
 

@@ -8,10 +8,11 @@ using Re.Product;
 
 namespace Re.Module.Library.Local;
 
-/// <summary>The local-recipe capability of the library. It owns recipe storage and profile
-/// validation, contributes its entries to the platform registry and exports the launchable
-/// subject the core library routes. It does not reference the core library module or the optional
-/// compatibility, import, install and metadata modules.</summary>
+/// <summary>The local-recipe capability of the library. It owns recipe storage, profile
+/// validation and the <see cref="ILibraryRecipeAuthority"/> that optional providers use; it
+/// contributes its entries to the platform registry and exports the launchable subject the core
+/// library routes. It does not reference the core library module or the optional compatibility,
+/// import, install and metadata modules.</summary>
 public sealed class LocalLibraryModule : ILauncherModule
 {
     /// <inheritdoc />
@@ -29,6 +30,7 @@ public sealed class LocalLibraryModule : ILauncherModule
         ArgumentNullException.ThrowIfNull(builder);
         var store = builder.Services.Require<IStore>();
         var repository = new LibraryRecipeStore(store);
+        builder.Services.Provide<ILibraryRecipeAuthority>(repository);
         var playStats = builder.Services.Find<IPlayStats>();
 
         var registry = builder.Services.Find<IGameStatusRegistry>();

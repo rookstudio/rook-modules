@@ -5,6 +5,9 @@
   "id": "library.import",
   "assembly": "Re.Module.Library.Import.dll",
   "entry": "Re.Module.Library.Import.ImportLibraryModule",
+  "after": [
+    "library.local"
+  ],
   "minHostApi": 3,
   "settings": [
     "RL_LUTRIS_DATA",

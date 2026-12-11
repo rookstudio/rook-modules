@@ -7,7 +7,7 @@ namespace Re.Module.Library.Compat;
 /// <summary>Read-only checks for Wine/Proton prefixes, applied components and optional
 /// winetricks. It never creates a prefix or downloads a component.</summary>
 internal sealed class CompatibilityDoctorProbe(
-    LibraryRecipeStore repository,
+    ILibraryRecipeAuthority repository,
     ModuleOptions options) : IDoctorProbe
 {
     internal const string PrefixMissing = "library.prefix-missing";

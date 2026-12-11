@@ -7,8 +7,8 @@ using Re.Product;
 namespace Re.Module.Library.Import;
 
 /// <summary>The optional read-only import provider for the library. It scans another launcher's
-/// files and writes local recipes through the shared recipe store; it never runs the source
-/// client and never references the recipe launch module.</summary>
+/// files and proposes local recipes through the <c>library.local</c> authority; it never runs the
+/// source client and never writes the recipe store directly.</summary>
 public sealed class ImportLibraryModule : ILauncherModule
 {
     /// <inheritdoc />
@@ -24,9 +24,9 @@ public sealed class ImportLibraryModule : ILauncherModule
     public void Register(IModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var store = builder.Services.Require<IStore>();
+        var authority = builder.Services.Require<ILibraryRecipeAuthority>();
         var options = builder.Services.Require<ModuleOptions>();
-        var operations = new ImportOperations(new LibraryRecipeStore(store), options);
+        var operations = new ImportOperations(authority, options);
         builder.AddPlugin(ImportLibraryPlugin.Id, new ImportLibraryPlugin(operations));
     }
 }

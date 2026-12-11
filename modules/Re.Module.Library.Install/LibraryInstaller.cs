@@ -10,7 +10,7 @@ namespace Re.Module.Library.Install;
 /// a typed step, every path is checked against the install root, downloads require a checksum and
 /// progress is written to both the store and a journal before the next effect starts.</summary>
 internal sealed class LibraryInstaller(
-    LibraryRecipeStore games,
+    ILibraryRecipeAuthority games,
     LibraryInstallRepository installs,
     ModuleOptions options)
 {
@@ -506,12 +506,24 @@ internal sealed class LibraryInstaller(
             RunnerId: null);
         try
         {
-            await games.TryAddAsync(new LocalGame(
+            var added = await games.AddAsync(new LocalGame(
                 gameId,
                 spec.Name ?? recipe.Name,
                 Metadata: new LocalGameMetadata(Source: "installer", SourceId: recipe.Id),
                 Profiles: [profile],
                 AddedAt: DateTimeOffset.UtcNow), ct).ConfigureAwait(false);
+            if (!added.Added)
+            {
+                if (added.Code == LocalGameErrors.Duplicate)
+                    return gameId;
+                throw new InstallerException(
+                    InstallerErrors.GameConflict,
+                    added.Message ?? $"The game entry '{gameId}' could not be added.");
+            }
+        }
+        catch (InstallerException)
+        {
+            throw;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

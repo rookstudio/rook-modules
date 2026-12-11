@@ -5,6 +5,9 @@
   "id": "library.metadata",
   "assembly": "Re.Module.Library.Metadata.dll",
   "entry": "Re.Module.Library.Metadata.MetadataLibraryModule",
+  "after": [
+    "library.local"
+  ],
   "minHostApi": 3,
   "settings": [
     "RL_LIBRARY_ARTWORK",

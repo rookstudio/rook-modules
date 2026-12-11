@@ -5,6 +5,9 @@
   "id": "library.compat",
   "assembly": "Re.Module.Library.Compat.dll",
   "entry": "Re.Module.Library.Compat.CompatLibraryModule",
+  "after": [
+    "library.local"
+  ],
   "minHostApi": 3,
   "settings": [
     "RL_RUNNERS_ROOT",

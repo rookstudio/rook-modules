@@ -432,7 +432,7 @@ internal sealed partial class CompatibilityOperations
         var updated = await UpdateProfileAsync(
             id,
             profile.Id,
-            current => current with { DllOverrides = next },
+            _ => next,
             ct).ConfigureAwait(false);
         if (updated is null)
         {
