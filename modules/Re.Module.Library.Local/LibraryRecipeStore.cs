@@ -139,16 +139,43 @@ internal sealed class LibraryRecipeStore(IStore store) : ILibraryRecipeAuthority
                     ? artwork
                     : artwork with
                     {
-                        Logo = patch.Artwork.Logo ?? artwork.Logo,
-                        Cover = patch.Artwork.Cover ?? artwork.Cover,
-                        Banner = patch.Artwork.Banner ?? artwork.Banner,
-                        Hero = patch.Artwork.Hero ?? artwork.Hero,
-                        Icon = patch.Artwork.Icon ?? artwork.Icon,
+                        Logo = FillArtwork(artwork.Logo, patch.Artwork.Logo),
+                        Cover = FillArtwork(artwork.Cover, patch.Artwork.Cover),
+                        Banner = FillArtwork(artwork.Banner, patch.Artwork.Banner),
+                        Hero = FillArtwork(artwork.Hero, patch.Artwork.Hero),
+                        Icon = FillArtwork(artwork.Icon, patch.Artwork.Icon),
                     };
                 return current with
                 {
                     Metadata = HasMetadata(nextMetadata) ? nextMetadata : current.Metadata,
                     Artwork = HasArtwork(nextArtwork) ? nextArtwork : current.Artwork,
+                };
+            },
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<LocalGame?> UpdateArtworkAsync(
+        string id,
+        LibraryArtworkPatch artwork,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(artwork);
+        return await UpdateAsync(
+            id,
+            current =>
+            {
+                var currentArtwork = current.ArtworkOrEmpty;
+                var next = currentArtwork with
+                {
+                    Logo = artwork.Logo ?? currentArtwork.Logo,
+                    Cover = artwork.Cover ?? currentArtwork.Cover,
+                    Banner = artwork.Banner ?? currentArtwork.Banner,
+                    Hero = artwork.Hero ?? currentArtwork.Hero,
+                    Icon = artwork.Icon ?? currentArtwork.Icon,
+                };
+                return current with
+                {
+                    Artwork = HasArtwork(next) ? next : current.Artwork,
                 };
             },
             ct).ConfigureAwait(false);
@@ -341,6 +368,9 @@ internal sealed class LibraryRecipeStore(IStore store) : ILibraryRecipeAuthority
         string.IsNullOrWhiteSpace(current)
             ? string.IsNullOrWhiteSpace(incoming) ? null : incoming.Trim()
             : current;
+
+    private static string? FillArtwork(string? current, string? incoming) =>
+        string.IsNullOrWhiteSpace(current) ? incoming : current;
 
     private static bool HasMetadata(LocalGameMetadata metadata) =>
         metadata.Year is not null

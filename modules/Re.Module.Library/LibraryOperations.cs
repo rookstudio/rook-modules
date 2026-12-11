@@ -110,51 +110,55 @@ internal sealed partial class LibraryOperations(
                 $"No library entry matches '{input.Id}'.");
         }
 
-        var current = await overlay.GetAsync(entry.GameId, ct).ConfigureAwait(false);
-        var favorite = input.NoFavorite
-            ? false
-            : input.Favorite
-                ? true
-                : current?.Favorite;
-        var hidden = input.NoHidden
-            ? false
-            : input.Hidden
-                ? true
-                : current?.Hidden;
-        var sortName = input.ClearSortName
-            ? null
-            : input.SortName is { } requestedSort
-                ? Optional(requestedSort)
-                : current?.SortName;
-        var categories = input.ClearCategories
-            ? null
-            : input.Categories is { } requestedCategories
-                ? ListOrNull(requestedCategories)
-                : current?.Categories;
-        var tags = input.ClearTags
-            ? null
-            : input.Tags is { } requestedTags
-                ? ListOrNull(requestedTags)
-                : current?.Tags;
-        var notes = input.ClearNotes
-            ? null
-            : input.Notes is { } requestedNotes
-                ? Optional(requestedNotes)
-                : current?.Notes;
-        var artwork = input.ClearArtwork
-            ? null
-            : MergeArtwork(current?.Artwork, input);
-        var next = new LibraryOverlayEntry(
+        await overlay.UpdateAsync(
             entry.GameId,
-            favorite,
-            hidden,
-            sortName,
-            categories,
-            tags,
-            notes,
-            artwork,
-            DateTimeOffset.UtcNow);
-        await overlay.SaveAsync(next, ct).ConfigureAwait(false);
+            current =>
+            {
+                var favorite = input.NoFavorite
+                    ? false
+                    : input.Favorite
+                        ? true
+                        : current?.Favorite;
+                var hidden = input.NoHidden
+                    ? false
+                    : input.Hidden
+                        ? true
+                        : current?.Hidden;
+                var sortName = input.ClearSortName
+                    ? null
+                    : input.SortName is { } requestedSort
+                        ? Optional(requestedSort)
+                        : current?.SortName;
+                var categories = input.ClearCategories
+                    ? null
+                    : input.Categories is { } requestedCategories
+                        ? ListOrNull(requestedCategories)
+                        : current?.Categories;
+                var tags = input.ClearTags
+                    ? null
+                    : input.Tags is { } requestedTags
+                        ? ListOrNull(requestedTags)
+                        : current?.Tags;
+                var notes = input.ClearNotes
+                    ? null
+                    : input.Notes is { } requestedNotes
+                        ? Optional(requestedNotes)
+                        : current?.Notes;
+                var artwork = input.ClearArtwork
+                    ? null
+                    : MergeArtwork(current?.Artwork, input);
+                return new LibraryOverlayEntry(
+                    entry.GameId,
+                    favorite,
+                    hidden,
+                    sortName,
+                    categories,
+                    tags,
+                    notes,
+                    artwork,
+                    DateTimeOffset.UtcNow);
+            },
+            ct).ConfigureAwait(false);
         catalog.Invalidate();
 
         var updated = await catalog.FindAsync(entry.GameId, ct).ConfigureAwait(false) ?? entry;

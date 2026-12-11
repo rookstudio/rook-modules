@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Re.Abi;
 
 namespace Re.Module.Library;
@@ -36,7 +37,11 @@ internal sealed class LibraryOverlayRepository(IStore store)
 {
     internal const string Kind = "library.overlay";
 
-    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private static readonly ConditionalWeakTable<IStore, SemaphoreSlim> Gates = new();
+
+    private readonly IStoreAtomic? _atomic = store as IStoreAtomic;
+    private readonly SemaphoreSlim _writeGate =
+        Gates.GetValue(store, _ => new SemaphoreSlim(1, 1));
 
     public async Task<IReadOnlyDictionary<string, LibraryOverlayEntry>> ListAsync(
         CancellationToken ct = default)
@@ -55,6 +60,61 @@ internal sealed class LibraryOverlayRepository(IStore store)
 
     public Task<LibraryOverlayEntry?> GetAsync(string entryId, CancellationToken ct = default) =>
         store.GetAsync<LibraryOverlayEntry>(Entity(entryId), ct);
+
+    /// <summary>Reads, merges and writes one overlay entry atomically. An atomic store does this
+    /// in one transaction; a plain store falls back to the generation-wide write gate.</summary>
+    internal async Task<LibraryOverlayEntry> UpdateAsync(
+        string entryId,
+        Func<LibraryOverlayEntry?, LibraryOverlayEntry> update,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        if (_atomic is not null)
+        {
+            for (var attempt = 0; attempt < 4; attempt++)
+            {
+                var current = await GetAsync(entryId, ct).ConfigureAwait(false);
+                if (current is null)
+                {
+                    var candidate = update(null);
+                    var added = await _atomic
+                        .TryAddAsync(Entity(entryId), candidate, ct)
+                        .ConfigureAwait(false);
+                    if (added.Written)
+                        return candidate;
+                    if (added.Status != StoreWriteStatus.AlreadyExists)
+                        throw new InvalidOperationException(
+                            $"Overlay insert failed with status {added.Status}.");
+                    continue;
+                }
+
+                var updated = await _atomic
+                    .UpdateAsync(Entity(entryId), update, ct)
+                    .ConfigureAwait(false);
+                if (updated.Written)
+                    return updated.Value!;
+                if (updated.Status != StoreWriteStatus.Missing)
+                    throw new InvalidOperationException(
+                        $"Overlay update failed with status {updated.Status}.");
+            }
+
+            throw new InvalidOperationException(
+                $"Overlay entry '{entryId}' changed repeatedly during the update.");
+        }
+
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var current = await GetAsync(entryId, ct).ConfigureAwait(false);
+            var next = update(current);
+            await store.SetAsync(Entity(entryId), next, ct).ConfigureAwait(false);
+            return next;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
 
     public async Task SaveAsync(LibraryOverlayEntry entry, CancellationToken ct = default)
     {

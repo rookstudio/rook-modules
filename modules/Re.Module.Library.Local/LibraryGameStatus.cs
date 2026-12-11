@@ -125,6 +125,12 @@ internal sealed class LibraryGameStatus(
             Installed: readiness.Ready)
         {
             Detail = readiness.Summary,
+            Facts = readiness.Ready
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["readiness.code"] = LibraryPresentation.MissingCode(readiness),
+                },
             Capabilities = [GameTargetCapabilities.Launch],
             Rules = new GameTargetRules(
                 CanSelect: true,

@@ -30,19 +30,22 @@ internal sealed partial class LibraryOperations
         }
 
         IReadOnlyList<PlaySession> sessions;
+        var gameId = string.IsNullOrWhiteSpace(game)
+            ? null
+            : (await catalog.FindAsync(game.Trim(), ct).ConfigureAwait(false))?.GameId
+                ?? game.Trim();
         if (runningOnly)
         {
             sessions = await playStats.RunningAsync(ct).ConfigureAwait(false);
         }
         else
         {
-            var query = new PlaySessionQuery(GameId: GameFilter(game), Limit: 100);
+            var query = new PlaySessionQuery(GameId: gameId, Limit: 100);
             sessions = (await playStats.SessionsAsync(query, ct).ConfigureAwait(false)).Sessions;
         }
 
         var filtered = sessions
-            .Where(session => string.IsNullOrWhiteSpace(game)
-                || MatchesGame(session.GameId, game))
+            .Where(session => gameId is null || MatchesGame(session.GameId, gameId))
             .ToArray();
         var views = filtered.Select(session => new LibrarySessionView(
             session.SessionId,
@@ -256,7 +259,37 @@ internal sealed partial class LibraryOperations
                 + "recipe profile with 'rl library profile set'.");
         }
 
-        if (!entry.Ready)
+        var requestedProfile = string.IsNullOrWhiteSpace(input.Profile)
+            ? null
+            : input.Profile.Trim();
+        var selectedTarget = requestedProfile is null
+            ? entry.Targets.FirstOrDefault(target =>
+                target.Id.Equals(entry.SelectedTargetId, StringComparison.Ordinal))
+            : entry.Targets.FirstOrDefault(target =>
+                target.Id.Equals(requestedProfile, StringComparison.Ordinal));
+        if (requestedProfile is not null && selectedTarget is null)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ProfileNotFound,
+                $"No launch profile has id '{requestedProfile}'.");
+        }
+
+        if (selectedTarget is { Installed: false })
+        {
+            var code = selectedTarget.Facts.TryGetValue("readiness.code", out var targetCode)
+                && targetCode.Length > 0
+                ? targetCode
+                : entry.Facts.TryGetValue("readiness.code", out var readinessCode)
+                    && readinessCode.Length > 0
+                    ? readinessCode
+                    : LibraryErrors.LaunchFailed;
+            return ProductCommandResult.Refusal(
+                code,
+                (selectedTarget.Detail ?? entry.Summary)
+                + (entry.Next is { Length: > 0 } nextHint ? " Next: " + nextHint : ""));
+        }
+
+        if (selectedTarget is null && !entry.Ready)
         {
             var code = entry.Facts.TryGetValue("readiness.code", out var readinessCode)
                 && readinessCode.Length > 0
@@ -384,13 +417,6 @@ internal sealed partial class LibraryOperations
             LibraryPresentation.ProductPanel("Play with the game module", fields),
             new LibraryEntryDetail(entry));
     }
-
-    private static string? GameFilter(string? game) =>
-        string.IsNullOrWhiteSpace(game)
-            ? null
-            : game.StartsWith("library:", StringComparison.Ordinal)
-                ? game.Trim()
-                : "library:" + game.Trim();
 
     private static bool MatchesGame(string sessionGameId, string? game)
     {

@@ -115,6 +115,28 @@ internal static class LibraryInstallerRecipe
 
             if (game.WineArch is not null && game.WineArch is not ("win32" or "win64"))
                 throw Invalid("game.wineArch must be win32 or win64.");
+
+            var kind = game.RunnerKind is { Length: > 0 } requestedKind
+                ? LibraryRunnerKinds.Normalize(requestedKind)
+                : !string.IsNullOrWhiteSpace(game.Prefix)
+                    ? LibraryRunnerKinds.Wine
+                    : LibraryRunnerKinds.Infer(game.Runner, null);
+            if (game.WineArch is not null && kind != LibraryRunnerKinds.Wine)
+            {
+                throw Invalid("game.wineArch only applies to a wine runner.");
+            }
+
+            if (game.Environment is { Count: > 0 } environment
+                && environment.Any(pair =>
+                    string.IsNullOrWhiteSpace(pair.Key)
+                    || pair.Key.Contains('=', StringComparison.Ordinal)
+                    || pair.Key.Contains('\0', StringComparison.Ordinal)
+                    || pair.Value.Contains('\0', StringComparison.Ordinal)))
+            {
+                throw Invalid(
+                    "game.environment keys must be non-empty and contain no '=' or NUL; "
+                    + "values cannot contain NUL.");
+            }
         }
 
         foreach (var stage in recipe.Stages)

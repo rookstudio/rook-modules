@@ -3655,6 +3655,12 @@ public sealed class LibraryModuleTests
             CancellationToken ct = default) =>
             Task.FromResult<LocalGame?>(null);
 
+        public Task<LocalGame?> UpdateArtworkAsync(
+            string id,
+            LibraryArtworkPatch artwork,
+            CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
+
         public Task<LocalGame?> UpdateProfileOverridesAsync(
             string id,
             string profileId,

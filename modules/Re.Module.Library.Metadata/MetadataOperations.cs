@@ -86,9 +86,9 @@ internal sealed class MetadataOperations(
                 skipped += cacheEntries.Count(entry => entry.Status == "missing");
                 if (cacheEntries.Any(entry => entry.Status is "cached" or "reused"))
                 {
-                    await repository.UpdateMetadataAsync(
+                    await repository.UpdateArtworkAsync(
                         game.Id,
-                        new LibraryMetadataPatch(Artwork: ArtworkPatch(cacheEntries)),
+                        ArtworkPatch(cacheEntries),
                         ct).ConfigureAwait(false);
                 }
             }
