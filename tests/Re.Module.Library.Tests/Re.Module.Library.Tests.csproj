@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Re.Module.Library.Runtime" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\modules\Re.Module.Library\Re.Module.Library.csproj" />
@@ -19,6 +20,7 @@
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="..\..\src\Re.Module.Library.Runtime\Re.Module.Library.Runtime.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Testing\Re.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>

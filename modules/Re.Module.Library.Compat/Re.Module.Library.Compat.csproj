@@ -8,11 +8,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Re.Product" />
+    <Using Include="Re.Module.Library.Runtime" />
     <InternalsVisibleTo Include="Re.Module.Library.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="..\..\src\Re.Module.Library.Runtime\Re.Module.Library.Runtime.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Application\Re.Application.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Steam\Re.Steam.csproj" />

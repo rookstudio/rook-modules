@@ -43,7 +43,9 @@
   <Folder Name="/modules/recipes/">
     <Project Path="modules/Re.Module.Recipes/Re.Module.Recipes.csproj" />
   </Folder>
-  <Folder Name="/src/" />
+  <Folder Name="/src/">
+    <Project Path="src/Re.Module.Library.Runtime/Re.Module.Library.Runtime.csproj" />
+  </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Re.Tool.EcosystemSync/Re.Tool.EcosystemSync.csproj" />
   </Folder>

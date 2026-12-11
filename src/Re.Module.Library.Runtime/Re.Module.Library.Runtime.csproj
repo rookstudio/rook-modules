@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Re.Module.Library.Runtime</AssemblyName>
+    <RootNamespace>Re.Module.Library.Runtime</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <PackageDescription>Library recipe runtime helpers: runner expansion, parsing, status views and verified archives.</PackageDescription>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Contracts\Re.Module.Contracts.csproj" />
+  </ItemGroup>
+</Project>

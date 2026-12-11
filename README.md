@@ -46,6 +46,11 @@ library, netplay and optional Discord Rich Presence:
 - `library.install` — optional typed, checksum-verified installer recipes.
 - `library.metadata` — optional artwork cache and online metadata providers.
 
+The library modules share one runtime assembly, `src/Re.Module.Library.Runtime` (not a module or
+registry entry). It holds runner expansion, command-line/path parsing, status views, the YAML
+subset and verified-archive helpers over `Re.Product` models. Each module package carries its own
+module-owned copy, so the runtime never becomes a second cross-module contract.
+
 The account providers, Steam, netplay, Discord, recipes and the four `library.*` providers are
 `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
