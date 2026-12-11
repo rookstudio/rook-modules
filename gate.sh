@@ -112,6 +112,11 @@ for manifest in modules/*/module.json; do
     version=$(jq -er '.version' "$manifest") || fail "$manifest: missing version"
     kind=$(jq -r '.kind // "extension"' "$manifest")
     min_host_api=$(jq -r '.minHostApi // 1' "$manifest")
+    distribution=$(jq -r '.distribution // "registry"' "$manifest")
+    if [ "$distribution" = "bundled" ]; then
+        printf '  %s %s -> bundled (published by the launcher base)\n' "$id" "$version"
+        continue
+    fi
 
     matches=()
     for entry in registries/*/modules/*.json; do

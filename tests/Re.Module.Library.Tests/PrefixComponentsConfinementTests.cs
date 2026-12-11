@@ -1,3 +1,4 @@
+using Re.Module.Library.Local;
 using System.Security.Cryptography;
 using System.Text;
 using FluentAssertions;

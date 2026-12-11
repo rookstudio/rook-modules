@@ -1,5 +1,6 @@
 using Re.Abi;
-using Re.Application.Operations;
+using Re.Application.Launching;
+using Re.Kernel.Contracts;
 using Re.Module.Sdk;
 using Re.Platform;
 using Re.Product;
@@ -8,10 +9,9 @@ using Re.Product;
 
 namespace Re.Module.Library;
 
-/// <summary>A local, store-neutral game library: catalogue metadata and named launch profiles for
-/// native games, Wine prefixes, emulator frontends and wrapper commands. It is an extension
-/// module, not a game ecosystem, so a game entry names its own runner and the base launcher stays
-/// game-free.</summary>
+/// <summary>The unified library surface: one read model over every platform game contribution,
+/// the user-owned overlay and launch routing. It stores no recipe and starts no process; a local
+/// recipe is contributed by <c>library.local</c> and launched through the shared workflow.</summary>
 public sealed class LibraryModule : ILauncherModule
 {
     /// <inheritdoc />
@@ -20,7 +20,7 @@ public sealed class LibraryModule : ILauncherModule
     /// <inheritdoc />
     public IReadOnlyList<ModuleCommandGroup> Groups =>
     [
-        new("library", "Manage, import and launch local games", 35),
+        new("library", "Browse, organize and play the unified game library", 35),
     ];
 
     /// <inheritdoc />
@@ -28,44 +28,15 @@ public sealed class LibraryModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var store = builder.Services.Require<IStore>();
-        var repository = new LibraryRepository(store);
-        var managedRunners = new ManagedRunnerRepository(store);
-        var managedComponents = new ManagedComponentRepository(store);
-        var installRecords = new LibraryInstallRepository(store);
-        var playTracker = builder.Services.Find<IPlayTracker>();
-        // The durable process-session seam is optional only for a host that predates it. The
-        // module still registers, and the supervisor keeps the old in-operation lifetime.
-        var processSessions = builder.Services.Find<IProcessSessions>();
-        var sessions = new LibrarySessionRepository(
-            store, processSessions, playTracker, repository);
-        var supervisor = new LibrarySessionSupervisor(
-            repository, sessions, processSessions, playTracker);
-        var daemon = builder.Services.Find<DaemonGateway>();
-        var options = builder.Services.Require<ModuleOptions>();
-        var installer = new LibraryInstaller(repository, installRecords, options);
-
-        // Cards come from a provider, not a registration-time read: a recipe imported or removed
-        // while the daemon runs is visible on the next surface read without a module reload. An
-        // older host that does not seed IGameStatusRegistry keeps the registration-time cards.
+        var overlay = new LibraryOverlayRepository(store);
         var registry = builder.Services.Find<IGameStatusRegistry>();
-        if (registry is not null)
-        {
-            registry.AddProvider(new LibraryGameStatusProvider(repository, daemon));
-        }
-        else
-        {
-            foreach (var game in repository.ListAsync().GetAwaiter().GetResult())
-                builder.AddGame(new LibraryGameStatus(repository, daemon, game.Id, game.Name));
-        }
-
-        var artworkCache = new LibraryArtworkCache(options);
-        var http = builder.Services.Find<HttpClient>();
+        var playStats = builder.Services.Find<IPlayStats>();
+        var catalog = new LibraryCatalog(registry, overlay, playStats);
+        var launchWorkflow = builder.Services.Find<LaunchWorkflow>();
+        var managedProcesses = builder.Services.Find<IManagedProcessHost>();
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(
-                repository, managedRunners, managedComponents, installer, sessions, daemon,
-                options, artworkCache, http)));
-        builder.AddDoctorProbe(new LibraryDoctorProbe(repository, options));
-        builder.AddDaemonHandler("library.play", supervisor.ResolveAsync);
+                catalog, overlay, launchWorkflow, playStats, managedProcesses)));
     }
 }

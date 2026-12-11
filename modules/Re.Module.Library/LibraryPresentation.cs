@@ -1,386 +1,153 @@
+using System.Globalization;
 using Re.GameKit;
 using Re.Module.Sdk;
-using System.Globalization;
 using Re.Product;
 using Re.Vocab.Core;
 
 namespace Re.Module.Library;
 
-/// <summary>Turns v2 library records into the shared product result and rich fetch views. The
-/// presentation layer owns no store and starts no process, so a status page cannot change state.</summary>
+/// <summary>Renders the unified library projection. The core owns no recipe fields: it draws the
+/// platform contribution, the user overlay and the source badge, and links to the owning module
+/// for depth.</summary>
 internal static class LibraryPresentation
 {
-    internal static LocalGameStatus StatusOf(LocalGame game, LocalLaunchProfile? selected = null)
+    internal static PresentationView EntryListView(IReadOnlyList<LibraryEntryView> entries)
     {
-        ArgumentNullException.ThrowIfNull(game);
-        var profiles = game.ProfileList
-            .Select(ProfileStatus)
-            .ToArray();
-        var profile = selected ?? game.DefaultProfile;
-        var profileStatus = profile is null
-            ? null
-            : profiles.FirstOrDefault(item => item.Id.Equals(profile.Id, StringComparison.Ordinal));
-        var readiness = profile is null
-            ? new LocalReadiness(false, false, true, true, false, "No launch profile is configured.")
-            : LibraryRunner.Inspect(profile);
-        var command = profile is null ? "" : LibraryRunner.Build(profile, []).Display;
-        var next = profileStatus is { Ready: true }
-            ? PlayCommand(game, profile)
-            : null;
-        var metadata = game.MetadataOrEmpty;
-        var artwork = game.ArtworkOrEmpty;
-        var environmentKeys = profile is null
-            ? []
-            : EnvironmentKeys(profile);
-        return new LocalGameStatus(
-            game.Id,
-            game.Name,
-            game.SortName,
-            metadata.Year,
-            metadata.Developer,
-            metadata.Publisher,
-            metadata.Platform,
-            metadata.Description,
-            metadata.GenreList,
-            game.Categories ?? [],
-            game.Tags ?? [],
-            game.Favorite,
-            game.Hidden,
-            game.Notes,
-            artwork.Logo,
-            Found(artwork.Logo),
-            artwork.Cover,
-            Found(artwork.Cover),
-            profile is null ? LibraryRunner.Native : DisplayRunner(profile.Runner),
-            profile is null ? LibraryRunnerKinds.Custom : LibraryRunner.Kind(profile),
-            profile?.RunnerId,
-            profile?.WineArch,
-            profile?.DllOverridesOrEmpty.Keys.Order(StringComparer.Ordinal).ToArray() ?? [],
-            profile?.WrappersOrEmpty ?? [],
-            profile?.Executable ?? "",
-            profile?.WorkingDirectory,
-            profile?.Prefix,
-            profile?.Arguments,
-            environmentKeys,
-            readiness.ExecutableFound,
-            readiness.RunnerFound,
-            readiness.WorkingDirectoryFound,
-            readiness.PrefixFound,
-            readiness.Ready,
-            profile is null ? readiness.Summary : profileStatus!.Summary,
-            next,
-            command,
-            game.DefaultProfile?.Id,
-            profiles,
-            game.AddedAt,
-            game.LastLaunchedAt,
-            game.PlaytimeSeconds,
-            game.LaunchCount,
-            profile?.Id);
+        var rows = entries.Select(entry => new[]
+        {
+            ProductPresentation.Cell(entry.Id, Emphasis.Muted),
+            ProductPresentation.Cell(entry.Name),
+            ProductPresentation.Cell(entry.Source, Emphasis.Info),
+            ProductPresentation.Cell(
+                entry.Year?.ToString(CultureInfo.InvariantCulture) ?? "—", Emphasis.Muted),
+            ProductPresentation.Cell(
+                entry.RunnerKind.Length == 0 ? "—" : entry.RunnerKind, Emphasis.Info),
+            ProductPresentation.Cell(Playtime(entry.PlaytimeSeconds), Emphasis.Muted),
+            ProductPresentation.Cell(
+                EntryFlags(entry),
+                entry.Favorite ? Emphasis.Positive : Emphasis.Muted),
+            ProductPresentation.Cell(
+                entry.Ready ? "ready" : entry.Summary,
+                entry.Ready ? Emphasis.Positive : Emphasis.Warning),
+        }).ToArray();
+        return ProductPresentation.Table(
+            "Library",
+            ["Id", "Game", "Source", "Year", "Kind", "Playtime", "Flags", "State"],
+            rows);
     }
 
-    internal static LocalLaunchProfileStatus ProfileStatus(LocalLaunchProfile profile)
+    internal static IReadOnlyList<ResultField> EntryListFields(
+        IReadOnlyList<LibraryEntryView> entries,
+        int total)
     {
-        var readiness = LibraryRunner.Inspect(profile);
-        var command = LibraryRunner.Build(profile, []).Display;
-        return new LocalLaunchProfileStatus(
-            profile.Id,
-            profile.Name,
-            profile.RunnerId,
-            DisplayRunner(profile.Runner),
-            LibraryRunner.Kind(profile),
-            profile.WineArch,
-            profile.DllOverridesOrEmpty.Keys.Order(StringComparer.Ordinal).ToArray(),
-            profile.WrappersOrEmpty,
-            profile.Executable,
-            profile.WorkingDirectory,
-            profile.Prefix,
-            profile.Arguments,
-            EnvironmentKeys(profile),
-            readiness.ExecutableFound,
-            readiness.RunnerFound,
-            readiness.WorkingDirectoryFound,
-            readiness.PrefixFound,
-            readiness.Ready,
-            profile.IsDefault,
-            readiness.Summary,
-            command);
-    }
-
-    internal static LocalGameView ViewOf(LocalGame game)
-    {
-        // Listing needs only the selected profile's launch readiness. Building a full status here
-        // would inspect every profile of every game, which dominates a large library for fields the
-        // list never renders.
-        var profile = game.DefaultProfile;
-        var readiness = profile is null
-            ? new LocalReadiness(false, false, true, true, false, "No launch profile is configured.")
-            : LibraryRunner.Inspect(profile);
-        var metadata = game.MetadataOrEmpty;
-        return new LocalGameView(
-            game.Id,
-            game.Name,
-            game.SortName,
-            metadata.Year,
-            metadata.Developer,
-            metadata.Platform,
-            metadata.GenreList,
-            game.Categories ?? [],
-            game.Tags ?? [],
-            profile is null ? LibraryRunner.Native : DisplayRunner(profile.Runner),
-            profile is null ? LibraryRunnerKinds.Custom : LibraryRunner.Kind(profile),
-            game.ProfileList.Count,
-            game.Favorite,
-            game.Hidden,
-            readiness.Ready,
-            readiness.Summary,
-            game.LastLaunchedAt,
-            game.PlaytimeSeconds,
-            game.ArtworkOrEmpty.Primary);
-    }
-
-    internal static IReadOnlyList<ResultField> StatusFields(LocalGameStatus status)
-    {
+        var ready = entries.Count(entry => entry.Ready);
         var fields = new List<ResultField>
         {
-            new("Name", status.Name),
-            new("Id", status.Id),
-            new("Sort name", status.SortName ?? status.Name),
-            new("Year", status.Year?.ToString(CultureInfo.InvariantCulture) ?? "unknown"),
-            new("Developer", status.Developer ?? "unknown"),
-            new("Publisher", status.Publisher ?? "unknown"),
-            new("Platform", status.Platform ?? "unknown"),
-            new("Genres", Join(status.Genres)),
-            new("Categories", Join(status.Categories)),
-            new("Tags", Join(status.Tags)),
-            new("Favorite", status.Favorite ? "yes" : "no"),
-            new("Hidden", status.Hidden ? "yes" : "no"),
-            new("Notes", status.Notes ?? "none"),
-            new("Profile", status.SelectedProfileId ?? status.DefaultProfileId ?? "none"),
-            new("Default profile", status.DefaultProfileId ?? "none"),
-            new("Profiles", status.Profiles.Count == 0
-                ? "none"
-                : string.Join(", ", status.Profiles.Select(profile => profile.Id))),
-            new("Runner", status.Runner),
-            new("Executable", DisplayText.Home(status.Executable)),
-            new("Working dir", DisplayText.Home(status.WorkingDirectory) ?? "executable folder"),
-            new("Prefix", status.Prefix is null
-                ? "none"
-                : $"{DisplayText.Home(status.Prefix)} ({(status.PrefixFound ? "exists" : "not created")})"),
-            new("Logo", status.LogoPath is null
-                ? "none"
-                : $"{DisplayText.Home(status.LogoPath)} ({(status.LogoFound ? "found" : "missing")})"),
-            new("Cover", status.CoverPath is null
-                ? "none"
-                : $"{DisplayText.Home(status.CoverPath)} ({(status.CoverFound ? "found" : "missing")})"),
-            new("Arguments", status.Arguments ?? "none"),
-            new("Environment", Join(status.EnvironmentKeys)),
-            new("Ready", status.Ready ? "yes" : "no"),
-            new("State", status.Summary),
-            new("Command", status.Command),
-            new("Playtime", Playtime(status.PlaytimeSeconds)),
-            new("Launched", status.LastLaunchedAt is { } launched
-                ? $"{launched.ToString("u", CultureInfo.InvariantCulture)} "
-                    + $"({status.LaunchCount} times)"
-                : "never"),
-            new("Added", status.AddedAt is { } added
-                ? added.ToString("u", CultureInfo.InvariantCulture)
-                : "unknown"),
+            new("Games", entries.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Total", total.ToString(CultureInfo.InvariantCulture)),
+            new("Ready", ready.ToString(CultureInfo.InvariantCulture)),
         };
-        if (status.Next is { Length: > 0 } next)
-            fields.Add(new ResultField("Next", next));
+        if (entries.Count == 0)
+            fields.Add(new ResultField("Library", "No library entries match this list."));
         return fields;
     }
 
-    internal static FetchView StatusView(LocalGameStatus status)
+    internal static FetchView EntryView(LibraryEntryView entry)
     {
         var sections = new List<FetchSection>
         {
             new(
-                "Catalogue",
+                "Entry",
                 [
-                    ProductPresentation.Fact(FetchIcon.Info, "Year", Year(status.Year),
-                        Emphasis.Muted),
-                    ProductPresentation.Fact(FetchIcon.Info, "Developer",
-                        status.Developer ?? "unknown", Emphasis.Muted),
-                    ProductPresentation.Fact(FetchIcon.Info, "Publisher",
-                        status.Publisher ?? "unknown", Emphasis.Muted),
-                    ProductPresentation.Fact(FetchIcon.Target, "Platform",
-                        status.Platform ?? "unknown", Emphasis.Info),
-                    ProductPresentation.Fact(FetchIcon.Info, "Genres", Join(status.Genres),
-                        Emphasis.Muted),
-                    ProductPresentation.Fact(FetchIcon.Info, "Categories",
-                        Join(status.Categories), Emphasis.Muted),
-                    ProductPresentation.Fact(FetchIcon.Info, "Tags", Join(status.Tags),
-                        Emphasis.Muted),
+                    ProductPresentation.Fact(FetchIcon.Info, "Source", entry.Source),
                     ProductPresentation.Fact(
-                        FetchIcon.State,
-                        "Favorite / hidden",
-                        $"{(status.Favorite ? "favorite" : "not favorite")} / "
-                        + $"{(status.Hidden ? "hidden" : "visible")}",
-                        status.Favorite ? Emphasis.Positive : Emphasis.Muted),
-                ]),
-            new(
-                "Launch",
-                [
-                    ProductPresentation.Fact(FetchIcon.Target, "Profile",
-                        status.SelectedProfileId ?? status.DefaultProfileId ?? "none",
-                        Emphasis.Info),
-                    ProductPresentation.Fact(FetchIcon.Target, "Runner",
-                        $"{status.RunnerKind} · {status.RunnerId ?? status.Runner}", Emphasis.Info),
-                    ProductPresentation.Fact(FetchIcon.Play, "Command", status.Command),
-                    ProductPresentation.Fact(FetchIcon.Key, "DLL overrides",
-                        Join(status.DllOverrides)),
-                    ProductPresentation.Fact(FetchIcon.Key, "Wrappers", Join(status.Wrappers)),
-                    ProductPresentation.Fact(FetchIcon.Key, "Environment",
-                        Join(status.EnvironmentKeys)),
-                    ProductPresentation.Fact(FetchIcon.Clock, "Last launch",
-                        status.LastLaunchedAt is { } launched
-                            ? launched.ToString("u", CultureInfo.InvariantCulture)
-                            : "never"),
-                    ProductPresentation.Fact(FetchIcon.Clock, "Playtime",
-                        Playtime(status.PlaytimeSeconds), Emphasis.Muted),
-                ]),
-            new(
-                "Files",
-                [
+                        FetchIcon.State, "Install",
+                        entry.InstallDetail ?? entry.InstallState,
+                        entry.Ready ? Emphasis.Positive : Emphasis.Warning),
                     ProductPresentation.Fact(
-                        FetchIcon.Path, "Executable", DisplayText.Home(status.Executable),
-                        status.ExecutableFound ? Emphasis.Neutral : Emphasis.Negative),
+                        FetchIcon.Info, "Targets",
+                        entry.Targets.Count.ToString(CultureInfo.InvariantCulture)),
                     ProductPresentation.Fact(
-                        FetchIcon.Data, "Work dir",
-                        DisplayText.Home(status.WorkingDirectory) ?? "executable folder",
-                        status.WorkingDirectoryFound ? Emphasis.Neutral : Emphasis.Negative),
-                    ProductPresentation.Fact(
-                        FetchIcon.Data, "Prefix",
-                        status.Prefix is null ? "none" : DisplayText.Home(status.Prefix),
-                        status.Prefix is null || status.PrefixFound
-                            ? Emphasis.Muted
-                            : Emphasis.Warning),
-                    ProductPresentation.Fact(
-                        FetchIcon.State, "Ready", status.Ready ? "yes" : "no",
-                        status.Ready ? Emphasis.Positive : Emphasis.Warning),
+                        FetchIcon.Info, "Capabilities",
+                        Join(entry.Capabilities)),
                 ]),
         };
-        if (status.Notes is { Length: > 0 } notes)
+        if (entry.Targets.Count > 0)
+        {
+            sections.Add(new FetchSection(
+                "Targets",
+                entry.Targets.Select(target => ProductPresentation.Fact(
+                    target.Active ? FetchIcon.State : FetchIcon.Info,
+                    target.Name,
+                    target.Detail ?? target.Kind,
+                    target.Active ? Emphasis.Positive : Emphasis.Muted)).ToArray()));
+        }
+
+        if (entry.Steps.Count > 0)
+        {
+            sections.Add(new FetchSection(
+                "Readiness",
+                entry.Steps.Select(step => ProductPresentation.Fact(
+                    step.Done ? FetchIcon.State : FetchIcon.Info,
+                    step.Label,
+                    step.Done ? "done" : step.Command ?? "pending",
+                    step.Done ? Emphasis.Positive : Emphasis.Warning)).ToArray()));
+        }
+
+        if (entry.Notes is { Length: > 0 } notes)
+        {
             sections.Add(new FetchSection(
                 "Notes",
                 [ProductPresentation.Fact(FetchIcon.Info, "Notes", notes, Emphasis.Muted)]));
+        }
+
         return ProductPresentation.Fetch(
-            $"{status.Name} @ local",
-            new FetchEmblem(status.Name, "library:" + status.Id),
+            $"{entry.Name} @ {entry.Source}",
+            new FetchEmblem(entry.Name, entry.GameId),
             sections,
-            status.Next,
-            ImageArt.FromFile(status.LogoPath ?? status.CoverPath));
+            entry.Next,
+            ImageArt.FromFile(entry.ArtworkPath));
     }
 
-    internal static PresentationView ListView(IReadOnlyList<LocalGameView> games)
+    internal static IReadOnlyList<ResultField> EntryFields(LibraryEntryView entry)
     {
-        var rows = games.Select(game => new[]
-        {
-            ProductPresentation.Cell(game.Id, Emphasis.Muted),
-            ProductPresentation.Cell(game.Name),
-            ProductPresentation.Cell(
-                game.Year?.ToString(CultureInfo.InvariantCulture) ?? "—", Emphasis.Muted),
-            ProductPresentation.Cell(game.RunnerKind, Emphasis.Info),
-            ProductPresentation.Cell(Playtime(game.PlaytimeSeconds), Emphasis.Muted),
-            ProductPresentation.Cell(
-                Flags(game),
-                game.Favorite ? Emphasis.Positive : Emphasis.Muted),
-            ProductPresentation.Cell(
-                game.Ready ? "ready" : game.Summary,
-                game.Ready ? Emphasis.Positive : Emphasis.Warning),
-        }).ToArray();
-        return ProductPresentation.Table(
-            "Local games",
-            ["Id", "Game", "Year", "Kind", "Playtime", "Flags", "State"],
-            rows);
-    }
-
-    internal static IReadOnlyList<ResultField> ListFields(
-        IReadOnlyList<LocalGameView> games,
-        int total)
-    {
-        var ready = games.Count(game => game.Ready);
         var fields = new List<ResultField>
         {
-            new("Games", games.Count.ToString(CultureInfo.InvariantCulture)),
-            new("Total", total.ToString(CultureInfo.InvariantCulture)),
-            new("Ready", ready.ToString(CultureInfo.InvariantCulture)),
+            new("Id", entry.Id),
+            new("Game id", entry.GameId),
+            new("Name", entry.Name),
+            new("Source", entry.Source),
+            new("Kind", entry.Kind),
+            new("Ready", entry.Ready ? "yes" : "no"),
+            new("Summary", entry.Summary),
+            new("Install", entry.InstallDetail ?? entry.InstallState),
+            new("Targets", entry.Targets.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Favorite", entry.Favorite ? "yes" : "no"),
+            new("Hidden", entry.Hidden ? "yes" : "no"),
         };
-        if (games.Count == 0)
-            fields.Add(new ResultField("Local games", "No local games match this list."));
+        if (entry.Next is { Length: > 0 } next)
+            fields.Add(new ResultField("Next", next));
         return fields;
     }
 
-    internal static string PlayCommand(LocalGame game, LocalLaunchProfile? profile)
-    {
-        var selected = profile ?? game.DefaultProfile;
-        var defaultProfile = game.DefaultProfile;
-        var suffix = selected is not null
-            && defaultProfile is not null
-            && !selected.Id.Equals(defaultProfile.Id, StringComparison.Ordinal)
-            ? $" --profile {selected.Id}"
-            : "";
-        return $"rl library play {game.Id}{suffix} --allow-launch";
-    }
-
-    internal static string StatusCommand(LocalGame game, LocalLaunchProfile? profile)
-    {
-        var selected = profile ?? game.DefaultProfile;
-        var defaultProfile = game.DefaultProfile;
-        var suffix = selected is not null
-            && defaultProfile is not null
-            && !selected.Id.Equals(defaultProfile.Id, StringComparison.Ordinal)
-            ? $" --profile {selected.Id}"
-            : "";
-        return $"rl library status {game.Id}{suffix}";
-    }
-
-    internal static string MissingCode(LocalReadiness readiness) =>
-        !readiness.ExecutableFound
-            ? LocalGameErrors.ExecutableMissing
-            : !readiness.RunnerFound
-                ? LocalGameErrors.RunnerMissing
-                : LocalGameErrors.WorkingDirectoryMissing;
+    internal static PresentationView ProductPanel(
+        string title,
+        IReadOnlyList<ResultField> fields) =>
+        ProductPresentation.Panel(title, fields);
 
     internal static string Playtime(long seconds) => DisplayText.PlaytimeOrNever(seconds);
-    internal static string DisplayRunner(string? runner) =>
-        string.IsNullOrWhiteSpace(runner)
-            || runner.Equals(LibraryRunner.Native, StringComparison.OrdinalIgnoreCase)
-            ? "native"
-            : runner;
 
     internal static string Join(IReadOnlyList<string> values) =>
         values.Count == 0 ? "none" : string.Join(", ", values);
 
-    private static string Flags(LocalGameView game)
+    private static string EntryFlags(LibraryEntryView entry)
     {
-        if (!game.Favorite && !game.Hidden)
+        if (!entry.Favorite && !entry.Hidden)
             return "—";
         return string.Join(" ", new[]
         {
-            game.Favorite ? "★" : null,
-            game.Hidden ? "hidden" : null,
+            entry.Favorite ? "★" : null,
+            entry.Hidden ? "hidden" : null,
         }.Where(value => value is not null));
     }
-
-    private static IReadOnlyList<string> EnvironmentKeys(LocalLaunchProfile profile)
-    {
-        var keys = new SortedSet<string>(
-            profile.EnvironmentOrEmpty.Keys, StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(profile.Prefix))
-            keys.Add("WINEPREFIX");
-        if (!string.IsNullOrWhiteSpace(profile.WineArch))
-            keys.Add("WINEARCH");
-        if (profile.DllOverridesOrEmpty.Count > 0)
-            keys.Add("WINEDLLOVERRIDES");
-        return keys.ToArray();
-    }
-
-    private static bool Found(string? path) =>
-        path is { Length: > 0 } && File.Exists(path);
-
-    private static string Year(int? year) =>
-        year?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
 }

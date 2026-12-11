@@ -3,8 +3,9 @@ using Re.Module.Sdk;
 
 namespace Re.Module.Library;
 
-/// <summary>Registers the local library and its <c>rl library</c> surface. A local entry is a
-/// launch recipe, not an installed ecosystem: Steam, GOG, Wine and emulators stay external.</summary>
+/// <summary>Registers the unified catalog and its <c>rl library</c> browse/organize/play
+/// surface. Local recipes and game modules contribute themselves through the platform registry;
+/// this plugin owns no recipe and no process.</summary>
 internal sealed class LibraryProductPlugin(LibraryOperations operations) : IPlugin
 {
     internal static readonly PluginId Id = new("re.product.library");

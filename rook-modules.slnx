@@ -19,6 +19,9 @@
   <Folder Name="/modules/library/">
     <Project Path="modules/Re.Module.Library/Re.Module.Library.csproj" />
   </Folder>
+  <Folder Name="/modules/library.local/">
+    <Project Path="modules/Re.Module.Library.Local/Re.Module.Library.Local.csproj" />
+  </Folder>
   <Folder Name="/modules/steam/">
     <Project Path="modules/Re.Module.Steam/Re.Module.Steam.csproj" />
   </Folder>
