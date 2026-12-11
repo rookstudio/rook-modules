@@ -57,4 +57,26 @@ internal sealed partial class LibraryOperations
         string title,
         IReadOnlyList<ResultField> fields) =>
         ProductPresentation.Panel(title, fields);
+
+    private static LocalGame ApplyOverlay(LocalGame game, LibraryOverlayEntry? user)
+    {
+        if (user is null)
+            return game;
+        var artwork = game.ArtworkOrEmpty;
+        return game with
+        {
+            SortName = user.SortName ?? game.SortName,
+            Categories = user.Categories ?? game.Categories,
+            Tags = user.Tags ?? game.Tags,
+            Favorite = user.Favorite ?? game.Favorite,
+            Hidden = user.Hidden ?? game.Hidden,
+            Notes = user.Notes ?? game.Notes,
+            Artwork = new LocalGameArtwork(
+                user.Artwork?.Logo ?? artwork.Logo,
+                user.Artwork?.Cover ?? artwork.Cover,
+                user.Artwork?.Banner ?? artwork.Banner,
+                user.Artwork?.Hero ?? artwork.Hero,
+                user.Artwork?.Icon ?? artwork.Icon),
+        };
+    }
 }

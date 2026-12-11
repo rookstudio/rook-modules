@@ -13,8 +13,9 @@ internal static class LibraryPresentation
     internal static LocalGameStatus StatusOf(
         LocalGame game,
         LocalLaunchProfile? selected = null,
-        GameStats? stats = null) =>
-        LibraryStatusViews.StatusOf(game, selected, stats);
+        GameStats? stats = null,
+        LibraryOverlayEntry? user = null) =>
+        LibraryStatusViews.StatusOf(game, selected, stats, user);
 
     internal static LocalLaunchProfileStatus ProfileStatus(LocalLaunchProfile profile) =>
         LibraryStatusViews.ProfileStatus(profile);

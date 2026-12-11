@@ -244,6 +244,74 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task LocalSetAndOrganizeWriteTheSameOverlay()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+
+        var add = await host.RunAsync(
+            "--json", "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true",
+            "--favorite", "--sort-name", "zzz", "--category", "rpg", "--tag", "coop",
+            "--notes", "hello");
+        add.Succeeded.Should().BeTrue(add.StandardOutput + add.StandardError);
+        var added = Payload(add.StandardOutput);
+        added.GetProperty("favorite").GetBoolean().Should().BeTrue();
+        added.GetProperty("sortName").GetString().Should().Be("zzz");
+        added.GetProperty("categories")[0].GetString().Should().Be("rpg");
+        added.GetProperty("tags")[0].GetString().Should().Be("coop");
+        added.GetProperty("notes").GetString().Should().Be("hello");
+
+        var set = await host.RunAsync(
+            "--json", "library", "set", "demo", "--favorite", "--hidden",
+            "--sort-name", "aaa", "--category", "sim", "--tag", "solo",
+            "--notes", "set note");
+        set.Succeeded.Should().BeTrue(set.StandardOutput + set.StandardError);
+        var setPayload = Payload(set.StandardOutput);
+        setPayload.GetProperty("favorite").GetBoolean().Should().BeTrue();
+        setPayload.GetProperty("hidden").GetBoolean().Should().BeTrue();
+        setPayload.GetProperty("sortName").GetString().Should().Be("aaa");
+        setPayload.GetProperty("categories")[0].GetString().Should().Be("sim");
+        setPayload.GetProperty("tags")[0].GetString().Should().Be("solo");
+        setPayload.GetProperty("notes").GetString().Should().Be("set note");
+
+        var list = await host.RunAsync(
+            "--json", "library", "list", "--refresh", "--include-hidden");
+        list.Succeeded.Should().BeTrue(list.StandardOutput + list.StandardError);
+        var entry = Payload(list.StandardOutput).GetProperty("games").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == "demo");
+        entry.GetProperty("favorite").GetBoolean().Should().BeTrue();
+        entry.GetProperty("hidden").GetBoolean().Should().BeTrue();
+        entry.GetProperty("sortName").GetString().Should().Be("aaa");
+        entry.GetProperty("categories")[0].GetString().Should().Be("sim");
+
+        var organized = await host.RunAsync(
+            "--json", "library", "organize", "demo", "--no-favorite", "--no-hidden",
+            "--clear-notes");
+        organized.Succeeded.Should().BeTrue(organized.StandardOutput + organized.StandardError);
+        var organizedPayload = Payload(organized.StandardOutput).GetProperty("entry");
+        organizedPayload.GetProperty("favorite").GetBoolean().Should().BeFalse();
+        organizedPayload.GetProperty("hidden").GetBoolean().Should().BeFalse();
+        organizedPayload.GetProperty("notes").ValueKind.Should().Be(JsonValueKind.Null);
+
+        var status = await host.RunAsync("--json", "library", "status", "demo");
+        status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
+        var statusPayload = Payload(status.StandardOutput);
+        statusPayload.GetProperty("favorite").GetBoolean().Should().BeFalse();
+        statusPayload.GetProperty("hidden").GetBoolean().Should().BeFalse();
+        statusPayload.GetProperty("notes").ValueKind.Should().Be(JsonValueKind.Null);
+        statusPayload.GetProperty("categories")[0].GetString().Should().Be("sim");
+
+        var cleared = await host.RunAsync(
+            "--json", "library", "set", "demo",
+            "--clear", "sort-name,categories,tags,notes");
+        cleared.Succeeded.Should().BeTrue(cleared.StandardOutput + cleared.StandardError);
+        var clearedPayload = Payload(cleared.StandardOutput);
+        clearedPayload.GetProperty("sortName").ValueKind.Should().Be(JsonValueKind.Null);
+        clearedPayload.GetProperty("categories").GetArrayLength().Should().Be(0);
+        clearedPayload.GetProperty("tags").GetArrayLength().Should().Be(0);
+        clearedPayload.GetProperty("notes").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task LocalRecipePublishesItsProfilesAsTargets()
     {
         await using var host = await StartAsync(new ModuleServices());
@@ -522,6 +590,38 @@ public sealed class LibraryModuleTests
             var stored = await first.GetAsync("demo");
             stored.Should().NotBeNull();
             stored!.LaunchCount.Should().Be(20);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task IndependentOverlayRepositoriesCannotLoseUpdates()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var database = Path.Combine(root, "product.db");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var store = new SqliteAppStore(database);
+            var first = new LibraryOverlayRepository(store);
+            var second = new LibraryOverlayRepository(store);
+
+            await Task.WhenAll(Enumerable.Range(0, 20).Select(index =>
+                (index % 2 == 0 ? first : second).UpdateAsync(
+                    "eco:test",
+                    current => (current ?? new LibraryOverlayEntry("eco:test")) with
+                    {
+                        Notes = (current?.Notes ?? "") + "x",
+                    })));
+
+            var stored = await first.GetAsync("eco:test");
+            stored.Should().NotBeNull();
+            stored!.Notes.Should().Be(new string('x', 20));
         }
         finally
         {
@@ -1024,6 +1124,37 @@ public sealed class LibraryModuleTests
         result.Patch.ArtworkUrls["cover"].Should().Be("https://cdn.igdb/cover.jpg");
         result.Patch.ArtworkUrls["hero"].Should().Be("https://cdn.steamgriddb/hero.jpg");
         result.Patch.Fields.Should().Contain(["year", "developer", "publisher", "platform"]);
+    }
+
+    [Fact]
+    public async Task MetadataFillsOnlyMissingArtworkAndTheCacheCanReplaceIt()
+    {
+        var store = new LibraryRecipeStore(new InMemoryStore());
+        var game = new LocalGame(
+            "demo",
+            "Demo",
+            Artwork: new LocalGameArtwork(Logo: "/manual/logo.png"),
+            Profiles: [new LocalLaunchProfile("default", "Default", "/bin/true", IsDefault: true)]);
+        (await store.AddAsync(game)).Added.Should().BeTrue();
+
+        var filled = await store.UpdateMetadataAsync(
+            "demo",
+            new LibraryMetadataPatch(
+                Artwork: new LibraryArtworkPatch(
+                    Logo: "/provider/logo.png",
+                    Cover: "/provider/cover.png")));
+
+        filled.Should().NotBeNull();
+        filled!.Artwork!.Logo.Should().Be("/manual/logo.png");
+        filled.Artwork.Cover.Should().Be("/provider/cover.png");
+
+        var replaced = await store.UpdateArtworkAsync(
+            "demo",
+            new LibraryArtworkPatch(Logo: "/cache/logo.png"));
+
+        replaced.Should().NotBeNull();
+        replaced!.Artwork!.Logo.Should().Be("/cache/logo.png");
+        replaced.Artwork.Cover.Should().Be("/provider/cover.png");
     }
 
     [Fact]
@@ -2551,6 +2682,47 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task PlayGatesOnTheSelectedProfileNotTheDefaultProfile()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo",
+            "--executable", "/definitely/not/a/game")).Succeeded.Should().BeTrue();
+        (await host.RunAsync(
+            "library", "profile", "add", "demo", "alt", "--name", "Alt",
+            "--executable", "/bin/true")).Succeeded.Should().BeTrue();
+
+        var alt = await host.RunAsync(
+            "--json", "library", "play", "demo", "--profile", "alt", "--allow-launch");
+        alt.Succeeded.Should().BeTrue(alt.StandardOutput + alt.StandardError);
+
+        var missing = await host.RunAsync(
+            "library", "play", "demo", "--profile", "default", "--allow-launch");
+        missing.Succeeded.Should().BeFalse();
+        missing.StandardOutput.Should().Contain(LocalGameErrors.ExecutableMissing);
+    }
+
+    [Fact]
+    public async Task SessionsFilterAcceptsTheLocalShortIdAndTheFullGameId()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        (await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true"))
+            .Succeeded.Should().BeTrue();
+        (await host.RunAsync(
+            "--json", "library", "play", "demo", "--allow-launch"))
+            .Succeeded.Should().BeTrue();
+
+        foreach (var game in new[] { "demo", "library:demo" })
+        {
+            var sessions = await host.RunAsync(
+                "--json", "library", "sessions", "--game", game);
+            sessions.Succeeded.Should().BeTrue(sessions.StandardOutput + sessions.StandardError);
+            Payload(sessions.StandardOutput).GetProperty("sessions").GetArrayLength().Should().Be(1);
+        }
+    }
+
+    [Fact]
     public async Task DetachedPlayRecordsAPlatformSessionAndRefusesAnUnmanagedStop()
     {
         await using var host = await StartAsync(new ModuleServices());
@@ -3124,6 +3296,81 @@ public sealed class LibraryModuleTests
 
         run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
         (await File.ReadAllTextAsync(Path.Combine(install, "Tool.txt"))).Should().Be("keep");
+    }
+
+    [Fact]
+    public void InstallerRecipeRejectsWineArchForANonWineGame()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var recipePath = Path.Combine(root, "wine-arch.json");
+        File.WriteAllText(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "wine-arch",
+            name = "Wine arch",
+            game = new { runnerKind = "proton", wineArch = "win64" },
+            stages = new object[]
+            {
+                new
+                {
+                    name = "stage",
+                    steps = new object[]
+                    {
+                        new { type = "write_file", path = "ok.txt", content = "ok" },
+                    },
+                },
+            },
+        }));
+
+        var action = () => LibraryInstallerRecipe.Load(recipePath);
+
+        action.Should().Throw<InstallerException>()
+            .Which.Code.Should().Be(InstallerErrors.RecipeInvalid);
+        action.Should().Throw<InstallerException>()
+            .Which.Message.Should().Contain("wineArch");
+    }
+
+    [Fact]
+    public void InstallerRecipeRejectsMalformedEnvironmentKeys()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-installer-tests", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        var recipePath = Path.Combine(root, "environment.json");
+        File.WriteAllText(recipePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            id = "environment",
+            name = "Environment",
+            game = new
+            {
+                runnerKind = "native",
+                environment = new Dictionary<string, string>
+                {
+                    ["BAD=KEY"] = "value",
+                },
+            },
+            stages = new object[]
+            {
+                new
+                {
+                    name = "stage",
+                    steps = new object[]
+                    {
+                        new { type = "write_file", path = "ok.txt", content = "ok" },
+                    },
+                },
+            },
+        }));
+
+        var action = () => LibraryInstallerRecipe.Load(recipePath);
+
+        action.Should().Throw<InstallerException>()
+            .Which.Code.Should().Be(InstallerErrors.RecipeInvalid);
+        action.Should().Throw<InstallerException>()
+            .Which.Message.Should().Contain("environment");
     }
 
     [Fact]

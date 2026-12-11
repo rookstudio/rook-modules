@@ -9,6 +9,7 @@ namespace Re.Module.Library.Local;
 /// subject the core library routes through <c>LaunchWorkflow</c>.</summary>
 internal sealed class LocalLibraryPlugin(
     LibraryRecipeStore repository,
+    LibraryOverlayRepository overlay,
     IPlayStats? playStats) : IPlugin
 {
     internal static readonly PluginId Id = new("re.product.library.local");
@@ -16,7 +17,7 @@ internal sealed class LocalLibraryPlugin(
     public void Configure(IPluginBuilder builder)
     {
         var compatibility = builder.Import<ICompatibilityRuntime>(ImportPolicy.Optional);
-        var operations = new LibraryOperations(repository, compatibility, playStats);
+        var operations = new LibraryOperations(repository, overlay, compatibility, playStats);
         var launch = new LocalRecipeLaunch(repository);
         var storage = new LocalRecipeStorage(repository);
 

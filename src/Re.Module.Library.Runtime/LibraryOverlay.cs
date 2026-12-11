@@ -1,13 +1,13 @@
 using System.Runtime.CompilerServices;
 using Re.Abi;
 
-namespace Re.Module.Library;
+namespace Re.Module.Library.Runtime;
 
 /// <summary>One user-owned adjustment to any game entry, keyed by the platform's stable
 /// <c>GameStatus.Id</c>. A null member means the entry has no overlay opinion and the catalog
-/// falls back to the contribution's facts. The record is deliberately local: a game module never
-/// reads or writes it, and removing the library module leaves the contribution untouched.</summary>
-internal sealed record LibraryOverlayEntry(
+/// falls back to the contribution's facts. The record is deliberately library-owned: a game module
+/// never reads or writes it, and removing the library module leaves the contribution untouched.</summary>
+public sealed record LibraryOverlayEntry(
     string EntryId,
     bool? Favorite = null,
     bool? Hidden = null,
@@ -20,22 +20,22 @@ internal sealed record LibraryOverlayEntry(
 
 /// <summary>Custom artwork paths in the overlay. Local image roles are presentation only; a
 /// missing file falls back to the contribution's own image or to letters.</summary>
-internal sealed record LibraryOverlayArtwork(
+public sealed record LibraryOverlayArtwork(
     string? Logo = null,
     string? Cover = null,
     string? Banner = null,
     string? Hero = null,
     string? Icon = null)
 {
-    internal string? Primary => Logo ?? Cover ?? Banner ?? Hero ?? Icon;
+    public string? Primary => Logo ?? Cover ?? Banner ?? Hero ?? Icon;
 }
 
 /// <summary>Durable overlay records in the shared product store. The entity id is the full
 /// <c>GameStatus.Id</c>, so an entry keeps its user adjustments across module reloads and
 /// source changes.</summary>
-internal sealed class LibraryOverlayRepository(IStore store)
+public sealed class LibraryOverlayRepository(IStore store)
 {
-    internal const string Kind = "library.overlay";
+    public const string Kind = "library.overlay";
 
     private static readonly ConditionalWeakTable<IStore, SemaphoreSlim> Gates = new();
 
@@ -63,7 +63,7 @@ internal sealed class LibraryOverlayRepository(IStore store)
 
     /// <summary>Reads, merges and writes one overlay entry atomically. An atomic store does this
     /// in one transaction; a plain store falls back to the generation-wide write gate.</summary>
-    internal async Task<LibraryOverlayEntry> UpdateAsync(
+    public async Task<LibraryOverlayEntry> UpdateAsync(
         string entryId,
         Func<LibraryOverlayEntry?, LibraryOverlayEntry> update,
         CancellationToken ct = default)

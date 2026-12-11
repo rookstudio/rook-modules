@@ -15,10 +15,12 @@ namespace Re.Module.Library.Local;
 public interface ILocalLibraryOperations : IProductOperations;
 
 /// <summary>Executes the local library use cases. Every write is explicit; the module stores
-/// recipes and presentation metadata, plus separately managed runtime and prefix components.
-/// Game files are never owned or modified except for the reversible prefix DLL copy.</summary>
+/// recipes, writes user presentation adjustments to the shared library overlay and manages runtime
+/// and prefix components separately. Game files are never owned or modified except for the
+/// reversible prefix DLL copy.</summary>
 internal sealed partial class LibraryOperations(
     LibraryRecipeStore repository,
+    LibraryOverlayRepository overlay,
     IImport<ICompatibilityRuntime>? compatibility,
     IPlayStats? playStats)
     : ILocalLibraryOperations
@@ -129,16 +131,10 @@ internal sealed partial class LibraryOperations(
         var game = new LocalGame(
             id,
             name,
-            Optional(input.SortName),
-            metadata,
-            artwork,
-            [profile],
-            ListOrNull(input.Categories),
-            ListOrNull(input.Tags),
-            input.Favorite,
-            input.Hidden,
-            Optional(input.Notes),
-            DateTimeOffset.UtcNow);
+            Profiles: [profile],
+            Metadata: metadata,
+            Artwork: artwork,
+            AddedAt: DateTimeOffset.UtcNow);
         var added = await repository.AddAsync(game, ct).ConfigureAwait(false);
         if (!added.Added)
         {
@@ -147,7 +143,9 @@ internal sealed partial class LibraryOperations(
                 added.Message ?? $"A local game with id '{id}' already exists.");
         }
 
-        return StatusResult(added.Game!, added.Game!.DefaultProfile);
+        await UpdateOverlayAsync(id, input, ct).ConfigureAwait(false);
+        return await StatusResultAsync(added.Game!, added.Game!.DefaultProfile, null, ct)
+            .ConfigureAwait(false);
     }
 
     private async Task<ProductCommandResult> SetAsync(
@@ -258,7 +256,9 @@ internal sealed partial class LibraryOperations(
             ct).ConfigureAwait(false);
         if (result is null || updated is null)
             return NotFound(id);
-        return StatusResult(updated, updated.DefaultProfile);
+        await UpdateOverlayAsync(id, input, clear, ct).ConfigureAwait(false);
+        return await StatusResultAsync(updated, updated.DefaultProfile, null, ct)
+            .ConfigureAwait(false);
     }
 
     private static LocalGame ApplySet(
@@ -382,31 +382,9 @@ internal sealed partial class LibraryOperations(
         return game with
         {
             Name = name,
-            SortName = clear.Contains("sort-name")
-                ? null
-                : input.SortName is null
-                    ? game.SortName
-                    : Optional(input.SortName),
             Metadata = nextMetadata,
             Artwork = nextArtwork,
             Profiles = profiles,
-            Categories = clear.Contains("categories")
-                ? null
-                : input.Categories is null
-                    ? game.Categories
-                    : ListOrNull(input.Categories),
-            Tags = clear.Contains("tags")
-                ? null
-                : input.Tags is null
-                    ? game.Tags
-                    : ListOrNull(input.Tags),
-            Favorite = input.Favorite || (!input.NoFavorite && game.Favorite),
-            Hidden = input.Hidden || (!input.NoHidden && game.Hidden),
-            Notes = clear.Contains("notes")
-                ? null
-                : input.Notes is null
-                    ? game.Notes
-                    : Optional(input.Notes),
         };
     }
 
@@ -472,7 +450,7 @@ internal sealed partial class LibraryOperations(
             ct).ConfigureAwait(false);
         if (result is null || updated is null)
             return NotFound(gameId);
-        return StatusResult(updated, profile);
+        return await StatusResultAsync(updated, profile, null, ct).ConfigureAwait(false);
     }
 
     private async Task<ProductCommandResult> ProfileSetAsync(
@@ -658,7 +636,8 @@ internal sealed partial class LibraryOperations(
             ct).ConfigureAwait(false);
         if (result is null || updated is null)
             return NotFound(gameId);
-        return StatusResult(updated, updated.FindProfile(profileId));
+        return await StatusResultAsync(updated, updated.FindProfile(profileId), null, ct)
+            .ConfigureAwait(false);
     }
 
     private async Task<ProductCommandResult> ProfileRemoveAsync(
@@ -707,7 +686,8 @@ internal sealed partial class LibraryOperations(
             ct).ConfigureAwait(false);
         if (result is null || updated is null)
             return NotFound(gameId);
-        return StatusResult(updated, updated.DefaultProfile);
+        return await StatusResultAsync(updated, updated.DefaultProfile, null, ct)
+            .ConfigureAwait(false);
     }
 
     private async Task<ProductCommandResult> ProfileUseAsync(
@@ -740,7 +720,8 @@ internal sealed partial class LibraryOperations(
             ct).ConfigureAwait(false);
         if (result is null || updated is null)
             return NotFound(gameId);
-        return StatusResult(updated, updated.FindProfile(profileId));
+        return await StatusResultAsync(updated, updated.FindProfile(profileId), null, ct)
+            .ConfigureAwait(false);
     }
 
     private async Task<ProductCommandResult> RemoveAsync(
@@ -757,6 +738,7 @@ internal sealed partial class LibraryOperations(
 
         if (!await repository.DeleteAsync(id, ct).ConfigureAwait(false))
             return NotFound(id);
+        await overlay.DeleteAsync(OverlayId(id), ct).ConfigureAwait(false);
         var fields = new List<ResultField>
         {
             new("Action", "remove"),
@@ -771,18 +753,146 @@ internal sealed partial class LibraryOperations(
                 "rl library list", null));
     }
 
-    private static ProductCommandResult StatusResult(
+    private async Task<ProductCommandResult> StatusResultAsync(
         LocalGame game,
         LocalLaunchProfile? profile,
-        GameStats? stats = null)
+        GameStats? stats,
+        CancellationToken ct)
     {
-        var status = LibraryPresentation.StatusOf(game, profile, stats);
+        var user = await overlay.GetAsync(OverlayId(game.Id), ct).ConfigureAwait(false);
+        var status = LibraryPresentation.StatusOf(game, profile, stats, user);
         return new FetchProductResult(
             true,
             LibraryPresentation.StatusFields(status),
             LibraryPresentation.StatusView(status),
             status);
     }
+
+    private async Task UpdateOverlayAsync(
+        string id,
+        LibraryAddInput input,
+        CancellationToken ct)
+    {
+        var entry = new LibraryOverlayEntry(
+            OverlayId(id),
+            input.Favorite ? true : null,
+            input.Hidden ? true : null,
+            Optional(input.SortName),
+            ListOrNull(input.Categories),
+            ListOrNull(input.Tags),
+            Optional(input.Notes),
+            null,
+            DateTimeOffset.UtcNow);
+        if (!HasPresentation(entry))
+            return;
+        await overlay.UpdateAsync(entry.EntryId, _ => entry, ct).ConfigureAwait(false);
+    }
+
+    private async Task UpdateOverlayAsync(
+        string id,
+        LibrarySetInput input,
+        HashSet<string> clear,
+        CancellationToken ct)
+    {
+        if (!HasPresentation(input, clear))
+            return;
+
+        var entryId = OverlayId(id);
+        await overlay.UpdateAsync(
+            entryId,
+            current =>
+            {
+                var next = current ?? new LibraryOverlayEntry(entryId);
+                var artworkTouched = clear.Contains("logo") || input.Logo is not null
+                    || clear.Contains("cover") || input.Cover is not null
+                    || clear.Contains("banner") || input.Banner is not null
+                    || clear.Contains("hero") || input.Hero is not null
+                    || clear.Contains("icon") || input.Icon is not null;
+                var artwork = artworkTouched
+                    ? next.Artwork is null
+                        ? null
+                        : next.Artwork with
+                        {
+                            Logo = clear.Contains("logo") || input.Logo is not null
+                                ? null : next.Artwork.Logo,
+                            Cover = clear.Contains("cover") || input.Cover is not null
+                                ? null : next.Artwork.Cover,
+                            Banner = clear.Contains("banner") || input.Banner is not null
+                                ? null : next.Artwork.Banner,
+                            Hero = clear.Contains("hero") || input.Hero is not null
+                                ? null : next.Artwork.Hero,
+                            Icon = clear.Contains("icon") || input.Icon is not null
+                                ? null : next.Artwork.Icon,
+                        }
+                    : next.Artwork;
+                if (artwork is { } value
+                    && value.Logo is null && value.Cover is null && value.Banner is null
+                    && value.Hero is null && value.Icon is null)
+                {
+                    artwork = null;
+                }
+
+                return next with
+                {
+                    Favorite = input.NoFavorite
+                        ? false
+                        : input.Favorite
+                            ? true
+                            : next.Favorite,
+                    Hidden = input.NoHidden
+                        ? false
+                        : input.Hidden
+                            ? true
+                            : next.Hidden,
+                    SortName = clear.Contains("sort-name")
+                        ? null
+                        : input.SortName is not null
+                            ? Optional(input.SortName)
+                            : next.SortName,
+                    Categories = clear.Contains("categories")
+                        ? null
+                        : input.Categories is not null
+                            ? ListOrNull(input.Categories)
+                            : next.Categories,
+                    Tags = clear.Contains("tags")
+                        ? null
+                        : input.Tags is not null
+                            ? ListOrNull(input.Tags)
+                            : next.Tags,
+                    Notes = clear.Contains("notes")
+                        ? null
+                        : input.Notes is not null
+                            ? Optional(input.Notes)
+                            : next.Notes,
+                    Artwork = artwork,
+                    UpdatedAt = DateTimeOffset.UtcNow,
+                };
+            },
+            ct).ConfigureAwait(false);
+    }
+
+    private static bool HasPresentation(LibraryOverlayEntry entry) =>
+        entry.Favorite is not null
+        || entry.Hidden is not null
+        || entry.SortName is not null
+        || entry.Categories is { Count: > 0 }
+        || entry.Tags is { Count: > 0 }
+        || entry.Notes is not null;
+
+    private static bool HasPresentation(LibrarySetInput input, HashSet<string> clear) =>
+        input.Favorite || input.NoFavorite
+        || input.Hidden || input.NoHidden
+        || input.SortName is not null || clear.Contains("sort-name")
+        || input.Categories is not null || clear.Contains("categories")
+        || input.Tags is not null || clear.Contains("tags")
+        || input.Notes is not null || clear.Contains("notes")
+        || input.Logo is not null || clear.Contains("logo")
+        || input.Cover is not null || clear.Contains("cover")
+        || input.Banner is not null || clear.Contains("banner")
+        || input.Hero is not null || clear.Contains("hero")
+        || input.Icon is not null || clear.Contains("icon");
+
+    private static string OverlayId(string gameId) => LibraryGameStatus.IdPrefix + gameId;
 
     private static ProductCommandResult NotFound(string id) =>
         ProductCommandResult.Refusal(
@@ -1069,6 +1179,6 @@ internal sealed partial class LibraryOperations(
             ? null
             : await playStats.GetGameAsync(
                 LibraryGameStatus.IdPrefix + id, ct).ConfigureAwait(false);
-        return StatusResult(game, selected, stats);
+        return await StatusResultAsync(game, selected, stats, ct).ConfigureAwait(false);
     }
 }

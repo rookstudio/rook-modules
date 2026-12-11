@@ -48,7 +48,8 @@ library, netplay and optional Discord Rich Presence:
 
 The library modules share one runtime assembly, `src/Re.Module.Library.Runtime` (not a module or
 registry entry). It holds runner expansion, command-line/path parsing, status views, the YAML
-subset and verified-archive helpers over `Re.Product` models. Each package carries its own copy
+subset and verified-archive helpers over `Re.Product` models, plus the user overlay read/write
+repository shared by the core and local modules. Each package carries its own copy
 for standalone resolution, while the loader shares one module-owned copy per generation; the
 host does not reference it, so it never becomes a second cross-module contract.
 

@@ -25,7 +25,12 @@ internal sealed partial class LibraryOperations
                 $"'{path}' already exists. Re-run with --yes to overwrite it.");
         }
 
-        var games = await repository.ListAsync(ct).ConfigureAwait(false);
+        var overlays = await overlay.ListAsync(ct).ConfigureAwait(false);
+        var games = (await repository.ListAsync(ct).ConfigureAwait(false))
+            .Select(game => ApplyOverlay(
+                game,
+                overlays.TryGetValue(OverlayId(game.Id), out var user) ? user : null))
+            .ToArray();
         var document = new LibraryExport(ExportSchemaVersion, games);
         var directory = Path.GetDirectoryName(path);
         try
@@ -56,7 +61,7 @@ internal sealed partial class LibraryOperations
         var fields = new List<ResultField>
         {
             new("Action", "export"),
-            new("Games", games.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Games", games.Length.ToString(CultureInfo.InvariantCulture)),
             new("File", path),
             new("Next", $"rl library import --from rook --file {LibraryText.Quote(path)} --yes"),
         };

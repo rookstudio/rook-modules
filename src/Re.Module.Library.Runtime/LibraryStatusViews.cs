@@ -9,7 +9,8 @@ public static class LibraryStatusViews
     public static LocalGameStatus StatusOf(
         LocalGame game,
         LocalLaunchProfile? selected = null,
-        GameStats? stats = null)
+        GameStats? stats = null,
+        LibraryOverlayEntry? user = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         var profiles = game.ProfileList.Select(ProfileStatus).ToArray();
@@ -24,26 +25,28 @@ public static class LibraryStatusViews
         var next = profileStatus is { Ready: true } ? PlayCommand(game, profile) : null;
         var metadata = game.MetadataOrEmpty;
         var artwork = game.ArtworkOrEmpty;
+        var logo = user?.Artwork?.Logo ?? artwork.Logo;
+        var cover = user?.Artwork?.Cover ?? artwork.Cover;
         var environmentKeys = profile is null ? [] : EnvironmentKeys(profile);
         return new LocalGameStatus(
             game.Id,
             game.Name,
-            game.SortName,
+            user?.SortName ?? game.SortName,
             metadata.Year,
             metadata.Developer,
             metadata.Publisher,
             metadata.Platform,
             metadata.Description,
             metadata.GenreList,
-            game.Categories ?? [],
-            game.Tags ?? [],
-            game.Favorite,
-            game.Hidden,
-            game.Notes,
-            artwork.Logo,
-            Found(artwork.Logo),
-            artwork.Cover,
-            Found(artwork.Cover),
+            user?.Categories ?? game.Categories ?? [],
+            user?.Tags ?? game.Tags ?? [],
+            user?.Favorite ?? game.Favorite,
+            user?.Hidden ?? game.Hidden,
+            user?.Notes ?? game.Notes,
+            logo,
+            Found(logo),
+            cover,
+            Found(cover),
             profile is null ? LibraryRunner.Native : DisplayRunner(profile.Runner),
             profile is null ? LibraryRunnerKinds.Custom : LibraryRunner.Kind(profile),
             profile?.RunnerId,

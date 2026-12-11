@@ -30,6 +30,7 @@ public sealed class LocalLibraryModule : ILauncherModule
         ArgumentNullException.ThrowIfNull(builder);
         var store = builder.Services.Require<IStore>();
         var repository = new LibraryRecipeStore(store);
+        var overlay = new LibraryOverlayRepository(store);
         builder.Services.Provide<ILibraryRecipeAuthority>(repository);
         var playStats = builder.Services.Find<IPlayStats>();
 
@@ -46,7 +47,7 @@ public sealed class LocalLibraryModule : ILauncherModule
 
         builder.AddPlugin(
             LocalLibraryPlugin.Id,
-            new LocalLibraryPlugin(repository, playStats));
+            new LocalLibraryPlugin(repository, overlay, playStats));
         builder.AddDoctorProbe(new LibraryDoctorProbe(repository));
     }
 }
