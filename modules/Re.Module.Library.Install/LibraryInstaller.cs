@@ -180,6 +180,7 @@ internal sealed class LibraryInstaller(
         var next = state.GameId is { Length: > 0 } gameId
             ? $"rl library remove {gameId} --yes"
             : "rl library list";
+        using var lease = LibraryInstallLease.Acquire(root, ct);
         if (!Directory.Exists(root))
         {
             if (apply)
@@ -196,7 +197,6 @@ internal sealed class LibraryInstaller(
                 next);
         }
 
-        using var lease = LibraryInstallLease.Acquire(root, ct);
         var manifest = InstallOwnershipTracker.Load(root)
             ?? throw new InstallerException(
                 InstallerErrors.OwnershipMissing,
