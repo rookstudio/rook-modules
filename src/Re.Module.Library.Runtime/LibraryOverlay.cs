@@ -100,7 +100,7 @@ public sealed class LibraryOverlayRepository(IStore store)
                         .ConfigureAwait(false);
                     if (added.Written)
                     {
-                        await AdvanceAsync(ct).ConfigureAwait(false);
+                        await AdvanceCacheAsync(ct).ConfigureAwait(false);
                         return candidate;
                     }
                     if (added.Status != StoreWriteStatus.AlreadyExists)
@@ -114,7 +114,7 @@ public sealed class LibraryOverlayRepository(IStore store)
                     .ConfigureAwait(false);
                 if (updated.Written)
                 {
-                    await AdvanceAsync(ct).ConfigureAwait(false);
+                    await AdvanceCacheAsync(ct).ConfigureAwait(false);
                     return updated.Value!;
                 }
                 if (updated.Status != StoreWriteStatus.Missing)
@@ -139,7 +139,7 @@ public sealed class LibraryOverlayRepository(IStore store)
             _writeGate.Release();
         }
 
-        await AdvanceAsync(ct).ConfigureAwait(false);
+        await AdvanceCacheAsync(ct).ConfigureAwait(false);
         return next;
     }
 
@@ -159,11 +159,30 @@ public sealed class LibraryOverlayRepository(IStore store)
         }
 
         if (deleted)
-            await AdvanceAsync(ct).ConfigureAwait(false);
+            await AdvanceCacheAsync(ct).ConfigureAwait(false);
         return deleted;
     }
 
-    private async Task AdvanceAsync(CancellationToken ct)
+    /// <summary>The overlay entry is the durable fact; the generation is cache hygiene. A failure
+    /// to advance it must not turn a successful overlay write into a command failure. The catalog's
+    /// short TTL bounds the stale window when the state write is unavailable.</summary>
+    private async Task AdvanceCacheAsync(CancellationToken ct)
+    {
+        try
+        {
+            await AdvanceStateAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // The entry is already durable. A later read still rebuilds after the cache TTL.
+        }
+    }
+
+    private async Task AdvanceStateAsync(CancellationToken ct)
     {
         if (_atomic is not null)
         {

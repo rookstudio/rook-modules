@@ -808,6 +808,22 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task AnUnavailableVersionRowDoesNotFailTheOverlayWrite()
+    {
+        var overlay = new LibraryOverlayRepository(new StateWriteFailingStore(new InMemoryStore()));
+        var written = await overlay.UpdateAsync(
+            "eco:test",
+            current => (current ?? new LibraryOverlayEntry("eco:test")) with
+            {
+                Favorite = true,
+            });
+
+        written.Favorite.Should().BeTrue();
+        (await overlay.GetAsync("eco:test"))!.Favorite.Should().BeTrue();
+        (await overlay.GetVersionAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task DoctorReportsAMissingLocalExecutable()
     {
         var store = new InMemoryStore();
@@ -4079,6 +4095,28 @@ public sealed class LibraryModuleTests
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             });
         }
+    }
+
+    private sealed class StateWriteFailingStore(IStore inner) : IStore
+    {
+        public Task<T?> GetAsync<T>(EntityRef entity, CancellationToken ct = default)
+            where T : class =>
+            inner.GetAsync<T>(entity, ct);
+
+        public Task SetAsync<T>(EntityRef entity, T value, CancellationToken ct = default)
+            where T : class =>
+            typeof(T) == typeof(LibraryOverlayState)
+                ? throw new IOException("The overlay generation row is unavailable.")
+                : inner.SetAsync(entity, value, ct);
+
+        public Task<bool> DeleteAsync<T>(EntityRef entity, CancellationToken ct = default)
+            where T : class =>
+            inner.DeleteAsync<T>(entity, ct);
+
+        public IAsyncEnumerable<(EntityRef Entity, T Value)> QueryAsync<T>(
+            CancellationToken ct = default)
+            where T : class =>
+            inner.QueryAsync<T>(ct);
     }
 
     private sealed class StubRecipeAuthority : ILibraryRecipeAuthority
