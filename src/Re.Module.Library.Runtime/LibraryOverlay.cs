@@ -41,7 +41,8 @@ public sealed class LibraryOverlayRepository(IStore store)
 {
     public const string Kind = "library.overlay";
 
-    private const string StateId = "__version";
+    private const string StateKind = "library.overlay.state";
+    private const string StateId = "version";
 
     private static readonly ConditionalWeakTable<IStore, SemaphoreSlim> Gates = new();
 
@@ -55,7 +56,7 @@ public sealed class LibraryOverlayRepository(IStore store)
     public async Task<long> GetVersionAsync(CancellationToken ct = default)
     {
         var state = await store
-            .GetAsync<LibraryOverlayState>(new EntityRef(Kind, StateId), ct)
+            .GetAsync<LibraryOverlayState>(StateEntity, ct)
             .ConfigureAwait(false);
         return state?.Version ?? 0;
     }
@@ -214,7 +215,7 @@ public sealed class LibraryOverlayRepository(IStore store)
         }
     }
 
-    private static EntityRef StateEntity => new(Kind, StateId);
+    private static EntityRef StateEntity => new(StateKind, StateId);
 
     private static EntityRef Entity(string entryId) => new(Kind, entryId);
 }
