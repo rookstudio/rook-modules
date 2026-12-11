@@ -129,6 +129,15 @@ internal sealed partial class LibraryOperations(
             Hero: input.Hero,
             Icon: input.Icon,
             ClearArtwork: input.ClearArtwork);
+        if (!patch.HasChanges)
+        {
+            return new FetchProductResult(
+                true,
+                LibraryPresentation.EntryFields(entry),
+                LibraryPresentation.EntryView(entry),
+                new LibraryEntryDetail(entry));
+        }
+
         await overlay.UpdateAsync(
             entry.GameId,
             current => LibraryOverlayMerge.Apply(
