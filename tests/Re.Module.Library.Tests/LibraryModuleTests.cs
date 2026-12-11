@@ -2576,7 +2576,7 @@ public sealed class LibraryModuleTests
         var stop = await host.RunAsync("library", "stop", "demo", "--yes");
         stop.Succeeded.Should().BeFalse();
         (stop.StandardOutput + stop.StandardError).Should()
-            .Contain(LocalGameErrors.SessionUntracked);
+            .Contain(Re.Module.Library.LibraryErrors.SessionUntracked);
     }
 
     [Fact]
