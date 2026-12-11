@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Re.Module.Library.OverlayWriter</AssemblyName>
+    <RootNamespace>Re.Module.Library.OverlayWriter</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Re.Module.Library.Runtime\Re.Module.Library.Runtime.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
+  </ItemGroup>
+</Project>

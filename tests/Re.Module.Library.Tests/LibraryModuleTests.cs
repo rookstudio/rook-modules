@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Formats.Tar;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
@@ -748,6 +750,55 @@ public sealed class LibraryModuleTests
 
             var refreshed = await catalog.ListAsync();
             refreshed.Single(entry => entry.Id == "eco:test").Favorite.Should().BeTrue();
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ASecondProcessAdvancesTheDurableOverlayVersion()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var database = Path.Combine(root, "product.db");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var overlay = new LibraryOverlayRepository(new SqliteAppStore(database));
+            var registry = new GameStatusRegistry();
+            registry.Add(new FakeGameStatus("eco:test", "Test Game"));
+            var catalog = new LibraryCatalog(registry, overlay, null);
+            (await catalog.ListAsync()).Single(entry => entry.Id == "eco:test")
+                .Favorite.Should().BeFalse();
+
+            var start = new ProcessStartInfo("dotnet")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = root,
+            };
+            start.ArgumentList.Add(OverlayWriterPath());
+            start.ArgumentList.Add(database);
+            start.ArgumentList.Add("eco:test");
+            start.ArgumentList.Add("true");
+
+            using var process = Process.Start(start)
+                ?? throw new InvalidOperationException("Could not start the overlay writer.");
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            var output = await stdout;
+            var errors = await stderr;
+            process.ExitCode.Should().Be(0, $"stdout: {output}\nstderr: {errors}");
+
+            var childVersion = long.Parse(output.Trim(), CultureInfo.InvariantCulture);
+            (await overlay.GetVersionAsync()).Should().Be(childVersion);
+            (await catalog.ListAsync()).Single(entry => entry.Id == "eco:test")
+                .Favorite.Should().BeTrue();
         }
         finally
         {
@@ -3783,6 +3834,28 @@ public sealed class LibraryModuleTests
                     ?? new Dictionary<string, string>(StringComparer.Ordinal),
                 Settings = settings ?? [],
             });
+
+    private static string OverlayWriterPath()
+    {
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name ?? "Debug";
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null
+            && !File.Exists(Path.Combine(directory.FullName, "rook-modules.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        var root = directory?.FullName
+            ?? throw new InvalidOperationException("Could not locate the rook-modules root.");
+        return Path.Combine(
+            root,
+            "tools",
+            "Re.Module.Library.OverlayWriter",
+            "bin",
+            configuration,
+            "net10.0",
+            "Re.Module.Library.OverlayWriter.dll");
+    }
 
     private static JsonElement Payload(string output)
     {

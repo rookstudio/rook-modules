@@ -21,6 +21,8 @@
     <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
     <ProjectReference Include="..\..\src\Re.Module.Library.Runtime\Re.Module.Library.Runtime.csproj" />
+    <ProjectReference Include="..\..\tools\Re.Module.Library.OverlayWriter\Re.Module.Library.OverlayWriter.csproj"
+                      ReferenceOutputAssembly="false" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Testing\Re.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
