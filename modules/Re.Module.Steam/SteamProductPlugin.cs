@@ -330,6 +330,18 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                 catalog.ManifestIssues));
     }
 
+    private static string DlcText(SteamAppStatus status)
+    {
+        var ids = status.DlcAppIds;
+        return ids.Count == 0
+            ? "none recorded"
+            : string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    private static string DepotsText(SteamAppStatus status) =>
+        $"{status.InstalledDepots.Count.ToString(CultureInfo.InvariantCulture)} installed, "
+        + $"{status.SharedDepots.Count.ToString(CultureInfo.InvariantCulture)} shared";
+
     private static List<ResultField> StatusFields(SteamAppStatus status)
     {
         var fields = new List<ResultField>
@@ -343,6 +355,8 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             new("Build", status.BuildId ?? "—"),
             new("Target build", status.TargetBuildId ?? "—"),
             new("Size on disk", status.SizeOnDisk is { } size ? ByteSize(size) : "—"),
+            new("DLC apps", DlcText(status)),
+            new("Depots", DepotsText(status)),
             new("Transfer", TransferText(status.Transfer)),
             new("Updated", status.UpdatedAt?.ToString("u", CultureInfo.InvariantCulture) ?? "—"),
             new("Steam", status.SteamFound ? DisplayText.Home(status.SteamRoot) ?? "found" : "not found"),
@@ -369,6 +383,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
     private FetchView StatusView(SteamAppStatus status)
     {
         var name = status.AppName ?? $"App {status.AppId}";
+        var dlc = DlcText(status);
         var sections = new List<FetchSection>
         {
             new(
@@ -423,6 +438,25 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                         "Updated",
                         status.UpdatedAt?.ToString("u", CultureInfo.InvariantCulture) ?? "—",
                         status.UpdatedAt is null ? Emphasis.Muted : Emphasis.Neutral),
+                ]),
+            new(
+                "Content",
+                [
+                    ProductPresentation.Fact(
+                        FetchIcon.Package,
+                        "DLC apps",
+                        dlc,
+                        dlc == "none recorded" ? Emphasis.Muted : Emphasis.Neutral),
+                    ProductPresentation.Fact(
+                        FetchIcon.Data,
+                        "Installed depots",
+                        status.InstalledDepots.Count.ToString(CultureInfo.InvariantCulture),
+                        status.InstalledDepots.Count == 0 ? Emphasis.Muted : Emphasis.Neutral),
+                    ProductPresentation.Fact(
+                        FetchIcon.Data,
+                        "Shared depots",
+                        status.SharedDepots.Count.ToString(CultureInfo.InvariantCulture),
+                        status.SharedDepots.Count == 0 ? Emphasis.Muted : Emphasis.Neutral),
                 ]),
             new(
                 "Launch",

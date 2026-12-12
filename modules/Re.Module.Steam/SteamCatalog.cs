@@ -235,6 +235,8 @@ internal sealed class SteamCatalog(
             Transfer = app?.Transfer,
             SizeOnDisk = app?.SizeOnDisk,
             TargetBuildId = app?.TargetBuildId,
+            InstalledDepots = app?.InstalledDepots ?? [],
+            SharedDepots = app?.SharedDepots ?? [],
         };
     }
 

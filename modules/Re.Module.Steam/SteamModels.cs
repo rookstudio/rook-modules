@@ -17,6 +17,20 @@ public sealed record SteamAppView(
     string? TargetBuildId,
     int? TransferPercent)
 {
+    /// <summary>The depots Steam records as installed for this app.</summary>
+    public IReadOnlyList<SteamDepot> InstalledDepots { get; init; } = [];
+
+    /// <summary>The depots this app consumes from another app.</summary>
+    public IReadOnlyList<SteamSharedDepot> SharedDepots { get; init; } = [];
+
+    /// <summary>The distinct DLC app ids recorded by <see cref="InstalledDepots"/>, sorted.</summary>
+    public IReadOnlyList<uint> DlcAppIds => InstalledDepots
+        .Where(depot => depot.DlcAppId is not null)
+        .Select(depot => depot.DlcAppId!.Value)
+        .Distinct()
+        .Order()
+        .ToArray();
+
     internal static SteamAppView From(SteamApp app) => new(
         app.AppId,
         app.Name,
@@ -28,7 +42,11 @@ public sealed record SteamAppView(
         app.LastUpdated,
         app.SizeOnDisk,
         app.TargetBuildId,
-        app.Transfer is { IsActive: true } transfer ? transfer.Percent : null);
+        app.Transfer is { IsActive: true } transfer ? transfer.Percent : null)
+    {
+        InstalledDepots = app.InstalledDepots,
+        SharedDepots = app.SharedDepots,
+    };
 }
 
 /// <summary>A generic Steam app's local state plus the launch configuration Steam would apply.
@@ -65,6 +83,20 @@ public sealed record SteamAppStatus(
 
     /// <summary>The build Steam is moving toward, or null when none is pending.</summary>
     public string? TargetBuildId { get; init; }
+
+    /// <summary>The depots Steam records as installed for this app.</summary>
+    public IReadOnlyList<SteamDepot> InstalledDepots { get; init; } = [];
+
+    /// <summary>The depots this app consumes from another app.</summary>
+    public IReadOnlyList<SteamSharedDepot> SharedDepots { get; init; } = [];
+
+    /// <summary>The distinct DLC app ids recorded by <see cref="InstalledDepots"/>, sorted.</summary>
+    public IReadOnlyList<uint> DlcAppIds => InstalledDepots
+        .Where(depot => depot.DlcAppId is not null)
+        .Select(depot => depot.DlcAppId!.Value)
+        .Distinct()
+        .Order()
+        .ToArray();
 }
 
 /// <summary>One Workshop item as the generic Steam surface reports it. <see cref="Integrity"/> is

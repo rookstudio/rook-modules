@@ -340,6 +340,10 @@ documented `steam://run/<appid>` URL. Explicit game arguments use Steam's client
 because the URL command-line form is not reliable across current clients. `status` and `list` show
 the transfer counters Steam writes into `appmanifest_*.acf` (percent moved, target build and
 on-disk size) while Steam is updating; those counters are local evidence, not a live feed.
+`status` and `list` also read `InstalledDepots` and `SharedDepots`. A depot carrying Steam's own
+`dlcappid` is reported as an installed DLC app id; shared depots name the owning app, usually a
+redistributable runtime. These are local manifest facts, not a proof of entitlement, and an app
+with no `dlcappid` is not declared DLC-free.
 
 `steam workshop <app>` lists the items recorded in Steam's `appworkshop_<appid>.acf` without
 walking the content tree. `--verify` measures every recorded item directory against Steam's own

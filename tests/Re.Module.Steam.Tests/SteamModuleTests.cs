@@ -272,6 +272,55 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task StatusAndListReportInstalledDepotsAndDlcApps()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(
+            steamRoot, 203770, "Stellaris", "Stellaris",
+            extraAcf: """
+                "InstalledDepots"
+                {
+                    "203771" { "manifest" "1" "size" "1024" }
+                    "210897" { "manifest" "2" "size" "2048" "dlcappid" "210897" }
+                    "592800" { "manifest" "3" "size" "4096" "dlcappid" "592800" }
+                }
+                "SharedDepots"
+                {
+                    "228986" "228980"
+                }
+                """);
+        await using var host = await StartAsync(steamRoot);
+
+        var status = await host.RunAsync("--json", "steam", "status", "Stellaris");
+        status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
+        var payload = Payload(status.StandardOutput);
+        var depots = payload.GetProperty("installedDepots");
+        depots.GetArrayLength().Should().Be(3);
+        depots.EnumerateArray()
+            .Single(depot => depot.GetProperty("depotId").GetUInt32() == 210897u)
+            .GetProperty("dlcAppId").GetUInt32().Should().Be(210897u);
+        payload.GetProperty("sharedDepots").GetArrayLength().Should().Be(1);
+        payload.GetProperty("sharedDepots")[0].GetProperty("appId").GetUInt32()
+            .Should().Be(228980u);
+        payload.GetProperty("dlcAppIds").EnumerateArray().Select(id => id.GetUInt32())
+            .Should().Equal(210897u, 592800u);
+
+        var list = await host.RunAsync("--json", "steam", "list");
+        list.Succeeded.Should().BeTrue(list.StandardOutput + list.StandardError);
+        var app = Payload(list.StandardOutput).EnumerateArray().Single();
+        app.GetProperty("installedDepots").GetArrayLength().Should().Be(3);
+        app.GetProperty("sharedDepots").GetArrayLength().Should().Be(1);
+        app.GetProperty("dlcAppIds").GetArrayLength().Should().Be(2);
+
+        var text = await host.RunAsync("steam", "status", "Stellaris");
+        text.StandardOutput.Should().Contain("DLC apps")
+            .And.Contain("210897")
+            .And.Contain("592800")
+            .And.Contain("Installed depots")
+            .And.Contain("Shared depots");
+    }
+
+    [Fact]
     public async Task CorruptFilesPointToRepairRatherThanPlay()
     {
         var steamRoot = Path.Combine(_root, "steam");
