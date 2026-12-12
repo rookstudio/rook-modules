@@ -33,12 +33,32 @@ public sealed record SteamStatusInput(
     [property: Argument("app", help: "Steam app id or an installed game name.")]
     string App);
 
-/// <summary>Opens Steam's own install flow for an app.</summary>
+/// <summary>Lists the Workshop items Steam recorded for an app, optionally measuring each item
+/// directory against Steam's recorded size.</summary>
+[Command("re.product/steam.workshop", Summary = "Inspect Steam Workshop content",
+    PayloadType = "SteamWorkshopView", Execution = CommandExecution.ReadOnly,
+    Description =
+        "Reads Steam's appworkshop manifest for one app. Without --verify it only lists the recorded "
+        + "items; with --verify it walks every item directory and reports complete, incomplete, "
+        + "missing or extra content. A same-size change is invisible because this is not a hash.",
+    Examples = new[] { "rl steam workshop 294100", "rl steam workshop 294100 --verify" })]
+public sealed class SteamWorkshopCommand(ISteamOperations service)
+    : ProductCommand<ISteamOperations, SteamWorkshopInput>(service, "steam.workshop");
+
+/// <summary>Input for the Workshop listing.</summary>
+public sealed record SteamWorkshopInput(
+    [property: Argument("app", help: "Steam app id or an installed game name.")]
+    string App,
+    [property: Flag("--verify", help:
+        "Walk each recorded item directory and compare its bytes with Steam's recorded size.")]
+    bool Verify = false);
+
+/// <summary>Opens Steam's direct-install deep link for an app.</summary>
 [Command("re.product/steam.install", Summary = "Install a Steam game",
     Execution = CommandExecution.ExternalHandoff,
     Description =
-        "Steam owns the download, its queue and updates. This opens Steam's install flow; use "
-        + "'rl steam status <app>' to see when the manifest reports the app installed.",
+        "Steam owns the download, its queue and updates. This opens Steam's direct-install deep "
+        + "link; use 'rl steam status <app>' to see when the manifest reports the app installed.",
     Examples = new[] { "rl steam install 105600 --allow-launch" })]
 public sealed class SteamInstallCommand(ISteamOperations service)
     : ProductCommand<ISteamOperations, SteamInstallInput>(service, "steam.install");
@@ -48,7 +68,7 @@ public sealed record SteamInstallInput(
     [property: Argument("app", help: "Steam app id or an installed game name.")]
     string App,
     [property: Flag("--allow-launch", help:
-        "Actually ask Steam to open its install flow; without it the command only describes the "
+        "Actually open Steam's install deep link; without it the command only describes the "
         + "request.", Effect = ParamEffect.Process)]
     bool AllowLaunch = false);
 
@@ -94,11 +114,12 @@ public sealed record SteamDoctorInput();
 /// <summary>Adds the generic Steam commands to a plugin.</summary>
 public static class SteamCommandRegistration
 {
-    /// <summary>Registers list, status, install, play and doctor.</summary>
+    /// <summary>Registers list, status, Workshop inspection, install handoff, play and doctor.</summary>
     public static void AddSteamCommands(this IPluginBuilder builder)
     {
         builder.AddCommand<SteamListCommand, SteamListInput, ProductCommandResult>();
         builder.AddCommand<SteamStatusCommand, SteamStatusInput, ProductCommandResult>();
+        builder.AddCommand<SteamWorkshopCommand, SteamWorkshopInput, ProductCommandResult>();
         builder.AddCommand<SteamInstallCommand, SteamInstallInput, ProductCommandResult>();
         builder.AddCommand<SteamPlayCommand, SteamPlayInput, ProductCommandResult>();
         builder.AddCommand<SteamDoctorCommand, SteamDoctorInput, ProductCommandResult>();

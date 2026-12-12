@@ -26,7 +26,7 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
-    public void ConformancePassesAndDeclaresTheFiveUseCases()
+    public void ConformancePassesAndDeclaresTheSixUseCases()
     {
         var services = new ModuleServices();
         services.Provide(Options(Path.Combine(_root, "absent-steam-root")));
@@ -43,6 +43,7 @@ public sealed class SteamModuleTests : IDisposable
             [
                 "re.product/steam.list",
                 "re.product/steam.status",
+                "re.product/steam.workshop",
                 "re.product/steam.install",
                 "re.product/steam.play",
                 "re.product/steam.doctor",
@@ -198,6 +199,79 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task WorkshopVerifyFindsCompleteAndMissingRecordedItems()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        var workshop = Path.Combine(steamRoot, "steamapps", "workshop");
+        Directory.CreateDirectory(workshop);
+        File.WriteAllText(
+            Path.Combine(workshop, "appworkshop_105600.acf"),
+            """
+            "AppWorkshop"
+            {
+                "appid" "105600"
+                "WorkshopItemsInstalled"
+                {
+                    "1" { "size" "6" "timeupdated" "1700000000" "manifest" "1" }
+                    "2" { "size" "7" "timeupdated" "1700000001" "manifest" "2" }
+                }
+            }
+            """);
+        var content = Path.Combine(workshop, "content", "105600", "1");
+        Directory.CreateDirectory(content);
+        File.WriteAllBytes(Path.Combine(content, "mod.bin"), new byte[6]);
+        await using var host = await StartAsync(steamRoot);
+
+        var run = await host.RunAsync(
+            "--json", "steam", "workshop", "105600", "--verify");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var payload = Payload(run.StandardOutput);
+        payload.GetProperty("verified").GetBoolean().Should().BeTrue();
+        var items = payload.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().HaveCount(2);
+        items.Single(item => item.GetProperty("itemId").GetUInt64() == 1)
+            .GetProperty("integrity").GetString().Should().Be("complete");
+        items.Single(item => item.GetProperty("itemId").GetUInt64() == 2)
+            .GetProperty("integrity").GetString().Should().Be("missing");
+
+        var text = await host.RunAsync("steam", "workshop", "105600", "--verify");
+        text.StandardOutput.Should().Contain("complete").And.Contain("missing");
+    }
+
+    [Fact]
+    public async Task StatusAndListReportSteamTransferProgress()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(
+            steamRoot, 105600, "Terraria", "Terraria", stateFlags: 256,
+            extraAcf: """
+                "TargetBuildID" "26751477"
+                "SizeOnDisk" "4096"
+                "BytesToDownload" "1024"
+                "BytesDownloaded" "256"
+                "BytesToStage" "2048"
+                "BytesStaged" "512"
+                """);
+        await using var host = await StartAsync(steamRoot);
+
+        var status = await host.RunAsync("--json", "steam", "status", "Terraria");
+        status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
+        var payload = Payload(status.StandardOutput);
+        payload.GetProperty("transfer").GetProperty("percent").GetInt32().Should().Be(25);
+        payload.GetProperty("sizeOnDisk").GetInt64().Should().Be(4096);
+        payload.GetProperty("targetBuildId").GetString().Should().Be("26751477");
+
+        var list = await host.RunAsync("--json", "steam", "list", "--all");
+        var app = Payload(list.StandardOutput).EnumerateArray().Single();
+        app.GetProperty("transferPercent").GetInt32().Should().Be(25);
+
+        var text = await host.RunAsync("steam", "status", "Terraria");
+        text.StandardOutput.Should().Contain("25%").And.Contain("Target build");
+    }
+
+    [Fact]
     public async Task CorruptFilesPointToRepairRatherThanPlay()
     {
         var steamRoot = Path.Combine(_root, "steam");
@@ -244,6 +318,37 @@ public sealed class SteamModuleTests : IDisposable
         state.Ready.Should().BeFalse();
         state.Summary.Should().Contain("GE-Proton").And.Contain("not installed");
         state.Next.Should().Be("rl steam status 105600");
+    }
+
+    [Fact]
+    public async Task LauncherCardAndPlayCheckTheGlobalCompatibilityDefault()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        var config = Path.Combine(steamRoot, "config");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(
+            Path.Combine(config, "config.vdf"),
+            """
+            "InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" {
+                "0" { "name" "GE-Proton" } } } } } }
+            """);
+        await using var host = await StartAsync(steamRoot);
+
+        var state = await (await host.ListGamesAsync()).Single().InspectAsync();
+
+        state.Ready.Should().BeFalse();
+        state.Summary.Should().Contain("global").And.Contain("GE-Proton");
+
+        var status = await host.RunAsync("--json", "steam", "status", "Terraria");
+        status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
+        Payload(status.StandardOutput).GetProperty("launch")
+            .GetProperty("compatToolIsGlobal").GetBoolean().Should().BeTrue();
+
+        var play = await host.RunAsync("steam", "play", "Terraria", "--allow-launch");
+        play.Succeeded.Should().BeFalse();
+        play.StandardOutput.Should().Contain("steam.compat-tool-missing")
+            .And.Contain("global compatibility tool");
     }
 
     [Fact]
@@ -423,7 +528,8 @@ public sealed class SteamModuleTests : IDisposable
         string name,
         string installDirectory,
         int stateFlags = 4,
-        bool createDirectory = true)
+        bool createDirectory = true,
+        string extraAcf = "")
     {
         var steamApps = Path.Combine(root, "steamapps");
         var game = Path.Combine(steamApps, "common", installDirectory);
@@ -440,6 +546,7 @@ public sealed class SteamModuleTests : IDisposable
                 "StateFlags"		"{{stateFlags}}"
                 "installdir"		"{{installDirectory}}"
                 "buildid"		"26751476"
+            {{extraAcf}}
             }
             """);
     }

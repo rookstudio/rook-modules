@@ -12,7 +12,10 @@ public sealed record SteamAppView(
     string? BuildId,
     string? InstallDirectory,
     string? LibraryRoot,
-    DateTimeOffset? UpdatedAt)
+    DateTimeOffset? UpdatedAt,
+    long? SizeOnDisk,
+    string? TargetBuildId,
+    int? TransferPercent)
 {
     internal static SteamAppView From(SteamApp app) => new(
         app.AppId,
@@ -22,7 +25,10 @@ public sealed record SteamAppView(
         app.BuildId,
         app.InstallDirectory,
         app.LibraryRoot,
-        app.LastUpdated);
+        app.LastUpdated,
+        app.SizeOnDisk,
+        app.TargetBuildId,
+        app.Transfer is { IsActive: true } transfer ? transfer.Percent : null);
 }
 
 /// <summary>A generic Steam app's local state plus the launch configuration Steam would apply.
@@ -50,7 +56,33 @@ public sealed record SteamAppStatus(
     /// <summary>The best locally cached image Steam has for this app, or null when the cache is
     /// empty. This is local evidence for a drawing surface; it is never fetched.</summary>
     public SteamArtwork? Artwork { get; init; }
+
+    /// <summary>The transfer counters Steam last wrote for this app, or null when it wrote none.</summary>
+    public SteamTransferProgress? Transfer { get; init; }
+
+    /// <summary>Steam's reported on-disk size, or null when the manifest omits it.</summary>
+    public long? SizeOnDisk { get; init; }
+
+    /// <summary>The build Steam is moving toward, or null when none is pending.</summary>
+    public string? TargetBuildId { get; init; }
 }
+
+/// <summary>One Workshop item as the generic Steam surface reports it. <see cref="Integrity"/> is
+/// populated only by an explicit verify request; a normal listing reads the manifest, not the disk.</summary>
+public sealed record SteamWorkshopItemView(
+    ulong ItemId,
+    long Size,
+    DateTimeOffset? UpdatedAt,
+    string? Path,
+    string? Integrity,
+    long? ActualBytes,
+    string? Detail);
+
+/// <summary>The Workshop state Steam records for one app, with optional measured integrity.</summary>
+public sealed record SteamWorkshopView(
+    uint AppId,
+    bool Verified,
+    IReadOnlyList<SteamWorkshopItemView> Items);
 
 /// <summary>One read-only Steam discovery report for troubleshooting a machine.</summary>
 public sealed record SteamDoctorView(

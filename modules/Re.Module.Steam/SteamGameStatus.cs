@@ -93,11 +93,17 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
         if (status.InstallState == SteamInstallState.FilesCorrupt)
             return "Steam reports missing or corrupt files.";
         if (status.InstallState is SteamInstallState.Installing or SteamInstallState.Queued)
-            return "Steam is working on this app.";
+            return status.Transfer is { IsActive: true } transfer
+                ? $"Steam is working on this app ({transfer.Percent}% moved)."
+                : "Steam is working on this app.";
         if (status.InstallState == SteamInstallState.UpdatePending)
-            return "Steam has a pending update.";
+            return status.Transfer is { IsActive: true } transfer
+                ? $"Steam has a pending update ({transfer.Percent}% moved)."
+                : "Steam has a pending update.";
         if (status.Launch.CompatToolInstalled == false)
-            return $"Mapped compatibility tool '{status.Launch.CompatTool}' is not installed.";
+            return status.Launch.CompatToolIsGlobal
+                ? $"Steam's global compatibility tool '{status.Launch.CompatTool}' is not installed."
+                : $"Mapped compatibility tool '{status.Launch.CompatTool}' is not installed.";
         return status.InstallState == SteamInstallState.Installed
             ? $"Installed{Build(status)}; Steam owns updates."
             : status.InstallState;
@@ -138,6 +144,10 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
     {
         if (status.InstallState == SteamInstallState.FilesCorrupt)
             return "Steam reports files corrupt";
+        if (status.Transfer is { IsActive: true } transfer)
+            return $"{transfer.Percent}% moved";
+        if (status.TargetBuildId is { Length: > 0 } target)
+            return $"target build {target}";
         if (status.BuildId is { Length: > 0 } build)
             return $"build {build}";
         return status.AppName is null ? null : status.InstallState;

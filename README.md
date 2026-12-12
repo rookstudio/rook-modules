@@ -324,6 +324,8 @@ and `rl overview` list Steam titles like any other game:
 rl steam list
 rl steam list --all
 rl steam status 105600
+rl steam workshop 105600
+rl steam workshop 105600 --verify
 rl steam play 105600 --allow-launch
 rl steam install 620 --allow-launch
 rl steam doctor
@@ -333,7 +335,21 @@ By default `list` shows apps Steam has content for and hides Proton, Steam Linux
 Steamworks tools. `--all` includes tools and manifests Steam marks uninstalled. `doctor` names the
 discovered root, every library, the client state and unreadable manifests. `play` accepts quoted
 extra arguments (`--args '"-windowed" --foo "two words"'`); an update-pending app is launchable,
-while an actively installing or queued app is refused.
+while an actively installing or queued app is refused. An argument-free launch uses Valve's
+documented `steam://run/<appid>` URL. Explicit game arguments use Steam's client launch front end
+because the URL command-line form is not reliable across current clients. `status` and `list` show
+the transfer counters Steam writes into `appmanifest_*.acf` (percent moved, target build and
+on-disk size) while Steam is updating; those counters are local evidence, not a live feed.
+
+`steam workshop <app>` lists the items recorded in Steam's `appworkshop_<appid>.acf` without
+walking the content tree. `--verify` measures every recorded item directory against Steam's own
+`size` and reports `complete`, `incomplete`, `extra`, `missing` or `unknown`. This is a cheap
+size check, not a hash; it detects interrupted downloads and missing directories, not same-size
+tampering. It never deletes, repairs or writes Workshop content.
+
+The compatibility-tool line reads both the app's `CompatToolMapping` entry and Steam's global
+`"0"` default. A per-app entry wins; when only the global default exists, `status` says so and
+`play` refuses before handing off if that tool is not installed.
 
 Each card has the stable id `steam:<appid>`. It reports Steam as the external store: the launcher
 does not install, update or supervise the game process. `status` accepts an app id or an installed
@@ -342,8 +358,8 @@ header, hero and finally icon) and falls back to generated block letters when St
 The same local image is attached to the card payload as `image`, so `rl overview` and a GUI can draw
 it without a second scan.
 Artwork is read from disk only; the module never fetches it. `install` and `play` are previews until
-`--allow-launch` gives explicit consent; Steam owns the download, compatibility tool, launch options
-and game process.
+`--allow-launch` gives explicit consent. `install` opens Valve's `steam://install/<appid>` direct
+link; Steam owns the download, compatibility tool, launch options and game process.
 
 ### Local library
 

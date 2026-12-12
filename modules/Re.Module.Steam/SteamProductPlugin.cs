@@ -41,6 +41,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             {
                 ("steam.list", SteamListInput value) => List(value),
                 ("steam.status", SteamStatusInput value) => Status(value),
+                ("steam.workshop", SteamWorkshopInput value) => Workshop(value, ct),
                 ("steam.install", SteamInstallInput value) => await InstallAsync(value, ct),
                 ("steam.play", SteamPlayInput value) => await PlayAsync(value, ct),
                 ("steam.doctor", SteamDoctorInput) => Doctor(),
@@ -76,12 +77,13 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                     app.AppId.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
                 ProductPresentation.Cell(app.Name),
                 ProductPresentation.Cell(app.InstallState, InstallTone(app.InstallState)),
+                ProductPresentation.Cell(TransferText(app.Transfer), TransferTone(app)),
                 ProductPresentation.Cell(app.BuildId ?? "—", Emphasis.Muted),
             })
             .ToArray();
         var view = ProductPresentation.Table(
             input.All ? "Steam apps" : "Steam games",
-            ["Id", "Game", "State", "Build"], rows);
+            ["Id", "Game", "State", "Progress", "Build"], rows);
         var payload = apps.Select(SteamAppView.From).ToArray();
         return new RichProductResult(true, fields, view, payload);
     }
@@ -96,6 +98,119 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
         var fields = StatusFields(status);
         return new FetchProductResult(true, fields, StatusView(status), status);
     }
+
+    private ProductCommandResult Workshop(SteamWorkshopInput input, CancellationToken ct)
+    {
+        var resolution = catalog.Resolve(input.App);
+        if (!resolution.Resolved)
+            return ProductCommandResult.Refusal(resolution.ErrorCode!, resolution.Error!);
+
+        var state = catalog.WorkshopState(resolution.AppId);
+        var integrity = new Dictionary<ulong, SteamWorkshopIntegrity>();
+        if (input.Verify)
+        {
+            foreach (var item in state.Items)
+                integrity[item.ItemId] = catalog.WorkshopIntegrity(
+                    resolution.AppId, item.ItemId, ct);
+        }
+
+        var appName = resolution.App?.Name
+            ?? $"App {resolution.AppId.ToString(CultureInfo.InvariantCulture)}";
+        var rows = state.Items
+            .Select(item =>
+            {
+                integrity.TryGetValue(item.ItemId, out var measured);
+                return new[]
+                {
+                    ProductPresentation.Cell(
+                        item.ItemId.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
+                    ProductPresentation.Cell(ByteSize(item.Size), Emphasis.Neutral),
+                    ProductPresentation.Cell(
+                        measured?.ActualBytes is { } actual ? ByteSize(actual) : "—",
+                        Emphasis.Muted),
+                    ProductPresentation.Cell(
+                        input.Verify
+                            ? measured?.State ?? SteamWorkshopIntegrityState.Unknown
+                            : "unchecked",
+                        input.Verify ? IntegrityTone(measured) : Emphasis.Muted),
+                    ProductPresentation.Cell(
+                        WorkshopTime(item.TimeUpdated)?.ToString(
+                            "u", CultureInfo.InvariantCulture) ?? "—",
+                        Emphasis.Muted),
+                };
+            })
+            .ToArray();
+        var fields = new List<ResultField>
+        {
+            new("App", appName),
+            new("App id", resolution.AppId.ToString(CultureInfo.InvariantCulture)),
+            new("Workshop items", state.Items.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Verification", input.Verify
+                ? "measured each recorded item directory"
+                : "manifest only; pass --verify to measure"),
+        };
+        if (input.Verify)
+        {
+            var refresh = integrity.Values.Count(item => item.NeedsRefresh);
+            var extra = integrity.Values.Count(item =>
+                item.State == SteamWorkshopIntegrityState.Extra);
+            var unknown = integrity.Values.Count(item =>
+                item.State == SteamWorkshopIntegrityState.Unknown);
+            fields.Add(new ResultField(
+                "Integrity",
+                $"{refresh} need refresh, {extra} extra, {unknown} unknown"));
+        }
+
+        var view = ProductPresentation.Table(
+            input.Verify
+                ? $"Steam Workshop · {appName} · verified"
+                : $"Steam Workshop · {appName}",
+            ["Id", "Size", "Actual", "State", "Updated"],
+            rows);
+        var payload = new SteamWorkshopView(
+            resolution.AppId,
+            input.Verify,
+            state.Items
+                .Select(item =>
+                {
+                    integrity.TryGetValue(item.ItemId, out var measured);
+                    return new SteamWorkshopItemView(
+                        item.ItemId,
+                        item.Size,
+                        WorkshopTime(item.TimeUpdated),
+                        measured?.Path ?? catalog.WorkshopItem(
+                            resolution.AppId, item.ItemId),
+                        measured?.State,
+                        measured?.ActualBytes,
+                        measured?.Detail);
+                })
+                .ToArray());
+        return new RichProductResult(true, fields, view, payload);
+    }
+
+    private static DateTimeOffset? WorkshopTime(long seconds)
+    {
+        if (seconds <= 0)
+            return null;
+        try
+        {
+            return DateTimeOffset.FromUnixTimeSeconds(seconds);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    private static Emphasis IntegrityTone(SteamWorkshopIntegrity? integrity) =>
+        integrity?.State switch
+        {
+            SteamWorkshopIntegrityState.Complete => Emphasis.Positive,
+            SteamWorkshopIntegrityState.Missing => Emphasis.Negative,
+            SteamWorkshopIntegrityState.Incomplete or SteamWorkshopIntegrityState.Extra =>
+                Emphasis.Warning,
+            _ => Emphasis.Muted,
+        };
 
     private async Task<ProductCommandResult> InstallAsync(
         SteamInstallInput input,
@@ -226,6 +341,9 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             new("Install dir", DisplayText.Home(status.InstallDirectory) ?? "—"),
             new("Library", DisplayText.Home(status.LibraryRoot) ?? "—"),
             new("Build", status.BuildId ?? "—"),
+            new("Target build", status.TargetBuildId ?? "—"),
+            new("Size on disk", status.SizeOnDisk is { } size ? ByteSize(size) : "—"),
+            new("Transfer", TransferText(status.Transfer)),
             new("Updated", status.UpdatedAt?.ToString("u", CultureInfo.InvariantCulture) ?? "—"),
             new("Steam", status.SteamFound ? DisplayText.Home(status.SteamRoot) ?? "found" : "not found"),
             new("Steam client", status.Client.Detail),
@@ -285,6 +403,21 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                     ProductPresentation.Fact(
                         FetchIcon.Version, "Build", status.BuildId ?? "—",
                         status.BuildId is null ? Emphasis.Muted : Emphasis.Neutral),
+                    ProductPresentation.Fact(
+                        FetchIcon.Target,
+                        "Target build",
+                        status.TargetBuildId ?? "—",
+                        status.TargetBuildId is null ? Emphasis.Muted : Emphasis.Warning),
+                    ProductPresentation.Fact(
+                        FetchIcon.Data,
+                        "Transfer",
+                        TransferText(status.Transfer),
+                        TransferTone(status.Transfer)),
+                    ProductPresentation.Fact(
+                        FetchIcon.Data,
+                        "Size on disk",
+                        status.SizeOnDisk is { } size ? ByteSize(size) : "—",
+                        status.SizeOnDisk is null ? Emphasis.Muted : Emphasis.Neutral),
                     ProductPresentation.Fact(
                         FetchIcon.Clock,
                         "Updated",
@@ -367,19 +500,24 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
         var name = session.PersonaName is { Length: > 0 } persona
             ? persona
             : session.AccountName;
-        return session.Known && name is { Length: > 0 }
+        if (!session.Known)
+            return "no remembered login";
+        return name is { Length: > 0 }
             ? $"{name} · ownership unverified"
-            : "no remembered login";
+            : "remembered login · identity not read";
     }
 
-    private static string Tool(SteamLaunchConfiguration launch) =>
-        string.IsNullOrWhiteSpace(launch.CompatTool)
-            ? "no per-app mapping"
-            : launch.CompatToolInstalled == false
-                ? $"{launch.CompatTool} (not installed)"
-                : launch.CompatToolVersion is { Length: > 0 } version
-                    ? $"{launch.CompatTool} ({version})"
-                    : launch.CompatTool;
+    private static string Tool(SteamLaunchConfiguration launch)
+    {
+        if (string.IsNullOrWhiteSpace(launch.CompatTool))
+            return "no compatibility mapping";
+        var scope = launch.CompatToolIsGlobal ? " · global default" : string.Empty;
+        return launch.CompatToolInstalled == false
+            ? $"{launch.CompatTool}{scope} (not installed)"
+            : launch.CompatToolVersion is { Length: > 0 } version
+                ? $"{launch.CompatTool}{scope} ({version})"
+                : $"{launch.CompatTool}{scope}";
+    }
 
     private static Emphasis ToolTone(SteamLaunchConfiguration launch) =>
         string.IsNullOrWhiteSpace(launch.CompatTool)
@@ -396,4 +534,32 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
         SteamInstallState.Unavailable or SteamInstallState.NotInstalled => Emphasis.Muted,
         _ => Emphasis.Neutral,
     };
+
+    private static string TransferText(SteamTransferProgress? transfer)
+    {
+        if (transfer is not { IsActive: true } || transfer.Percent is not { } percent)
+            return "—";
+        return $"{percent}% · {ByteSize(transfer.CompletedBytes)} / {ByteSize(transfer.TotalBytes)}";
+    }
+
+    private static Emphasis TransferTone(SteamApp app) =>
+        app.Transfer is { IsActive: true } ? Emphasis.Warning : Emphasis.Muted;
+
+    private static Emphasis TransferTone(SteamTransferProgress? transfer) =>
+        transfer is { IsActive: true } ? Emphasis.Warning : Emphasis.Muted;
+
+    private static string ByteSize(long bytes)
+    {
+        if (bytes < 1024)
+            return $"{bytes} B";
+        string[] units = ["KiB", "MiB", "GiB", "TiB"];
+        var value = (double)bytes;
+        var unit = -1;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+        return $"{value:0.#} {units[unit]}";
+    }
 }

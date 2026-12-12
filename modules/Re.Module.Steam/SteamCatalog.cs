@@ -15,8 +15,9 @@ internal sealed record SteamResolution(
     public bool Resolved => Error is null;
 }
 
-/// <summary>The generic Steam library and launch surface. It reads local state only and hands every
-/// install, update and launch to Steam's own client.</summary>
+/// <summary>The generic Steam library and launch surface. It reads local state only and hands
+/// install, verification and launch to Steam's own client through its browser-protocol deep
+/// links.</summary>
 internal sealed class SteamCatalog(
     SteamEnvironment? environment,
     SteamClient? client,
@@ -44,7 +45,7 @@ internal sealed class SteamCatalog(
 
     public string? Root => environment?.Root;
 
-    /// <summary>Whether a Steam executable is available to hand a request to.</summary>
+    /// <summary>Whether a Steam executable is available to open the client or hand a launch to.</summary>
     public bool ClientAvailable => client?.Available == true;
 
     /// <summary>The local Steam client state, or a safe not-found state when discovery failed.</summary>
@@ -62,6 +63,29 @@ internal sealed class SteamCatalog(
     /// <summary>The last remembered local login, or an unknown state when Steam is absent.</summary>
     public SteamSessionState Session =>
         environment?.Session ?? SteamSessionState.Unknown("Steam is not installed.");
+
+    /// <summary>The Workshop items Steam records for one app. A missing Steam root is empty.</summary>
+    public SteamWorkshopState WorkshopState(uint appId) =>
+        environment?.WorkshopState(appId) ?? SteamWorkshopState.Empty(appId);
+
+    /// <summary>One recorded Workshop item's directory, or null when the content is absent.</summary>
+    public string? WorkshopItem(uint appId, ulong itemId) =>
+        environment?.WorkshopItem(appId, itemId);
+
+    /// <summary>Measures one recorded Workshop item. The caller must ask explicitly: this walks
+    /// the item directory and is more expensive than a manifest read.</summary>
+    public SteamWorkshopIntegrity WorkshopIntegrity(
+        uint appId,
+        ulong itemId,
+        CancellationToken ct) =>
+        environment?.WorkshopIntegrity(appId, itemId, ct)
+        ?? new SteamWorkshopIntegrity(
+            itemId,
+            SteamWorkshopIntegrityState.Unknown,
+            null,
+            null,
+            null,
+            "Steam is not installed.");
 
     public IReadOnlyList<SteamApp> Apps => _apps;
 
@@ -208,6 +232,9 @@ internal sealed class SteamCatalog(
             environment?.ManifestIssues ?? [])
         {
             Artwork = artwork,
+            Transfer = app?.Transfer,
+            SizeOnDisk = app?.SizeOnDisk,
+            TargetBuildId = app?.TargetBuildId,
         };
     }
 
@@ -247,6 +274,8 @@ internal sealed class SteamCatalog(
                 $"rl steam install {appId} --allow-launch", null, null, null);
         }
 
+        // These are explicit, user-initiated browser-protocol links. Install is used by Valve's
+        // own Steamworks documentation; verify is a compatible deep link, not process injection.
         var corrupt = app?.InstallState == SteamInstallState.FilesCorrupt;
         var result = corrupt
             ? await client.ValidateAsync(appId, ct).ConfigureAwait(false)
@@ -311,10 +340,16 @@ internal sealed class SteamCatalog(
         }
         if (status.Launch.CompatToolInstalled == false)
         {
+            var fix = status.Launch.CompatToolIsGlobal
+                ? "Install it in Steam, or change Steam's global compatibility default."
+                : "Install that compatibility tool in Steam, or remove the per-app mapping.";
             return Refuse(
                 "play", appId,
-                $"Steam maps app {appId} to '{status.Launch.CompatTool}', which is not installed. "
-                + "Install that compatibility tool in Steam, or remove the per-app mapping.",
+                status.Launch.CompatToolIsGlobal
+                    ? $"Steam's global compatibility tool '{status.Launch.CompatTool}' is not "
+                        + "installed. " + fix
+                    : $"Steam maps app {appId} to '{status.Launch.CompatTool}', which is not "
+                        + "installed. " + fix,
                 "steam.compat-tool-missing");
         }
         if (!allowLaunch)
