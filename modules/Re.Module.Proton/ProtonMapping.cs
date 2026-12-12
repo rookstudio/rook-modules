@@ -64,6 +64,12 @@ internal sealed class ProtonMappingService(
                 "Steam's config.vdf was written but did not read back the requested mapping. "
                 + "Restore " + (applied.BackupPath ?? "the config.vdf backup") + ".");
         }
+        if (selected is null && after.CompatTool is not null && !after.CompatToolIsGlobal)
+        {
+            throw new InvalidOperationException(
+                "Steam's config.vdf was written but still reports a per-app mapping. "
+                + "Restore " + (applied.BackupPath ?? "the config.vdf backup") + ".");
+        }
 
         return new ProtonMappingResult(
             applied.AppId,

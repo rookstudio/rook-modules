@@ -48,7 +48,13 @@ internal sealed class ProtonDiscovery(
                 {
                     continue;
                 }
-                Add(tools, seen, app.Name, "steam", app.InstallDirectory, null);
+
+                // Steam names the manifest "Proton Experimental" but the install directory
+                // "Proton - Experimental". The directory is the stable tool identity Steam's
+                // CompatibilityToolMapping uses.
+                var folder = Path.GetFileName(
+                    Path.TrimEndingDirectorySeparator(app.InstallDirectory));
+                Add(tools, seen, folder, "steam", app.InstallDirectory, null);
             }
         }
 
@@ -103,9 +109,19 @@ internal sealed class ProtonDiscovery(
         }
         if (folder.StartsWith("Proton ", StringComparison.OrdinalIgnoreCase))
         {
-            var rest = folder["Proton ".Length..];
-            var match = Regex.Match(rest, @"^\d+");
-            return match.Success ? "proton_" + match.Value : "proton";
+            var rest = folder["Proton ".Length..].Trim();
+            var match = Regex.Match(rest, @"^(\d+)(?:\.(\d+))?");
+            if (match.Success)
+            {
+                var major = match.Groups[1].Value;
+                var minor = match.Groups[2].Value;
+                return "proton_" + major + (minor is "" or "0" ? "" : minor);
+            }
+
+            if (rest.Length == 0)
+                return "proton";
+            var name = Slug(rest);
+            return "proton_" + name;
         }
         return folder;
     }

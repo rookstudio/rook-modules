@@ -78,6 +78,36 @@ public sealed class ProtonModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task SteamBuiltInProtonUsesTheInstallDirectoryIdentity()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 1493710, "Proton Experimental", "Proton - Experimental");
+        WriteTool(
+            Path.Combine(steam, "steamapps", "common", "Proton - Experimental"),
+            "experimental-11.0");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        await using var host = await StartAsync(steam, tools);
+
+        var run = await host.RunAsync("--json", "proton", "list");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var item = Payload(run.StandardOutput).GetProperty("tools").EnumerateArray()
+            .Single(tool => tool.GetProperty("source").GetString() == "steam");
+        item.GetProperty("name").GetString().Should().Be("Proton - Experimental");
+        item.GetProperty("mappingName").GetString().Should().Be("proton_experimental");
+    }
+
+    [Theory]
+    [InlineData("Proton - Experimental", "proton_experimental")]
+    [InlineData("Proton Hotfix", "proton_hotfix")]
+    [InlineData("Proton 9.0", "proton_9")]
+    [InlineData("Proton 6.3", "proton_63")]
+    [InlineData("Proton 10.0", "proton_10")]
+    [InlineData("GE-Proton11-16", "GE-Proton11-16")]
+    public void MappingNamesFollowSteamIdentifiers(string folder, string expected) =>
+        ProtonDiscovery.MappingName(folder).Should().Be(expected);
+
+    [Fact]
     public async Task InstallAndMapAFileArchive()
     {
         var steam = Path.Combine(_root, "steam");
@@ -135,6 +165,13 @@ public sealed class ProtonModuleTests : IDisposable
             .EnumerateArray().Single();
         game.GetProperty("compatTool").GetString().Should().Be("GE-Test");
         game.GetProperty("global").GetBoolean().Should().BeFalse();
+
+        var reset = await host.RunAsync(
+            "--json", "proton", "reset", "105600", "--yes");
+        reset.Succeeded.Should().BeTrue(reset.StandardOutput + reset.StandardError);
+        Payload(reset.StandardOutput).GetProperty("changed").GetBoolean().Should().BeTrue();
+        File.ReadAllText(Path.Combine(steam, "config", "config.vdf"))
+            .Should().NotContain("\"105600\"");
 
         var remove = await host.RunAsync("--json", "proton", "remove", "ge-test", "--yes");
         remove.Succeeded.Should().BeTrue(remove.StandardOutput + remove.StandardError);
