@@ -16,6 +16,12 @@ export MSBUILDDISABLENODEREUSE=1
 
 cd "$(dirname "$0")"
 
+# Project references share a sibling repository's obj/bin. Serialize against the other gates when
+# the conductor is present; a standalone CI checkout runs directly.
+if [ -z "${ROOK_BUILD_LOCK_HELD:-}" ] && [ -x ../rook/workspace/with-build-lock.sh ]; then
+    exec ../rook/workspace/with-build-lock.sh "$0" "$@"
+fi
+
 # 488 tests across 9 projects, including the generated Thunderstore supply, the signed pack-art
 # cache and the real Wine-prefix registry round trip. Raise this with new coverage; lower it only
 # when tests were removed deliberately, in a commit that says why.
