@@ -1,0 +1,19 @@
+{
+  "id": "dev",
+  "version": "0.1.0-pre",
+  "kind": "extension",
+  "displayName": "Developer tools",
+  "summary": "Inspect and carry an isolated Rook developer profile, its launcher, port and daemon socket.",
+  "package": {
+    "url": "packages/dev-0.1.0-pre.tar.gz"
+  },
+  "dependencies": [],
+  "optional": true,
+  "default": false,
+  "group": "providers",
+  "tags": ["dev", "profile", "tooling"],
+  "license": "MPL-2.0",
+  "homepage": "https://github.com/rookstudio/rook-modules/tree/main/modules/Re.Module.Dev",
+  "source": "https://github.com/rookstudio/rook-modules/tree/main/modules/Re.Module.Dev",
+  "minHostApi": 3
+}
