@@ -306,6 +306,26 @@ public sealed class ProtonModuleTests : IDisposable
     }
 
     [Fact]
+    public void EmbeddedCatalogPinsDistinctGeProtonBuilds()
+    {
+        var catalog = new ProtonCatalog(Options(Path.Combine(_root, "missing-steam")));
+
+        catalog.Source.Should().Be("pinned");
+        catalog.Entries.Should().HaveCount(10);
+        catalog.Entries.Select(entry => entry.Id).Should().OnlyHaveUniqueItems();
+        catalog.Entries[0].Id.Should().Be("ge-proton-11-18");
+        catalog.Entries.Should().OnlyContain(entry =>
+            entry.Channel == "stable"
+            && entry.Version == entry.Folder
+            && entry.Bytes > 0
+            && entry.Sha512.Length == 128
+            && entry.Sha512.All(Uri.IsHexDigit)
+            && entry.Url.StartsWith(
+                "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/",
+                StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task CatalogAndDoctorExposeLocalEvidence()
     {
         var steam = Path.Combine(_root, "steam");

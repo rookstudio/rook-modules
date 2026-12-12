@@ -2378,6 +2378,9 @@ public sealed class LibraryModuleTests
         entries.Should().Contain(entry =>
             entry.GetProperty("id").GetString() == "proton-ge-11-16"
             && entry.GetProperty("kind").GetString() == "proton");
+        entries.Should().Contain(entry =>
+            entry.GetProperty("id").GetString() == "proton-ge-11-18"
+            && entry.GetProperty("hashAlgorithm").GetString() == "sha512");
     }
 
     [Fact]

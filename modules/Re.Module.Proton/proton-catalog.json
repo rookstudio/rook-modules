@@ -2,6 +2,26 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "ge-proton-11-18",
+      "displayName": "GE-Proton 11-18",
+      "folder": "GE-Proton11-18",
+      "channel": "stable",
+      "version": "GE-Proton11-18",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-18/GE-Proton11-18-x86_64.tar.gz",
+      "sha512": "230e7bb99d35f3755203dbde878fabad0add8449647beb3ba761acdadb3170480ce4456cb4ae58324f2b3713c7471cb64439b9dfd6249f705636178a5d045b93",
+      "bytes": 598890723
+    },
+    {
+      "id": "ge-proton-11-17",
+      "displayName": "GE-Proton 11-17",
+      "folder": "GE-Proton11-17",
+      "channel": "stable",
+      "version": "GE-Proton11-17",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-17/GE-Proton11-17-x86_64.tar.gz",
+      "sha512": "2647ad987bfb49c8a1c86214a1b8c2b09e7d37247717bbd0a57001c0d5970ff4867991c081cc25ff83e2b53d8effc36d144ae45608e7ddf6a62c366776124016",
+      "bytes": 598770705
+    },
+    {
       "id": "ge-proton-11-16",
       "displayName": "GE-Proton 11-16",
       "folder": "GE-Proton11-16",
@@ -10,6 +30,76 @@
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-16/GE-Proton11-16-x86_64.tar.gz",
       "sha512": "ea6d7c8b0f9f1bda56d89887674491cdf23f197b23be6c559e932469c47216dd321ca2bc7d12d4f63bc985e2e9b390464749bbb421b7d30026fa4b8fda264822",
       "bytes": 598727793
+    },
+    {
+      "id": "ge-proton-11-15",
+      "displayName": "GE-Proton 11-15",
+      "folder": "GE-Proton11-15",
+      "channel": "stable",
+      "version": "GE-Proton11-15",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-15/GE-Proton11-15-x86_64.tar.gz",
+      "sha512": "25cd6e922b08d34d351a8bf4df86b6fe61ccc0e39f6744705b674962e8bc07e3aaad35782bb1296c5110aa8dc1318458f32337aa955212cffdac4abd17ac149f",
+      "bytes": 598704504
+    },
+    {
+      "id": "ge-proton-11-14",
+      "displayName": "GE-Proton 11-14",
+      "folder": "GE-Proton11-14",
+      "channel": "stable",
+      "version": "GE-Proton11-14",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-14/GE-Proton11-14-x86_64.tar.gz",
+      "sha512": "047fe613ad000f6fac0b6795350680edc7dd78790ee1a588bb8ff2705317186acbe43736fc7a8dbf8dabc59ed64d8177a35c5f713d0104d25d40c08b318960de",
+      "bytes": 598620532
+    },
+    {
+      "id": "ge-proton-11-13",
+      "displayName": "GE-Proton 11-13",
+      "folder": "GE-Proton11-13",
+      "channel": "stable",
+      "version": "GE-Proton11-13",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-13/GE-Proton11-13-x86_64.tar.gz",
+      "sha512": "071d37e355751db79c75be94f9241b50a911de7de004dbf1945fd5819f40a9ce1a6a5c1e3bc686162aadeea9b38d6dbbcc8964470e825769661da10b69519d0a",
+      "bytes": 598647969
+    },
+    {
+      "id": "ge-proton-11-12",
+      "displayName": "GE-Proton 11-12",
+      "folder": "GE-Proton11-12",
+      "channel": "stable",
+      "version": "GE-Proton11-12",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/GE-Proton11-12-x86_64.tar.gz",
+      "sha512": "2e37447902529c9fc39138dc0b3f24aed3513b59a190b825e6b4a668e49e2033bdf6b8a7998e8686e067bbb3f61f3a6633e2408f0cc96f6dad983bd18e2db31e",
+      "bytes": 566859228
+    },
+    {
+      "id": "ge-proton-11-11",
+      "displayName": "GE-Proton 11-11",
+      "folder": "GE-Proton11-11",
+      "channel": "stable",
+      "version": "GE-Proton11-11",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-11/GE-Proton11-11-x86_64.tar.gz",
+      "sha512": "45721a7b625b2404d8896bb5e2a8b87fc9623a394873a6dd6b900c839681d5c01ec694ca00d003fc9c733c5f6c5648af8171985656f9fa47e20999fbebdbe235",
+      "bytes": 564789552
+    },
+    {
+      "id": "ge-proton-11-10",
+      "displayName": "GE-Proton 11-10",
+      "folder": "GE-Proton11-10",
+      "channel": "stable",
+      "version": "GE-Proton11-10",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-10/GE-Proton11-10-x86_64.tar.gz",
+      "sha512": "389d15b55dc30e5e7e4779eaa1c6195365a0055fb590db170505707aa95b3518c4c65e3888cfec2aea7be1ce218309557370724d2275520a7e76360a55bdfe95",
+      "bytes": 566144788
+    },
+    {
+      "id": "ge-proton-11-9",
+      "displayName": "GE-Proton 11-9",
+      "folder": "GE-Proton11-9",
+      "channel": "stable",
+      "version": "GE-Proton11-9",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-9/GE-Proton11-9-x86_64.tar.gz",
+      "sha512": "30160946a5e4ffdf1f29d6f83a3d27108f6aa71b6aa59095b2c2260fe3a003b62acf8fdcb02a3dfc602b28473f5679d8a3eaee5a8adb141c1dfa01c42888da2d",
+      "bytes": 564697280
     }
   ]
 }
