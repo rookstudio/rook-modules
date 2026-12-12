@@ -396,8 +396,7 @@ client is refused because it rewrites those files on exit.
 
 The same module exposes the generic compatibility commands: managed Wine/Proton runners
 (`rl library runner ...`), DXVK/VKD3D components (`rl library component ...`) and Wine prefix tools
-(`rl library prefix ...`). This is one compatible surface rather than a separate
-retired `library.compat` package.
+(`rl library prefix ...`). This is one compatible surface.
 
 The compatibility-tool line reads both the app's `CompatToolMapping` entry and Steam's global
 `"0"` default. A per-app entry wins; when only the global default exists, `status` says so and

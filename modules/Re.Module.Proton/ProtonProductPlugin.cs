@@ -62,7 +62,7 @@ public sealed class ProtonModule : ILauncherModule
         if (builder.Services.Find<IStore>() is not null
             && builder.Services.Find<ILibraryRecipeAuthority>() is not null)
         {
-            new CompatLibraryModule().Register(builder);
+            new ProtonCompatibilityModule().Register(builder);
         }
     }
 }

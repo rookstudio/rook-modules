@@ -282,6 +282,11 @@ internal sealed class ProtonOperations(
     private ProductCommandResult Use(ProtonUseInput input)
     {
         var apps = ResolveApps(input.App);
+        if (input.Yes)
+        {
+            foreach (var appId in apps)
+                _mapping.Preview(appId, input.Tool, global: false);
+        }
         var items = apps.Select(appId => input.Yes
             ? _mapping.Apply(appId, input.Tool, global: false)
             : _mapping.Preview(appId, input.Tool, global: false)).ToArray();
@@ -302,6 +307,11 @@ internal sealed class ProtonOperations(
     private ProductCommandResult Reset(ProtonResetInput input)
     {
         var apps = ResolveApps(input.App);
+        if (input.Yes)
+        {
+            foreach (var appId in apps)
+                _mapping.Preview(appId, null, global: false);
+        }
         var items = apps.Select(appId => input.Yes
             ? _mapping.Apply(appId, null, global: false)
             : _mapping.Preview(appId, null, global: false)).ToArray();
@@ -316,11 +326,17 @@ internal sealed class ProtonOperations(
             throw new InvalidOperationException("Pass either --options or --clear, not both.");
         var apps = ResolveApps(input.App);
         var write = input.Yes;
+        if (write)
+        {
+            foreach (var appId in apps)
+                _launchOptions.Read(appId, input.User);
+        }
         var items = apps.Select(appId => write
-            ? _launchOptions.Apply(appId, input.Clear ? null : input.Options)
+            ? _launchOptions.Apply(appId, input.Clear ? null : input.Options, input.User)
             : input.Options is null && !input.Clear
-                ? _launchOptions.Read(appId)
-                : _launchOptions.Preview(appId, input.Clear ? null : input.Options)).ToArray();
+                ? _launchOptions.Read(appId, input.User)
+                : _launchOptions.Preview(appId, input.Clear ? null : input.Options, input.User))
+            .ToArray();
         var fields = items.Select(item => new ResultField(
             item.AppId.ToString(CultureInfo.InvariantCulture),
             item.Preview

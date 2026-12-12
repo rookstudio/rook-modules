@@ -314,7 +314,7 @@ public sealed class LibraryInstallLifecycleTests
             new CombinedLibraryModule(
                 new LibraryModule(),
                 new LocalLibraryModule(),
-                new CompatLibraryModule(),
+                new ProtonCompatibilityModule(),
                 new ImportLibraryModule(),
                 new InstallLibraryModule(),
                 new MetadataLibraryModule()),

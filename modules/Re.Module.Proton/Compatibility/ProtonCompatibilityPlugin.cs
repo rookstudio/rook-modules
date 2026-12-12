@@ -6,7 +6,7 @@ namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Exports the compatibility surface and the narrow runtime seam the local recipe module
 /// imports when it is present.</summary>
-internal sealed class CompatLibraryPlugin(CompatibilityOperations operations) : IPlugin
+internal sealed class ProtonCompatibilityPlugin(CompatibilityOperations operations) : IPlugin
 {
     internal static readonly PluginId Id = new("re.product.proton.compat");
 

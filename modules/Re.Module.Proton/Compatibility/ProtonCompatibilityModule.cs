@@ -11,7 +11,7 @@ namespace Re.Module.Proton.Compatibility;
 /// <see cref="ILibraryRecipeAuthority"/> and exports the narrow <see cref="ICompatibilityRuntime"/>
 /// seam that the recipe module imports. The host entry point is <c>ProtonModule</c>; this class
 /// stays public so tests can inspect the merged surface in isolation.</summary>
-public sealed class CompatLibraryModule : ILauncherModule
+public sealed class ProtonCompatibilityModule : ILauncherModule
 {
     /// <inheritdoc />
     public string Id => "proton.compat";
@@ -35,8 +35,8 @@ public sealed class CompatLibraryModule : ILauncherModule
             repository, managedRunners, managedComponents, options);
 
         builder.AddPlugin(
-            CompatLibraryPlugin.Id,
-            new CompatLibraryPlugin(operations));
+            ProtonCompatibilityPlugin.Id,
+            new ProtonCompatibilityPlugin(operations));
         builder.AddDoctorProbe(new CompatibilityDoctorProbe(repository, options));
     }
 }

@@ -7,9 +7,9 @@ namespace Re.Module.Proton;
 /// Steam-closed guard and the post-write verification.</summary>
 internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
 {
-    public ProtonLaunchOptionsResult Read(uint appId)
+    public ProtonLaunchOptionsResult Read(uint appId, string? userId = null)
     {
-        var (app, change) = PlanRead(appId);
+        var (app, change) = PlanRead(appId, userId);
         return new ProtonLaunchOptionsResult(
             app.AppId,
             change.UserId,
@@ -22,13 +22,13 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
             change.Before is null ? "No launch options are set." : "Current launch options.");
     }
 
-    public ProtonLaunchOptionsResult Preview(uint appId, string? options)
+    public ProtonLaunchOptionsResult Preview(uint appId, string? options, string? userId = null)
     {
-        var (app, change) = Plan(appId, options);
+        var (app, change) = Plan(appId, options, userId);
         return Result(app, change, preview: true);
     }
 
-    public ProtonLaunchOptionsResult Apply(uint appId, string? options)
+    public ProtonLaunchOptionsResult Apply(uint appId, string? options, string? userId = null)
     {
         if (steam is null)
             throw new InvalidOperationException("Steam was not found; launch options cannot be edited.");
@@ -39,15 +39,14 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
                 + "it rewrites localconfig.vdf on exit.");
         }
 
-        var (app, change) = Plan(appId, options);
+        var (app, change) = Plan(appId, options, userId);
         if (!change.Changed)
             return Result(app, change with { BackupPath = null }, preview: false);
 
-        var applied = SteamLaunchOptions.Apply(steam.Root, appId, options);
-        var after = SteamLaunchConfigurationProbe.Inspect(
-            steam.Root, appId, steam.Libraries);
+        var applied = SteamLaunchOptions.Apply(steam.Root, appId, options, userId);
+        var after = SteamLaunchOptions.Read(steam.Root, appId, userId);
         if (!string.Equals(
-                after.LaunchOptions,
+                after.Before,
                 Normalize(options),
                 StringComparison.Ordinal))
         {
@@ -60,24 +59,24 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
         return Result(app, applied, preview: false);
     }
 
-    private (SteamApp App, SteamLaunchOptionsChange Change) PlanRead(uint appId)
+    private (SteamApp App, SteamLaunchOptionsChange Change) PlanRead(uint appId, string? userId)
     {
         if (steam is null)
             throw new InvalidOperationException(
                 "Steam was not found; launch options cannot be read.");
         var app = steam.FindApp(appId)
             ?? throw new InvalidOperationException($"Steam app {appId} has no manifest on this machine.");
-        return (app, SteamLaunchOptions.Read(steam.Root, appId));
+        return (app, SteamLaunchOptions.Read(steam.Root, appId, userId));
     }
 
-    private (SteamApp App, SteamLaunchOptionsChange Change) Plan(uint appId, string? options)
+    private (SteamApp App, SteamLaunchOptionsChange Change) Plan(uint appId, string? options, string? userId)
     {
         if (steam is null)
             throw new InvalidOperationException(
                 "Steam was not found; launch options cannot be edited.");
         var app = steam.FindApp(appId)
             ?? throw new InvalidOperationException($"Steam app {appId} has no manifest on this machine.");
-        return (app, SteamLaunchOptions.Preview(steam.Root, appId, options));
+        return (app, SteamLaunchOptions.Preview(steam.Root, appId, options, userId));
     }
 
     private static ProtonLaunchOptionsResult Result(

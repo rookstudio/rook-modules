@@ -134,10 +134,14 @@ public sealed record ProtonGamesInput();
 [Command("re.product/proton.use", Summary = "Map a Proton build to a Steam game",
     Execution = CommandExecution.Standard,
     Description =
-        "Writes appid's CompatToolMapping entry in Steam's config.vdf. Steam must be closed; the "
-        + "writer backs up config.vdf and verifies the mapping after the atomic write. Without "
+        "Writes each app's CompatToolMapping entry in Steam's config.vdf. Steam must be closed; "
+        + "the writer backs up config.vdf and verifies the mapping after the atomic write. Without "
         + "--yes only previews.",
-    Examples = new[] { "rl proton use 294100 GE-Proton11-16 --yes" })]
+    Examples = new[]
+    {
+        "rl proton use 294100 GE-Proton11-16 --yes",
+        "rl proton use 294100,413150 GE-Proton11-16 --yes",
+    })]
 public sealed class ProtonUseCommand(IProtonOperations service)
     : ProductCommand<IProtonOperations, ProtonUseInput>(service, "proton.use");
 
@@ -178,9 +182,13 @@ public sealed record ProtonDefaultInput(
 [Command("re.product/proton.reset", Summary = "Clear a Steam game mapping",
     Execution = CommandExecution.Standard,
     Description =
-        "Removes appid's CompatToolMapping entry so Steam uses its global default. Steam must be "
-        + "closed; without --yes only previews.",
-    Examples = new[] { "rl proton reset 294100 --yes" })]
+        "Removes each app's CompatToolMapping entry so Steam uses its global default. Steam must "
+        + "be closed; without --yes only previews.",
+    Examples = new[]
+    {
+        "rl proton reset 294100 --yes",
+        "rl proton reset 294100,413150 --yes",
+    })]
 public sealed class ProtonResetCommand(IProtonOperations service)
     : ProductCommand<IProtonOperations, ProtonResetInput>(service, "proton.reset");
 
@@ -214,6 +222,8 @@ public sealed record ProtonOptionsInput(
     string App,
     [property: Option("--options", help: "Replacement launch-option string; omit to read.")]
     string? Options = null,
+    [property: Option("--user", help: "Steam user id; defaults to the newest localconfig.vdf.")]
+    string? User = null,
     [property: Flag("--clear", help: "Remove the launch-option string; needs --yes.")]
     bool Clear = false,
     [property: Flag("--yes", help: "Write the change; Steam must be closed.",

@@ -101,7 +101,7 @@ public sealed class LibraryModuleTests
         services.Provide<ILibraryRecipeAuthority>(new StubRecipeAuthority());
 
         var compat = ModuleConformance.Inspect(
-            new CompatLibraryModule(), services, ModuleKind.Extension);
+            new ProtonCompatibilityModule(), services, ModuleKind.Extension);
         compat.IsValid.Should().BeTrue(
             string.Join("; ", compat.Issues.Select(issue => issue.Message)));
         compat.Commands.Select(CommandId).Should().BeEquivalentTo(
@@ -3841,7 +3841,7 @@ public sealed class LibraryModuleTests
             new CombinedLibraryModule(
                 new LibraryModule(),
                 new LocalLibraryModule(),
-                new CompatLibraryModule(),
+                new ProtonCompatibilityModule(),
                 new ImportLibraryModule(),
                 new InstallLibraryModule(),
                 new MetadataLibraryModule()),
