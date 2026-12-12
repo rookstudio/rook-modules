@@ -14,6 +14,7 @@ library, netplay and optional Discord Rich Presence:
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
+- `proton` — Linux Proton compatibility-tool discovery, managed installs and safe Steam mappings.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
   daemon-owned sessions, custom relays, a signed community relay directory from a local file
   or a registry URL with signed revocations, a `RLPARTY1`
@@ -361,6 +362,33 @@ request. The command waits until each item's directory stops changing; `--verify
 its bytes with Steam's recorded `size`. `--force` re-requests an item whose directory already
 exists. Steam still owns the download queue, so a timeout means "check Steam Downloads and retry",
 not that the launcher will repair the item.
+
+### Proton compatibility tools
+
+`proton` is the Linux-focused compatibility manager. It discovers Steam's own Proton builds,
+custom tools under `compatibilitytools.d`, system tools and archives this module installed; it
+does not name a game and does not start Steam.
+
+```bash
+rl proton list
+rl proton catalog
+rl proton install ge-proton-11-16 --yes
+rl proton update --all --check
+rl proton update --all --yes
+rl proton remove ge-proton-11-16 --yes
+rl proton games
+rl proton use 294100 GE-Proton11-16 --yes
+rl proton default GE-Proton11-16 --yes
+rl proton reset 294100 --yes
+```
+
+The pinned catalog is deliberately narrow and checksum-verified; another build can be installed
+with `--url` plus a required `--sha512`. Installs go under Steam's `compatibilitytools.d`, and only
+archives this module recorded are removable. `use`, `default` and `reset` edit Steam's
+`config/config.vdf` `CompatToolMapping`; Steam must be closed, the writer keeps a
+`config.vdf.rook-backup` and verifies the mapping after an atomic replace. A running Steam client
+is refused because it rewrites that file on exit. DXVK/VKD3D components remain the job of
+`library.compat`; this module owns Proton selection and lifecycle.
 
 The compatibility-tool line reads both the app's `CompatToolMapping` entry and Steam's global
 `"0"` default. A per-app entry wins; when only the global default exists, `status` says so and

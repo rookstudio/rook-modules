@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "version": "0.1.0-pre",
+  "id": "proton",
+  "assembly": "Re.Module.Proton.dll",
+  "entry": "Re.Module.Proton.ProtonModule",
+  "minHostApi": 3,
+  "settings": [
+    "RELIB_STEAM_ROOT",
+    "RL_STEAM_ROOT",
+    "RL_STEAM_HOME",
+    "RL_PROTON_TOOLS",
+    "RL_PROTON_STATE",
+    "RL_PROTON_CACHE",
+    "RL_PROTON_CATALOG"
+  ],
+  "capabilities": [
+    "proton:discovery",
+    "proton:catalog",
+    "proton:install",
+    "proton:mapping",
+    "proton:doctor"
+  ],
+  "distribution": "registry"
+}

@@ -1,0 +1,402 @@
+using System.Globalization;
+using Re.Abi;
+using Re.GameKit;
+using Re.Steam;
+using Re.Vocab.Core;
+
+namespace Re.Module.Proton;
+
+/// <summary>Adapts Proton discovery, managed archives and Steam mappings into the shared product
+/// shape. Mutations are serialized so two commands cannot interleave the managed record.</summary>
+internal sealed class ProtonOperations(
+    SteamEnvironment? steam,
+    ProtonDiscovery discovery,
+    ProtonCatalog catalog,
+    ProtonInstaller installer,
+    ProtonStateStore state,
+    ProtonMappingService mapping) : IProtonOperations
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly ProtonMappingService _mapping = mapping;
+
+    public async Task<ProductCommandResult> ExecuteAsync(
+        string operation,
+        object input,
+        IExecutionContext context,
+        CancellationToken ct)
+    {
+        try
+        {
+            return (operation, input) switch
+            {
+                ("proton.list", ProtonListInput) => List(),
+                ("proton.catalog", ProtonCatalogInput) => Catalog(),
+                ("proton.install", ProtonInstallInput value) =>
+                    await InstallAsync(value, ct).ConfigureAwait(false),
+                ("proton.update", ProtonUpdateInput value) =>
+                    await UpdateAsync(value, ct).ConfigureAwait(false),
+                ("proton.remove", ProtonRemoveInput value) =>
+                    await RemoveAsync(value, ct).ConfigureAwait(false),
+                ("proton.games", ProtonGamesInput) => Games(),
+                ("proton.use", ProtonUseInput value) => Use(value),
+                ("proton.default", ProtonDefaultInput value) => Default(value),
+                ("proton.reset", ProtonResetInput value) => Reset(value),
+                _ => ProductCommandResult.Failure(
+                    $"Proton operation '{operation}' is not available in this build."),
+            };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProductCommandResult.Failure(exception.Message);
+        }
+    }
+
+    private ProductCommandResult List()
+    {
+        var tools = discovery.List();
+        var fields = new List<ResultField>
+        {
+            new("Steam", steam is null ? "not found" : steam.Root),
+            new("Tools", tools.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Tools root", discovery.ToolsRoot.Length == 0 ? "—" : display(discovery.ToolsRoot)),
+        };
+        var rows = tools.Select(tool => new[]
+        {
+            ProductPresentation.Cell(tool.Name),
+            ProductPresentation.Cell(tool.Source, Emphasis.Muted),
+            ProductPresentation.Cell(tool.Version ?? "—", Emphasis.Muted),
+            ProductPresentation.Cell(
+                tool.UpdateAvailable ? "update available" : tool.Managed ? "managed" : "external",
+                tool.UpdateAvailable ? Emphasis.Warning : Emphasis.Muted),
+        }).ToArray();
+        return new RichProductResult(
+            true,
+            fields,
+            ProductPresentation.Table(
+                "Proton compatibility tools", ["Tool", "Source", "Version", "State"], rows),
+            new ProtonToolsView(tools, steam is not null, steam?.Root, discovery.ToolsRoot));
+    }
+
+    private ProductCommandResult Catalog()
+    {
+        var fields = new List<ResultField>
+        {
+            new("Entries", catalog.Entries.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Source", catalog.Source),
+        };
+        var rows = catalog.Entries.Select(entry => new[]
+        {
+            ProductPresentation.Cell(entry.Id),
+            ProductPresentation.Cell(entry.Channel, Emphasis.Muted),
+            ProductPresentation.Cell(entry.Version, Emphasis.Muted),
+            ProductPresentation.Cell(ByteSize(entry.Bytes), Emphasis.Muted),
+        }).ToArray();
+        return new RichProductResult(
+            true,
+            fields,
+            ProductPresentation.Table(
+                "Proton catalog", ["Id", "Channel", "Version", "Size"], rows),
+            new ProtonCatalogView(catalog.Entries, catalog.Source));
+    }
+
+    private async Task<ProductCommandResult> InstallAsync(
+        ProtonInstallInput input,
+        CancellationToken ct)
+    {
+        var id = input.Id.Trim();
+        var entry = ResolveCatalogEntry(input, id);
+        if (!input.Yes)
+        {
+            var preview = new ProtonActionResult(
+                true, "install", entry.Id, null, false,
+                "Preview only. Re-run with --yes to download and install.");
+            var fields = EntryFields(entry, preview);
+            fields.Add(new ResultField("Consent", "Re-run with --yes to download the archive."));
+            return new RichProductResult(
+                true, fields, ProductPresentation.Panel("Proton install preview", fields), preview);
+        }
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var installed = await installer.InstallAsync(entry, input.Replace, ct)
+                .ConfigureAwait(false);
+            var current = state.Read();
+            var tools = current.Tools
+                .Where(tool => !tool.Id.Equals(installed.Id, StringComparison.OrdinalIgnoreCase)
+                    && !tool.Folder.Equals(installed.Folder, StringComparison.OrdinalIgnoreCase))
+                .Append(installed)
+                .OrderBy(tool => tool.Id, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            await state.WriteAsync(current with { Tools = tools }, ct).ConfigureAwait(false);
+            var result = new ProtonActionResult(
+                true, "install", installed.Id, installed.Path, true,
+                $"Installed {installed.Version} under {installed.Path}.");
+            var fields = EntryFields(entry, result);
+            fields.Add(new ResultField("Next", "rl proton list"));
+            return new RichProductResult(
+                true, fields, ProductPresentation.Panel("Proton installed", fields), result);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<ProductCommandResult> UpdateAsync(
+        ProtonUpdateInput input,
+        CancellationToken ct)
+    {
+        var current = state.Read();
+        var selected = input.All
+            ? current.Tools
+            : input.Id is { Length: > 0 } id
+                ? current.Tools.Where(tool => tool.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+                    .ToArray()
+                : throw new InvalidOperationException("Pass --all or --id.");
+        var candidates = selected
+            .Select(tool => (Tool: tool, Catalog: catalog.Find(tool.Id)))
+            .Where(item => item.Catalog is not null)
+            .ToArray();
+        var results = new List<ProtonActionResult>();
+        foreach (var (tool, entry) in candidates)
+        {
+            if (!catalog.UpdateAvailable(tool))
+            {
+                results.Add(new ProtonActionResult(
+                    true, "update", tool.Id, tool.Path, false, "Already current."));
+                continue;
+            }
+            if (input.Check || !input.Yes)
+            {
+                results.Add(new ProtonActionResult(
+                    true, "update", tool.Id, tool.Path, false,
+                    $"Preview: {entry!.Version} is available."));
+                continue;
+            }
+
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var installed = await installer.InstallAsync(entry!, replace: true, ct)
+                    .ConfigureAwait(false);
+                current = state.Read();
+                var tools = current.Tools
+                    .Where(item => !item.Id.Equals(installed.Id, StringComparison.OrdinalIgnoreCase))
+                    .Append(installed)
+                    .OrderBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                await state.WriteAsync(current with { Tools = tools }, ct).ConfigureAwait(false);
+                results.Add(new ProtonActionResult(
+                    true, "update", installed.Id, installed.Path, true,
+                    $"Updated to {installed.Version}."));
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        var fields = results
+            .Select(result => new ResultField(result.Id, result.Detail ?? "—"))
+            .ToList();
+        fields.Add(new ResultField("Preview", input.Check || !input.Yes ? "yes" : "no"));
+        return new RichProductResult(
+            true,
+            fields,
+            ProductPresentation.Panel("Proton updates", fields),
+            new ProtonUpdateView(input.Check || !input.Yes, results));
+    }
+
+    private async Task<ProductCommandResult> RemoveAsync(
+        ProtonRemoveInput input,
+        CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var current = state.Read();
+            var tool = current.Tools.FirstOrDefault(item =>
+                item.Id.Equals(input.Id, StringComparison.OrdinalIgnoreCase));
+            if (tool is null)
+                throw new InvalidOperationException($"No managed Proton build has id '{input.Id}'.");
+            if (!input.Yes)
+            {
+                var preview = new ProtonActionResult(
+                    true, "remove", tool.Id, tool.Path, false,
+                    "Preview only. Re-run with --yes to delete the managed directory.");
+                var fields = EntryFields(tool, preview);
+                fields.Add(new ResultField("Consent", "Re-run with --yes to delete the tool."));
+                return new RichProductResult(
+                    true, fields, ProductPresentation.Panel("Proton remove preview", fields), preview);
+            }
+
+            installer.Remove(tool, discovery.ToolsRoot);
+            var remaining = current.Tools
+                .Where(item => !item.Id.Equals(tool.Id, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            await state.WriteAsync(current with { Tools = remaining }, ct).ConfigureAwait(false);
+            var result = new ProtonActionResult(
+                true, "remove", tool.Id, tool.Path, true, "Removed the managed Proton build.");
+            var resultFields = EntryFields(tool, result);
+            return new RichProductResult(
+                true, resultFields,
+                ProductPresentation.Panel("Proton removed", resultFields), result);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private ProductCommandResult Games()
+    {
+        var view = discovery.Games();
+        var fields = new List<ResultField>
+        {
+            new("Steam", view.SteamFound ? view.SteamRoot ?? "found" : "not found"),
+            new("Games", view.Games.Count.ToString(CultureInfo.InvariantCulture)),
+        };
+        var rows = view.Games.Select(game => new[]
+        {
+            ProductPresentation.Cell(game.AppId.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
+            ProductPresentation.Cell(game.Name),
+            ProductPresentation.Cell(game.InstallState, Emphasis.Muted),
+            ProductPresentation.Cell(
+                game.CompatTool ?? "Steam default",
+                game.ToolInstalled == false ? Emphasis.Warning : Emphasis.Muted),
+            ProductPresentation.Cell(game.Global ? "global" : "per-app", Emphasis.Muted),
+        }).ToArray();
+        return new RichProductResult(
+            true, fields,
+            ProductPresentation.Table(
+                "Steam compatibility mappings", ["Id", "Game", "State", "Tool", "Scope"], rows),
+            view);
+    }
+
+    private ProductCommandResult Use(ProtonUseInput input)
+    {
+        var appId = ResolveApp(input.App);
+        var mapping = input.Yes
+            ? _mapping.Apply(appId, input.Tool, global: false)
+            : _mapping.Preview(appId, input.Tool, global: false);
+        return MappingResult(mapping, preview: !input.Yes);
+    }
+
+    private ProductCommandResult Default(ProtonDefaultInput input)
+    {
+        var tool = input.Tool.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : input.Tool;
+        var mapping = input.Yes
+            ? _mapping.Apply(0, tool, global: true)
+            : _mapping.Preview(0, tool, global: true);
+        return MappingResult(mapping, preview: !input.Yes);
+    }
+
+    private ProductCommandResult Reset(ProtonResetInput input)
+    {
+        var appId = ResolveApp(input.App);
+        var mapping = input.Yes
+            ? _mapping.Apply(appId, null, global: false)
+            : _mapping.Preview(appId, null, global: false);
+        return MappingResult(mapping, preview: !input.Yes);
+    }
+
+    private ProductCommandResult MappingResult(ProtonMappingResult result, bool preview)
+    {
+        var fields = new List<ResultField>
+        {
+            new("App id", result.AppId == 0 ? "global" : result.AppId.ToString(CultureInfo.InvariantCulture)),
+            new("Tool", result.Tool ?? "Steam default"),
+            new("Previous", result.PreviousTool ?? "Steam default"),
+            new("Changed", result.Changed ? "yes" : "no"),
+            new("Config", DisplayText.Home(result.ConfigPath) ?? result.ConfigPath),
+        };
+        if (preview)
+            fields.Add(new ResultField("Preview", "Re-run with --yes to write the mapping."));
+        if (result.BackupPath is { } backup)
+            fields.Add(new ResultField("Backup", DisplayText.Home(backup) ?? backup));
+        fields.Add(new ResultField("Detail", result.Detail));
+        return new RichProductResult(
+            true, fields,
+            ProductPresentation.Panel(
+                preview ? "Proton mapping preview" : "Proton mapping", fields),
+            result);
+    }
+
+    private ProtonCatalogEntry ResolveCatalogEntry(ProtonInstallInput input, string id)
+    {
+        if (!string.IsNullOrWhiteSpace(input.Url))
+        {
+            if (string.IsNullOrWhiteSpace(input.Sha512))
+                throw new InvalidOperationException("A custom URL requires --sha512.");
+            var folder = string.IsNullOrWhiteSpace(input.Folder) ? id : input.Folder.Trim();
+            if (folder.Contains(Path.DirectorySeparatorChar)
+                || folder.Contains(Path.AltDirectorySeparatorChar)
+                || folder is "." or "..")
+            {
+                throw new InvalidOperationException("The destination folder is unsafe.");
+            }
+            return new ProtonCatalogEntry(
+                id, id, folder, "custom", input.Version ?? id,
+                input.Url.Trim(), input.Sha512.Trim(), 0);
+        }
+        return catalog.Find(id)
+            ?? throw new InvalidOperationException(
+                $"No pinned Proton catalog entry has id '{id}'. Pass --url and --sha512.");
+    }
+
+    private uint ResolveApp(string selector)
+    {
+        var value = selector.Trim();
+        if (uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            return id;
+        if (steam is null)
+            throw new InvalidOperationException("Steam was not found.");
+        var app = steam.Apps.FirstOrDefault(candidate =>
+            candidate.Name.Equals(value, StringComparison.OrdinalIgnoreCase));
+        return app?.AppId
+            ?? throw new InvalidOperationException($"No installed Steam game matches '{value}'.");
+    }
+
+    private static List<ResultField> EntryFields(
+        ProtonCatalogEntry entry,
+        ProtonActionResult result) =>
+    [
+        new("Id", entry.Id),
+        new("Version", entry.Version),
+        new("Channel", entry.Channel),
+        new("Size", ByteSize(entry.Bytes)),
+        new("Path", result.Path is null ? "—" : DisplayText.Home(result.Path) ?? result.Path),
+        new("Detail", result.Detail),
+    ];
+
+    private static List<ResultField> EntryFields(
+        ProtonManagedTool tool,
+        ProtonActionResult result) =>
+    [
+        new("Id", tool.Id),
+        new("Version", tool.Version),
+        new("Path", DisplayText.Home(tool.Path) ?? tool.Path),
+        new("Detail", result.Detail),
+    ];
+
+    private static string display(string path) =>
+        DisplayText.Home(path) ?? path;
+
+    private static string ByteSize(long bytes)
+    {
+        string[] units = ["B", "KiB", "MiB", "GiB", "TiB"];
+        var value = (double)bytes;
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+        return unit == 0
+            ? $"{bytes.ToString(CultureInfo.InvariantCulture)} B"
+            : $"{value.ToString("0.##", CultureInfo.InvariantCulture)} {units[unit]}";
+    }
+}

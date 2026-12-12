@@ -25,7 +25,7 @@ fi
 # 488 tests across 9 projects, including the generated Thunderstore supply, the signed pack-art
 # cache and the real Wine-prefix registry round trip. Raise this with new coverage; lower it only
 # when tests were removed deliberately, in a commit that says why.
-MIN_TESTS=488
+MIN_TESTS=503
 SOLUTION=rook-modules.slnx
 CONTRACT_SOURCE=${RookRoot:-../rook}/src/Re.Module.Contracts/ModuleContracts.cs
 

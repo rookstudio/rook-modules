@@ -1,0 +1,337 @@
+using System.Diagnostics;
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using FluentAssertions;
+using Re.Abi;
+using Re.Module.Sdk;
+using Re.Module.Testing;
+using Re.Product;
+
+namespace Re.Module.Proton.Tests;
+
+public sealed class ProtonModuleTests : IDisposable
+{
+    private readonly string _root = Path.Combine(
+        Path.GetTempPath(), "re-proton-module-tests", Guid.NewGuid().ToString("n"));
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_root))
+                Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public void ConformancePassesAndDeclaresEveryUseCase()
+    {
+        var services = new ModuleServices();
+        services.Provide(Options(Path.Combine(_root, "missing-steam")));
+
+        var report = ModuleConformance.Inspect(new ProtonModule(), services, ModuleKind.Extension);
+
+        report.IsValid.Should().BeTrue(
+            string.Join("; ", report.Issues.Select(issue => issue.Message)));
+        report.Commands.Select(type => type.GetCustomAttributes(
+                typeof(CommandAttribute), false).Cast<CommandAttribute>().Single().Id)
+            .Should().BeEquivalentTo(
+            [
+                "re.product/proton.list",
+                "re.product/proton.catalog",
+                "re.product/proton.install",
+                "re.product/proton.update",
+                "re.product/proton.remove",
+                "re.product/proton.games",
+                "re.product/proton.use",
+                "re.product/proton.default",
+                "re.product/proton.reset",
+            ]);
+    }
+
+    [Fact]
+    public async Task ListFindsSteamAndCustomTools()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Proton11-16"), "GE-Proton11-16");
+        await using var host = await StartAsync(steam, tools);
+
+        var run = await host.RunAsync("--json", "proton", "list");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var payload = Payload(run.StandardOutput);
+        payload.GetProperty("steamFound").GetBoolean().Should().BeTrue();
+        var items = payload.GetProperty("tools").EnumerateArray().ToArray();
+        items.Should().Contain(item =>
+            item.GetProperty("name").GetString() == "GE-Proton11-16"
+            && item.GetProperty("source").GetString() == "custom");
+        var text = await host.RunAsync("proton", "list");
+        text.StandardOutput.Should().Contain("GE-Proton11-16");
+    }
+
+    [Fact]
+    public async Task InstallAndMapAFileArchive()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        var state = Path.Combine(_root, "state");
+        var cache = Path.Combine(_root, "cache");
+        var archive = Path.Combine(_root, "GE-Test.tar.gz");
+        WriteArchive(archive);
+        var hash = Convert.ToHexString(SHA512.HashData(File.ReadAllBytes(archive)))
+            .ToLowerInvariant();
+        var catalog = Path.Combine(_root, "catalog.json");
+        File.WriteAllText(
+            catalog,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "ge-test",
+                        displayName = "GE-Test",
+                        folder = "GE-Test",
+                        channel = "test",
+                        version = "GE-Test",
+                        url = new Uri(archive).AbsoluteUri,
+                        sha512 = hash,
+                        bytes = new FileInfo(archive).Length,
+                    },
+                },
+            }));
+        await using var host = await StartAsync(steam, tools, state, cache, catalog);
+
+        var install = await host.RunAsync("--json", "proton", "install", "ge-test", "--yes");
+
+        install.Succeeded.Should().BeTrue(install.StandardOutput + install.StandardError);
+        File.Exists(Path.Combine(tools, "GE-Test", "proton")).Should().BeTrue();
+        var tool = Path.Combine(tools, "GE-Test");
+        Directory.Exists(tool).Should().BeTrue();
+
+        var use = await host.RunAsync(
+            "--json", "proton", "use", "105600", "GE-Test", "--yes");
+        use.Succeeded.Should().BeTrue(use.StandardOutput + use.StandardError);
+        var usePayload = Payload(use.StandardOutput);
+        usePayload.GetProperty("changed").GetBoolean().Should().BeTrue();
+        usePayload.GetProperty("backupPath").GetString().Should().NotBeNull();
+        File.ReadAllText(Path.Combine(steam, "config", "config.vdf"))
+            .Should().Contain("\"name\" \"GE-Test\"");
+
+        var games = await host.RunAsync("--json", "proton", "games");
+        games.Succeeded.Should().BeTrue(games.StandardOutput + games.StandardError);
+        var game = Payload(games.StandardOutput).GetProperty("games")
+            .EnumerateArray().Single();
+        game.GetProperty("compatTool").GetString().Should().Be("GE-Test");
+        game.GetProperty("global").GetBoolean().Should().BeFalse();
+
+        var remove = await host.RunAsync("--json", "proton", "remove", "ge-test", "--yes");
+        remove.Succeeded.Should().BeTrue(remove.StandardOutput + remove.StandardError);
+        Directory.Exists(tool).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CatalogAndDoctorExposeLocalEvidence()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        await using var host = await StartAsync(steam, tools);
+
+        var catalog = await host.RunAsync("--json", "proton", "catalog");
+        catalog.Succeeded.Should().BeTrue(catalog.StandardOutput + catalog.StandardError);
+        Payload(catalog.StandardOutput).GetProperty("entries").EnumerateArray().Should()
+            .Contain(entry => entry.GetProperty("id").GetString() == "ge-proton-11-16");
+
+        var probe = host.DoctorProbes.Should().ContainSingle().Subject;
+        var findings = await probe.InspectAsync();
+        findings.Should().Contain(finding => finding.Code == ProtonDoctorProbe.NoTools);
+    }
+
+    [Fact]
+    public async Task MissingSteamIsAWarningInTheDoctor()
+    {
+        var options = Options(Path.Combine(_root, "missing-steam"));
+        var catalog = new ProtonCatalog(options);
+        var state = new ProtonStateStore(options);
+        var discovery = new ProtonDiscovery(null, string.Empty, state.Read(), catalog);
+
+        var findings = await new ProtonDoctorProbe(null, discovery, catalog, state)
+            .InspectAsync();
+
+        findings.Should().ContainSingle()
+            .Which.Code.Should().Be(ProtonDoctorProbe.SteamMissing);
+    }
+
+    [Fact]
+    public async Task SteamClosedGuardRefusesAMappingWhenTheClientIsRunning()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Test"), "GE-Test");
+        var fake = Path.Combine(_root, "fake-steam");
+        File.Copy("/bin/sleep", fake);
+        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite
+            | UnixFileMode.UserExecute);
+        using var process = Process.Start(new ProcessStartInfo(fake, "60")
+        {
+            UseShellExecute = false,
+        });
+        try
+        {
+            process.Should().NotBeNull();
+            var pid = Path.Combine(steam, "steam.pid");
+            File.WriteAllText(pid, process!.Id.ToString());
+            await using var host = await StartAsync(steam, tools);
+
+            var run = await host.RunAsync(
+                "--json", "proton", "use", "105600", "GE-Test", "--yes");
+
+            run.Succeeded.Should().BeFalse();
+            run.StandardOutput.Should().Contain("Steam is running");
+        }
+        finally
+        {
+            if (process is { HasExited: false })
+                process.Kill();
+        }
+    }
+
+    private async Task<ModuleTestHost> StartAsync(
+        string steam,
+        string tools,
+        string? state = null,
+        string? cache = null,
+        string? catalog = null) =>
+        await ModuleTestHost.StartAsync(new ProtonModule(), new ModuleTestHostOptions
+        {
+            Configuration = Configuration(steam, tools, state, cache, catalog),
+            Settings = Settings,
+        });
+
+    private static readonly string[] Settings =
+    [
+        "RELIB_STEAM_ROOT", "RL_STEAM_ROOT", "RL_STEAM_HOME",
+        "RL_PROTON_TOOLS", "RL_PROTON_STATE", "RL_PROTON_CACHE", "RL_PROTON_CATALOG",
+    ];
+
+    private Dictionary<string, string> Configuration(
+        string steam,
+        string tools,
+        string? state,
+        string? cache,
+        string? catalog)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RELIB_STEAM_ROOT"] = steam,
+            ["RL_STEAM_HOME"] = _root,
+            ["RL_PROTON_TOOLS"] = tools,
+            ["RL_PROTON_STATE"] = state ?? Path.Combine(_root, "state"),
+            ["RL_PROTON_CACHE"] = cache ?? Path.Combine(_root, "cache"),
+        };
+        if (catalog is not null)
+            values["RL_PROTON_CATALOG"] = catalog;
+        return values;
+    }
+
+    private static ModuleOptions Options(string steam) =>
+        new ModuleOptions(
+            false,
+            null,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RELIB_STEAM_ROOT"] = steam,
+                ["RL_PROTON_TOOLS"] = Path.Combine(steam, "compatibilitytools.d"),
+            }).WithSettings(Settings);
+
+    private static JsonElement Payload(string output)
+    {
+        using var document = JsonDocument.Parse(output.Trim());
+        return document.RootElement.GetProperty("data").GetProperty("payload").Clone();
+    }
+
+    private static void WriteInstalled(
+        string root,
+        uint appId,
+        string name,
+        string installDirectory)
+    {
+        var apps = Path.Combine(root, "steamapps");
+        Directory.CreateDirectory(Path.Combine(apps, "common", installDirectory));
+        File.WriteAllText(Path.Combine(root, "steam.sh"), "#!/bin/sh\n");
+        File.WriteAllText(
+            Path.Combine(apps, $"appmanifest_{appId}.acf"),
+            $$"""
+            "AppState"
+            {
+                "appid" "{{appId}}"
+                "name" "{{name}}"
+                "StateFlags" "4"
+                "installdir" "{{installDirectory}}"
+            }
+            """);
+    }
+
+    private static void WriteTool(string root, string version)
+    {
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "proton"), "#!/bin/sh\nexit 0\n");
+        File.WriteAllText(Path.Combine(root, "version"), version + "\n");
+        File.WriteAllText(
+            Path.Combine(root, "compatibilitytool.vdf"),
+            "\"compatibilitytools\" { \"compatibilitytools\" { } }\n");
+    }
+
+    private static void WriteConfig(string root)
+    {
+        var config = Path.Combine(root, "config");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(
+            Path.Combine(config, "config.vdf"),
+            """
+            "InstallConfigStore"
+            {
+                "Software" { "Valve" { "Steam" { "CompatToolMapping" { } } } }
+            }
+            """);
+    }
+
+    private static void WriteArchive(string path)
+    {
+        using var file = File.Create(path);
+        using var gzip = new GZipStream(file, CompressionLevel.Fastest);
+        using var tar = new TarWriter(gzip, TarEntryFormat.Pax);
+        WriteEntry(tar, "GE-Test/proton", "#!/bin/sh\nexit 0\n");
+        WriteEntry(tar, "GE-Test/version", "GE-Test\n");
+        WriteEntry(
+            tar,
+            "GE-Test/compatibilitytool.vdf",
+            "\"compatibilitytools\" { \"compatibilitytools\" { } }\n");
+    }
+
+    private static void WriteEntry(TarWriter tar, string name, string content)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(content);
+        tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name)
+        {
+            DataStream = new MemoryStream(bytes),
+        });
+    }
+}
