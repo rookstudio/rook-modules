@@ -46,6 +46,47 @@ public sealed class AccountCleanupTests
         vault.Contains(handle).Should().BeFalse();
     }
 
+    [Fact]
+    public async Task LogoutRemovesMetadataWhenTheCredentialIsAlreadyGone()
+    {
+        var store = new Re.Testing.InMemoryStore();
+        var accounts = new AccountRepository(store);
+        var vault = new MissingSecretVault();
+        var service = new AccountService(
+            accounts,
+            new AccountProviderRegistry(),
+            () => vault);
+        var account = new Account
+        {
+            Id = "fake:gone",
+            Provider = "fake",
+            Username = "Gone",
+            ProfileId = "profile",
+            CredentialHandle = "missing",
+        };
+        await accounts.SaveAsync(account);
+
+        await service.LogoutAsync(account.Id);
+
+        (await accounts.GetAsync(account.Id)).Should().BeNull(
+            "a keyring reset must not make the account row undeletable");
+    }
+
+    private sealed class MissingSecretVault : ISecretVault
+    {
+        public Task<SecretRef> StoreAsync(string value, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<T> UseAsync<T>(
+            SecretRef reference,
+            Func<string, Task<T>> use,
+            CancellationToken ct = default) =>
+            throw new KeyNotFoundException("secret is gone");
+
+        public Task DeleteAsync(SecretRef reference, CancellationToken ct = default) =>
+            throw new KeyNotFoundException("secret is gone");
+    }
+
     private sealed class FlakyVault : ISecretVault
     {
         private readonly Dictionary<SecretRef, string> _secrets = [];
