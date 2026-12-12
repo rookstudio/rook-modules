@@ -102,8 +102,11 @@ def _entries(releases: list[dict], token: str | None, maximum: int) -> list[dict
         })
         if len(entries) == maximum:
             break
-    if not entries:
-        raise SystemExit("No stable GE-Proton release with an x86_64 archive and SHA-512 was found")
+    if len(entries) != maximum:
+        raise SystemExit(
+            f"Only {len(entries)} stable GE-Proton releases with an x86_64 archive and SHA-512 "
+            f"were found; expected {maximum}. Check the upstream asset names before shrinking the catalog."
+        )
     return entries
 
 
