@@ -12,8 +12,8 @@ public static class ImportCommandRegistration
         builder.AddCommand<LibraryImportCommand, LibraryImportInput, ProductCommandResult>();
 }
 /// <summary>Imports local recipes from another launcher or a Rook export.</summary>
-[Command("re.product/library.import", Summary = "Import local games",
-    PayloadType = "LibraryImportResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryImportResult))]
+[Command("re.product/library.import", Summary = "Import local games", Execution = CommandExecution.Standard,
     Description =
         "Finds local recipes without changing the source launcher. Sources are lutris, steam "
         + "(non-Steam shortcuts), steam-apps (installed Steam manifests), heroic, gog, bottles, "

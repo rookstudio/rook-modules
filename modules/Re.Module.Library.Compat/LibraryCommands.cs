@@ -46,8 +46,8 @@ public static class CompatibilityCommandRegistration
 }
 
 /// <summary>Lists runners discovered on this machine.</summary>
-[Command("re.product/library.runner.list", Summary = "List discovered runners",
-    PayloadType = "LibraryRunnerList", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibraryRunnerList))]
+[Command("re.product/library.runner.list", Summary = "List discovered runners", Execution = CommandExecution.ReadOnly,
     Description =
         "Reports system Wine, Steam Proton, Lutris Wine and common wrappers/emulators found on "
         + "PATH. Discovery only stats files; it never starts or downloads a runner.",
@@ -59,8 +59,8 @@ public sealed class LibraryRunnerListCommand(ICompatibilityOperations service)
 public sealed record LibraryRunnerListInput();
 
 /// <summary>Lists the pinned runner catalog.</summary>
-[Command("re.product/library.runner.catalog", Summary = "List runner catalog",
-    PayloadType = "RunnerCatalog", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(RunnerCatalog))]
+[Command("re.product/library.runner.catalog", Summary = "List runner catalog", Execution = CommandExecution.ReadOnly,
     Description = "Shows the Wine-GE/Proton-GE offers pinned to this module build.",
     Examples = new[] { "rl library runner catalog", "rl library runner catalog --json" })]
 public sealed class LibraryRunnerCatalogCommand(ICompatibilityOperations service)
@@ -71,8 +71,8 @@ public sealed class LibraryRunnerCatalogCommand(ICompatibilityOperations service
 public sealed record LibraryRunnerCatalogInput();
 
 /// <summary>Checks or applies catalog updates for managed runners.</summary>
-[Command("re.product/library.runner.update", Summary = "Update managed runners",
-    PayloadType = "RunnerUpdateResult", Execution = CommandExecution.Standard,
+[Payload(typeof(RunnerUpdateResult))]
+[Command("re.product/library.runner.update", Summary = "Update managed runners", Execution = CommandExecution.Standard,
     Description =
         "Compares installed managed runners with the pinned catalog. --check reports only; "
         + "--all updates every matching runner, --id one runner. Applying needs --yes.",
@@ -98,8 +98,8 @@ public sealed record LibraryRunnerUpdateInput(
     bool Yes = false);
 
 /// <summary>Downloads and installs a managed Wine or Proton runner.</summary>
-[Command("re.product/library.runner.install", Summary = "Install a managed runner",
-    PayloadType = "ManagedRunnerActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(ManagedRunnerActionResult))]
+[Command("re.product/library.runner.install", Summary = "Install a managed runner", Execution = CommandExecution.Standard,
     Description =
         "Installs a pinned catalog entry by id, or a custom archive with --url plus exactly one "
         + "of --sha256/--sha512. The archive is extracted under the managed runner root and the "
@@ -134,8 +134,8 @@ public sealed record LibraryRunnerInstallInput(
     bool Yes = false);
 
 /// <summary>Removes one managed runner.</summary>
-[Command("re.product/library.runner.remove", Summary = "Remove a managed runner",
-    PayloadType = "ManagedRunnerActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(ManagedRunnerActionResult))]
+[Command("re.product/library.runner.remove", Summary = "Remove a managed runner", Execution = CommandExecution.Standard,
     Description =
         "Deletes the managed runner directory and record. Profiles that still reference it are "
         + "refused unless --force is passed. Discovery-only runners are never touched.",
@@ -154,8 +154,8 @@ public sealed record LibraryRunnerRemoveInput(
     bool Force = false);
 
 /// <summary>Initializes the Wine prefix of one profile.</summary>
-[Command("re.product/library.prefix.init", Summary = "Initialize a Wine prefix",
-    PayloadType = "LocalGameActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LocalGameActionResult))]
+[Command("re.product/library.prefix.init", Summary = "Initialize a Wine prefix", Execution = CommandExecution.Standard,
     Description =
         "Runs wineboot -u for a wine profile and waits for it to finish. The prefix directory is "
         + "created when missing; other runner kinds own their own prefix lifecycle.",
@@ -176,8 +176,8 @@ public sealed record LibraryPrefixInitInput(
     bool Yes = false);
 
 /// <summary>Runs winetricks against one game's Wine prefix.</summary>
-[Command("re.product/library.prefix.winetricks", Summary = "Run winetricks in a prefix",
-    PayloadType = "PrefixToolResult", Execution = CommandExecution.Standard,
+[Payload(typeof(PrefixToolResult))]
+[Command("re.product/library.prefix.winetricks", Summary = "Run winetricks in a prefix", Execution = CommandExecution.Standard,
     Description =
         "Runs the discovered winetricks (or RL_WINETRICKS) with the profile prefix and waits for "
         + "it to finish. Only wine profiles are supported; winetricks may download and install "
@@ -204,8 +204,8 @@ public sealed record LibraryPrefixWinetricksInput(
     bool Yes = false);
 
 /// <summary>Starts winecfg for one game's prefix.</summary>
-[Command("re.product/library.prefix.winecfg", Summary = "Open winecfg for a prefix",
-    PayloadType = "PrefixToolResult", Execution = CommandExecution.Standard,
+[Payload(typeof(PrefixToolResult))]
+[Command("re.product/library.prefix.winecfg", Summary = "Open winecfg for a prefix", Execution = CommandExecution.Standard,
     Description =
         "Starts winecfg with the profile prefix and returns its process id. The profile must "
         + "have an initialized prefix; --yes starts the GUI.",
@@ -224,8 +224,8 @@ public sealed record LibraryPrefixWinecfgInput(
     bool Yes = false);
 
 /// <summary>Starts regedit for one game's prefix.</summary>
-[Command("re.product/library.prefix.regedit", Summary = "Open regedit for a prefix",
-    PayloadType = "PrefixToolResult", Execution = CommandExecution.Standard,
+[Payload(typeof(PrefixToolResult))]
+[Command("re.product/library.prefix.regedit", Summary = "Open regedit for a prefix", Execution = CommandExecution.Standard,
     Description =
         "Starts regedit with the profile prefix and returns its process id. --file imports one "
         + "registry file. The profile must have an initialized prefix; --yes starts the GUI.",
@@ -250,8 +250,8 @@ public sealed record LibraryPrefixRegeditInput(
     bool Yes = false);
 
 /// <summary>Lists pinned DXVK/VKD3D offers and managed component downloads.</summary>
-[Command("re.product/library.component.list", Summary = "List DXVK/VKD3D components",
-    PayloadType = "ComponentListResult", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(ComponentListResult))]
+[Command("re.product/library.component.list", Summary = "List DXVK/VKD3D components", Execution = CommandExecution.ReadOnly,
     Description =
         "Shows the pinned DXVK and VKD3D-Proton catalog plus any component archives already "
         + "downloaded under the managed component root.",
@@ -264,8 +264,8 @@ public sealed class LibraryComponentListCommand(ICompatibilityOperations service
 public sealed record LibraryComponentListInput();
 
 /// <summary>Downloads and verifies a pinned DXVK or VKD3D-Proton archive.</summary>
-[Command("re.product/library.component.install", Summary = "Install a component archive",
-    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(ManagedComponentActionResult))]
+[Command("re.product/library.component.install", Summary = "Install a component archive", Execution = CommandExecution.Standard,
     Description =
         "Resolves a catalog id or kind (dxvk, vkd3d), downloads and verifies the pinned archive, "
         + "and extracts its DLLs under the managed component root. Without --yes only previews.",
@@ -289,8 +289,8 @@ public sealed record LibraryComponentInstallInput(
     bool Yes = false);
 
 /// <summary>Removes one downloaded managed component; prefix copies are independent.</summary>
-[Command("re.product/library.component.remove", Summary = "Remove a managed component",
-    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(ManagedComponentActionResult))]
+[Command("re.product/library.component.remove", Summary = "Remove a managed component", Execution = CommandExecution.Standard,
     Description =
         "Deletes the managed component archive and extracted files. Prefixes that already "
         + "received the DLLs keep their copies and backups until reverted separately.",
@@ -307,8 +307,8 @@ public sealed record LibraryComponentRemoveInput(
     bool Yes = false);
 
 /// <summary>Copies a managed DXVK/VKD3D set into a profile prefix and sets DLL overrides.</summary>
-[Command("re.product/library.component.apply", Summary = "Apply a component to a prefix",
-    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(ManagedComponentActionResult))]
+[Command("re.product/library.component.apply", Summary = "Apply a component to a prefix", Execution = CommandExecution.Standard,
     Description =
         "Copies the selected component into an initialized prefix, backing up existing DLLs, "
         + "and sets native DLL overrides on the profile. The change is reversible with "
@@ -336,8 +336,8 @@ public sealed record LibraryComponentApplyInput(
     bool Yes = false);
 
 /// <summary>Restores the DLL backups and profile overrides for one component.</summary>
-[Command("re.product/library.component.revert", Summary = "Revert a prefix component",
-    PayloadType = "ManagedComponentActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(ManagedComponentActionResult))]
+[Command("re.product/library.component.revert", Summary = "Revert a prefix component", Execution = CommandExecution.Standard,
     Description =
         "Restores the DLLs that were present before the component was applied, removes files "
         + "Rook created and restores the profile's DLL overrides. Requires --yes.",
@@ -358,8 +358,8 @@ public sealed record LibraryComponentRevertInput(
     bool Yes = false);
 
 /// <summary>Reports the components and DLL overrides recorded in a profile prefix.</summary>
-[Command("re.product/library.component.status", Summary = "Show prefix components",
-    PayloadType = "PrefixComponentStatus", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(PrefixComponentStatus))]
+[Command("re.product/library.component.status", Summary = "Show prefix components", Execution = CommandExecution.ReadOnly,
     Description =
         "Reads the prefix manifest and reports installed DXVK/VKD3D versions, their file counts "
         + "and the profile's DLL overrides. It never starts Wine or writes files.",

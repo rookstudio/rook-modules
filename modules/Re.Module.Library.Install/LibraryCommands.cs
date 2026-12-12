@@ -25,8 +25,8 @@ public static class InstallCommandRegistration
     }
 }
 /// <summary>Plans a local installer recipe without changing files.</summary>
-[Command("re.product/library.install.plan", Summary = "Plan an installer recipe",
-    PayloadType = "LibraryInstallPlan", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibraryInstallPlan))]
+[Command("re.product/library.install.plan", Summary = "Plan an installer recipe", Execution = CommandExecution.ReadOnly,
     Description =
         "Reads a JSON or supported YAML recipe and reports stages, sources, bytes and irreversible "
         + "steps. Planning creates no directory, downloads nothing and writes no file.",
@@ -47,8 +47,8 @@ public sealed record LibraryInstallPlanInput(
     string? InstallDir = null);
 
 /// <summary>Runs a local installer recipe after explicit consent.</summary>
-[Command("re.product/library.install.run", Summary = "Run an installer recipe",
-    PayloadType = "LibraryInstallResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryInstallResult))]
+[Command("re.product/library.install.run", Summary = "Run an installer recipe", Execution = CommandExecution.Standard,
     Description =
         "Validates every path, verifies every download, and executes stages in order. Without "
         + "--yes only previews. The install root must be empty or already carry this recipe's "
@@ -73,8 +73,8 @@ public sealed record LibraryInstallRunInput(
     bool Yes = false);
 
 /// <summary>Shows the durable state of one installer recipe.</summary>
-[Command("re.product/library.install.status", Summary = "Show installer status",
-    PayloadType = "LibraryInstallStatus", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibraryInstallStatus))]
+[Command("re.product/library.install.status", Summary = "Show installer status", Execution = CommandExecution.ReadOnly,
     Description = "Reads the install record and journal progress without changing anything.",
     Examples = new[] { "rl library install status example" })]
 public sealed class LibraryInstallStatusCommand(IInstallOperations service)
@@ -86,8 +86,8 @@ public sealed record LibraryInstallStatusInput(
     [property: Argument("id", help: "Recipe id.")] string Id);
 
 /// <summary>Resumes a failed installer at its recorded step.</summary>
-[Command("re.product/library.install.repair", Summary = "Repair an installer",
-    PayloadType = "LibraryInstallResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryInstallResult))]
+[Command("re.product/library.install.repair", Summary = "Repair an installer", Execution = CommandExecution.Standard,
     Description =
         "Resumes a failed or interrupted recipe at the recorded stage and step. The recipe must "
         + "still have the same content hash. Requires --yes and warns about irreversible stages.",
@@ -104,8 +104,8 @@ public sealed record LibraryInstallRepairInput(
     bool Yes = false);
 
 /// <summary>Removes only the paths an install recorded as owned.</summary>
-[Command("re.product/library.install.uninstall", Summary = "Uninstall a recipe",
-    PayloadType = "LibraryInstallUninstallResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryInstallUninstallResult))]
+[Command("re.product/library.install.uninstall", Summary = "Uninstall a recipe", Execution = CommandExecution.Standard,
     Description =
         "Removes only the files and empty directories recorded in the install's ownership "
         + "manifest. Unowned siblings stay in place and are reported as kept; a symbolic link or "
@@ -129,8 +129,8 @@ public sealed record LibraryInstallUninstallInput(
     bool Yes = false);
 
 /// <summary>Checks an installed recipe against its ownership manifest.</summary>
-[Command("re.product/library.install.verify", Summary = "Verify an installed recipe",
-    PayloadType = "LibraryInstallVerification", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibraryInstallVerification))]
+[Command("re.product/library.install.verify", Summary = "Verify an installed recipe", Execution = CommandExecution.ReadOnly,
     Description =
         "Reads the ownership manifest and checks every owned file for existence, size and its "
         + "recorded SHA-256. Reports missing, modified, unowned and unsafe paths without changing "

@@ -18,8 +18,8 @@ public static class MetadataCommandRegistration
     }
 }
 /// <summary>Copies current local artwork into Rook's managed cache.</summary>
-[Command("re.product/library.artwork.cache", Summary = "Cache local artwork",
-    PayloadType = "LibraryArtworkResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryArtworkResult))]
+[Command("re.product/library.artwork.cache", Summary = "Cache local artwork", Execution = CommandExecution.Standard,
     Description =
         "Copies logo, cover, banner, hero and icon paths into RL_LIBRARY_ARTWORK so the library "
         + "does not depend on another launcher's image files. Without --id every game is considered. "
@@ -42,8 +42,8 @@ public sealed record LibraryArtworkCacheInput(
     bool Yes = false);
 
 /// <summary>Refreshes optional online metadata and artwork for one game.</summary>
-[Command("re.product/library.metadata.fetch", Summary = "Fetch online metadata",
-    PayloadType = "LibraryMetadataResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryMetadataResult))]
+[Command("re.product/library.metadata.fetch", Summary = "Fetch online metadata", Execution = CommandExecution.Standard,
     Description =
         "Fetches metadata and artwork through an ordered provider chain and fills only fields the "
         + "local record does not already declare, so manual values from 'rl library set' always win. "

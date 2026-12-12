@@ -5,8 +5,8 @@ using Re.Product;
 namespace Re.Module.Library.Local;
 
 /// <summary>Adds one local game recipe and its first launch profile.</summary>
+[Payload(typeof(LocalGameStatus))]
 [Command("re.product/library.add", Summary = "Add a local game",
-    PayloadType = "LocalGameStatus",
     Description =
         "Stores a local launch recipe and its default profile. The executable is started directly "
         + "by default; --runner names an external runner such as wine, proton, retroarch or a "
@@ -96,8 +96,8 @@ public sealed record LibraryAddInput(
     bool Hidden = false);
 
 /// <summary>Updates one local game without deleting it.</summary>
+[Payload(typeof(LocalGameStatus))]
 [Command("re.product/library.set", Summary = "Update a local game",
-    PayloadType = "LocalGameStatus",
     Description =
         "Updates only the options you pass. --clear removes optional fields; use a comma-separated "
         + "list such as 'env,logo,prefix'. Launch options change the default profile; use "
@@ -162,8 +162,8 @@ public sealed record LibrarySetInput(
     string? Clear = null);
 
 /// <summary>Shows one local game's metadata, profiles and readiness.</summary>
-[Command("re.product/library.status", Summary = "Show a local game",
-    PayloadType = "LocalGameStatus", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LocalGameStatus))]
+[Command("re.product/library.status", Summary = "Show a local game", Execution = CommandExecution.ReadOnly,
     Examples = new[]
     {
         "rl library status factorio",
@@ -179,8 +179,8 @@ public sealed record LibraryStatusInput(
     string? Profile = null);
 
 /// <summary>Adds a named launch profile to a game.</summary>
+[Payload(typeof(LocalGameStatus))]
 [Command("re.product/library.profile.add", Summary = "Add a launch profile",
-    PayloadType = "LocalGameStatus",
     Description = "Adds an alternate executable, runner, prefix or argument set to one game.",
     Examples = new[]
     {
@@ -219,8 +219,8 @@ public sealed record LibraryProfileAddInput(
     [property: Flag("--default", help: "Make this the default profile.")] bool Default = false);
 
 /// <summary>Updates a named launch profile.</summary>
+[Payload(typeof(LocalGameStatus))]
 [Command("re.product/library.profile.set", Summary = "Update a launch profile",
-    PayloadType = "LocalGameStatus",
     Description = "Updates only the profile options you pass; --clear removes optional fields.",
     Examples = new[]
     {
@@ -259,8 +259,8 @@ public sealed record LibraryProfileSetInput(
     string? Clear = null);
 
 /// <summary>Removes one named launch profile.</summary>
-[Command("re.product/library.profile.remove", Summary = "Remove a launch profile",
-    PayloadType = "LocalGameStatus", Execution = CommandExecution.Standard,
+[Payload(typeof(LocalGameStatus))]
+[Command("re.product/library.profile.remove", Summary = "Remove a launch profile", Execution = CommandExecution.Standard,
     Description = "Removes only the profile; the game and its files stay.",
     Examples = new[] { "rl library profile remove factorio modded --yes" })]
 public sealed class LibraryProfileRemoveCommand(ILocalLibraryOperations service)
@@ -276,8 +276,8 @@ public sealed record LibraryProfileRemoveInput(
     bool Yes = false);
 
 /// <summary>Makes one launch profile the default.</summary>
-[Command("re.product/library.profile.use", Summary = "Select the default launch profile",
-    PayloadType = "LocalGameStatus", Execution = CommandExecution.Standard,
+[Payload(typeof(LocalGameStatus))]
+[Command("re.product/library.profile.use", Summary = "Select the default launch profile", Execution = CommandExecution.Standard,
     Examples = new[] { "rl library profile use factorio modded" })]
 public sealed class LibraryProfileUseCommand(ILocalLibraryOperations service)
     : ProductCommand<ILocalLibraryOperations, LibraryProfileUseInput>(
@@ -289,8 +289,8 @@ public sealed record LibraryProfileUseInput(
     [property: Argument("profile", help: "Profile id to make default.")] string ProfileId);
 
 /// <summary>Exports the library as a portable JSON document.</summary>
-[Command("re.product/library.export", Summary = "Export the local library",
-    PayloadType = "LibraryExport", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryExport))]
+[Command("re.product/library.export", Summary = "Export the local library", Execution = CommandExecution.Standard,
     Description =
         "Writes recipes, metadata, artwork paths and play stats to one JSON file. Game files and "
         + "prefixes are not included. An existing file needs --yes.",
@@ -307,8 +307,8 @@ public sealed record LibraryExportInput(
     bool Yes = false);
 
 /// <summary>Removes one local recipe; it does not touch game files.</summary>
-[Command("re.product/library.remove", Summary = "Remove a local game",
-    PayloadType = "LocalGameActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LocalGameActionResult))]
+[Command("re.product/library.remove", Summary = "Remove a local game", Execution = CommandExecution.Standard,
     Description = "Deletes the launch recipe only. The game directory and every game file stay.",
     Examples = new[] { "rl library remove factorio --yes" })]
 public sealed class LibraryRemoveCommand(ILocalLibraryOperations service)

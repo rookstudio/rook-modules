@@ -9,8 +9,8 @@ namespace Re.Module.Steam;
 public interface ISteamOperations : IProductOperations;
 
 /// <summary>Lists the apps Steam has manifests for on this machine.</summary>
+[Payload(typeof(SteamAppView))]
 [Command("re.product/steam.list", Summary = "List Steam apps",
-    PayloadType = "SteamAppList",
     Examples = new[] { "rl steam list" })]
 public sealed class SteamListCommand(ISteamOperations service)
     : ProductCommand<ISteamOperations, SteamListInput>(service, "steam.list");
@@ -22,8 +22,8 @@ public sealed record SteamListInput(
     bool All = false);
 
 /// <summary>Shows one Steam app's local state and launch configuration.</summary>
+[Payload(typeof(SteamAppStatus))]
 [Command("re.product/steam.status", Summary = "Show a Steam game",
-    PayloadType = "SteamAppStatus",
     Examples = new[] { "rl steam status 105600", "rl steam status Terraria" })]
 public sealed class SteamStatusCommand(ISteamOperations service)
     : ProductCommand<ISteamOperations, SteamStatusInput>(service, "steam.status");
@@ -35,8 +35,8 @@ public sealed record SteamStatusInput(
 
 /// <summary>Lists the Workshop items Steam recorded for an app, optionally measuring each item
 /// directory against Steam's recorded size.</summary>
-[Command("re.product/steam.workshop", Summary = "Inspect Steam Workshop content",
-    PayloadType = "SteamWorkshopView", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(SteamWorkshopView))]
+[Command("re.product/steam.workshop", Summary = "Inspect Steam Workshop content", Execution = CommandExecution.ReadOnly,
     Description =
         "Reads Steam's appworkshop manifest for one app. Without --verify it only lists the recorded "
         + "items; with --verify it walks every item directory and reports complete, incomplete, "
@@ -99,8 +99,8 @@ public sealed record SteamPlayInput(
     string? Args = null);
 
 /// <summary>Shows local Steam discovery evidence without changing anything.</summary>
-[Command("re.product/steam.doctor", Summary = "Diagnose Steam discovery",
-    PayloadType = "SteamDoctorView", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(SteamDoctorView))]
+[Command("re.product/steam.doctor", Summary = "Diagnose Steam discovery", Execution = CommandExecution.ReadOnly,
     Description =
         "Names the Steam root, every library, the client state, the remembered login and every "
         + "manifest the launcher could not read. It never starts Steam or writes to it.",

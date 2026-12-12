@@ -9,8 +9,8 @@ namespace Re.Module.Library;
 public interface ILibraryOperations : IProductOperations;
 
 /// <summary>Lists every game and local recipe through one unified row.</summary>
-[Command("re.product/library.list", Summary = "List the game library",
-    PayloadType = "LibraryEntryList", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibraryEntryList))]
+[Command("re.product/library.list", Summary = "List the game library", Execution = CommandExecution.ReadOnly,
     Description =
         "Lists every platform game contribution and every local recipe. Hidden entries are "
         + "excluded unless --include-hidden is passed. Filters are case-insensitive.",
@@ -47,8 +47,8 @@ public sealed record LibraryListInput(
     [property: Option("--limit", help: "Maximum rows to return.")] int? Limit = null);
 
 /// <summary>Shows any platform game or local recipe through one unified row.</summary>
-[Command("re.product/library.show", Summary = "Show a library entry",
-    PayloadType = "LibraryEntryDetail", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibraryEntryDetail))]
+[Command("re.product/library.show", Summary = "Show a library entry", Execution = CommandExecution.ReadOnly,
     Description =
         "Reads the platform game contribution by its stable id, or a local recipe by its short "
         + "id. The row carries readiness, targets, capabilities and the user overlay.",
@@ -67,8 +67,8 @@ public sealed record LibraryShowInput(
     string Id);
 
 /// <summary>Adjusts the user-owned overlay of any library entry.</summary>
-[Command("re.product/library.organize", Summary = "Organize a library entry",
-    PayloadType = "LibraryEntryDetail", Execution = CommandExecution.Standard,
+[Payload(typeof(LibraryEntryDetail))]
+[Command("re.product/library.organize", Summary = "Organize a library entry", Execution = CommandExecution.Standard,
     Description =
         "Updates favorite, hidden, sort name, categories, tags, notes or custom artwork for any "
         + "game or local recipe. The overlay is keyed by the platform game id and never changes "
@@ -110,8 +110,8 @@ public sealed record LibraryOrganizeInput(
     [property: Flag("--clear-artwork", help: "Remove custom artwork.")] bool ClearArtwork = false);
 
 /// <summary>Plays one entry through the platform launch workflow or the owning game command.</summary>
-[Command("re.product/library.play", Summary = "Play a library entry",
-    PayloadType = "LibraryLaunchResult", Execution = CommandExecution.LongRunning,
+[Payload(typeof(LibraryLaunchResult))]
+[Command("re.product/library.play", Summary = "Play a library entry", Execution = CommandExecution.LongRunning,
     Description =
         "For a local recipe, describes and starts the exact process through the shared launch "
         + "workflow; without --allow-launch it only previews. For a game module entry, returns "
@@ -146,8 +146,8 @@ public sealed record LibraryPlayInput(
     bool Untracked = false);
 
 /// <summary>Lists running platform game sessions.</summary>
-[Command("re.product/library.running", Summary = "List running game sessions",
-    PayloadType = "LibrarySessionList", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibrarySessionList))]
+[Command("re.product/library.running", Summary = "List running game sessions", Execution = CommandExecution.ReadOnly,
     Description = "Shows live sessions from the platform play-time ledger.",
     Examples = new[] { "rl library running", "rl library running --json" })]
 public sealed class LibraryRunningCommand(ILibraryOperations service)
@@ -157,8 +157,8 @@ public sealed class LibraryRunningCommand(ILibraryOperations service)
 public sealed record LibraryRunningInput();
 
 /// <summary>Lists retained platform session history.</summary>
-[Command("re.product/library.sessions", Summary = "List game session history",
-    PayloadType = "LibrarySessionList", Execution = CommandExecution.ReadOnly,
+[Payload(typeof(LibrarySessionList))]
+[Command("re.product/library.sessions", Summary = "List game session history", Execution = CommandExecution.ReadOnly,
     Description =
         "Shows running and finished sessions from the platform play-time ledger, including exit "
         + "code and playtime.",
@@ -171,8 +171,8 @@ public sealed record LibrarySessionsInput(
     [property: Option("--game", help: "Only sessions for one game id.")] string? Game = null);
 
 /// <summary>Stops a durable managed session through the platform ledger.</summary>
-[Command("re.product/library.stop", Summary = "Stop a game session",
-    PayloadType = "LibrarySessionActionResult", Execution = CommandExecution.Standard,
+[Payload(typeof(LibrarySessionActionResult))]
+[Command("re.product/library.stop", Summary = "Stop a game session", Execution = CommandExecution.Standard,
     Description =
         "Requests cancellation of a session owned by the platform's durable managed-process "
         + "host. A supervised launch exits with the command that started it. --yes is required.",
