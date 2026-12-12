@@ -2,13 +2,13 @@ using Re.Abi;
 using Re.Product;
 using Re.Vocab.Core;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Exports the compatibility surface and the narrow runtime seam the local recipe module
 /// imports when it is present.</summary>
 internal sealed class CompatLibraryPlugin(CompatibilityOperations operations) : IPlugin
 {
-    internal static readonly PluginId Id = new("re.product.library.compat");
+    internal static readonly PluginId Id = new("re.product.proton.compat");
 
     public void Configure(IPluginBuilder builder)
     {

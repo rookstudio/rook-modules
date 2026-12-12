@@ -130,7 +130,7 @@ public sealed class ProtonGamesCommand(IProtonOperations service)
 public sealed record ProtonGamesInput();
 
 /// <summary>Maps one Steam app to an installed Proton build.</summary>
-[Payload(typeof(ProtonMappingResult))]
+[Payload(typeof(ProtonMappingBatchView))]
 [Command("re.product/proton.use", Summary = "Map a Proton build to a Steam game",
     Execution = CommandExecution.Standard,
     Description =
@@ -143,7 +143,7 @@ public sealed class ProtonUseCommand(IProtonOperations service)
 
 /// <summary>Input for mapping one app.</summary>
 public sealed record ProtonUseInput(
-    [property: Argument("app", help: "Steam app id or installed game name.")] string App,
+    [property: Argument("app", help: "Steam app id(s) or installed game name(s), comma-separated.")] string App,
     [property: Argument("tool", help: "Installed Proton folder, mapping name or catalog id.")]
     string Tool,
     [property: Flag("--yes", help: "Write the mapping; Steam must be closed.",
@@ -174,7 +174,7 @@ public sealed record ProtonDefaultInput(
     bool Yes = false);
 
 /// <summary>Removes one app's per-app mapping and lets Steam fall back.</summary>
-[Payload(typeof(ProtonMappingResult))]
+[Payload(typeof(ProtonMappingBatchView))]
 [Command("re.product/proton.reset", Summary = "Clear a Steam game mapping",
     Execution = CommandExecution.Standard,
     Description =
@@ -186,7 +186,36 @@ public sealed class ProtonResetCommand(IProtonOperations service)
 
 /// <summary>Input for clearing a per-app mapping.</summary>
 public sealed record ProtonResetInput(
-    [property: Argument("app", help: "Steam app id or installed game name.")] string App,
+    [property: Argument("app", help: "Steam app id(s) or installed game name(s), comma-separated.")] string App,
+    [property: Flag("--yes", help: "Write the change; Steam must be closed.",
+        Effect = ParamEffect.Write)]
+    bool Yes = false);
+
+/// <summary>Shows or edits launch options for one or more Steam games.</summary>
+[Payload(typeof(ProtonLaunchOptionsBatchView))]
+[Command("re.product/proton.options", Summary = "Show or edit Steam launch options",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Reads localconfig.vdf for one or more comma-separated app ids or game names. With "
+        + "--options it previews a replacement, --clear previews removal, and --yes writes the "
+        + "string atomically after backing up localconfig.vdf. Steam must be closed for a write.",
+    Examples = new[]
+    {
+        "rl proton options 294100",
+        "rl proton options 294100,413150 --options '-force-vulkan' --yes",
+        "rl proton options 294100 --clear --yes",
+    })]
+public sealed class ProtonOptionsCommand(IProtonOperations service)
+    : ProductCommand<IProtonOperations, ProtonOptionsInput>(service, "proton.options");
+
+/// <summary>Input for Steam launch options.</summary>
+public sealed record ProtonOptionsInput(
+    [property: Argument("app", help: "Steam app id(s) or installed game name(s), comma-separated.")]
+    string App,
+    [property: Option("--options", help: "Replacement launch-option string; omit to read.")]
+    string? Options = null,
+    [property: Flag("--clear", help: "Remove the launch-option string; needs --yes.")]
+    bool Clear = false,
     [property: Flag("--yes", help: "Write the change; Steam must be closed.",
         Effect = ParamEffect.Write)]
     bool Yes = false);
@@ -206,5 +235,6 @@ public static class ProtonCommandRegistration
         builder.AddCommand<ProtonUseCommand, ProtonUseInput, ProductCommandResult>();
         builder.AddCommand<ProtonDefaultCommand, ProtonDefaultInput, ProductCommandResult>();
         builder.AddCommand<ProtonResetCommand, ProtonResetInput, ProductCommandResult>();
+        builder.AddCommand<ProtonOptionsCommand, ProtonOptionsInput, ProductCommandResult>();
     }
 }

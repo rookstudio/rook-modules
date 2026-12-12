@@ -8,7 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Re.Product" />
+    <Using Include="Re.Module.Library.Runtime" />
     <InternalsVisibleTo Include="Re.Module.Proton.Tests" />
+    <InternalsVisibleTo Include="Re.Module.Library.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
@@ -24,5 +26,9 @@
     <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="proton-catalog.json"
                       LogicalName="Re.Module.Proton.catalog.json" />
+    <EmbeddedResource Include="Compatibility/runner-catalog.json"
+                      LogicalName="Re.Module.Proton.Compatibility.runner-catalog.json" />
+    <EmbeddedResource Include="Compatibility/component-catalog.json"
+                      LogicalName="Re.Module.Proton.Compatibility.component-catalog.json" />
   </ItemGroup>
 </Project>

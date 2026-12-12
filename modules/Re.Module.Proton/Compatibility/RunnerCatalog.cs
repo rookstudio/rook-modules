@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Re.Module.Sdk;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>One pinned runner offer. The URL and checksum are release data; installing still
 /// requires explicit consent.</summary>
@@ -35,7 +35,7 @@ public sealed record RunnerUpdateResult(
 /// test/enterprise seam; it is not fetched from the network.</summary>
 internal static class RunnerCatalogLoader
 {
-    private const string ResourceName = "Re.Module.Library.runner-catalog.json";
+    private const string ResourceName = "Re.Module.Proton.Compatibility.runner-catalog.json";
 
     internal static RunnerCatalog Load(ModuleOptions options)
     {

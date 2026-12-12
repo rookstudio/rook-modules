@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>One runner archive this module downloaded, verified and unpacked. The record is the
 /// ownership proof for removal: only a path under the managed runner root can be deleted.</summary>

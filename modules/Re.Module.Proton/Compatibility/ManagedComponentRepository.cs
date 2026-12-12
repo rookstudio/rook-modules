@@ -1,6 +1,6 @@
 using Re.Abi;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Durable managed-component records. The extracted tree is owned by this module; the
 /// record is written only after the archive has been verified and unpacked.</summary>

@@ -9,7 +9,7 @@ using Re.Module.Sdk;
 using Re.Product;
 using Re.Vocab.Core;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 internal sealed partial class CompatibilityOperations
 {

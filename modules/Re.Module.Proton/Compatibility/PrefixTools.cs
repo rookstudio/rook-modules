@@ -1,6 +1,6 @@
 using Re.Module.Sdk;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Prefix-tool discovery and validation shared by commands and the doctor. It never
 /// starts a process; command handlers own consent and execution.</summary>

@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>The DXVK/VKD3D family a prefix component belongs to.</summary>
 public static class ComponentKinds

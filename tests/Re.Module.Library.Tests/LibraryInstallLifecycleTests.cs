@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using FluentAssertions;
 using Re.Abi;
-using Re.Module.Library.Compat;
+using Re.Module.Proton.Compatibility;
 using Re.Module.Library.Import;
 using Re.Module.Library.Install;
 using Re.Module.Library.Local;

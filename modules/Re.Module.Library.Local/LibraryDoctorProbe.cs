@@ -5,7 +5,7 @@ namespace Re.Module.Library.Local;
 
 /// <summary>Read-only checks for local recipe executables, runners and working directories. A
 /// missing path is a person's environment problem, not a reason to hide the entry; prefix and
-/// component checks belong to the optional <c>library.compat</c> module.</summary>
+/// component checks belong to the optional <c>proton</c> module.</summary>
 internal sealed class LibraryDoctorProbe(
     LibraryRecipeStore repository) : IDoctorProbe
 {

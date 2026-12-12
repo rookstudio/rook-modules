@@ -14,7 +14,7 @@ using Re.Application;
 using Re.Application.Operations;
 using Re.Application.Play;
 using Re.Kernel.Contracts;
-using Re.Module.Library.Compat;
+using Re.Module.Proton.Compatibility;
 using Re.Module.Library.Import;
 using Re.Module.Library.Install;
 using Re.Module.Library.Local;

@@ -2,7 +2,7 @@ using Re.Abi;
 using Re.Contracts.Commands;
 using Re.Product;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Registers the managed compatibility commands on the shared <c>library</c> group.</summary>
 public static class CompatibilityCommandRegistration

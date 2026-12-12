@@ -1,6 +1,6 @@
 using Re.Abi;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Durable managed-runner records in the shared product store. The archive and its
 /// extracted tree are owned by this module; the record is written only after extraction succeeds.</summary>

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Re.GameKit;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>The directory layout of an initialized Wine/Proton prefix.</summary>
 internal sealed record PrefixLayout(

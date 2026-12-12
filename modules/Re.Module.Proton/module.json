@@ -5,22 +5,49 @@
   "id": "proton",
   "assembly": "Re.Module.Proton.dll",
   "entry": "Re.Module.Proton.ProtonModule",
+  "after": [
+    "library.local"
+  ],
   "minHostApi": 3,
   "settings": [
     "RELIB_STEAM_ROOT",
-    "RL_STEAM_ROOT",
-    "RL_STEAM_HOME",
-    "RL_PROTON_TOOLS",
-    "RL_PROTON_STATE",
+    "RL_COMPONENTS_CACHE",
+    "RL_COMPONENTS_CATALOG",
+    "RL_COMPONENTS_ROOT",
+    "RL_LUTRIS_CONFIG",
+    "RL_LUTRIS_DATA",
     "RL_PROTON_CACHE",
-    "RL_PROTON_CATALOG"
+    "RL_PROTON_CATALOG",
+    "RL_PROTON_STATE",
+    "RL_PROTON_TOOLS",
+    "RL_RUNNERS_CACHE",
+    "RL_RUNNERS_CATALOG",
+    "RL_RUNNERS_ROOT",
+    "RL_STEAM_HOME",
+    "RL_STEAM_ROOT",
+    "RL_WINETRICKS"
   ],
   "capabilities": [
-    "proton:discovery",
+    "library:components",
+    "library:doctor",
+    "library:dxvk",
+    "library:prefix",
+    "library:prefix-tools",
+    "library:runner-catalog",
+    "library:runner-discovery",
+    "library:runner-managed",
+    "library:runner-update",
+    "library:runners",
+    "library:vkd3d",
+    "library:winetricks",
     "proton:catalog",
+    "proton:discovery",
+    "proton:doctor",
     "proton:install",
-    "proton:mapping",
-    "proton:doctor"
+    "proton:mapping"
   ],
-  "distribution": "registry"
+  "distribution": "registry",
+  "platforms": [
+    "linux"
+  ]
 }

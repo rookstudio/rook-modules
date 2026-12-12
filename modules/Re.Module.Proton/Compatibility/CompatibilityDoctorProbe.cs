@@ -2,7 +2,7 @@ using Re.Application.Doctor;
 using Re.Module.Sdk;
 using Re.Product;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Read-only checks for Wine/Proton prefixes, applied components and optional
 /// winetricks. It never creates a prefix or downloads a component.</summary>
@@ -20,7 +20,7 @@ internal sealed class CompatibilityDoctorProbe(
     internal const string WinetricksMissing = "library.winetricks-missing";
 
     /// <inheritdoc />
-    public string Id => "library.compat";
+    public string Id => "proton.compat";
 
     /// <inheritdoc />
     public DoctorArea Area => DoctorArea.Ecosystem;

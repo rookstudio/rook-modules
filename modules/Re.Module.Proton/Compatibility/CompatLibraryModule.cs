@@ -4,17 +4,17 @@ using Re.Product;
 
 [assembly: LauncherModuleContract(ModuleContract.Version)]
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
-/// <summary>The optional compatibility provider for the library. It owns managed Wine/Proton
-/// runners, DXVK/VKD3D components and prefix tools; it requires <c>library.local</c> for the
+/// <summary>The compatibility part of the Proton module. It owns managed Wine/Proton runners,
+/// DXVK/VKD3D components and prefix tools; it requires <c>library.local</c> for the
 /// <see cref="ILibraryRecipeAuthority"/> and exports the narrow <see cref="ICompatibilityRuntime"/>
-/// seam that the recipe module imports. Without this module the recipe module falls back to system
-/// Wine/Proton.</summary>
+/// seam that the recipe module imports. The host entry point is <c>ProtonModule</c>; this class
+/// stays public so tests can inspect the merged surface in isolation.</summary>
 public sealed class CompatLibraryModule : ILauncherModule
 {
     /// <inheritdoc />
-    public string Id => "library.compat";
+    public string Id => "proton.compat";
 
     /// <inheritdoc />
     public IReadOnlyList<ModuleCommandGroup> Groups =>

@@ -14,10 +14,12 @@ internal sealed class ProtonOperations(
     ProtonCatalog catalog,
     ProtonInstaller installer,
     ProtonStateStore state,
-    ProtonMappingService mapping) : IProtonOperations
+    ProtonMappingService mapping,
+    ProtonLaunchOptionsService launchOptions) : IProtonOperations
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ProtonMappingService _mapping = mapping;
+    private readonly ProtonLaunchOptionsService _launchOptions = launchOptions;
 
     public async Task<ProductCommandResult> ExecuteAsync(
         string operation,
@@ -41,6 +43,7 @@ internal sealed class ProtonOperations(
                 ("proton.use", ProtonUseInput value) => Use(value),
                 ("proton.default", ProtonDefaultInput value) => Default(value),
                 ("proton.reset", ProtonResetInput value) => Reset(value),
+                ("proton.options", ProtonOptionsInput value) => Options(value),
                 _ => ProductCommandResult.Failure(
                     $"Proton operation '{operation}' is not available in this build."),
             };
@@ -265,22 +268,24 @@ internal sealed class ProtonOperations(
             ProductPresentation.Cell(
                 game.CompatTool ?? "Steam default",
                 game.ToolInstalled == false ? Emphasis.Warning : Emphasis.Muted),
+            ProductPresentation.Cell(game.LaunchOptions ?? "—", Emphasis.Muted),
             ProductPresentation.Cell(game.Global ? "global" : "per-app", Emphasis.Muted),
         }).ToArray();
         return new RichProductResult(
             true, fields,
             ProductPresentation.Table(
-                "Steam compatibility mappings", ["Id", "Game", "State", "Tool", "Scope"], rows),
+                "Steam compatibility mappings",
+                ["Id", "Game", "State", "Tool", "Options", "Scope"], rows),
             view);
     }
 
     private ProductCommandResult Use(ProtonUseInput input)
     {
-        var appId = ResolveApp(input.App);
-        var mapping = input.Yes
+        var apps = ResolveApps(input.App);
+        var items = apps.Select(appId => input.Yes
             ? _mapping.Apply(appId, input.Tool, global: false)
-            : _mapping.Preview(appId, input.Tool, global: false);
-        return MappingResult(mapping, preview: !input.Yes);
+            : _mapping.Preview(appId, input.Tool, global: false)).ToArray();
+        return MappingBatchResult(items, preview: !input.Yes);
     }
 
     private ProductCommandResult Default(ProtonDefaultInput input)
@@ -296,11 +301,69 @@ internal sealed class ProtonOperations(
 
     private ProductCommandResult Reset(ProtonResetInput input)
     {
-        var appId = ResolveApp(input.App);
-        var mapping = input.Yes
+        var apps = ResolveApps(input.App);
+        var items = apps.Select(appId => input.Yes
             ? _mapping.Apply(appId, null, global: false)
-            : _mapping.Preview(appId, null, global: false);
-        return MappingResult(mapping, preview: !input.Yes);
+            : _mapping.Preview(appId, null, global: false)).ToArray();
+        return MappingBatchResult(items, preview: !input.Yes);
+    }
+
+    private ProductCommandResult Options(ProtonOptionsInput input)
+    {
+        if (input.Yes && input.Options is null && !input.Clear)
+            throw new InvalidOperationException("Pass --options or --clear with --yes.");
+        if (input.Options is not null && input.Clear)
+            throw new InvalidOperationException("Pass either --options or --clear, not both.");
+        var apps = ResolveApps(input.App);
+        var write = input.Yes;
+        var items = apps.Select(appId => write
+            ? _launchOptions.Apply(appId, input.Clear ? null : input.Options)
+            : input.Options is null && !input.Clear
+                ? _launchOptions.Read(appId)
+                : _launchOptions.Preview(appId, input.Clear ? null : input.Options)).ToArray();
+        var fields = items.Select(item => new ResultField(
+            item.AppId.ToString(CultureInfo.InvariantCulture),
+            item.Preview
+                ? item.Before ?? "—"
+                : item.After ?? "—")).ToList();
+        fields.Add(new ResultField("Written", write ? "yes" : "no"));
+        var rows = items.Select(item => new[]
+        {
+            ProductPresentation.Cell(item.AppId.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
+            ProductPresentation.Cell(item.Before ?? "—", Emphasis.Muted),
+            ProductPresentation.Cell(item.After ?? "—"),
+            ProductPresentation.Cell(item.Changed ? "changed" : "unchanged", Emphasis.Muted),
+        }).ToArray();
+        return new RichProductResult(
+            true,
+            fields,
+            ProductPresentation.Table(
+                "Steam launch options", ["Id", "Before", "After", "State"], rows),
+            new ProtonLaunchOptionsBatchView(!write, items));
+    }
+
+    private ProductCommandResult MappingBatchResult(
+        IReadOnlyList<ProtonMappingResult> items,
+        bool preview)
+    {
+        var fields = items.Select(item => new ResultField(
+            item.AppId.ToString(CultureInfo.InvariantCulture),
+            $"{item.Tool ?? "Steam default"}  {(item.Changed ? "changed" : "unchanged")}"))
+            .ToList();
+        fields.Add(new ResultField("Preview", preview ? "yes" : "no"));
+        var rows = items.Select(item => new[]
+        {
+            ProductPresentation.Cell(item.AppId.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
+            ProductPresentation.Cell(item.Tool ?? "Steam default"),
+            ProductPresentation.Cell(item.PreviousTool ?? "—", Emphasis.Muted),
+            ProductPresentation.Cell(item.Changed ? "changed" : "unchanged", Emphasis.Muted),
+        }).ToArray();
+        return new RichProductResult(
+            true,
+            fields,
+            ProductPresentation.Table(
+                "Proton mappings", ["Id", "Tool", "Previous", "State"], rows),
+            new ProtonMappingBatchView(preview, items));
     }
 
     private ProductCommandResult MappingResult(ProtonMappingResult result, bool preview)
@@ -358,6 +421,18 @@ internal sealed class ProtonOperations(
             candidate.Name.Equals(value, StringComparison.OrdinalIgnoreCase));
         return app?.AppId
             ?? throw new InvalidOperationException($"No installed Steam game matches '{value}'.");
+    }
+
+    private uint[] ResolveApps(string selector)
+    {
+        var values = selector
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (values.Length == 0)
+            throw new InvalidOperationException("Pass at least one Steam app id or game name.");
+        return values
+            .Select(ResolveApp)
+            .Distinct()
+            .ToArray();
     }
 
     private static List<ResultField> EntryFields(

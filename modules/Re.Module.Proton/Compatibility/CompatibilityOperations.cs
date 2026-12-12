@@ -7,7 +7,7 @@ using Re.Module.Sdk;
 using Re.Product;
 using Re.Vocab.Core;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>The compatibility surface exposed to the CLI and to the recipe module.</summary>
 public interface ICompatibilityOperations : IProductOperations;

@@ -1,13 +1,13 @@
 using System.Text.Json;
 using Re.Module.Sdk;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Reads the embedded DXVK/VKD3D catalog or a local override. The override exists for
 /// tests and mirrors; production offers are always the pinned release data in the module.</summary>
 internal static class ComponentCatalogLoader
 {
-    private const string ResourceName = "Re.Module.Library.component-catalog.json";
+    private const string ResourceName = "Re.Module.Proton.Compatibility.component-catalog.json";
 
     internal static ComponentCatalog Load(ModuleOptions options)
     {

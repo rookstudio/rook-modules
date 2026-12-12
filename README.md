@@ -14,7 +14,7 @@ library, netplay and optional Discord Rich Presence:
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
-- `proton` — Linux Proton compatibility-tool discovery, managed installs and safe Steam mappings.
+- `proton` — Linux Proton/Wine compatibility-tool discovery, managed runners and components, prefix tools, launch options and safe Steam mappings.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
   daemon-owned sessions, custom relays, a signed community relay directory from a local file
   or a registry URL with signed revocations, a `RLPARTY1`
@@ -41,7 +41,7 @@ library, netplay and optional Discord Rich Presence:
 - `library.local` — local launch recipes for native games, Wine/Proton prefixes, emulator
   frontends and wrapper commands. It is bundled with the base launcher and contributes its entries
   to the platform registry.
-- `library.compat` — optional managed Wine/Proton runners, DXVK/VKD3D components and prefix tools.
+- `proton` — optional Linux compatibility manager: Proton/Wine runners, DXVK/VKD3D components, Wine prefixes and Steam compatibility mappings.
 - `library.import` — optional read-only import from Lutris, Steam shortcuts/apps, Heroic, GOG,
   Bottles, RetroArch and a Rook export.
 - `library.install` — optional typed, checksum-verified installer recipes.
@@ -91,7 +91,7 @@ registry entry is retired so a user-installed copy cannot shadow the bundled one
 providers are installed from the `library` child registry:
 
 ```bash
-rl module registry install library.compat
+rl module registry install proton
 rl module registry install library.import
 rl module registry install library.install
 rl module registry install library.metadata
@@ -377,18 +377,27 @@ rl proton update --all --check
 rl proton update --all --yes
 rl proton remove ge-proton-11-16 --yes
 rl proton games
-rl proton use 294100 GE-Proton11-16 --yes
+rl proton use 294100,413150 GE-Proton11-16 --yes
 rl proton default GE-Proton11-16 --yes
 rl proton reset 294100 --yes
+rl proton options 294100
+rl proton options 294100 --options "-force-vulkan" --yes
+rl proton options 294100 --clear --yes
 ```
 
 The pinned catalog is deliberately narrow and checksum-verified; another build can be installed
 with `--url` plus a required `--sha512`. Installs go under Steam's `compatibilitytools.d`, and only
 archives this module recorded are removable. `use`, `default` and `reset` edit Steam's
 `config/config.vdf` `CompatToolMapping`; Steam must be closed, the writer keeps a
-`config.vdf.rook-backup` and verifies the mapping after an atomic replace. A running Steam client
-is refused because it rewrites that file on exit. DXVK/VKD3D components remain the job of
-`library.compat`; this module owns Proton selection and lifecycle.
+`config.vdf.rook-backup` and verifies the mapping after an atomic replace. `proton use` and
+`proton reset` accept comma-separated app ids or names. `proton options` reads or edits a game's
+`localconfig.vdf` `LaunchOptions`, with the same Steam-closed and backup rules. A running Steam
+client is refused because it rewrites those files on exit.
+
+The same module exposes the generic compatibility commands: managed Wine/Proton runners
+(`rl library runner ...`), DXVK/VKD3D components (`rl library component ...`) and Wine prefix tools
+(`rl library prefix ...`). This is one compatible surface rather than a separate
+retired `library.compat` package.
 
 The compatibility-tool line reads both the app's `CompatToolMapping` entry and Steam's global
 `"0"` default. A per-app entry wins; when only the global default exists, `status` says so and
@@ -498,8 +507,8 @@ embedded catalog for tests or mirrors. VKD3D-Proton's `.tar.zst` archive needs a
 zstd support. Applying is explicit; launch never downloads or mutates a prefix.
 
 The runner, prefix and component commands below are provided by the optional
-`library.compat` module; `library.local` still launches with an explicit system runner when compat
-is not installed.
+`proton` module; `library.local` still launches with an explicit system runner when it is not
+installed.
 
 Prefix configuration tools use the same runner and prefix as the profile. `winetricks` waits for
 the process and reports its exit code; only Wine profiles are supported, because winetricks expects

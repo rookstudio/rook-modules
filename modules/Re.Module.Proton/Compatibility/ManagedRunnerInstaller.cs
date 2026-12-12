@@ -2,7 +2,7 @@ using Re.GameKit;
 using System.Diagnostics;
 using Re.Module.Sdk;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Where managed runners and their downloaded archives live. Both are user data, not
 /// module package content, so removing the module does not delete an installed runner.</summary>

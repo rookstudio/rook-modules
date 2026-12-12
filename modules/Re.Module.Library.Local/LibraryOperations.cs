@@ -868,7 +868,7 @@ internal sealed partial class LibraryOperations(
         {
             return (null, ProductCommandResult.Refusal(
                 ManagedRunnerErrors.NotFound,
-                "The optional library.compat module is not installed; "
+                "The optional proton module is not installed; "
                 + "install it or name a system runner with --runner."));
         }
 

@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using Re.Module.Sdk;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>Where managed DXVK/VKD3D archives and extracted files live.</summary>
 internal static class ManagedComponentPaths

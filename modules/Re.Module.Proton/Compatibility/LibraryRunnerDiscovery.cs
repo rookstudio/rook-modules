@@ -1,7 +1,7 @@
 using Re.Module.Sdk;
 using Re.Steam;
 
-namespace Re.Module.Library.Compat;
+namespace Re.Module.Proton.Compatibility;
 
 /// <summary>One runner or wrapper found on this machine. Discovery only stats files; it never
 /// starts a runner or downloads one.</summary>

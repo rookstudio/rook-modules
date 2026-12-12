@@ -67,9 +67,10 @@ public sealed record ProtonGameView(
     string InstallState,
     string? CompatTool,
     bool Global,
-    bool? ToolInstalled);
+    bool? ToolInstalled,
+    string? LaunchOptions = null);
 
-/// <summary>The Steam library with its compatibility mappings.</summary>
+/// <summary>The Steam library with its compatibility mappings and launch options.</summary>
 public sealed record ProtonGamesView(
     bool SteamFound,
     string? SteamRoot,
@@ -86,6 +87,28 @@ public sealed record ProtonMappingResult(
     string? BackupPath,
     bool Preview,
     string Detail);
+
+/// <summary>A batch mapping operation over one or more Steam apps.</summary>
+public sealed record ProtonMappingBatchView(
+    bool Preview,
+    IReadOnlyList<ProtonMappingResult> Items);
+
+/// <summary>The result of planning or applying one Steam app's launch-option string.</summary>
+public sealed record ProtonLaunchOptionsResult(
+    uint AppId,
+    string UserId,
+    string? Before,
+    string? After,
+    bool Changed,
+    string ConfigPath,
+    string? BackupPath,
+    bool Preview,
+    string Detail);
+
+/// <summary>A batch launch-options operation over one or more Steam apps.</summary>
+public sealed record ProtonLaunchOptionsBatchView(
+    bool Preview,
+    IReadOnlyList<ProtonLaunchOptionsResult> Items);
 
 /// <summary>The result of installing, updating or removing a managed Proton build.</summary>
 public sealed record ProtonActionResult(

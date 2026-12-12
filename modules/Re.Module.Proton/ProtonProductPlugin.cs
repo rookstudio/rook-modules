@@ -1,4 +1,5 @@
 using Re.Abi;
+using Re.Module.Proton.Compatibility;
 using Re.Module.Sdk;
 using Re.Product;
 using Re.Steam;
@@ -33,6 +34,7 @@ public sealed class ProtonModule : ILauncherModule
     public IReadOnlyList<ModuleCommandGroup> Groups =>
     [
         new("proton", "Manage Proton compatibility tools", 31),
+        new("library", "Manage Wine/Proton runners and prefix components", 35),
     ];
 
     /// <inheritdoc />
@@ -47,9 +49,20 @@ public sealed class ProtonModule : ILauncherModule
         var discovery = new ProtonDiscovery(steam, toolsRoot, state.Read(), catalog);
         var installer = new ProtonInstaller(options, toolsRoot);
         var mapping = new ProtonMappingService(steam, discovery);
+        var launchOptions = new ProtonLaunchOptionsService(steam);
         var operations = new ProtonOperations(
-            steam, discovery, catalog, installer, state, mapping);
+            steam, discovery, catalog, installer, state, mapping, launchOptions);
         builder.AddPlugin(ProtonProductPlugin.Id, new ProtonProductPlugin(operations));
         builder.AddDoctorProbe(new ProtonDoctorProbe(steam, discovery, catalog, state));
+
+        // Compatibility is one product surface: managed Wine/Proton runners, DXVK/VKD3D and
+        // prefix tools register from the same module that owns Steam's Proton mappings. The
+        // recipe authority is supplied by the bundled library.local module; a standalone test
+        // composition without it still gets the Proton surface.
+        if (builder.Services.Find<IStore>() is not null
+            && builder.Services.Find<ILibraryRecipeAuthority>() is not null)
+        {
+            new CompatLibraryModule().Register(builder);
+        }
     }
 }

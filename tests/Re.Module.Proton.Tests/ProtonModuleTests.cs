@@ -9,6 +9,7 @@ using Re.Abi;
 using Re.Module.Sdk;
 using Re.Module.Testing;
 using Re.Product;
+using Re.Testing;
 
 namespace Re.Module.Proton.Tests;
 
@@ -52,7 +53,26 @@ public sealed class ProtonModuleTests : IDisposable
                 "re.product/proton.use",
                 "re.product/proton.default",
                 "re.product/proton.reset",
+                "re.product/proton.options",
             ]);
+    }
+
+    [Fact]
+    public void RegistersCompatibilityCommandsWhenTheLibraryIsPresent()
+    {
+        var services = new ModuleServices();
+        services.Provide(Options(Path.Combine(_root, "missing-steam")));
+        services.Provide<IStore>(new InMemoryStore());
+        services.Provide<ILibraryRecipeAuthority>(new StubRecipeAuthority());
+
+        var report = ModuleConformance.Inspect(new ProtonModule(), services, ModuleKind.Extension);
+
+        report.IsValid.Should().BeTrue(
+            string.Join("; ", report.Issues.Select(issue => issue.Message)));
+        report.Commands.Select(type => type.GetCustomAttributes(
+                typeof(CommandAttribute), false).Cast<CommandAttribute>().Single().Id)
+            .Should().Contain("re.product/library.component.list")
+            .And.Contain("re.product/proton.options");
     }
 
     [Fact]
@@ -154,8 +174,9 @@ public sealed class ProtonModuleTests : IDisposable
             "--json", "proton", "use", "105600", "GE-Test", "--yes");
         use.Succeeded.Should().BeTrue(use.StandardOutput + use.StandardError);
         var usePayload = Payload(use.StandardOutput);
-        usePayload.GetProperty("changed").GetBoolean().Should().BeTrue();
-        usePayload.GetProperty("backupPath").GetString().Should().NotBeNull();
+        var useItem = usePayload.GetProperty("items").EnumerateArray().Single();
+        useItem.GetProperty("changed").GetBoolean().Should().BeTrue();
+        useItem.GetProperty("backupPath").GetString().Should().NotBeNull();
         File.ReadAllText(Path.Combine(steam, "config", "config.vdf"))
             .Should().Contain("\"name\" \"GE-Test\"");
 
@@ -169,13 +190,71 @@ public sealed class ProtonModuleTests : IDisposable
         var reset = await host.RunAsync(
             "--json", "proton", "reset", "105600", "--yes");
         reset.Succeeded.Should().BeTrue(reset.StandardOutput + reset.StandardError);
-        Payload(reset.StandardOutput).GetProperty("changed").GetBoolean().Should().BeTrue();
+        Payload(reset.StandardOutput).GetProperty("items").EnumerateArray().Single()
+            .GetProperty("changed").GetBoolean().Should().BeTrue();
         File.ReadAllText(Path.Combine(steam, "config", "config.vdf"))
             .Should().NotContain("\"105600\"");
 
         var remove = await host.RunAsync("--json", "proton", "remove", "ge-test", "--yes");
         remove.Succeeded.Should().BeTrue(remove.StandardOutput + remove.StandardError);
         Directory.Exists(tool).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task BatchMappingWritesEveryApp()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteInstalled(steam, 413150, "Stardew Valley", "Stardew Valley");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Test"), "GE-Test");
+        await using var host = await StartAsync(steam, tools);
+
+        var use = await host.RunAsync(
+            "--json", "proton", "use", "105600,413150", "GE-Test", "--yes");
+
+        use.Succeeded.Should().BeTrue(use.StandardOutput + use.StandardError);
+        var items = Payload(use.StandardOutput).GetProperty("items").EnumerateArray().ToArray();
+        items.Should().HaveCount(2);
+        items.Should().OnlyContain(item => item.GetProperty("changed").GetBoolean());
+        var config = File.ReadAllText(Path.Combine(steam, "config", "config.vdf"));
+        config.Should().Contain("\"105600\"").And.Contain("\"413150\"");
+    }
+
+    [Fact]
+    public async Task LaunchOptionsReadWriteAndClear()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteLocalConfig(steam, "12345", 105600, "-old-option");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        await using var host = await StartAsync(steam, tools);
+
+        var read = await host.RunAsync("--json", "proton", "options", "105600");
+        read.Succeeded.Should().BeTrue(read.StandardOutput + read.StandardError);
+        var readItem = Payload(read.StandardOutput).GetProperty("items")
+            .EnumerateArray().Single();
+        readItem.GetProperty("before").GetString().Should().Be("-old-option");
+        readItem.GetProperty("changed").GetBoolean().Should().BeFalse();
+
+        var write = await host.RunAsync(
+            "--json", "proton", "options", "105600", "--options", "-force-vulkan", "--yes");
+        write.Succeeded.Should().BeTrue(write.StandardOutput + write.StandardError);
+        var writeItem = Payload(write.StandardOutput).GetProperty("items")
+            .EnumerateArray().Single();
+        writeItem.GetProperty("after").GetString().Should().Be("-force-vulkan");
+        writeItem.GetProperty("backupPath").GetString().Should().NotBeNull();
+        File.ReadAllText(Path.Combine(
+                steam, "userdata", "12345", "config", "localconfig.vdf"))
+            .Should().Contain("-force-vulkan");
+
+        var clear = await host.RunAsync(
+            "--json", "proton", "options", "105600", "--clear", "--yes");
+        clear.Succeeded.Should().BeTrue(clear.StandardOutput + clear.StandardError);
+        File.ReadAllText(Path.Combine(
+                steam, "userdata", "12345", "config", "localconfig.vdf"))
+            .Should().NotContain("-force-vulkan");
     }
 
     [Fact]
@@ -336,6 +415,24 @@ public sealed class ProtonModuleTests : IDisposable
             "\"compatibilitytools\" { \"compatibilitytools\" { } }\n");
     }
 
+    private static void WriteLocalConfig(
+        string root,
+        string userId,
+        uint appId,
+        string options)
+    {
+        var config = Path.Combine(root, "userdata", userId, "config");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(
+            Path.Combine(config, "localconfig.vdf"),
+            $$"""
+            "UserLocalConfigStore"
+            {
+                "Software" { "Valve" { "Steam" { "apps" { "{{appId}}" { "LaunchOptions" "{{options}}" } } } } }
+            }
+            """);
+    }
+
     private static void WriteConfig(string root)
     {
         var config = Path.Combine(root, "config");
@@ -371,4 +468,38 @@ public sealed class ProtonModuleTests : IDisposable
             DataStream = new MemoryStream(bytes),
         });
     }
+    private sealed class StubRecipeAuthority : ILibraryRecipeAuthority
+    {
+        public Task<IReadOnlyList<LocalGame>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<LocalGame>>([]);
+
+        public Task<LocalGame?> GetAsync(string id, CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
+
+        public Task<LibraryAddResult> AddAsync(
+            LocalGame game,
+            CancellationToken ct = default) =>
+            Task.FromResult(LibraryAddResult.Refused(
+                LocalGameErrors.Invalid, "The conformance host does not store recipes."));
+
+        public Task<LocalGame?> UpdateMetadataAsync(
+            string id,
+            LibraryMetadataPatch patch,
+            CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
+
+        public Task<LocalGame?> UpdateArtworkAsync(
+            string id,
+            LibraryArtworkPatch artwork,
+            CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
+
+        public Task<LocalGame?> UpdateProfileOverridesAsync(
+            string id,
+            string profileId,
+            Func<IReadOnlyDictionary<string, string>, IReadOnlyDictionary<string, string>> update,
+            CancellationToken ct = default) =>
+            Task.FromResult<LocalGame?>(null);
+    }
+
 }
