@@ -223,15 +223,55 @@ internal sealed class ProtonOperations(
                 item.Id.Equals(input.Id, StringComparison.OrdinalIgnoreCase));
             if (tool is null)
                 throw new InvalidOperationException($"No managed Proton build has id '{input.Id}'.");
+            var mappingName = ProtonDiscovery.MappingName(tool.Folder);
+            var mappedApps = MappedApps(mappingName);
+            var globalMapped = GlobalMapping(mappingName);
             if (!input.Yes)
             {
                 var preview = new ProtonActionResult(
                     true, "remove", tool.Id, tool.Path, false,
                     "Preview only. Re-run with --yes to delete the managed directory.");
                 var fields = EntryFields(tool, preview);
+                if (mappedApps.Length > 0 || globalMapped)
+                {
+                    fields.Add(new ResultField(
+                        "Steam mappings",
+                        $"{mappedApps.Length} app(s){(globalMapped ? " and the global default" : string.Empty)}"
+                        + " still point at this tool."));
+                    fields.Add(new ResultField(
+                        "Consent",
+                        "Pass --clear-mapping with --yes to clear those mappings first."));
+                }
                 fields.Add(new ResultField("Consent", "Re-run with --yes to delete the tool."));
                 return new RichProductResult(
                     true, fields, ProductPresentation.Panel("Proton remove preview", fields), preview);
+            }
+
+            if ((mappedApps.Length > 0 || globalMapped) && !input.ClearMapping)
+            {
+                throw new InvalidOperationException(
+                    $"Steam still maps this tool for {mappedApps.Length} app(s)"
+                    + (globalMapped ? " and the global default" : string.Empty)
+                    + "; pass --clear-mapping to clear those mappings before removal.");
+            }
+            var cleared = 0;
+            if (input.ClearMapping)
+            {
+                if (steam is { ClientState.Running: true })
+                {
+                    throw new InvalidOperationException(
+                        "Steam is running. Close Steam before clearing compatibility mappings.");
+                }
+                foreach (var appId in mappedApps)
+                {
+                    _mapping.Apply(appId, null, global: false);
+                    cleared++;
+                }
+                if (globalMapped)
+                {
+                    _mapping.Apply(0, null, global: true);
+                    cleared++;
+                }
             }
 
             installer.Remove(tool, discovery.ToolsRoot);
@@ -242,6 +282,8 @@ internal sealed class ProtonOperations(
             var result = new ProtonActionResult(
                 true, "remove", tool.Id, tool.Path, true, "Removed the managed Proton build.");
             var resultFields = EntryFields(tool, result);
+            if (cleared > 0)
+                resultFields.Add(new ResultField("Mappings cleared", cleared.ToString(CultureInfo.InvariantCulture)));
             return new RichProductResult(
                 true, resultFields,
                 ProductPresentation.Panel("Proton removed", resultFields), result);
@@ -424,6 +466,32 @@ internal sealed class ProtonOperations(
         return catalog.Find(id)
             ?? throw new InvalidOperationException(
                 $"No pinned Proton catalog entry has id '{id}'. Pass --url and --sha512.");
+    }
+
+    private uint[] MappedApps(string mappingName)
+    {
+        if (steam is null)
+            return [];
+        return steam.Apps
+            .Where(app =>
+            {
+                var configuration = SteamLaunchConfigurationProbe.Inspect(
+                    steam.Root, app.AppId, steam.Libraries);
+                return !configuration.CompatToolIsGlobal
+                    && string.Equals(configuration.CompatTool, mappingName, StringComparison.Ordinal);
+            })
+            .Select(app => app.AppId)
+            .ToArray();
+    }
+
+    private bool GlobalMapping(string mappingName)
+    {
+        if (steam is null)
+            return false;
+        return string.Equals(
+            SteamLaunchConfigurationProbe.Inspect(steam.Root, 0, steam.Libraries).CompatTool,
+            mappingName,
+            StringComparison.Ordinal);
     }
 
     private uint ResolveApp(string selector)

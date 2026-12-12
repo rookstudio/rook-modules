@@ -258,6 +258,54 @@ public sealed class ProtonModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task RemoveRequiresConsentForLiveMappings()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Test"), "GE-Test");
+        var state = Path.Combine(_root, "state");
+        await using var host = await StartAsync(steam, tools, state);
+
+        var use = await host.RunAsync(
+            "--json", "proton", "use", "105600", "GE-Test", "--yes");
+        use.Succeeded.Should().BeTrue(use.StandardOutput + use.StandardError);
+        var fakeRecord = Path.Combine(state, "managed.json");
+        Directory.CreateDirectory(state);
+        File.WriteAllText(
+            fakeRecord,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                tools = new[]
+                {
+                    new
+                    {
+                        id = "ge-test",
+                        folder = "GE-Test",
+                        version = "GE-Test",
+                        url = "file:///unused",
+                        sha512 = "",
+                        bytes = 0,
+                        installedAt = "2026-01-01T00:00:00+00:00",
+                        path = Path.Combine(tools, "GE-Test"),
+                    },
+                },
+            }));
+
+        var refused = await host.RunAsync("--json", "proton", "remove", "ge-test", "--yes");
+        refused.Succeeded.Should().BeFalse();
+        refused.StandardOutput.Should().Contain("--clear-mapping");
+
+        var removed = await host.RunAsync(
+            "--json", "proton", "remove", "ge-test", "--clear-mapping", "--yes");
+        removed.Succeeded.Should().BeTrue(removed.StandardOutput + removed.StandardError);
+        File.ReadAllText(Path.Combine(steam, "config", "config.vdf"))
+            .Should().NotContain("GE-Test");
+    }
+
+    [Fact]
     public async Task CatalogAndDoctorExposeLocalEvidence()
     {
         var steam = Path.Combine(_root, "steam");

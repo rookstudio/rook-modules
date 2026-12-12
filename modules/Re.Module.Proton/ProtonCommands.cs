@@ -103,14 +103,18 @@ public sealed record ProtonUpdateInput(
     Execution = CommandExecution.Standard,
     Description =
         "Deletes only a build this module installed and recorded. A user-installed compatibility "
-        + "tool is never removed. Requires --yes.",
-    Examples = new[] { "rl proton remove ge-proton-11-16 --yes" })]
+        + "tool is never removed. If Steam still maps it, --clear-mapping removes those entries "
+        + "first; Steam must be closed. Requires --yes.",
+    Examples = new[] { "rl proton remove ge-proton-11-16 --yes",
+        "rl proton remove ge-proton-11-16 --clear-mapping --yes" })]
 public sealed class ProtonRemoveCommand(IProtonOperations service)
     : ProductCommand<IProtonOperations, ProtonRemoveInput>(service, "proton.remove");
 
 /// <summary>Input for removing a managed build.</summary>
 public sealed record ProtonRemoveInput(
     [property: Argument("id", help: "Managed catalog id.")] string Id,
+    [property: Flag("--clear-mapping", help: "Clear Steam mappings that point at this tool.")]
+    bool ClearMapping = false,
     [property: Flag("--yes", help: "Confirm deleting the tool directory.",
         Effect = ParamEffect.Delete)]
     bool Yes = false);
