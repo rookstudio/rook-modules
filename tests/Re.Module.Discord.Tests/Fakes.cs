@@ -37,6 +37,16 @@ internal sealed class FakePlayStats : IPlayStats
         Task.FromResult<IReadOnlyList<PlaySession>>(
             Current is null ? [] : [Current]);
 
+    public Task<PlaySession?> RunningForAsync(
+        string gameId, string? instanceId = null, CancellationToken ct = default) =>
+        Task.FromResult(Current is not null
+            && string.Equals(Current.State, PlaySessionStates.Running, StringComparison.Ordinal)
+            && string.Equals(Current.GameId, gameId, StringComparison.Ordinal)
+            && (string.IsNullOrWhiteSpace(instanceId)
+                || string.Equals(Current.InstanceId, instanceId, StringComparison.Ordinal))
+                ? Current
+                : null);
+
     public Task<PlaySession?> GetSessionAsync(
         string sessionId, CancellationToken ct = default) =>
         Task.FromResult(Current?.SessionId == sessionId ? Current : null);
