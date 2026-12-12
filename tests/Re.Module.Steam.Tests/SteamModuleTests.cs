@@ -309,6 +309,53 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task WorkshopDownloadWithConsentWaitsForSettledContent()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 294100, "RimWorld", "RimWorld");
+        var workshop = Path.Combine(steamRoot, "steamapps", "workshop");
+        var content = Path.Combine(workshop, "content", "294100");
+        Directory.CreateDirectory(content);
+        File.WriteAllText(
+            Path.Combine(workshop, "appworkshop_294100.acf"),
+            """
+            "AppWorkshop"
+            {
+                "appid" "294100"
+                "WorkshopItemsInstalled"
+                {
+                    "123" { "size" "5" "timeupdated" "1700000000" "manifest" "1" }
+                }
+            }
+            """);
+        var environment = SteamEnvironment.Discover(
+            [294100], new SteamDiscoveryOptions(Root: steamRoot));
+        environment.Should().NotBeNull();
+        var runner = new WritingWorkshopRunner(environment!, 294100, 123, "hello");
+        var catalog = new SteamCatalog(
+            environment!,
+            new SteamClient(environment!, runner),
+            new SteamDiscoveryReport(steamRoot, [steamRoot], [steamRoot], "test"));
+        var operations = new SteamOperations(catalog);
+
+        var result = await operations.ExecuteAsync(
+            "steam.workshop.download",
+            new SteamWorkshopDownloadInput(
+                "294100", "123", AllowLaunch: true, Force: false, Verify: true,
+                TimeoutSeconds: 5),
+            new NoContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(string.Join("; ", result.Fields));
+        runner.Calls.Should().Be(1);
+        var view = result.Payload.Should().BeOfType<SteamWorkshopDownloadView>().Subject;
+        view.Requested.Should().BeTrue();
+        var item = view.Items.Should().ContainSingle().Subject;
+        item.Settled.Should().BeTrue();
+        item.Integrity.Should().Be(SteamWorkshopIntegrityState.Complete);
+    }
+
+    [Fact]
     public async Task StatusAndListReportSteamTransferProgress()
     {
         var steamRoot = Path.Combine(_root, "steam");
@@ -744,6 +791,19 @@ public sealed class SteamModuleTests : IDisposable
             Directory.CreateDirectory(Path.Combine(
                 root, "steamapps", "common", "Proton - Experimental"));
         }
+    }
+
+    private sealed class NoContext : IExecutionContext
+    {
+        public PluginId Caller => new("re.module.steam.tests");
+
+        public Microsoft.Extensions.Logging.ILogger Log => null!;
+
+        public IJobs Jobs => null!;
+
+        public IPrompt Prompt => null!;
+
+        public IServiceProvider Services => null!;
     }
 
     private sealed class WritingWorkshopRunner(
