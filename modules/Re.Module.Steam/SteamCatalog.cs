@@ -87,6 +87,114 @@ internal sealed class SteamCatalog(
             null,
             "Steam is not installed.");
 
+    /// <summary>Asks the Steam client to download Workshop items and waits for each requested item
+    /// to settle. An item already present on disk is not requested again unless <paramref
+    /// name="force"/> is set. The caller must require explicit consent: the client command is not
+    /// documented, creates no subscription and does not auto-update the result.</summary>
+    public async Task<SteamWorkshopDownloadView> DownloadWorkshopAsync(
+        uint appId,
+        IReadOnlyList<ulong> itemIds,
+        bool force,
+        bool verify,
+        TimeSpan timeout,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        if (itemIds.Count == 0)
+            throw new InvalidOperationException("No Workshop item id was provided.");
+        if (timeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+        if (environment is null || client is null || !client.Available)
+        {
+            throw new InvalidOperationException(
+                "Steam was not found. Install Steam, then run: rl steam list");
+        }
+
+        var wanted = itemIds.Distinct().ToArray();
+        var present = force
+            ? new HashSet<ulong>()
+            : wanted.Where(id => Sample(appId, id) is not null).ToHashSet();
+        var request = wanted.Where(id => !present.Contains(id)).ToArray();
+        if (request.Length > 0)
+        {
+            var steam = await client.DownloadWorkshopAsync(appId, request, ct)
+                .ConfigureAwait(false);
+            if (!steam.Started)
+            {
+                throw new InvalidOperationException(
+                    "Steam did not accept the Workshop download request: "
+                    + (string.IsNullOrWhiteSpace(steam.Error) ? steam.Output : steam.Error));
+            }
+
+            foreach (var id in request)
+            {
+                await SteamWorkshopSettle.WaitForStableAsync(
+                        () => Sample(appId, id),
+                        timeout,
+                        $"Steam did not finish downloading Workshop item {id} in time. "
+                        + "Check the Steam Downloads page, then run the command again.",
+                        ct: ct)
+                    .ConfigureAwait(false);
+            }
+        }
+
+        var state = WorkshopState(appId);
+        var items = new List<SteamWorkshopDownloadItemView>(wanted.Length);
+        foreach (var id in wanted)
+        {
+            var downloaded = !present.Contains(id);
+            var measured = verify || downloaded
+                ? environment.WorkshopIntegrity(appId, id, ct)
+                : null;
+            items.Add(new SteamWorkshopDownloadItemView(
+                id,
+                measured?.Path ?? environment.WorkshopItem(appId, id),
+                Settled: !downloaded || measured?.Path is not null,
+                AlreadyPresent: !downloaded,
+                RecordedBytes: measured?.ExpectedBytes ?? state.Find(id)?.Size,
+                ActualBytes: measured?.ActualBytes,
+                Integrity: measured?.State,
+                Detail: measured?.Detail));
+        }
+
+        return new SteamWorkshopDownloadView(
+            appId,
+            Requested: request.Length > 0,
+            Verified: verify,
+            items);
+    }
+
+    private (int Files, long Bytes, long Ticks)? Sample(uint appId, ulong itemId)
+    {
+        var path = environment?.WorkshopItem(appId, itemId);
+        if (path is null)
+            return null;
+        try
+        {
+            var files = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).ToArray();
+            if (files.Length == 0 || files.Any(IsTransient))
+                return null;
+            var bytes = 0L;
+            var ticks = 0L;
+            foreach (var file in files)
+            {
+                var info = new FileInfo(file);
+                bytes += info.Length;
+                ticks = Math.Max(ticks, info.LastWriteTimeUtc.Ticks);
+            }
+            return (files.Length, bytes, ticks);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsTransient(string file) =>
+        Path.GetExtension(file).ToLowerInvariant() is
+            ".tmp" or ".part" or ".partial" or ".crdownload";
+
     public IReadOnlyList<SteamApp> Apps => _apps;
 
     /// <summary>The installed apps a home-screen card should show: content Steam has on disk,

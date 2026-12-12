@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using FluentAssertions;
@@ -5,6 +6,7 @@ using Re.Abi;
 using Re.Module.Sdk;
 using Re.Module.Testing;
 using Re.Product;
+using Re.Steam;
 
 namespace Re.Module.Steam.Tests;
 
@@ -26,7 +28,7 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
-    public void ConformancePassesAndDeclaresTheSixUseCases()
+    public void ConformancePassesAndDeclaresTheSevenUseCases()
     {
         var services = new ModuleServices();
         services.Provide(Options(Path.Combine(_root, "absent-steam-root")));
@@ -44,6 +46,7 @@ public sealed class SteamModuleTests : IDisposable
                 "re.product/steam.list",
                 "re.product/steam.status",
                 "re.product/steam.workshop",
+                "re.product/steam.workshop.download",
                 "re.product/steam.install",
                 "re.product/steam.play",
                 "re.product/steam.doctor",
@@ -238,6 +241,71 @@ public sealed class SteamModuleTests : IDisposable
 
         var text = await host.RunAsync("steam", "workshop", "105600", "--verify");
         text.StandardOutput.Should().Contain("complete").And.Contain("missing");
+    }
+
+    [Fact]
+    public async Task WorkshopDownloadRequestsSteamAndVerifiesSettledContent()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 294100, "RimWorld", "RimWorld");
+        var workshop = Path.Combine(steamRoot, "steamapps", "workshop");
+        Directory.CreateDirectory(Path.Combine(workshop, "content", "294100"));
+        File.WriteAllText(
+            Path.Combine(workshop, "appworkshop_294100.acf"),
+            """
+            "AppWorkshop"
+            {
+                "appid" "294100"
+                "WorkshopItemsInstalled"
+                {
+                    "123456" { "size" "5" "timeupdated" "1700000000" "manifest" "1" }
+                }
+            }
+            """);
+        var environment = SteamEnvironment.Discover(
+            [294100], new SteamDiscoveryOptions(Root: steamRoot));
+        environment.Should().NotBeNull();
+        var runner = new WritingWorkshopRunner(environment!, 294100, 123456, "hello");
+        var catalog = new SteamCatalog(
+            environment!,
+            new SteamClient(environment!, runner),
+            new SteamDiscoveryReport(steamRoot, [steamRoot], [steamRoot], "test"));
+
+        var view = await catalog.DownloadWorkshopAsync(
+            294100, [123456], force: false, verify: true,
+            TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        runner.Calls.Should().Be(1);
+        view.AppId.Should().Be(294100u);
+        view.Requested.Should().BeTrue();
+        view.Verified.Should().BeTrue();
+        var item = view.Items.Should().ContainSingle().Subject;
+        item.ItemId.Should().Be(123456ul);
+        item.Settled.Should().BeTrue();
+        item.AlreadyPresent.Should().BeFalse();
+        item.ActualBytes.Should().Be(5);
+        item.Integrity.Should().Be(SteamWorkshopIntegrityState.Complete);
+        item.Path.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task WorkshopDownloadIsAPreviewWithoutConsent()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 294100, "RimWorld", "RimWorld");
+        await using var host = await StartAsync(steamRoot);
+
+        var run = await host.RunAsync(
+            "--json", "steam", "workshop", "download", "294100", "123,456");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        var payload = Payload(run.StandardOutput);
+        payload.GetProperty("requested").GetBoolean().Should().BeFalse();
+        payload.GetProperty("items").GetArrayLength().Should().Be(2);
+        var text = await host.RunAsync(
+            "steam", "workshop", "download", "294100", "123,456");
+        text.StandardOutput.Should().Contain("preview")
+            .And.Contain("--allow-launch");
     }
 
     [Fact]
@@ -525,6 +593,45 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task DoctorFindsMissingWorkshopContentAndSharedDepotOwners()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(
+            steamRoot, 105600, "Terraria", "Terraria",
+            extraAcf: """
+                "SharedDepots"
+                {
+                    "228986" "228980"
+                }
+                """);
+        var workshop = Path.Combine(steamRoot, "steamapps", "workshop");
+        Directory.CreateDirectory(workshop);
+        File.WriteAllText(
+            Path.Combine(workshop, "appworkshop_105600.acf"),
+            """
+            "AppWorkshop"
+            {
+                "appid" "105600"
+                "WorkshopItemsInstalled"
+                {
+                    "7" { "size" "3" "timeupdated" "1700000000" "manifest" "1" }
+                }
+            }
+            """);
+        await using var host = await StartAsync(steamRoot);
+
+        var probe = host.DoctorProbes.Should().ContainSingle().Subject;
+        var findings = await probe.InspectAsync();
+
+        findings.Should().Contain(finding =>
+            finding.Code == "steam.workshop-content-missing"
+            && finding.Details!["items"] == "7");
+        findings.Should().Contain(finding =>
+            finding.Code == "steam.shared-depot-owner-missing"
+            && finding.Details!["owners"] == "228980");
+    }
+
+    [Fact]
     public async Task InstallOfAnArbitraryAppIdIsAPreview()
     {
         var steamRoot = Path.Combine(_root, "steam");
@@ -636,6 +743,30 @@ public sealed class SteamModuleTests : IDisposable
         {
             Directory.CreateDirectory(Path.Combine(
                 root, "steamapps", "common", "Proton - Experimental"));
+        }
+    }
+
+    private sealed class WritingWorkshopRunner(
+        SteamEnvironment environment,
+        uint appId,
+        ulong itemId,
+        string content) : ISteamCommandRunner
+    {
+        public int Calls { get; private set; }
+
+        public Task<SteamCommandResult> RunAsync(
+            SteamCommandSpec spec,
+            CancellationToken ct)
+        {
+            Calls++;
+            spec.Arguments.Should().Contain("+workshop_download_item");
+            var contentRoot = environment.WorkshopContent(appId)
+                ?? throw new InvalidOperationException("The Workshop content root is missing.");
+            var itemRoot = Path.Combine(
+                contentRoot, itemId.ToString(CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(itemRoot);
+            File.WriteAllText(Path.Combine(itemRoot, "About.xml"), content);
+            return Task.FromResult(new SteamCommandResult(true, null, string.Empty, string.Empty));
         }
     }
 }

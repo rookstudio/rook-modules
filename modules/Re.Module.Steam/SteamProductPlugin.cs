@@ -42,6 +42,8 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                 ("steam.list", SteamListInput value) => List(value),
                 ("steam.status", SteamStatusInput value) => Status(value),
                 ("steam.workshop", SteamWorkshopInput value) => Workshop(value, ct),
+                ("steam.workshop.download", SteamWorkshopDownloadInput value) =>
+                    await DownloadWorkshopAsync(value, ct).ConfigureAwait(false),
                 ("steam.install", SteamInstallInput value) => await InstallAsync(value, ct),
                 ("steam.play", SteamPlayInput value) => await PlayAsync(value, ct),
                 ("steam.doctor", SteamDoctorInput) => Doctor(),
@@ -186,6 +188,161 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                 })
                 .ToArray());
         return new RichProductResult(true, fields, view, payload);
+    }
+
+    private async Task<ProductCommandResult> DownloadWorkshopAsync(
+        SteamWorkshopDownloadInput input,
+        CancellationToken ct)
+    {
+        var resolution = catalog.Resolve(input.App);
+        if (!resolution.Resolved)
+            return ProductCommandResult.Refusal(resolution.ErrorCode!, resolution.Error!);
+
+        var ids = ParseWorkshopIds(input.Items);
+        if (ids.Count == 0)
+        {
+            return ProductCommandResult.Refusal(
+                "steam.workshop-item-required",
+                "Give at least one Workshop item id, for example: "
+                + "rl steam workshop download 294100 123456789 --allow-launch");
+        }
+        if (ids.Count > 64)
+        {
+            return ProductCommandResult.Refusal(
+                "steam.workshop-item-limit",
+                "A download request carries at most 64 Workshop item ids.");
+        }
+
+        var appName = resolution.App?.Name
+            ?? $"App {resolution.AppId.ToString(CultureInfo.InvariantCulture)}";
+        if (!input.AllowLaunch)
+        {
+            var preview = new SteamWorkshopDownloadView(
+                resolution.AppId,
+                Requested: false,
+                Verified: input.Verify,
+                ids.Select(id => new SteamWorkshopDownloadItemView(
+                    id, null, Settled: false, AlreadyPresent: false, null, null, null, null))
+                    .ToArray());
+            var previewFields = new List<ResultField>
+            {
+                new("App", appName),
+                new("App id", resolution.AppId.ToString(CultureInfo.InvariantCulture)),
+                new("Workshop items", string.Join(
+                    ", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))),
+                new("Preview", "Re-run with --allow-launch to ask Steam to download the items."),
+                new("Next", $"rl steam workshop download "
+                    + $"{resolution.AppId.ToString(CultureInfo.InvariantCulture)} "
+                    + $"{string.Join(",", ids)} --allow-launch"),
+            };
+            return new RichProductResult(
+                true,
+                previewFields,
+                ProductPresentation.Panel("Workshop download preview", previewFields),
+                preview);
+        }
+
+        if (catalog.ClientAvailable is false)
+        {
+            return ProductCommandResult.Refusal(
+                "steam.steam-missing",
+                "The Steam client executable was not found. Install Steam, then run: rl steam list");
+        }
+
+        var timeout = TimeSpan.FromSeconds(Math.Clamp(input.TimeoutSeconds, 5, 3600));
+        SteamWorkshopDownloadView result;
+        try
+        {
+            result = await catalog.DownloadWorkshopAsync(
+                resolution.AppId, ids, input.Force, input.Verify, timeout, ct)
+                .ConfigureAwait(false);
+        }
+        catch (TimeoutException exception)
+        {
+            return ProductCommandResult.Failure(exception.Message);
+        }
+
+        var skipped = result.Items.Count(item => item.AlreadyPresent);
+        var missing = result.Items.Count(item => item.Path is null);
+        var fields = new List<ResultField>
+        {
+            new("App", appName),
+            new("App id", resolution.AppId.ToString(CultureInfo.InvariantCulture)),
+            new("Workshop items", result.Items.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Requested", result.Requested ? "yes" : "no; content already present"),
+            new("Already present", skipped.ToString(CultureInfo.InvariantCulture)),
+        };
+        if (result.Verified)
+        {
+            fields.Add(new ResultField(
+                "Integrity",
+                $"{result.Items.Count(item => item.Integrity ==
+                    SteamWorkshopIntegrityState.Complete)} complete, "
+                + $"{result.Items.Count(item => item.Integrity is
+                    SteamWorkshopIntegrityState.Incomplete or
+                    SteamWorkshopIntegrityState.Missing)} need refresh"));
+        }
+        fields.Add(new ResultField(
+            "Caveat",
+            "Steam's client command is undocumented; this is not a subscription and the item "
+            + "will not auto-update."));
+        fields.Add(new ResultField(
+            "Next",
+            $"rl steam workshop {resolution.AppId.ToString(CultureInfo.InvariantCulture)} --verify"));
+
+        var rows = result.Items
+            .Select(item => new[]
+            {
+                ProductPresentation.Cell(
+                    item.ItemId.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
+                ProductPresentation.Cell(
+                    item.Path is null ? "missing" : DisplayText.Home(item.Path),
+                    item.Path is null ? Emphasis.Negative : Emphasis.Neutral),
+                ProductPresentation.Cell(
+                    item.RecordedBytes is { } recorded ? ByteSize(recorded) : "—",
+                    Emphasis.Muted),
+                ProductPresentation.Cell(
+                    item.ActualBytes is { } actual ? ByteSize(actual) : "—",
+                    Emphasis.Muted),
+                ProductPresentation.Cell(
+                    item.Integrity ?? (item.Settled ? "settled" : "unchecked"),
+                    item.Integrity switch
+                    {
+                        SteamWorkshopIntegrityState.Complete => Emphasis.Positive,
+                        SteamWorkshopIntegrityState.Missing => Emphasis.Negative,
+                        SteamWorkshopIntegrityState.Incomplete
+                            or SteamWorkshopIntegrityState.Extra => Emphasis.Warning,
+                        _ => Emphasis.Muted,
+                    }),
+            })
+            .ToArray();
+        var view = ProductPresentation.Table(
+            $"Steam Workshop download · {appName}",
+            ["Id", "Path", "Size", "Actual", "State"],
+            rows);
+        return new RichProductResult(
+            missing == 0,
+            fields,
+            view,
+            result);
+    }
+
+    private static IReadOnlyList<ulong> ParseWorkshopIds(string text)
+    {
+        var ids = new List<ulong>();
+        foreach (var part in text.Split(
+            [',', ';', ' '],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!ulong.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                || id == 0)
+            {
+                return [];
+            }
+            if (!ids.Contains(id))
+                ids.Add(id);
+        }
+        return ids;
     }
 
     private static DateTimeOffset? WorkshopTime(long seconds)

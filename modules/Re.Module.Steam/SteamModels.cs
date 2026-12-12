@@ -116,6 +116,28 @@ public sealed record SteamWorkshopView(
     bool Verified,
     IReadOnlyList<SteamWorkshopItemView> Items);
 
+/// <summary>One Workshop item an explicit download request targeted. <see cref="Settled"/> means
+/// two consecutive directory fingerprints agreed; it is not a promise that Steam finished every
+/// platform-specific step. <see cref="Integrity"/> is measured only by <c>--verify</c> or for an
+/// item this command downloaded.</summary>
+public sealed record SteamWorkshopDownloadItemView(
+    ulong ItemId,
+    string? Path,
+    bool Settled,
+    bool AlreadyPresent,
+    long? RecordedBytes,
+    long? ActualBytes,
+    string? Integrity,
+    string? Detail);
+
+/// <summary>The typed result of asking Steam to download Workshop items. This is the undocumented
+/// Steam client command, not a subscription and not an auto-updating install.</summary>
+public sealed record SteamWorkshopDownloadView(
+    uint AppId,
+    bool Requested,
+    bool Verified,
+    IReadOnlyList<SteamWorkshopDownloadItemView> Items);
+
 /// <summary>One read-only Steam discovery report for troubleshooting a machine.</summary>
 public sealed record SteamDoctorView(
     SteamDiscoveryReport Discovery,

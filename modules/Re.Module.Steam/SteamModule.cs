@@ -6,10 +6,10 @@ using Re.Steam;
 
 namespace Re.Module.Steam;
 
-/// <summary>The generic Steam game surface: list the local library, inspect one app, inspect its
-/// recorded Workshop content, and hand install, verification and launch to Steam's own client. It
-/// is an extension module, not a game ecosystem, so the launcher stays free of game names while any
-/// Steam title can be reached by app id.</summary>
+/// <summary>The generic Steam game surface: list the local library, inspect one app, inspect or
+/// request its Workshop content, and hand install, verification and launch to Steam's own client.
+/// It is an extension module, not a game ecosystem, so the launcher stays free of game names while
+/// any Steam title can be reached by app id.</summary>
 public sealed class SteamModule : ILauncherModule
 {
     /// <inheritdoc />
@@ -18,7 +18,7 @@ public sealed class SteamModule : ILauncherModule
     /// <inheritdoc />
     public IReadOnlyList<ModuleCommandGroup> Groups =>
     [
-        new("steam", "Inspect, install and launch Steam games", 30),
+        new("steam", "Inspect, download, install and launch Steam games", 30),
     ];
 
     /// <inheritdoc />

@@ -53,6 +53,46 @@ public sealed record SteamWorkshopInput(
         "Walk each recorded item directory and compare its bytes with Steam's recorded size.")]
     bool Verify = false);
 
+/// <summary>Asks Steam to download one or more Workshop items, then waits for the content to
+/// settle. The Steam client command is undocumented, creates no subscription and does not
+/// auto-update the downloaded item.</summary>
+[Payload(typeof(SteamWorkshopDownloadView))]
+[Command("re.product/steam.workshop.download", Summary = "Download Steam Workshop items",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Asks the Steam client to download Workshop items by id. Requires --allow-launch. "
+        + "Steam's client command is undocumented, this is not a subscription and Steam does not "
+        + "auto-update the result. The command waits until each item's directory stops changing; "
+        + "--verify additionally compares the bytes with Steam's recorded size.",
+    Examples = new[]
+    {
+        "rl steam workshop download 294100 123456789 --allow-launch",
+        "rl steam workshop download 294100 123456789,987654321 --allow-launch --verify",
+    })]
+public sealed class SteamWorkshopDownloadCommand(ISteamOperations service)
+    : ProductCommand<ISteamOperations, SteamWorkshopDownloadInput>(
+        service, "steam.workshop.download");
+
+/// <summary>Input for an explicit Workshop download request.</summary>
+public sealed record SteamWorkshopDownloadInput(
+    [property: Argument("app", help: "Steam app id or an installed game name.")]
+    string App,
+    [property: Argument("items", help: "Workshop item ids, comma-separated.")]
+    string Items,
+    [property: Flag("--allow-launch", help:
+        "Actually ask the Steam client to download the items; without it the command previews "
+        + "the request.", Effect = ParamEffect.Process)]
+    bool AllowLaunch = false,
+    [property: Flag("--force", help:
+        "Request items even when their content directory already exists.")]
+    bool Force = false,
+    [property: Flag("--verify", help:
+        "Compare each item's bytes with Steam's recorded size after it settles.")]
+    bool Verify = false,
+    [property: Option("--timeout", help:
+        "Seconds to wait for each item to settle. The default is 600.")]
+    int TimeoutSeconds = 600);
+
 /// <summary>Opens Steam's direct-install deep link for an app.</summary>
 [Command("re.product/steam.install", Summary = "Install a Steam game",
     Execution = CommandExecution.ExternalHandoff,
@@ -114,12 +154,15 @@ public sealed record SteamDoctorInput();
 /// <summary>Adds the generic Steam commands to a plugin.</summary>
 public static class SteamCommandRegistration
 {
-    /// <summary>Registers list, status, Workshop inspection, install handoff, play and doctor.</summary>
+    /// <summary>Registers list, status, Workshop inspection and download, install handoff, play and
+    /// doctor.</summary>
     public static void AddSteamCommands(this IPluginBuilder builder)
     {
         builder.AddCommand<SteamListCommand, SteamListInput, ProductCommandResult>();
         builder.AddCommand<SteamStatusCommand, SteamStatusInput, ProductCommandResult>();
         builder.AddCommand<SteamWorkshopCommand, SteamWorkshopInput, ProductCommandResult>();
+        builder.AddCommand<SteamWorkshopDownloadCommand, SteamWorkshopDownloadInput,
+            ProductCommandResult>();
         builder.AddCommand<SteamInstallCommand, SteamInstallInput, ProductCommandResult>();
         builder.AddCommand<SteamPlayCommand, SteamPlayInput, ProductCommandResult>();
         builder.AddCommand<SteamDoctorCommand, SteamDoctorInput, ProductCommandResult>();

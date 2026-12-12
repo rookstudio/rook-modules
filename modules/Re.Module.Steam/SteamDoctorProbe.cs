@@ -39,6 +39,52 @@ internal sealed class SteamDoctorProbe(SteamCatalog catalog) : IDoctorProbe
                 "steam.files-corrupt", DoctorSeverity.Warning, "verify-steam-files"));
         }
 
+        foreach (var app in catalog.Games)
+        {
+            var missing = catalog.WorkshopState(app.AppId).Items
+                .Where(item => catalog.WorkshopItem(app.AppId, item.ItemId) is null)
+                .ToArray();
+            if (missing.Length > 0)
+            {
+                findings.Add(new DoctorFinding(
+                    "steam.workshop-content-missing",
+                    DoctorSeverity.Warning,
+                    "verify-steam-files")
+                {
+                    Message = $"{missing.Length} recorded Workshop item(s) for "
+                        + $"{app.Name} have no content directory.",
+                    Details = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["appId"] = app.AppId.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture),
+                        ["items"] = string.Join(",", missing.Select(item => item.ItemId)),
+                    },
+                });
+            }
+
+            var missingShared = app.SharedDepots
+                .Where(depot => catalog.FindApp(depot.AppId) is null)
+                .ToArray();
+            if (missingShared.Length > 0)
+            {
+                findings.Add(new DoctorFinding(
+                    "steam.shared-depot-owner-missing",
+                    DoctorSeverity.Warning,
+                    "verify-steam-files")
+                {
+                    Message = $"{app.Name} consumes {missingShared.Length} shared depot(s) whose "
+                        + "owning app has no local manifest.",
+                    Details = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["appId"] = app.AppId.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture),
+                        ["owners"] = string.Join(
+                            ",", missingShared.Select(depot => depot.AppId).Distinct()),
+                    },
+                });
+            }
+        }
+
         var missingTools = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var app in catalog.Games)
         {

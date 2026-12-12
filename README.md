@@ -326,6 +326,8 @@ rl steam list --all
 rl steam status 105600
 rl steam workshop 105600
 rl steam workshop 105600 --verify
+rl steam workshop download 294100 123456789 --allow-launch
+rl steam workshop download 294100 123456789,987654321 --allow-launch --verify
 rl steam play 105600 --allow-launch
 rl steam install 620 --allow-launch
 rl steam doctor
@@ -350,6 +352,15 @@ walking the content tree. `--verify` measures every recorded item directory agai
 `size` and reports `complete`, `incomplete`, `extra`, `missing` or `unknown`. This is a cheap
 size check, not a hash; it detects interrupted downloads and missing directories, not same-size
 tampering. It never deletes, repairs or writes Workshop content.
+
+`steam workshop download <app> <ids> --allow-launch` asks the running Steam client to download
+Workshop items by id. It is the same undocumented `+workshop_download_item` convenience the game
+modules use: it is not a subscription, Steam does not auto-update the result, and the module does
+not download from a third-party host. Without `--allow-launch` the command only previews the
+request. The command waits until each item's directory stops changing; `--verify` then compares
+its bytes with Steam's recorded `size`. `--force` re-requests an item whose directory already
+exists. Steam still owns the download queue, so a timeout means "check Steam Downloads and retry",
+not that the launcher will repair the item.
 
 The compatibility-tool line reads both the app's `CompatToolMapping` entry and Steam's global
 `"0"` default. A per-app entry wins; when only the global default exists, `status` says so and

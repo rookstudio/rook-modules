@@ -14,6 +14,7 @@
   "capabilities": [
     "steam:library",
     "steam:launch",
+    "steam:workshop",
     "steam:artwork",
     "steam:doctor"
   ],
