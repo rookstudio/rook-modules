@@ -148,7 +148,8 @@ internal sealed class ProtonDiscovery(
             path,
             managedRecord is not null,
             managedRecord?.Id,
-            managedRecord is not null && catalog.UpdateAvailable(managedRecord)));
+            managedRecord is not null && catalog.UpdateAvailable(managedRecord),
+            managedRecord?.Architecture ?? ProtonArchitectures.Host));
         return true;
     }
 

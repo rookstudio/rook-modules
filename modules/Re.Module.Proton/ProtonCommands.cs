@@ -42,7 +42,79 @@ public sealed record ProtonCatalogInput(
     [property: Option("--provider", help: "Filter by provider id, e.g. proton-ge.")]
     string? Provider = null,
     [property: Option("--channel", help: "Filter by stable, preview or legacy.")]
-    string? Channel = null);
+    string? Channel = null,
+    [property: Option("--search", help: "Case-insensitive text over id, name and version.")]
+    string? Search = null,
+    [property: Option("--arch", help:
+        "Filter by architecture: x86_64, x86_64_v3 or aarch64; defaults to the host.")]
+    string? Architecture = null,
+    [property: Flag("--all-arch", help: "Show offers for every architecture.")]
+    bool AllArchitectures = false);
+
+/// <summary>Refreshes the runtime catalog from one SHA-512-pinned document.</summary>
+[Payload(typeof(ProtonCatalogRefreshResult))]
+[Command("re.product/proton.catalog.refresh", Summary = "Refresh the Proton catalog",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Downloads or reads a catalog document, verifies its pinned SHA-512, validates every "
+        + "entry and atomically caches it. The runtime catalog is still a pinned supply: a URL "
+        + "without a matching SHA-512 is refused. Without --yes only describes the source.",
+    Examples = new[]
+    {
+        "rl proton catalog refresh --url https://example/catalog.json --sha512 <128 hex> --yes",
+        "rl proton catalog refresh --file ~/catalog.json --sha512 <128 hex> --yes",
+    })]
+public sealed class ProtonCatalogRefreshCommand(IProtonOperations service)
+    : ProductCommand<IProtonOperations, ProtonCatalogRefreshInput>(
+        service, "proton.catalog.refresh");
+
+/// <summary>Input for a runtime catalog refresh.</summary>
+public sealed record ProtonCatalogRefreshInput(
+    [property: Option("--url", help: "HTTPS or file URL of the catalog document.")]
+    string? Url = null,
+    [property: Option("--file", help: "Local catalog document; mutually exclusive with --url.")]
+    string? File = null,
+    [property: Option("--sha512", required: true, help: "Expected SHA-512 (128 hex).")]
+    string Sha512 = "",
+    [property: Flag("--yes", help: "Download or read, verify and cache the catalog.",
+        Effect = ParamEffect.Write)]
+    bool Yes = false);
+
+/// <summary>Removes the runtime catalog cache.</summary>
+[Payload(typeof(ProtonCatalogResetResult))]
+[Command("re.product/proton.catalog.reset", Summary = "Remove the runtime catalog",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Deletes the cached runtime catalog and falls back to the embedded or explicitly "
+        + "configured catalog. Requires --yes.",
+    Examples = new[] { "rl proton catalog reset --yes" })]
+public sealed class ProtonCatalogResetCommand(IProtonOperations service)
+    : ProductCommand<IProtonOperations, ProtonCatalogResetInput>(
+        service, "proton.catalog.reset");
+
+/// <summary>Input for removing the runtime catalog cache.</summary>
+public sealed record ProtonCatalogResetInput(
+    [property: Flag("--yes", help: "Delete the cached catalog.",
+        Effect = ParamEffect.Delete)]
+    bool Yes = false);
+
+/// <summary>Removes downloaded Proton archives from the module cache.</summary>
+[Payload(typeof(ProtonCacheCleanResult))]
+[Command("re.product/proton.cache.clean", Summary = "Clean the Proton cache",
+    Execution = CommandExecution.Standard,
+    Description =
+        "Deletes only downloaded archives under the module cache root. Managed Proton builds, "
+        + "state and Steam files are untouched. Without --yes only previews the space.",
+    Examples = new[] { "rl proton cache clean", "rl proton cache clean --yes" })]
+public sealed class ProtonCacheCleanCommand(IProtonOperations service)
+    : ProductCommand<IProtonOperations, ProtonCacheCleanInput>(
+        service, "proton.cache.clean");
+
+/// <summary>Input for pruning downloaded archives.</summary>
+public sealed record ProtonCacheCleanInput(
+    [property: Flag("--yes", help: "Delete the cached downloads.",
+        Effect = ParamEffect.Delete)]
+    bool Yes = false);
 
 /// <summary>Installs or replaces one Proton build.</summary>
 [Payload(typeof(ProtonActionResult))]
@@ -77,6 +149,9 @@ public sealed record ProtonInstallInput(
     string? Provider = null,
     [property: Option("--channel", help: "Stable or preview channel used when id is 'latest'.")]
     string? Channel = null,
+    [property: Option("--arch", help:
+        "Architecture used when id is 'latest'; defaults to the host.")]
+    string? Architecture = null,
     [property: Flag("--replace", help: "Reinstall an existing folder.")]
     bool Replace = false,
     [property: Flag("--yes", help: "Download and write the Proton build.",
@@ -224,12 +299,16 @@ public sealed record ProtonResetInput(
     Execution = CommandExecution.Standard,
     Description =
         "Reads localconfig.vdf for one or more comma-separated app ids or game names. With "
-        + "--options it previews a replacement, --clear previews removal, and --yes writes the "
-        + "string atomically after backing up localconfig.vdf. Steam must be closed for a write.",
+        + "--options it previews a replacement, --set/--unset edits catalogued KEY=VALUE "
+        + "assignments, --clear previews removal, and --yes writes the string atomically after "
+        + "backing up localconfig.vdf. Tokens, warnings and a command preview are returned for "
+        + "every row. Steam must be closed for a write.",
     Examples = new[]
     {
         "rl proton options 294100",
         "rl proton options 294100,413150 --options '-force-vulkan' --yes",
+        "rl proton options 294100 --set 'PROTON_LOG=1;DXVK_HUD=fps' --yes",
+        "rl proton options 294100 --unset PROTON_LOG --yes",
         "rl proton options 294100 --clear --yes",
     })]
 public sealed class ProtonOptionsCommand(IProtonOperations service)
@@ -241,6 +320,12 @@ public sealed record ProtonOptionsInput(
     string App,
     [property: Option("--options", help: "Replacement launch-option string; omit to read.")]
     string? Options = null,
+    [property: Option("--set", help:
+        "Semicolon-separated KEY=VALUE environment assignments to add or replace.")]
+    string? Set = null,
+    [property: Option("--unset", help:
+        "Semicolon-separated environment keys to remove.")]
+    string? Unset = null,
     [property: Option("--user", help: "Steam user id; defaults to the newest localconfig.vdf.")]
     string? User = null,
     [property: Flag("--clear", help: "Remove the launch-option string; needs --yes.")]
@@ -257,6 +342,11 @@ public static class ProtonCommandRegistration
     {
         builder.AddCommand<ProtonListCommand, ProtonListInput, ProductCommandResult>();
         builder.AddCommand<ProtonCatalogCommand, ProtonCatalogInput, ProductCommandResult>();
+        builder.AddCommand<
+            ProtonCatalogRefreshCommand, ProtonCatalogRefreshInput, ProductCommandResult>();
+        builder.AddCommand<
+            ProtonCatalogResetCommand, ProtonCatalogResetInput, ProductCommandResult>();
+        builder.AddCommand<ProtonCacheCleanCommand, ProtonCacheCleanInput, ProductCommandResult>();
         builder.AddCommand<ProtonInstallCommand, ProtonInstallInput, ProductCommandResult>();
         builder.AddCommand<ProtonUpdateCommand, ProtonUpdateInput, ProductCommandResult>();
         builder.AddCommand<ProtonRemoveCommand, ProtonRemoveInput, ProductCommandResult>();

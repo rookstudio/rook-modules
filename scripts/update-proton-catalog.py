@@ -6,8 +6,9 @@ Proton-Wineland, Proton-RTSP and Luxtorpeda. Proton-EM is pinned manually becaus
 publishes a SHA-256 sum while the Proton catalog stores SHA-512; it is preserved byte-for-byte.
 The Wine entries in the library runner catalog are preserved; only Proton entries are regenerated.
 
-The runtime never fetches release metadata: this script is the only writer of the embedded
-catalogs. It reads each provider's published SHA-512 sidecar and refuses to shrink a catalog.
+The embedded catalogs are generated here. The runtime can additionally install a SHA-512-pinned
+catalog document with `rl proton catalog refresh`; it never fetches unpinned release metadata.
+This script reads each provider's published SHA-512 sidecar and refuses to shrink a catalog.
 """
 
 from __future__ import annotations
@@ -185,6 +186,7 @@ def _entry(
         "sha512": _checksum(checksum, token),
         "bytes": int(asset["size"]),
         "provider": spec["provider"],
+        "architecture": spec.get("architecture", "x86_64"),
     }
 
 
@@ -213,6 +215,7 @@ def _ge_entries(token: str | None, maximum: int) -> list[dict]:
             "sha512": _checksum(checksum, token),
             "bytes": int(archive["size"]),
             "provider": "proton-ge",
+            "architecture": "x86_64",
         })
         if len(entries) == maximum:
             return entries

@@ -28,7 +28,8 @@ public sealed record ComponentCatalogEntry(
     string Url,
     string Hash,
     string HashAlgorithm,
-    long Bytes);
+    long Bytes,
+    string Channel = "stable");
 
 /// <summary>The component catalog shipped with this module build.</summary>
 public sealed record ComponentCatalog(int SchemaVersion, IReadOnlyList<ComponentCatalogEntry> Entries);
@@ -53,7 +54,8 @@ public sealed record ManagedComponent(
     string HashAlgorithm,
     long Bytes,
     IReadOnlyList<ManagedComponentFile> Files,
-    DateTimeOffset InstalledAt)
+    DateTimeOffset InstalledAt,
+    string Channel = "stable")
 {
     [JsonIgnore]
     public string DisplayName => $"{Kind} {Version}";
@@ -68,7 +70,8 @@ public sealed record ComponentView(
     int Files,
     long Bytes,
     string? Root,
-    string SourceUrl);
+    string SourceUrl,
+    string Channel = "stable");
 
 /// <summary>The catalog plus the managed components already on disk.</summary>
 public sealed record ComponentListResult(

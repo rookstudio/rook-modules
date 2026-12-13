@@ -86,7 +86,8 @@ internal sealed class ProtonInstaller(ModuleOptions options, string toolsRoot)
                 DateTimeOffset.UtcNow,
                 destination,
                 entry.Provider,
-                entry.Channel);
+                entry.Channel,
+                entry.Architecture);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException

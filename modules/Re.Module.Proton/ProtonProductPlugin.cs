@@ -51,7 +51,7 @@ public sealed class ProtonModule : ILauncherModule
         var mapping = new ProtonMappingService(steam, discovery);
         var launchOptions = new ProtonLaunchOptionsService(steam);
         var operations = new ProtonOperations(
-            steam, discovery, catalog, installer, state, mapping, launchOptions);
+            options, steam, discovery, catalog, installer, state, mapping, launchOptions);
         builder.AddPlugin(ProtonProductPlugin.Id, new ProtonProductPlugin(operations));
         builder.AddDoctorProbe(new ProtonDoctorProbe(steam, discovery, catalog, state));
 

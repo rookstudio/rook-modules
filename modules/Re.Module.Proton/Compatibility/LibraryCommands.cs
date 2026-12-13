@@ -261,7 +261,9 @@ public sealed class LibraryComponentListCommand(ICompatibilityOperations service
         service, "library.component.list");
 
 /// <summary>Input for the component catalog and installed set.</summary>
-public sealed record LibraryComponentListInput();
+public sealed record LibraryComponentListInput(
+    [property: Option("--channel", help: "Only stable, preview or legacy offers.")]
+    string? Channel = null);
 
 /// <summary>Downloads and verifies a pinned DXVK or VKD3D-Proton archive.</summary>
 [Payload(typeof(ManagedComponentActionResult))]
@@ -282,6 +284,8 @@ public sealed class LibraryComponentInstallCommand(ICompatibilityOperations serv
 public sealed record LibraryComponentInstallInput(
     [property: Argument("id", help: "Catalog id or kind: dxvk, vkd3d.")]
     string Id,
+    [property: Option("--channel", help: "Stable or preview offer when id is a kind.")]
+    string? Channel = null,
     [property: Flag("--replace", help: "Reinstall an existing component id.")]
     bool Replace = false,
     [property: Flag("--yes", help: "Download and write the component.",

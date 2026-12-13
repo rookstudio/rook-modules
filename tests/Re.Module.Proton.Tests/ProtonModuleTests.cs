@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using FluentAssertions;
 using Re.Abi;
+using Re.Module.Proton.Compatibility;
 using Re.Module.Sdk;
 using Re.Module.Testing;
 using Re.Product;
@@ -46,6 +47,9 @@ public sealed class ProtonModuleTests : IDisposable
             [
                 "re.product/proton.list",
                 "re.product/proton.catalog",
+                "re.product/proton.catalog.refresh",
+                "re.product/proton.catalog.reset",
+                "re.product/proton.cache.clean",
                 "re.product/proton.install",
                 "re.product/proton.update",
                 "re.product/proton.remove",
@@ -126,6 +130,60 @@ public sealed class ProtonModuleTests : IDisposable
     [InlineData("GE-Proton11-16", "GE-Proton11-16")]
     public void MappingNamesFollowSteamIdentifiers(string folder, string expected) =>
         ProtonDiscovery.MappingName(folder).Should().Be(expected);
+
+    [Fact]
+    public void ComponentCatalogSeparatesStableAndPreviewChannels()
+    {
+        var path = Path.Combine(_root, "component-catalog.json");
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(
+            path,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "dxvk-stable",
+                        kind = "dxvk",
+                        version = "1.0.0",
+                        url = new Uri(Path.Combine(_root, "stable.tar.gz")).AbsoluteUri,
+                        hash = new string('a', 64),
+                        hashAlgorithm = "sha256",
+                        bytes = 1L,
+                        channel = "stable",
+                    },
+                    new
+                    {
+                        id = "dxvk-preview",
+                        kind = "dxvk",
+                        version = "2.0.0",
+                        url = new Uri(Path.Combine(_root, "preview.tar.gz")).AbsoluteUri,
+                        hash = new string('b', 64),
+                        hashAlgorithm = "sha256",
+                        bytes = 1L,
+                        channel = "preview",
+                    },
+                },
+            }));
+        var options = new ModuleOptions(
+            false,
+            null,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RL_COMPONENTS_CATALOG"] = path,
+            }).WithSettings(["RL_COMPONENTS_CATALOG"]);
+
+        ComponentCatalogLoader.Resolve(options, "dxvk", "stable")!.Id
+            .Should().Be("dxvk-stable");
+        ComponentCatalogLoader.Resolve(options, "dxvk", "preview")!.Id
+            .Should().Be("dxvk-preview");
+        ComponentCatalogLoader.Resolve(options, "dxvk")!.Id
+            .Should().Be("dxvk-preview");
+        Action missing = () => ComponentCatalogLoader.Resolve(options, "dxvk-stable", "preview");
+        missing.Should().Throw<ComponentException>();
+    }
 
     [Fact]
     public async Task InstallAndMapAFileArchive()
@@ -667,6 +725,221 @@ public sealed class ProtonModuleTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task CatalogRefreshVerifiesTheDocumentAndResetFallsBackToPinned()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        var cache = Path.Combine(_root, "cache");
+        var source = Path.Combine(_root, "runtime-catalog.json");
+        var hash = new string('c', 128);
+        File.WriteAllText(
+            source,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "ge-runtime",
+                        displayName = "GE Runtime",
+                        folder = "GE-Runtime",
+                        channel = "stable",
+                        version = "GE-Runtime",
+                        url = new Uri(Path.Combine(_root, "runtime.tar.gz")).AbsoluteUri,
+                        sha512 = hash,
+                        bytes = 1L,
+                        provider = "ge-test",
+                    },
+                },
+            }));
+        var catalogHash = Convert.ToHexString(SHA512.HashData(File.ReadAllBytes(source)))
+            .ToLowerInvariant();
+        await using var host = await StartAsync(steam, tools, cache: cache);
+
+        var preview = await host.RunAsync(
+            "--json", "proton", "catalog", "refresh", "--file", source,
+            "--sha512", catalogHash);
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        Payload(preview.StandardOutput).GetProperty("preview").GetBoolean().Should().BeTrue();
+        File.Exists(Path.Combine(cache, "catalog.json")).Should().BeFalse();
+
+        var refresh = await host.RunAsync(
+            "--json", "proton", "catalog", "refresh", "--file", source,
+            "--sha512", catalogHash, "--yes");
+        refresh.Succeeded.Should().BeTrue(refresh.StandardOutput + refresh.StandardError);
+        File.Exists(Path.Combine(cache, "catalog.json")).Should().BeTrue();
+
+        var runtime = await host.RunAsync("--json", "proton", "catalog");
+        runtime.Succeeded.Should().BeTrue(runtime.StandardOutput + runtime.StandardError);
+        var runtimePayload = Payload(runtime.StandardOutput);
+        runtimePayload.GetProperty("entries").GetArrayLength().Should().Be(1);
+        runtimePayload.GetProperty("entries")[0].GetProperty("id").GetString()
+            .Should().Be("ge-runtime");
+        runtimePayload.GetProperty("source").GetString()
+            .Should().Contain("catalog.json");
+
+        var reset = await host.RunAsync("--json", "proton", "catalog", "reset", "--yes");
+        reset.Succeeded.Should().BeTrue(reset.StandardOutput + reset.StandardError);
+        File.Exists(Path.Combine(cache, "catalog.json")).Should().BeFalse();
+        var pinned = await host.RunAsync("--json", "proton", "catalog");
+        pinned.Succeeded.Should().BeTrue(pinned.StandardOutput + pinned.StandardError);
+        Payload(pinned.StandardOutput).GetProperty("source").GetString().Should().Be("pinned");
+    }
+
+    [Fact]
+    public async Task CacheCleanDeletesDownloadsButKeepsTheCatalog()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        var cache = Path.Combine(_root, "cache");
+        Directory.CreateDirectory(cache);
+        var archive = Path.Combine(cache, "archive.bin");
+        var catalog = Path.Combine(cache, "catalog.json");
+        File.WriteAllText(archive, "archive");
+        File.WriteAllText(catalog, "{}");
+        await using var host = await StartAsync(steam, tools, cache: cache);
+
+        var preview = await host.RunAsync("--json", "proton", "cache", "clean");
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        Payload(preview.StandardOutput).GetProperty("preview").GetBoolean().Should().BeTrue();
+        File.Exists(archive).Should().BeTrue();
+
+        var clean = await host.RunAsync("--json", "proton", "cache", "clean", "--yes");
+        clean.Succeeded.Should().BeTrue(clean.StandardOutput + clean.StandardError);
+        File.Exists(archive).Should().BeFalse();
+        File.Exists(catalog).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CatalogFiltersByArchitectureAndSearch()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        var catalog = Path.Combine(_root, "catalog.json");
+        File.WriteAllText(
+            catalog,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "ge-x64",
+                        displayName = "GE x64",
+                        folder = "GE-x64",
+                        channel = "stable",
+                        version = "GE-x64",
+                        url = new Uri(Path.Combine(_root, "x64.tar.gz")).AbsoluteUri,
+                        sha512 = new string('d', 128),
+                        bytes = 1L,
+                        provider = "ge-test",
+                        architecture = "x86_64",
+                    },
+                    new
+                    {
+                        id = "ge-arm",
+                        displayName = "GE arm",
+                        folder = "GE-arm",
+                        channel = "stable",
+                        version = "GE-arm",
+                        url = new Uri(Path.Combine(_root, "arm.tar.gz")).AbsoluteUri,
+                        sha512 = new string('e', 128),
+                        bytes = 1L,
+                        provider = "ge-test",
+                        architecture = "aarch64",
+                    },
+                },
+            }));
+        await using var host = await StartAsync(steam, tools, catalog: catalog);
+
+        var hostView = await host.RunAsync("--json", "proton", "catalog");
+        hostView.Succeeded.Should().BeTrue(hostView.StandardOutput + hostView.StandardError);
+        var hostEntries = Payload(hostView.StandardOutput).GetProperty("entries").EnumerateArray()
+            .ToArray();
+        hostEntries.Should().ContainSingle(entry =>
+            entry.GetProperty("id").GetString() == "ge-x64");
+
+        var arm = await host.RunAsync("--json", "proton", "catalog", "--arch", "aarch64");
+        arm.Succeeded.Should().BeTrue(arm.StandardOutput + arm.StandardError);
+        Payload(arm.StandardOutput).GetProperty("entries").EnumerateArray().Single()
+            .GetProperty("id").GetString().Should().Be("ge-arm");
+
+        var all = await host.RunAsync("--json", "proton", "catalog", "--all-arch");
+        all.Succeeded.Should().BeTrue(all.StandardOutput + all.StandardError);
+        Payload(all.StandardOutput).GetProperty("entries").GetArrayLength().Should().Be(2);
+
+        var search = await host.RunAsync(
+            "--json", "proton", "catalog", "--all-arch", "--search", "arm");
+        search.Succeeded.Should().BeTrue(search.StandardOutput + search.StandardError);
+        Payload(search.StandardOutput).GetProperty("entries").EnumerateArray().Single()
+            .GetProperty("id").GetString().Should().Be("ge-arm");
+    }
+
+    [Fact]
+    public async Task LaunchOptionSetAndUnsetPreserveUnrelatedTokens()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteLocalConfig(steam, "12345", 105600, "-old-option PROTON_LOG=1 DXVK_HUD=0");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        await using var host = await StartAsync(steam, tools);
+
+        var preview = await host.RunAsync(
+            "--json", "proton", "options", "105600", "--set", "DXVK_HUD=fps");
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        var previewItem = Payload(preview.StandardOutput).GetProperty("items")
+            .EnumerateArray().Single();
+        previewItem.GetProperty("after").GetString()
+            .Should().Contain("DXVK_HUD=fps").And.Contain("PROTON_LOG=1")
+            .And.Contain("-old-option").And.NotContain("DXVK_HUD=0");
+        previewItem.GetProperty("commandPreview").GetString().Should().Contain("<game>");
+        previewItem.GetProperty("tokens").EnumerateArray().Should().Contain(token =>
+            token.GetProperty("kind").GetString() == "environment"
+            && token.GetProperty("key").GetString() == "DXVK_HUD");
+        File.ReadAllText(Path.Combine(
+                steam, "userdata", "12345", "config", "localconfig.vdf"))
+            .Should().Contain("DXVK_HUD=0");
+
+        var write = await host.RunAsync(
+            "--json", "proton", "options", "105600", "--set", "DXVK_HUD=fps", "--yes");
+        write.Succeeded.Should().BeTrue(write.StandardOutput + write.StandardError);
+        var afterSet = Payload(write.StandardOutput).GetProperty("items")
+            .EnumerateArray().Single().GetProperty("after").GetString();
+        afterSet.Should().Contain("DXVK_HUD=fps").And.Contain("PROTON_LOG=1");
+
+        var unset = await host.RunAsync(
+            "--json", "proton", "options", "105600", "--unset", "PROTON_LOG", "--yes");
+        unset.Succeeded.Should().BeTrue(unset.StandardOutput + unset.StandardError);
+        var afterUnset = Payload(unset.StandardOutput).GetProperty("items")
+            .EnumerateArray().Single().GetProperty("after").GetString();
+        afterUnset.Should().NotContain("PROTON_LOG").And.Contain("DXVK_HUD=fps")
+            .And.Contain("-old-option");
+    }
+
+    [Fact]
+    public void LaunchOptionSyntaxPreservesQuotedValuesAndWarnsAfterCommand()
+    {
+        var edited = ProtonLaunchOptionSyntax.Edit(
+            "-old \"hello world\" PROTON_LOG=1",
+            "DXVK_HUD=fps",
+            "PROTON_LOG");
+
+        edited.Should().Contain("\"hello world\"")
+            .And.Contain("DXVK_HUD=fps")
+            .And.NotContain("PROTON_LOG=1");
+
+        var (tokens, warnings) = ProtonLaunchOptionSyntax.Analyze(
+            "%command% PROTON_LOG=1");
+        tokens.Should().Contain(token => token.Kind == "command");
+        warnings.Should().ContainSingle(warning => warning.Contains("follows %command%"));
+    }
+
     private async Task<ModuleTestHost> StartAsync(
         string steam,
         string tools,
@@ -683,6 +956,7 @@ public sealed class ProtonModuleTests : IDisposable
     [
         "RELIB_STEAM_ROOT", "RL_STEAM_ROOT", "RL_STEAM_HOME",
         "RL_PROTON_TOOLS", "RL_PROTON_STATE", "RL_PROTON_CACHE", "RL_PROTON_CATALOG",
+        "RL_PROTON_CATALOG_CACHE",
     ];
 
     private Dictionary<string, string> Configuration(
@@ -699,13 +973,15 @@ public sealed class ProtonModuleTests : IDisposable
             ["RL_PROTON_TOOLS"] = tools,
             ["RL_PROTON_STATE"] = state ?? Path.Combine(_root, "state"),
             ["RL_PROTON_CACHE"] = cache ?? Path.Combine(_root, "cache"),
+            ["RL_PROTON_CATALOG_CACHE"] = Path.Combine(
+                cache ?? Path.Combine(_root, "cache"), "catalog.json"),
         };
         if (catalog is not null)
             values["RL_PROTON_CATALOG"] = catalog;
         return values;
     }
 
-    private static ModuleOptions Options(string steam) =>
+    private ModuleOptions Options(string steam) =>
         new ModuleOptions(
             false,
             null,
@@ -713,6 +989,8 @@ public sealed class ProtonModuleTests : IDisposable
             {
                 ["RELIB_STEAM_ROOT"] = steam,
                 ["RL_PROTON_TOOLS"] = Path.Combine(steam, "compatibilitytools.d"),
+                ["RL_PROTON_CACHE"] = Path.Combine(_root, "cache"),
+                ["RL_PROTON_CATALOG_CACHE"] = Path.Combine(_root, "cache", "catalog.json"),
             }).WithSettings(Settings);
 
     private static JsonElement Payload(string output)

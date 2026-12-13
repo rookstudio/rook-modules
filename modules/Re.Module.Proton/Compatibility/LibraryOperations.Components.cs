@@ -13,13 +13,26 @@ namespace Re.Module.Proton.Compatibility;
 
 internal sealed partial class CompatibilityOperations
 {
-    private async Task<ProductCommandResult> ComponentListAsync(CancellationToken ct)
+    private async Task<ProductCommandResult> ComponentListAsync(
+        LibraryComponentListInput input,
+        CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var catalog = ComponentCatalogLoader.Load(options);
+        var channel = string.IsNullOrWhiteSpace(input.Channel)
+            ? null
+            : input.Channel.Trim().ToLowerInvariant();
+        if (channel is not null && channel is not ("stable" or "preview" or "legacy"))
+        {
+            return ProductCommandResult.Refusal(
+                ComponentErrors.Invalid, "Component channel must be stable, preview or legacy.");
+        }
         var installed = await managedComponents.ListAsync(ct).ConfigureAwait(false);
+        var entries = catalog.Entries
+            .Where(entry => channel is null || entry.Channel.Equals(channel, StringComparison.Ordinal))
+            .ToArray();
         var views = new List<ComponentView>();
-        foreach (var entry in catalog.Entries)
+        foreach (var entry in entries)
         {
             var record = installed.FirstOrDefault(component =>
                 component.Id.Equals(entry.Id, StringComparison.Ordinal));
@@ -31,11 +44,13 @@ internal sealed partial class CompatibilityOperations
                 record?.Files.Count ?? 0,
                 record?.Bytes ?? entry.Bytes,
                 record?.Root,
-                entry.Url));
+                entry.Url,
+                entry.Channel));
         }
 
-        foreach (var record in installed.Where(component => catalog.Entries.All(entry =>
-            !entry.Id.Equals(component.Id, StringComparison.Ordinal))))
+        foreach (var record in installed.Where(component =>
+            (channel is null || component.Channel.Equals(channel, StringComparison.Ordinal))
+            && entries.All(entry => !entry.Id.Equals(component.Id, StringComparison.Ordinal))))
         {
             views.Add(new ComponentView(
                 record.Id,
@@ -45,7 +60,8 @@ internal sealed partial class CompatibilityOperations
                 record.Files.Count,
                 record.Bytes,
                 record.Root,
-                record.SourceUrl));
+                record.SourceUrl,
+                record.Channel));
         }
 
         views = views
@@ -57,6 +73,7 @@ internal sealed partial class CompatibilityOperations
         {
             ProductPresentation.Cell(view.Id, Emphasis.Muted),
             ProductPresentation.Cell(view.Kind, Emphasis.Info),
+            ProductPresentation.Cell(view.Channel, Emphasis.Muted),
             ProductPresentation.Cell(view.Version),
             ProductPresentation.Cell(view.Installed ? "installed" : "available",
                 view.Installed ? Emphasis.Positive : Emphasis.Muted),
@@ -74,9 +91,10 @@ internal sealed partial class CompatibilityOperations
                 .ToString(CultureInfo.InvariantCulture)),
             new("VKD3D", views.Count(view => view.Kind == ComponentKinds.Vkd3d)
                 .ToString(CultureInfo.InvariantCulture)),
+            new("Channel", channel ?? "all"),
         };
         var table = new TableSection(
-            ["Id", "Kind", "Version", "State", "Files", "Path"], rows)
+            ["Id", "Kind", "Channel", "Version", "State", "Files", "Path"], rows)
         {
             Title = "DXVK and VKD3D components",
         };
@@ -98,7 +116,7 @@ internal sealed partial class CompatibilityOperations
         LibraryComponentInstallInput input,
         CancellationToken ct)
     {
-        var entry = ComponentCatalogLoader.Resolve(options, input.Id);
+        var entry = ComponentCatalogLoader.Resolve(options, input.Id, input.Channel);
         if (entry is null)
         {
             return ProductCommandResult.Refusal(
@@ -122,6 +140,7 @@ internal sealed partial class CompatibilityOperations
                 new("Action", "component.install"),
                 new("Id", entry.Id),
                 new("Kind", entry.Kind),
+                new("Channel", entry.Channel),
                 new("Version", entry.Version),
                 new("URL", entry.Url),
                 new("Bytes", bytes),
@@ -149,7 +168,8 @@ internal sealed partial class CompatibilityOperations
                 ManagedComponentPaths.Root(options),
                 ManagedComponentPaths.Cache(options),
                 input.Replace,
-                ct).ConfigureAwait(false);
+                ct,
+                entry.Channel).ConfigureAwait(false);
         }
         catch (ComponentException exception)
         {
@@ -195,6 +215,7 @@ internal sealed partial class CompatibilityOperations
             new("Action", "component.install"),
             new("Id", component.Id),
             new("Kind", component.Kind),
+            new("Channel", component.Channel),
             new("Version", component.Version),
             new("Files", component.Files.Count.ToString(CultureInfo.InvariantCulture)),
             new("Bytes", component.Bytes.ToString(CultureInfo.InvariantCulture)),

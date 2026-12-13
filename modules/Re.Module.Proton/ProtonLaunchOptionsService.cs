@@ -10,15 +10,10 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
     public ProtonLaunchOptionsResult Read(uint appId, string? userId = null)
     {
         var (app, change) = PlanRead(appId, userId);
-        return new ProtonLaunchOptionsResult(
-            app.AppId,
-            change.UserId,
-            change.Before,
-            change.Before,
-            false,
-            change.Path,
-            null,
-            false,
+        return Result(
+            app,
+            change,
+            preview: false,
             change.Before is null ? "No launch options are set." : "Current launch options.");
     }
 
@@ -82,8 +77,11 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
     private static ProtonLaunchOptionsResult Result(
         SteamApp app,
         SteamLaunchOptionsChange change,
-        bool preview) =>
-        new(
+        bool preview,
+        string? detail = null)
+    {
+        var (tokens, warnings) = ProtonLaunchOptionSyntax.Analyze(change.After);
+        return new(
             app.AppId,
             change.UserId,
             change.Before,
@@ -92,11 +90,16 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
             change.Path,
             change.BackupPath,
             preview,
-            preview
-                ? "Preview only. Re-run with --yes to write localconfig.vdf."
-                : change.Changed
-                    ? "Launch options written; Steam will use them on the next launch."
-                    : "Launch options already match; nothing was written.");
+            detail
+                ?? (preview
+                    ? "Preview only. Re-run with --yes to write localconfig.vdf."
+                    : change.Changed
+                        ? "Launch options written; Steam will use them on the next launch."
+                        : "Launch options already match; nothing was written."),
+            tokens,
+            warnings,
+            ProtonLaunchOptionSyntax.CommandPreview(change.After));
+    }
 
     private static string? Normalize(string? options) =>
         string.IsNullOrWhiteSpace(options) ? null : options.Trim();

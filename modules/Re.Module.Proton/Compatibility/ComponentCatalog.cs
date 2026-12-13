@@ -43,20 +43,38 @@ internal static class ComponentCatalogLoader
         }
     }
 
-    /// <summary>Finds an exact catalog id, or the newest entry of a kind when given a kind.</summary>
-    internal static ComponentCatalogEntry? Resolve(ModuleOptions options, string idOrKind)
+    /// <summary>Finds an exact catalog id, or the newest entry of a kind when given a kind.
+    /// An optional channel keeps stable and preview offers independent.</summary>
+    internal static ComponentCatalogEntry? Resolve(
+        ModuleOptions options,
+        string idOrKind,
+        string? channel = null)
     {
         var catalog = Load(options);
         var value = idOrKind.Trim();
+        var selected = string.IsNullOrWhiteSpace(channel)
+            ? null
+            : channel.Trim().ToLowerInvariant();
+        if (selected is not null && selected is not ("stable" or "preview" or "legacy"))
+            throw new ComponentException(
+                ComponentErrors.Invalid, "Component channel must be stable, preview or legacy.");
         var exact = catalog.Entries.FirstOrDefault(entry =>
-            entry.Id.Equals(value, StringComparison.OrdinalIgnoreCase));
+            entry.Id.Equals(value, StringComparison.OrdinalIgnoreCase)
+            && (selected is null || entry.Channel.Equals(selected, StringComparison.Ordinal)));
         if (exact is not null)
             return exact;
+        if (catalog.Entries.Any(entry => entry.Id.Equals(value, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ComponentException(
+                ComponentErrors.CatalogEntryNotFound,
+                $"Component '{value}' exists but not on the {selected} channel.");
+        }
         var kind = ComponentKinds.Normalize(value);
         if (!ComponentKinds.IsKnown(kind))
             return null;
         return catalog.Entries
-            .Where(entry => entry.Kind == kind)
+            .Where(entry => entry.Kind == kind
+                && (selected is null || entry.Channel.Equals(selected, StringComparison.Ordinal)))
             .OrderByDescending(entry => VersionKey(entry.Version))
             .ThenByDescending(entry => entry.Version, StringComparer.Ordinal)
             .FirstOrDefault();
@@ -79,7 +97,8 @@ internal static class ComponentCatalogLoader
             || string.IsNullOrWhiteSpace(entry.Version)
             || string.IsNullOrWhiteSpace(entry.Url)
             || entry.HashAlgorithm is not ("sha256" or "sha512")
-            || entry.Bytes <= 0)
+            || entry.Bytes <= 0
+            || entry.Channel is not ("stable" or "preview" or "legacy"))
         {
             throw new ComponentException(
                 ComponentErrors.Invalid,

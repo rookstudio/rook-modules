@@ -1,7 +1,9 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Re.GameKit;
+using Re.Module.Library.Runtime;
 using Re.Module.Sdk;
 using Re.Steam;
 
@@ -36,6 +38,12 @@ internal static class ProtonPaths
     internal static string CacheRoot(ModuleOptions options) =>
         Path.GetFullPath(options.Setting("RL_PROTON_CACHE")
             ?? Path.Combine(Xdg("XDG_CACHE_HOME", ".cache"), "rook", "proton"));
+
+    /// <summary>The runtime catalog cache. An explicit overlay path still wins over this file;
+    /// refresh refuses to write when the overlay is configured.</summary>
+    internal static string CatalogCache(ModuleOptions options) =>
+        Path.GetFullPath(options.Setting("RL_PROTON_CATALOG_CACHE")
+            ?? Path.Combine(CacheRoot(options), "catalog.json"));
 
     internal static string StateFile(ModuleOptions options) =>
         Path.Combine(StateRoot(options), "managed.json");
@@ -105,28 +113,47 @@ internal sealed class ProtonCatalog(ModuleOptions options)
         PropertyNameCaseInsensitive = true,
     };
 
-    private readonly ProtonCatalogFile _file = Load(options);
+    private readonly object _sync = new();
+    private ProtonCatalogFile _file = Load(options);
 
     public IReadOnlyList<ProtonCatalogEntry> Entries => _file.Entries;
 
     public string Source => _file.Source;
 
+    /// <summary>The runtime cache written by <c>proton catalog refresh</c>.</summary>
+    public string CachePath => ProtonPaths.CatalogCache(options);
+
+    /// <summary>An explicit local catalog wins over the runtime cache and the embedded data.
+    /// Refresh refuses to change a catalog the user pinned by configuration.</summary>
+    public bool HasConfiguredOverride =>
+        !string.IsNullOrWhiteSpace(options.Setting("RL_PROTON_CATALOG"));
+
     public ProtonCatalogEntry? Find(string id) => Entries.FirstOrDefault(entry =>
         entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The newest offer in the same provider and channel as <paramref name="entry"/>.
-    /// Stable and preview channels move independently.</summary>
+    /// <summary>The newest offer in the same provider, channel and architecture as
+    /// <paramref name="entry"/>. Stable and preview channels move independently.</summary>
     public ProtonCatalogEntry? LatestFor(ProtonCatalogEntry entry) =>
-        Entries.FirstOrDefault(candidate =>
-            candidate.Provider.Equals(entry.Provider, StringComparison.OrdinalIgnoreCase)
-            && candidate.Channel.Equals(entry.Channel, StringComparison.OrdinalIgnoreCase))
+        LatestFor(entry.Provider, entry.Channel, entry.Architecture)
         ?? entry;
 
-    /// <summary>The newest offer for an explicit provider and channel.</summary>
-    public ProtonCatalogEntry? LatestFor(string provider, string channel) =>
-        Entries.FirstOrDefault(candidate =>
+    /// <summary>The newest offer for an explicit provider, channel and host architecture.
+    /// An omitted architecture selects the architecture of the current process.</summary>
+    public ProtonCatalogEntry? LatestFor(
+        string provider,
+        string channel,
+        string? architecture = null)
+    {
+        var host = architecture is null
+            ? ProtonArchitectures.Host
+            : ProtonArchitectures.Normalize(architecture);
+        if (!ProtonArchitectures.IsKnown(host))
+            host = ProtonArchitectures.Host;
+        return Entries.FirstOrDefault(candidate =>
             candidate.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase)
-            && candidate.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase));
+            && candidate.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase)
+            && ProtonArchitectures.IsCompatible(host, candidate.Architecture));
+    }
 
     /// <summary>The newest offer for a managed record. Legacy records without explicit provider
     /// metadata fall back only when their id is a GE-Proton id; custom records are skipped.</summary>
@@ -139,7 +166,7 @@ internal sealed class ProtonCatalog(ModuleOptions options)
         {
             return null;
         }
-        return LatestFor(tool.Provider, tool.Channel);
+        return LatestFor(tool.Provider, tool.Channel, tool.Architecture);
     }
 
     public bool UpdateAvailable(ProtonManagedTool tool)
@@ -148,7 +175,97 @@ internal sealed class ProtonCatalog(ModuleOptions options)
         return latest is not null
             && (!latest.Id.Equals(tool.Id, StringComparison.OrdinalIgnoreCase)
                 || !latest.Version.Equals(tool.Version, StringComparison.Ordinal)
-                || !latest.Sha512.Equals(tool.Sha512, StringComparison.OrdinalIgnoreCase));
+                || !latest.Sha512.Equals(tool.Sha512, StringComparison.OrdinalIgnoreCase)
+                || !latest.Architecture.Equals(
+                    tool.Architecture, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Download or read one catalog document, verify its pinned SHA-512, validate every
+    /// entry and atomically replace the runtime cache. The caller owns consent.</summary>
+    public async Task<ProtonCatalogRefreshResult> RefreshAsync(
+        string location,
+        string sha512,
+        bool localFile,
+        CancellationToken ct)
+    {
+        if (HasConfiguredOverride)
+        {
+            throw new InvalidOperationException(
+                "RL_PROTON_CATALOG is configured; the runtime cache is not used. "
+                + "Update the configured file instead.");
+        }
+
+        var expected = NormalizeSha512(sha512);
+        string path;
+        if (localFile)
+        {
+            path = Path.GetFullPath(LibraryText.ExpandPath(location.Trim()));
+            if (!File.Exists(path))
+                throw new InvalidOperationException($"Catalog file '{path}' does not exist.");
+            var actual = Convert.ToHexString(SHA512.HashData(File.ReadAllBytes(path)))
+                .ToLowerInvariant();
+            if (!actual.Equals(expected, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Catalog SHA-512 mismatch: expected {expected}, got {actual}.");
+            }
+        }
+        else
+        {
+            try
+            {
+                path = await VerifiedArchive.DownloadAsync(
+                    location.Trim(),
+                    ProtonPaths.CacheRoot(options),
+                    expected,
+                    "sha512",
+                    ct).ConfigureAwait(false);
+            }
+            catch (ArchiveFailure failure)
+            {
+                throw new InvalidOperationException(failure.Message, failure);
+            }
+        }
+
+        var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+        var candidate = Parse(bytes, "runtime catalog");
+        Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
+        await AtomicFile.WriteAsync(CachePath, bytes, ct: ct).ConfigureAwait(false);
+        Reload();
+        return new ProtonCatalogRefreshResult(
+            false,
+            CachePath,
+            CachePath,
+            candidate.Entries.Count,
+            "Runtime catalog verified and cached.");
+    }
+
+    /// <summary>Removes the runtime cache and falls back to the embedded or configured catalog.
+    /// Returns false when there was no cache to remove.</summary>
+    public bool Reset()
+    {
+        if (HasConfiguredOverride)
+        {
+            throw new InvalidOperationException(
+                "RL_PROTON_CATALOG is configured; there is no runtime cache to remove.");
+        }
+
+        var removed = false;
+        if (File.Exists(CachePath))
+        {
+            File.Delete(CachePath);
+            removed = true;
+        }
+        Reload();
+        return removed;
+    }
+
+    /// <summary>Reloads after a write so the same instance backs discovery and commands.</summary>
+    public void Reload()
+    {
+        var next = Load(options);
+        lock (_sync)
+            _file = next;
     }
 
     private static ProtonCatalogFile Load(ModuleOptions options)
@@ -156,14 +273,10 @@ internal sealed class ProtonCatalog(ModuleOptions options)
         var overridePath = options.Setting("RL_PROTON_CATALOG");
         if (!string.IsNullOrWhiteSpace(overridePath))
         {
-            var path = System.IO.Path.GetFullPath(overridePath);
+            var path = Path.GetFullPath(overridePath);
             try
             {
-                var file = JsonSerializer.Deserialize<ProtonCatalogFile>(
-                    File.ReadAllText(path), Json);
-                if (file is null)
-                    throw new InvalidOperationException("Catalog is empty.");
-                return file with { Source = path, Entries = Validate(file.Entries) };
+                return ReadFile(path, path);
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException or JsonException or InvalidOperationException)
@@ -173,6 +286,28 @@ internal sealed class ProtonCatalog(ModuleOptions options)
             }
         }
 
+        var cachePath = ProtonPaths.CatalogCache(options);
+        if (File.Exists(cachePath))
+        {
+            try
+            {
+                return ReadFile(cachePath, cachePath);
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                // A damaged cache must not brick the module. The embedded pinned catalog is the
+                // last-known-good fallback; a successful refresh replaces the cache.
+                _ = exception;
+                return ReadEmbedded();
+            }
+        }
+
+        return ReadEmbedded();
+    }
+
+    private static ProtonCatalogFile ReadEmbedded()
+    {
         using var stream = Assembly.GetExecutingAssembly()
             .GetManifestResourceStream("Re.Module.Proton.catalog.json")
             ?? throw new InvalidOperationException("The embedded proton catalog is missing.");
@@ -181,23 +316,58 @@ internal sealed class ProtonCatalog(ModuleOptions options)
         return pinned with { Source = "pinned", Entries = Validate(pinned.Entries) };
     }
 
+    private static ProtonCatalogFile ReadFile(string path, string source)
+    {
+        var bytes = File.ReadAllBytes(path);
+        return Parse(bytes, source);
+    }
+
+    private static ProtonCatalogFile Parse(byte[] bytes, string source)
+    {
+        var file = JsonSerializer.Deserialize<ProtonCatalogFile>(bytes, Json);
+        if (file is null || file.SchemaVersion != 1 || file.Entries is null)
+            throw new InvalidOperationException("The catalog has an unsupported schema.");
+        return file with { Source = source, Entries = Validate(file.Entries) };
+    }
+
+    private static string NormalizeSha512(string value)
+    {
+        var hash = value.Trim().ToLowerInvariant();
+        if (hash.Length != 128 || !hash.All(char.IsAsciiHexDigit))
+            throw new InvalidOperationException("SHA-512 must be 128 hexadecimal characters.");
+        return hash;
+    }
+
     private static IReadOnlyList<ProtonCatalogEntry> Validate(
         IReadOnlyList<ProtonCatalogEntry> entries)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var validated = new List<ProtonCatalogEntry>(entries.Count);
         foreach (var entry in entries)
         {
             if (!seen.Add(entry.Id))
                 throw new InvalidOperationException($"Duplicate catalog id '{entry.Id}'.");
+            var architecture = ProtonArchitectures.Normalize(entry.Architecture);
+            var channel = entry.Channel.Trim().ToLowerInvariant();
+            var provider = entry.Provider.Trim().ToLowerInvariant();
             if (!ProtonPaths.IsSafeToken(entry.Id)
                 || !ProtonPaths.IsSafeToken(entry.Folder)
-                || !ProtonPaths.IsSafeToken(entry.Provider)
-                || entry.Channel is not ("stable" or "preview" or "legacy")
+                || !ProtonPaths.IsSafeToken(provider)
+                || string.IsNullOrWhiteSpace(entry.DisplayName)
+                || channel is not ("stable" or "preview" or "legacy")
+                || !ProtonArchitectures.IsKnown(architecture)
                 || string.IsNullOrWhiteSpace(entry.Url)
                 || string.IsNullOrWhiteSpace(entry.Sha512))
             {
                 throw new InvalidOperationException(
-                    "A catalog entry is missing id, folder, provider, channel, URL or hash.");
+                    "A catalog entry is missing id, folder, provider, channel, architecture, "
+                    + "URL or hash.");
+            }
+            var sha = entry.Sha512.Trim().ToLowerInvariant();
+            if (sha.Length != 128 || !sha.All(char.IsAsciiHexDigit))
+            {
+                throw new InvalidOperationException(
+                    $"Catalog entry '{entry.Id}' has an invalid SHA-512.");
             }
             if (entry.Folder.Contains(Path.DirectorySeparatorChar)
                 || entry.Folder.Contains(Path.AltDirectorySeparatorChar)
@@ -205,8 +375,16 @@ internal sealed class ProtonCatalog(ModuleOptions options)
             {
                 throw new InvalidOperationException($"Catalog folder '{entry.Folder}' is unsafe.");
             }
+
+            validated.Add(entry with
+            {
+                Provider = provider,
+                Channel = channel,
+                Architecture = architecture,
+                Sha512 = sha,
+            });
         }
-        return entries;
+        return validated;
     }
 
     private sealed record ProtonCatalogFile(

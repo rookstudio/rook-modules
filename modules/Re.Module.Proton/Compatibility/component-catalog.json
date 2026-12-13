@@ -8,7 +8,18 @@
       "url": "https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz",
       "hash": "18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c",
       "hashAlgorithm": "sha256",
-      "bytes": 18671440
+      "bytes": 18671440,
+      "channel": "stable"
+    },
+    {
+      "id": "dxvk-sarek-1.15.0",
+      "kind": "dxvk",
+      "version": "1.15.0",
+      "url": "https://github.com/pythonlover02/dxvk-sarek/releases/download/v1.15.0/dxvk-sarek-1.15.0.tar.gz",
+      "hash": "fba453585fdd1bc14ad0670278857b87b1ab2a694f29ef17e08a9f9a4cc159cc",
+      "hashAlgorithm": "sha256",
+      "bytes": 9829706,
+      "channel": "stable"
     },
     {
       "id": "dxvk-sarek-1.14.1",
@@ -17,7 +28,8 @@
       "url": "https://github.com/pythonlover02/DXVK-Sarek/releases/download/v1.14.1/dxvk-sarek-1.14.1.tar.gz",
       "hash": "07a6d5d889e9810ce856511e853cd72d2f547ec12c0dc5d7049b32e4bfa05c25",
       "hashAlgorithm": "sha256",
-      "bytes": 9821269
+      "bytes": 9821269,
+      "channel": "stable"
     },
     {
       "id": "dxvk-gplasync-3.1.1-1",
@@ -26,7 +38,8 @@
       "url": "https://gitlab.com/Ph42oN/dxvk-gplasync/-/raw/main/releases/dxvk-gplasync-v3.1.1-1.tar.gz?ref_type=heads",
       "hash": "11b888a49e9f8724a950d19bfef2f5866f91f86a9fb1b31ce0160411271af115",
       "hashAlgorithm": "sha256",
-      "bytes": 18054024
+      "bytes": 18054024,
+      "channel": "stable"
     },
     {
       "id": "vkd3d-proton-3.2",
@@ -35,7 +48,8 @@
       "url": "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.2/vkd3d-proton-3.2.tar.zst",
       "hash": "48c7bec7ce0846d045d97998a66a9d1a34bc7643ef6dae75a3cb81e810d08d9b",
       "hashAlgorithm": "sha256",
-      "bytes": 5739576
+      "bytes": 5739576,
+      "channel": "stable"
     },
     {
       "id": "vkd3d-lutris-2.14",
@@ -44,7 +58,8 @@
       "url": "https://github.com/lutris/vkd3d/releases/download/v2.14/vkd3d-2.14.tar.xz",
       "hash": "7d70a130a8151236c4464caa8c3cdd59155eabdc5f4ea8bb87f6496ce420750b",
       "hashAlgorithm": "sha256",
-      "bytes": 2185764
+      "bytes": 2185764,
+      "channel": "stable"
     }
   ]
 }

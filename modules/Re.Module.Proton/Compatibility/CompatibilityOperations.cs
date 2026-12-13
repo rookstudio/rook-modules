@@ -53,8 +53,8 @@ internal sealed partial class CompatibilityOperations(
                     await PrefixGuiToolAsync(
                         value.Id, value.Profile, "regedit", value.File, value.Yes, ct)
                         .ConfigureAwait(false),
-                ("library.component.list", LibraryComponentListInput) =>
-                    await ComponentListAsync(ct).ConfigureAwait(false),
+                ("library.component.list", LibraryComponentListInput value) =>
+                    await ComponentListAsync(value, ct).ConfigureAwait(false),
                 ("library.component.install", LibraryComponentInstallInput value) =>
                     await ComponentInstallAsync(value, ct).ConfigureAwait(false),
                 ("library.component.remove", LibraryComponentRemoveInput value) =>

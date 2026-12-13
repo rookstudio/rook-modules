@@ -48,7 +48,8 @@ internal static class ManagedComponentInstaller
         string componentsRoot,
         string cacheRoot,
         bool replace,
-        CancellationToken ct)
+        CancellationToken ct,
+        string channel = "stable")
     {
         if (!IsValidId(id))
             throw new ComponentException(
@@ -140,7 +141,8 @@ internal static class ManagedComponentInstaller
                 algorithm,
                 new FileInfo(archive).Length,
                 files,
-                DateTimeOffset.UtcNow);
+                DateTimeOffset.UtcNow,
+                channel);
         }
         catch (ComponentException)
         {

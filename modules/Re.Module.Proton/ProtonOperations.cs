@@ -1,6 +1,7 @@
 using System.Globalization;
 using Re.Abi;
 using Re.GameKit;
+using Re.Module.Sdk;
 using Re.Steam;
 using Re.Vocab.Core;
 
@@ -9,6 +10,7 @@ namespace Re.Module.Proton;
 /// <summary>Adapts Proton discovery, managed archives and Steam mappings into the shared product
 /// shape. Mutations are serialized so two commands cannot interleave the managed record.</summary>
 internal sealed class ProtonOperations(
+    ModuleOptions options,
     SteamEnvironment? steam,
     ProtonDiscovery discovery,
     ProtonCatalog catalog,
@@ -33,6 +35,11 @@ internal sealed class ProtonOperations(
             {
                 ("proton.list", ProtonListInput) => List(),
                 ("proton.catalog", ProtonCatalogInput value) => Catalog(value),
+                ("proton.catalog.refresh", ProtonCatalogRefreshInput value) =>
+                    await RefreshCatalogAsync(value, ct).ConfigureAwait(false),
+                ("proton.catalog.reset", ProtonCatalogResetInput value) => ResetCatalog(value),
+                ("proton.cache.clean", ProtonCacheCleanInput value) =>
+                    await CleanCacheAsync(value, ct).ConfigureAwait(false),
                 ("proton.install", ProtonInstallInput value) =>
                     await InstallAsync(value, ct).ConfigureAwait(false),
                 ("proton.update", ProtonUpdateInput value) =>
@@ -68,6 +75,7 @@ internal sealed class ProtonOperations(
             ProductPresentation.Cell(tool.Name),
             ProductPresentation.Cell(tool.Source, Emphasis.Muted),
             ProductPresentation.Cell(tool.Version ?? "—", Emphasis.Muted),
+            ProductPresentation.Cell(tool.Architecture, Emphasis.Muted),
             ProductPresentation.Cell(
                 tool.UpdateAvailable ? "update available" : tool.Managed ? "managed" : "external",
                 tool.UpdateAvailable ? Emphasis.Warning : Emphasis.Muted),
@@ -76,27 +84,46 @@ internal sealed class ProtonOperations(
             true,
             fields,
             ProductPresentation.Table(
-                "Proton compatibility tools", ["Tool", "Source", "Version", "State"], rows),
+                "Proton compatibility tools",
+                ["Tool", "Source", "Version", "Arch", "State"],
+                rows),
             new ProtonToolsView(tools, steam is not null, steam?.Root, discovery.ToolsRoot));
     }
 
     private ProductCommandResult Catalog(ProtonCatalogInput input)
     {
+        var host = input.AllArchitectures
+            ? null
+            : ProtonArchitectures.Normalize(input.Architecture ?? ProtonArchitectures.Host);
+        if (host is not null && !ProtonArchitectures.IsKnown(host))
+            throw new InvalidOperationException(
+                "Unknown --arch. Use x86_64, x86_64_v3 or aarch64.");
+        var search = string.IsNullOrWhiteSpace(input.Search) ? null : input.Search.Trim();
         var entries = catalog.Entries
             .Where(entry => string.IsNullOrWhiteSpace(input.Provider)
                 || entry.Provider.Equals(input.Provider.Trim(), StringComparison.OrdinalIgnoreCase))
             .Where(entry => string.IsNullOrWhiteSpace(input.Channel)
                 || entry.Channel.Equals(input.Channel.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(entry => host is null
+                || ProtonArchitectures.IsCompatible(host, entry.Architecture))
+            .Where(entry => search is null
+                || entry.Id.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || entry.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || entry.Version.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || entry.Provider.Contains(search, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         var fields = new List<ResultField>
         {
             new("Entries", entries.Length.ToString(CultureInfo.InvariantCulture)),
             new("Source", catalog.Source),
+            new("Arch", host ?? "all"),
         };
         if (!string.IsNullOrWhiteSpace(input.Provider))
             fields.Add(new ResultField("Provider", input.Provider.Trim()));
         if (!string.IsNullOrWhiteSpace(input.Channel))
             fields.Add(new ResultField("Channel", input.Channel.Trim()));
+        if (!string.IsNullOrWhiteSpace(search))
+            fields.Add(new ResultField("Search", search));
         if (entries.Length == 0)
             fields.Add(new ResultField("Detail", "No catalog entry matches this filter."));
         var rows = entries.Select(entry => new[]
@@ -104,6 +131,7 @@ internal sealed class ProtonOperations(
             ProductPresentation.Cell(entry.Id),
             ProductPresentation.Cell(entry.Provider, Emphasis.Muted),
             ProductPresentation.Cell(entry.Channel, Emphasis.Muted),
+            ProductPresentation.Cell(entry.Architecture, Emphasis.Muted),
             ProductPresentation.Cell(entry.Version, Emphasis.Muted),
             ProductPresentation.Cell(ByteSize(entry.Bytes), Emphasis.Muted),
         }).ToArray();
@@ -111,8 +139,172 @@ internal sealed class ProtonOperations(
             true,
             fields,
             ProductPresentation.Table(
-                "Proton catalog", ["Id", "Provider", "Channel", "Version", "Size"], rows),
+                "Proton catalog",
+                ["Id", "Provider", "Channel", "Arch", "Version", "Size"],
+                rows),
             new ProtonCatalogView(entries, catalog.Source));
+    }
+
+    private async Task<ProductCommandResult> RefreshCatalogAsync(
+        ProtonCatalogRefreshInput input,
+        CancellationToken ct)
+    {
+        var hasUrl = !string.IsNullOrWhiteSpace(input.Url);
+        var hasFile = !string.IsNullOrWhiteSpace(input.File);
+        if (hasUrl == hasFile)
+            throw new InvalidOperationException("Pass exactly one of --url or --file.");
+        if (string.IsNullOrWhiteSpace(input.Sha512))
+            throw new InvalidOperationException("--sha512 is required to pin the catalog.");
+        var location = hasUrl ? input.Url!.Trim() : input.File!.Trim();
+        if (!input.Yes)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Action", "catalog.refresh"),
+                new("Source", location),
+                new("Method", hasUrl ? "url" : "file"),
+                new("SHA-512", input.Sha512.Trim().ToLowerInvariant()),
+                new("Cache", display(catalog.CachePath)),
+                new("Consent", "Re-run with --yes to verify and replace the runtime catalog."),
+                new("Next", "rl proton catalog"),
+            };
+            return new RichProductResult(
+                true,
+                previewFields,
+                ProductPresentation.Panel("Catalog refresh preview", previewFields),
+                new ProtonCatalogRefreshResult(
+                    true, location, null, 0,
+                    "Preview only. Re-run with --yes to verify and cache the catalog."));
+        }
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var result = await catalog.RefreshAsync(location, input.Sha512, hasFile, ct)
+                .ConfigureAwait(false);
+            var fields = new List<ResultField>
+            {
+                new("Action", "catalog.refresh"),
+                new("Entries", result.Entries.ToString(CultureInfo.InvariantCulture)),
+                new("Source", result.Source),
+                new("Path", result.Path is null ? "—" : display(result.Path)),
+                new("Detail", result.Detail),
+                new("Next", "rl proton catalog"),
+            };
+            return new RichProductResult(
+                true, fields, ProductPresentation.Panel("Catalog refreshed", fields), result);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private ProductCommandResult ResetCatalog(ProtonCatalogResetInput input)
+    {
+        if (!input.Yes)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Action", "catalog.reset"),
+                new("Cache", display(catalog.CachePath)),
+                new("Consent", "Re-run with --yes to remove the runtime catalog."),
+                new("Next", "rl proton catalog"),
+            };
+            return new RichProductResult(
+                true,
+                previewFields,
+                ProductPresentation.Panel("Catalog reset preview", previewFields),
+                new ProtonCatalogResetResult(
+                    false, catalog.CachePath, "Preview only. Re-run with --yes."));
+        }
+
+        var removed = catalog.Reset();
+        var fields = new List<ResultField>
+        {
+            new("Action", "catalog.reset"),
+            new("Cache", display(catalog.CachePath)),
+            new("Removed", removed ? "yes" : "no"),
+            new("Source", catalog.Source),
+            new("Next", "rl proton catalog"),
+        };
+        return new RichProductResult(
+            true,
+            fields,
+            ProductPresentation.Panel("Catalog reset", fields),
+            new ProtonCatalogResetResult(
+                removed,
+                catalog.CachePath,
+                removed
+                    ? "Runtime catalog removed; the embedded or configured catalog is active."
+                    : "No runtime catalog was cached."));
+    }
+
+    private async Task<ProductCommandResult> CleanCacheAsync(
+        ProtonCacheCleanInput input,
+        CancellationToken ct)
+    {
+        var root = ProtonPaths.CacheRoot(options);
+        var catalogPath = Path.GetFullPath(catalog.CachePath);
+        FileInfo[] files = Directory.Exists(root)
+            ? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Where(path => !Path.GetFullPath(path).Equals(
+                    catalogPath, StringComparison.Ordinal))
+                .Select(path => new FileInfo(path))
+                .ToArray()
+            : [];
+        var bytes = files.Sum(file => file.Length);
+        if (!input.Yes)
+        {
+            var previewFields = new List<ResultField>
+            {
+                new("Action", "cache.clean"),
+                new("Files", files.Length.ToString(CultureInfo.InvariantCulture)),
+                new("Bytes", bytes.ToString(CultureInfo.InvariantCulture)),
+                new("Path", display(root)),
+                new("Consent", "Re-run with --yes to delete downloaded archives."),
+                new("Next", "rl proton cache clean --yes"),
+            };
+            return new RichProductResult(
+                true,
+                previewFields,
+                ProductPresentation.Panel("Cache clean preview", previewFields),
+                new ProtonCacheCleanResult(
+                    true, files.Length, bytes, root,
+                    "Preview only. Re-run with --yes to delete the cached downloads."));
+        }
+
+        var deleted = 0;
+        foreach (var file in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                file.Delete();
+                deleted++;
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException)
+            {
+                // Keep clearing the rest; the count reports what was removed.
+            }
+        }
+
+        var fields = new List<ResultField>
+        {
+            new("Action", "cache.clean"),
+            new("Deleted", deleted.ToString(CultureInfo.InvariantCulture)),
+            new("Bytes", bytes.ToString(CultureInfo.InvariantCulture)),
+            new("Path", display(root)),
+            new("Next", "rl proton list"),
+        };
+        return new RichProductResult(
+            true,
+            fields,
+            ProductPresentation.Panel("Cache cleaned", fields),
+            new ProtonCacheCleanResult(
+                false, deleted, bytes, root,
+                $"Deleted {deleted} downloaded file(s); managed builds and state are untouched."));
     }
 
     private async Task<ProductCommandResult> InstallAsync(
@@ -490,10 +682,18 @@ internal sealed class ProtonOperations(
 
     private ProductCommandResult Options(ProtonOptionsInput input)
     {
-        if (input.Yes && input.Options is null && !input.Clear)
-            throw new InvalidOperationException("Pass --options or --clear with --yes.");
-        if (input.Options is not null && input.Clear)
-            throw new InvalidOperationException("Pass either --options or --clear, not both.");
+        var set = string.IsNullOrWhiteSpace(input.Set) ? null : input.Set;
+        var unset = string.IsNullOrWhiteSpace(input.Unset) ? null : input.Unset;
+        var editing = set is not null || unset is not null;
+        if (input.Options is not null && (input.Clear || editing))
+        {
+            throw new InvalidOperationException(
+                "Pass either --options, --set/--unset or --clear, not more than one.");
+        }
+        if (input.Clear && editing)
+            throw new InvalidOperationException("Pass either --clear or --set/--unset, not both.");
+        if (input.Yes && input.Options is null && !input.Clear && !editing)
+            throw new InvalidOperationException("Pass --options, --set/--unset or --clear with --yes.");
         var apps = ResolveApps(input.App);
         var write = input.Yes;
         if (write)
@@ -501,30 +701,62 @@ internal sealed class ProtonOperations(
             foreach (var appId in apps)
                 _launchOptions.Read(appId, input.User);
         }
-        var items = apps.Select(appId => write
-            ? _launchOptions.Apply(appId, input.Clear ? null : input.Options, input.User)
-            : input.Options is null && !input.Clear
-                ? _launchOptions.Read(appId, input.User)
-                : _launchOptions.Preview(appId, input.Clear ? null : input.Options, input.User))
-            .ToArray();
+        var items = apps.Select(appId =>
+        {
+            string? target;
+            if (input.Clear)
+            {
+                target = null;
+            }
+            else if (editing)
+            {
+                var before = _launchOptions.Read(appId, input.User).Before;
+                target = ProtonLaunchOptionSyntax.Edit(before, set, unset);
+            }
+            else
+            {
+                target = input.Options;
+            }
+
+            return write
+                ? _launchOptions.Apply(appId, target, input.User)
+                : input.Options is null && !input.Clear && !editing
+                    ? _launchOptions.Read(appId, input.User)
+                    : _launchOptions.Preview(appId, target, input.User);
+        }).ToArray();
         var fields = items.Select(item => new ResultField(
             item.AppId.ToString(CultureInfo.InvariantCulture),
-            item.Preview
-                ? item.Before ?? "—"
-                : item.After ?? "—")).ToList();
+            item.After ?? "—")).ToList();
         fields.Add(new ResultField("Written", write ? "yes" : "no"));
+        foreach (var item in items)
+        {
+            if (item.Warnings is { Count: > 0 } warnings)
+            {
+                fields.Add(new ResultField(
+                    $"Warnings {item.AppId}",
+                    string.Join(" ", warnings)));
+            }
+        }
         var rows = items.Select(item => new[]
         {
             ProductPresentation.Cell(item.AppId.ToString(CultureInfo.InvariantCulture), Emphasis.Muted),
             ProductPresentation.Cell(item.Before ?? "—", Emphasis.Muted),
             ProductPresentation.Cell(item.After ?? "—"),
-            ProductPresentation.Cell(item.Changed ? "changed" : "unchanged", Emphasis.Muted),
+            ProductPresentation.Cell(
+                item.Tokens?.Count.ToString(CultureInfo.InvariantCulture) ?? "0",
+                Emphasis.Muted),
+            ProductPresentation.Cell(
+                item.Warnings?.Count.ToString(CultureInfo.InvariantCulture) ?? "0",
+                item.Warnings is { Count: > 0 } ? Emphasis.Warning : Emphasis.Muted),
+            ProductPresentation.Cell(item.CommandPreview ?? "—", Emphasis.Muted),
         }).ToArray();
         return new RichProductResult(
             true,
             fields,
             ProductPresentation.Table(
-                "Steam launch options", ["Id", "Before", "After", "State"], rows),
+                "Steam launch options",
+                ["Id", "Before", "After", "Tokens", "Warnings", "Command"],
+                rows),
             new ProtonLaunchOptionsBatchView(!write, items));
     }
 
@@ -576,6 +808,18 @@ internal sealed class ProtonOperations(
 
     private ProtonCatalogEntry ResolveCatalogEntry(ProtonInstallInput input, string id)
     {
+        var architecture = string.IsNullOrWhiteSpace(input.Architecture)
+            ? ProtonArchitectures.Host
+            : ProtonArchitectures.Normalize(input.Architecture);
+        if (!ProtonArchitectures.IsKnown(architecture))
+            throw new InvalidOperationException(
+                "Unknown --arch. Use x86_64, x86_64_v3 or aarch64.");
+        if (!ProtonArchitectures.IsCompatible(ProtonArchitectures.Host, architecture))
+        {
+            throw new InvalidOperationException(
+                $"The requested architecture '{architecture}' is not executable on "
+                + $"this {ProtonArchitectures.Host} host.");
+        }
         if (!string.IsNullOrWhiteSpace(input.Url))
         {
             if (string.IsNullOrWhiteSpace(input.Sha512))
@@ -589,7 +833,7 @@ internal sealed class ProtonOperations(
             }
             return new ProtonCatalogEntry(
                 id, id, folder, "custom", input.Version ?? id,
-                input.Url.Trim(), input.Sha512.Trim(), 0, "custom");
+                input.Url.Trim(), input.Sha512.Trim(), 0, "custom", architecture);
         }
         if (id.Equals("latest", StringComparison.OrdinalIgnoreCase))
         {
@@ -600,13 +844,21 @@ internal sealed class ProtonOperations(
             var channel = string.IsNullOrWhiteSpace(input.Channel)
                 ? "stable"
                 : input.Channel.Trim();
-            return catalog.LatestFor(provider, channel)
+            return catalog.LatestFor(provider, channel, architecture)
                 ?? throw new InvalidOperationException(
-                    $"No pinned {channel} catalog entry exists for provider '{provider}'.");
+                    $"No pinned {channel} catalog entry exists for provider '{provider}' "
+                    + $"on {architecture}.");
         }
-        return catalog.Find(id)
+        var entry = catalog.Find(id)
             ?? throw new InvalidOperationException(
                 $"No pinned Proton catalog entry has id '{id}'. Pass --url and --sha512.");
+        if (!ProtonArchitectures.IsCompatible(ProtonArchitectures.Host, entry.Architecture))
+        {
+            throw new InvalidOperationException(
+                $"Catalog entry '{entry.Id}' targets {entry.Architecture}; "
+                + $"this host is {ProtonArchitectures.Host}.");
+        }
+        return entry;
     }
 
     private uint[] MappedApps(string mappingName)
@@ -667,6 +919,8 @@ internal sealed class ProtonOperations(
         new("Id", entry.Id),
         new("Version", entry.Version),
         new("Channel", entry.Channel),
+        new("Provider", entry.Provider),
+        new("Arch", entry.Architecture),
         new("Size", ByteSize(entry.Bytes)),
         new("Path", result.Path is null ? "—" : DisplayText.Home(result.Path) ?? result.Path),
         new("Detail", result.Detail),
@@ -678,6 +932,9 @@ internal sealed class ProtonOperations(
     [
         new("Id", tool.Id),
         new("Version", tool.Version),
+        new("Provider", tool.Provider),
+        new("Channel", tool.Channel),
+        new("Arch", tool.Architecture),
         new("Path", DisplayText.Home(tool.Path) ?? tool.Path),
         new("Detail", result.Detail),
     ];
