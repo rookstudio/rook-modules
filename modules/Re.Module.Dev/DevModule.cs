@@ -69,6 +69,7 @@ internal sealed partial class DevOperations(
             "dev.fixture.remove" => Task.FromResult(FixtureRemove((DevFixtureRemoveInput)input)),
             "dev.registry.check" => RegistryCheckAsync((DevRegistryCheckInput)input, ct),
             "dev.registry.add" => Task.FromResult(RegistryAdd((DevRegistryAddInput)input)),
+            "dev.registry.remove" => Task.FromResult(RegistryRemove((DevRegistryRemoveInput)input)),
             _ => Task.FromResult(ProductCommandResult.Failure(
                 $"Unknown developer operation '{operation}'.")),
         };
@@ -149,6 +150,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevFixtureRemoveCommand, DevFixtureRemoveInput, ProductCommandResult>();
         builder.AddCommand<DevRegistryCheckCommand, DevRegistryCheckInput, ProductCommandResult>();
         builder.AddCommand<DevRegistryAddCommand, DevRegistryAddInput, ProductCommandResult>();
+        builder.AddCommand<DevRegistryRemoveCommand, DevRegistryRemoveInput, ProductCommandResult>();
     }
 
     public Task ActivateAsync(IActivationContext context, CancellationToken ct) =>
@@ -471,6 +473,30 @@ internal sealed record DevRegistryAddInput(
     bool Default = false,
     [property: Flag("--replace", help: "Overwrite an existing entry or package digest.")]
     bool Replace = false);
+
+/// <summary>Removes one package entry from a local child registry.</summary>
+[Command("re.dev/dev.registry.remove", Summary = "Remove a package from a local module registry",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Delete <registry>/modules/<id>.json and its package unless another entry references the "
+        + "same package. --keep-package removes only the entry. The command does not sign or "
+        + "re-sign the registry.",
+    Examples = new[]
+    {
+        "rl dev registry remove ./registry acme.game",
+        "rl dev registry remove ./registry acme.game --keep-package",
+    })]
+internal sealed class DevRegistryRemoveCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevRegistryRemoveInput>(service, "dev.registry.remove");
+
+/// <summary>Input for removing one package from a local registry.</summary>
+internal sealed record DevRegistryRemoveInput(
+    [property: Argument("registry", help: "Child registry directory with modules/ and packages/.")]
+    string Registry,
+    [property: Argument("id", help: "Module id to remove.")]
+    string Id,
+    [property: Flag("--keep-package", help: "Keep the package archive after removing the entry.")]
+    bool KeepPackage = false);
 
 /// <summary>Runs the source tests, native loader check, exact package and command-registry smoke.</summary>
 [Command("re.dev/dev.test", Summary = "Test a module through the native host",

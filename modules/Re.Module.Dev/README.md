@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.11.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.12.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -145,12 +145,15 @@ returning the profile to a normal development state.
 ```bash
 rl dev registry add ./registry ./artifacts/modules/acme-game-1.0.0.tar.gz
 rl dev registry add ./registry ./acme-1.1.0.tar.gz --replace --group games
+rl dev registry remove ./registry acme.game
+rl dev registry remove ./registry acme.game --keep-package
 ```
 
 `dev registry add` copies the packed archive into `<registry>/packages` and writes
 `<registry>/modules/<id>.json` with the digest, manifest dependencies, host API and optional display
 metadata. `--replace` is required to overwrite an existing entry or a package with a different
-digest. The command does not sign the registry.
+digest. `dev registry remove` deletes the entry and its package, unless another entry references the
+package or `--keep-package` is passed. The commands do not sign the registry.
 
 ## Registry check
 
