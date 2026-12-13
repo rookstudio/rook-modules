@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "0.17.0-pre",
   "version": "0.18.0-pre",
   "id": "dev",
   "assembly": "Re.Module.Dev.dll",
@@ -21,7 +20,6 @@
     "dev:audit",
     "dev:gui",
     "dev:fixture",
-    "dev:registry"
     "dev:registry",
     "dev:compat",
     "dev:logs"
