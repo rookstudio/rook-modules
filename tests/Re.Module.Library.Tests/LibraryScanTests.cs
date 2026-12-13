@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using Re.Abi;
@@ -434,6 +436,166 @@ public sealed class LibraryScanTests
     }
 
     [Fact]
+    public async Task StartMenuScanReadsShortcutsAndSkipsBrokenTargets()
+    {
+        var root = TempRoot();
+        var games = Path.Combine(root, "Games", "Example");
+        Directory.CreateDirectory(games);
+        var target = Path.Combine(games, "example.exe");
+        File.WriteAllText(target, string.Empty);
+        WriteShortcut(root, "Example.lnk", target, "--windowed", games);
+        var uninstaller = Path.Combine(root, "unins000.exe");
+        File.WriteAllText(uninstaller, string.Empty);
+        WriteShortcut(root, "Uninstall.lnk", uninstaller);
+        WriteShortcut(root, "Missing.lnk", Path.Combine(root, "missing.exe"));
+
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        await using var host = await StartAsync(services);
+
+        var preview = await host.RunAsync(
+            "--json", "library", "scan", "--from", "start-menu", "--root", root);
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        var previewPayload = Payload(preview.StandardOutput);
+        previewPayload.GetProperty("source").GetString().Should().Be("start-menu");
+        previewPayload.GetProperty("ready").GetInt32().Should().Be(1);
+        previewPayload.GetProperty("skipped").GetInt32().Should().Be(2);
+        var reasons = previewPayload.GetProperty("entries").EnumerateArray()
+            .Select(entry => entry.GetProperty("reason").GetString())
+            .Where(reason => reason is not null)
+            .ToArray();
+        reasons.Should().Contain("installer-or-helper");
+        reasons.Should().Contain("shortcut-target-not-found");
+        (await RecipeAsync(host, "example")).Should().BeNull();
+
+        var apply = await host.RunAsync(
+            "--json", "library", "scan", "--from", "start-menu", "--root", root, "--yes");
+        apply.Succeeded.Should().BeTrue(apply.StandardOutput + apply.StandardError);
+        Payload(apply.StandardOutput).GetProperty("imported").GetInt32().Should().Be(1);
+
+        var recipe = await RecipeAsync(host, "example");
+        recipe.Should().NotBeNull();
+        recipe!.Metadata!.Source.Should().Be("start-menu");
+        recipe.Metadata.Platform.Should().Be("Windows");
+        var profile = recipe.Profiles.Should().ContainSingle().Subject;
+        profile.Executable.Should().Be(target);
+        profile.Arguments.Should().Be("--windowed");
+        profile.WorkingDirectory.Should().Be(games);
+    }
+
+    [Fact]
+    public async Task ApplicationsScanUsesAnExplicitRoot()
+    {
+        var root = TempRoot();
+        WriteAppBundle(root, "Game.app", "public.app-category.games");
+
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        await using var host = await StartAsync(services);
+
+        var apply = await host.RunAsync(
+            "--json", "library", "scan", "--from", "applications", "--root", root, "--yes");
+
+        apply.Succeeded.Should().BeTrue(apply.StandardOutput + apply.StandardError);
+        Payload(apply.StandardOutput).GetProperty("imported").GetInt32().Should().Be(1);
+        var recipe = await RecipeAsync(host, "game");
+        recipe.Should().NotBeNull();
+        recipe!.Metadata!.Source.Should().Be("macos-app");
+        recipe.Metadata.Platform.Should().Be("macOS");
+    }
+
+    [Fact]
+    public void MacApplicationScanFiltersNonGameCategoriesWhenAutomatic()
+    {
+        var root = TempRoot();
+        WriteAppBundle(root, "Game.app", "public.app-category.games");
+        WriteAppBundle(root, "Browser.app", "public.app-category.utilities");
+        WriteAppBundle(root, "Plain.app", null);
+
+        var scan = ExecutableScan.Discover(
+            [root], 2, bundlesOnly: true, requireGameCategory: true);
+
+        scan.Scanned.Should().Be(3);
+        scan.Entries.Count(entry => entry.Read.Candidate is not null).Should().Be(1);
+        scan.Entries.Should().Contain(entry =>
+            entry.Read.Reason == "not-a-game-application");
+        scan.Entries.Should().Contain(entry =>
+            entry.Read.Reason == "application-category-missing");
+    }
+
+    [Fact]
+    public void BinaryPlistBundleReadsStandardStringKeys()
+    {
+        var root = TempRoot();
+        var bundle = Path.Combine(root, "Binary.app");
+        var macos = Path.Combine(bundle, "Contents", "MacOS");
+        Directory.CreateDirectory(macos);
+        File.WriteAllText(Path.Combine(macos, "binarygame"), string.Empty);
+        File.WriteAllBytes(
+            Path.Combine(bundle, "Contents", "Info.plist"),
+            Convert.FromBase64String(
+                "YnBsaXN0MDDTAQIDBAUGXxASQ0ZCdW5kbGVFeGVjdXRhYmxlXENGQnVuZGxlTmFtZV8QGUxTQXBwbGljYXRpb25DYXRlZ29yeVR5cGVaYmluYXJ5Z2FtZVtCaW5hcnkgR2FtZV8QGXB1YmxpYy5hcHAtY2F0ZWdvcnkuZ2FtZXMIDyQxTVhkAAAAAAAAAQEAAAAAAAAABwAAAAAAAAAAAAAAAAAAAIA="));
+
+        var scan = ExecutableScan.Discover(
+            [root], 2, bundlesOnly: true, requireGameCategory: true);
+
+        var candidate = scan.Entries.Should().ContainSingle().Subject.Read.Candidate;
+        candidate.Should().NotBeNull();
+        candidate!.Name.Should().Be("Binary Game");
+        candidate.Executable.Should().EndWith(Path.Combine("Contents", "MacOS", "binarygame"));
+    }
+
+    [Fact]
+    public async Task AutoUsesDesktopEntriesOnLinux()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var root = TempRoot();
+        var executable = Path.Combine(root, "game");
+        File.WriteAllText(executable, string.Empty);
+        WriteDesktop(
+            root,
+            "auto.desktop",
+            $"""
+            [Desktop Entry]
+            Type=Application
+            Name=Auto Game
+            Categories=Game;
+            Exec={executable}
+            """);
+
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        await using var host = await StartAsync(services);
+
+        var preview = await host.RunAsync("--json", "library", "scan", "--root", root);
+
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        var payload = Payload(preview.StandardOutput);
+        payload.GetProperty("source").GetString().Should().Be("desktop");
+        payload.GetProperty("ready").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task NativeScanSourcesRefuseAutomaticUseOffTheirHost()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        await using var host = await StartAsync(services);
+
+        var startMenu = await host.RunAsync("library", "scan", "--from", "start-menu");
+        startMenu.Succeeded.Should().BeFalse();
+        startMenu.StandardOutput.Should().Contain("Windows");
+
+        var applications = await host.RunAsync("library", "scan", "--from", "applications");
+        applications.Succeeded.Should().BeFalse();
+        applications.StandardOutput.Should().Contain("macOS");
+    }
+
+    [Fact]
     public async Task ExecutableScanRequiresARootAndUnknownSourcesAreRefused()
     {
         var root = TempRoot();
@@ -485,6 +647,94 @@ public sealed class LibraryScanTests
         var path = Path.Combine(root, name);
         File.WriteAllText(path, content);
         return path;
+    }
+
+    private static string WriteShortcut(
+        string root,
+        string name,
+        string target,
+        string? arguments = null,
+        string? workingDirectory = null)
+    {
+        var path = Path.Combine(root, name);
+        var flags = 0x0000_0001u | 0x0000_0002u | 0x0000_0004u | 0x0000_0080u;
+        if (workingDirectory is not null)
+            flags |= 0x0000_0010u;
+        if (arguments is not null)
+            flags |= 0x0000_0020u;
+
+        var targetDirectory = Path.GetDirectoryName(target)!;
+        var localBase = Encoding.UTF8.GetBytes(targetDirectory + "\0");
+        var suffix = Encoding.UTF8.GetBytes(Path.GetFileName(target) + "\0");
+        var infoSize = 0x1C + localBase.Length + suffix.Length;
+        var info = new byte[infoSize];
+        BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(0), (uint)infoSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(4), 0x1C);
+        BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(8), 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(12), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(16), 0x1C);
+        BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(20), 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            info.AsSpan(24), (uint)(0x1C + localBase.Length));
+        Buffer.BlockCopy(localBase, 0, info, 0x1C, localBase.Length);
+        Buffer.BlockCopy(suffix, 0, info, 0x1C + localBase.Length, suffix.Length);
+
+        var strings = new List<byte>();
+        AddShortcutString(strings, Path.GetFileNameWithoutExtension(name));
+        if (workingDirectory is not null)
+            AddShortcutString(strings, workingDirectory);
+        if (arguments is not null)
+            AddShortcutString(strings, arguments);
+
+        var bytes = new byte[76 + 4 + info.Length + strings.Count];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0), 0x4C);
+        byte[] clsid =
+        [
+            0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
+        ];
+        Buffer.BlockCopy(clsid, 0, bytes, 4, clsid.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), flags);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(76), 2);
+        Buffer.BlockCopy(info, 0, bytes, 80, info.Length);
+        Buffer.BlockCopy(strings.ToArray(), 0, bytes, 80 + info.Length, strings.Count);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    private static void AddShortcutString(List<byte> buffer, string value)
+    {
+        var count = new byte[2];
+        BinaryPrimitives.WriteUInt16LittleEndian(count, (ushort)value.Length);
+        buffer.AddRange(count);
+        buffer.AddRange(Encoding.Unicode.GetBytes(value));
+    }
+
+    private static void WriteAppBundle(string root, string name, string? category)
+    {
+        var bundle = Path.Combine(root, name);
+        var macos = Path.Combine(bundle, "Contents", "MacOS");
+        var resources = Path.Combine(bundle, "Contents", "Resources");
+        Directory.CreateDirectory(macos);
+        Directory.CreateDirectory(resources);
+        var executable = Path.GetFileNameWithoutExtension(name);
+        File.WriteAllText(Path.Combine(macos, executable), string.Empty);
+        File.WriteAllText(Path.Combine(resources, executable + ".icns"), "icon");
+        var categoryXml = category is null
+            ? string.Empty
+            : $"<key>LSApplicationCategoryType</key><string>{category}</string>";
+        File.WriteAllText(
+            Path.Combine(bundle, "Contents", "Info.plist"),
+            $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+              <dict>
+                <key>CFBundleName</key><string>{Path.GetFileNameWithoutExtension(name)}</string>
+                <key>CFBundleExecutable</key><string>{executable}</string>
+                {categoryXml}
+              </dict>
+            </plist>
+            """);
     }
 
     private static string[] Snapshot(string root) =>

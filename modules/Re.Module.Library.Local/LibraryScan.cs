@@ -670,6 +670,37 @@ internal static class LibraryScanPaths
             .ToArray();
     }
 
+    internal static IReadOnlyList<string> StartMenuDirectories()
+    {
+        if (!OperatingSystem.IsWindows())
+            return [];
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var common = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        var directories = new List<string>();
+        if (!string.IsNullOrWhiteSpace(roaming))
+        {
+            directories.Add(Path.Combine(
+                roaming, "Microsoft", "Windows", "Start Menu", "Programs"));
+        }
+        if (!string.IsNullOrWhiteSpace(common))
+        {
+            directories.Add(Path.Combine(
+                common, "Microsoft", "Windows", "Start Menu", "Programs"));
+        }
+        return Normalize(directories);
+    }
+
+    internal static IReadOnlyList<string> MacApplicationDirectories()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return [];
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var directories = new List<string> { "/Applications" };
+        if (!string.IsNullOrWhiteSpace(home))
+            directories.Add(Path.Combine(home, "Applications"));
+        return Normalize(directories);
+    }
+
     internal static IReadOnlyList<string> DesktopDirectories(string? root)
     {
         if (!string.IsNullOrWhiteSpace(root))
@@ -717,6 +748,14 @@ internal static class LibraryScanPaths
             .Distinct(StringComparer.Ordinal)
             .ToArray();
     }
+
+    private static IReadOnlyList<string> Normalize(IEnumerable<string> values) =>
+        values
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(Expand)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
     private static string? Expand(string value)
     {

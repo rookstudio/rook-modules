@@ -1,3 +1,4 @@
+using System.Text;
 using System.Xml.Linq;
 
 namespace Re.Module.Library.Local;
@@ -20,7 +21,11 @@ internal static class ExecutableScan
         "prereq",
     ];
 
-    internal static ScannedGameDiscovery Discover(IReadOnlyList<string> roots, int depth)
+    internal static ScannedGameDiscovery Discover(
+        IReadOnlyList<string> roots,
+        int depth,
+        bool bundlesOnly = false,
+        bool requireGameCategory = false)
     {
         var entries = new List<ScannedGameFile>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -29,7 +34,7 @@ internal static class ExecutableScan
         {
             if (!Directory.Exists(root))
                 continue;
-            Walk(root, root, depth, entries, seen, ref shadowed);
+            Walk(root, root, depth, bundlesOnly, requireGameCategory, entries, seen, ref shadowed);
         }
         return new ScannedGameDiscovery(entries, entries.Count, shadowed);
     }
@@ -38,6 +43,8 @@ internal static class ExecutableScan
         string root,
         string directory,
         int depth,
+        bool bundlesOnly,
+        bool requireGameCategory,
         List<ScannedGameFile> entries,
         HashSet<string> seen,
         ref int shadowed)
@@ -55,11 +62,14 @@ internal static class ExecutableScan
             return;
         }
 
-        foreach (var file in files.OrderBy(path => path, StringComparer.Ordinal))
+        if (!bundlesOnly)
         {
-            if (IsSkipped(file) || !IsExecutable(file))
-                continue;
-            Add(root, file, entries, seen, ref shadowed);
+            foreach (var file in files.OrderBy(path => path, StringComparer.Ordinal))
+            {
+                if (IsSkipped(file) || !IsExecutable(file))
+                    continue;
+                Add(root, file, entries, seen, ref shadowed);
+            }
         }
 
         if (depth <= 0)
@@ -72,12 +82,13 @@ internal static class ExecutableScan
                 continue;
             if (IsMacBundle(child))
             {
-                AddBundle(root, child, entries, seen, ref shadowed);
+                AddBundle(root, child, requireGameCategory, entries, seen, ref shadowed);
                 continue;
             }
             if (SkippedDirectories.Contains(Path.GetFileName(child)))
                 continue;
-            Walk(root, child, depth - 1, entries, seen, ref shadowed);
+            Walk(
+                root, child, depth - 1, bundlesOnly, requireGameCategory, entries, seen, ref shadowed);
         }
     }
 
@@ -97,7 +108,7 @@ internal static class ExecutableScan
 
         var name = Path.GetFileNameWithoutExtension(file);
         var baseId = LibraryScanIds.Slug(name);
-        if (IsInstaller(name))
+        if (IsInstallerName(name))
         {
             entries.Add(new ScannedGameFile(file, new ScannedGameReadResult(
                 true, null, sourceId, baseId, name, "installer-or-helper")));
@@ -126,6 +137,7 @@ internal static class ExecutableScan
     private static void AddBundle(
         string root,
         string bundle,
+        bool requireGameCategory,
         List<ScannedGameFile> entries,
         HashSet<string> seen,
         ref int shadowed)
@@ -143,6 +155,20 @@ internal static class ExecutableScan
         var name = plist.GetValueOrDefault("CFBundleDisplayName")
             ?? plist.GetValueOrDefault("CFBundleName")
             ?? bundleName;
+        var category = plist.GetValueOrDefault("LSApplicationCategoryType");
+        if (requireGameCategory && !IsGameCategory(category))
+        {
+            entries.Add(new ScannedGameFile(bundle, new ScannedGameReadResult(
+                false,
+                null,
+                sourceId,
+                baseId,
+                name,
+                category is null ? "application-category-missing"
+                    : "not-a-game-application")));
+            return;
+        }
+
         var executableName = plist.GetValueOrDefault("CFBundleExecutable");
         var executable = executableName is null
             ? FindBundleExecutable(bundle)
@@ -227,7 +253,11 @@ internal static class ExecutableScan
             return values;
         try
         {
-            var document = XDocument.Load(path);
+            var data = File.ReadAllBytes(path);
+            if (data.AsSpan().StartsWith("bplist00"u8))
+                return ReadBinaryPlist(data);
+            using var stream = new MemoryStream(data, writable: false);
+            var document = XDocument.Load(stream);
             var dictionary = document.Root?.Element("dict");
             if (dictionary is null)
                 return values;
@@ -242,11 +272,123 @@ internal static class ExecutableScan
             }
         }
         catch (Exception exception) when (exception is
-            System.Xml.XmlException or IOException or UnauthorizedAccessException)
+            System.Xml.XmlException or IOException or UnauthorizedAccessException
+            or ArgumentException)
         {
-            // A binary plist is legal; the bundle name and executable fallback still work.
+            // A malformed plist is legal input for a scan; the bundle-name fallback still works.
         }
         return values;
+    }
+
+    private static Dictionary<string, string> ReadBinaryPlist(byte[] data)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (data.Length < 40)
+            return values;
+        var trailer = data.Length - 32;
+        var offsetSize = data[trailer + 6];
+        var refSize = data[trailer + 7];
+        if (offsetSize is 0 or > 8 || refSize is 0 or > 8)
+            return values;
+        var count = ReadBigEndian(data, trailer + 8, 8);
+        var top = ReadBigEndian(data, trailer + 16, 8);
+        var table = ReadBigEndian(data, trailer + 24, 8);
+        if (count == 0 || count > int.MaxValue || top >= count || table >= (ulong)data.Length)
+            return values;
+
+        var offsets = new ulong[count];
+        for (ulong index = 0; index < count; index++)
+        {
+            var position = table + index * offsetSize;
+            if (position + offsetSize > (ulong)data.Length)
+                return values;
+            offsets[index] = ReadBigEndian(data, (int)position, offsetSize);
+        }
+
+        var root = offsets[top];
+        if (root >= (ulong)data.Length || (data[root] >> 4) != 0xD)
+            return values;
+        var objectPosition = (int)root + 1;
+        if (!TryReadBinaryCount(data, ref objectPosition, data[root] & 0xF, out var entries)
+            || entries < 0
+            || (ulong)objectPosition + (ulong)entries * refSize * 2 > (ulong)data.Length)
+        {
+            return values;
+        }
+
+        for (var index = 0; index < entries; index++)
+        {
+            var keyRef = ReadBigEndian(data, objectPosition + index * refSize, refSize);
+            var valueRef = ReadBigEndian(
+                data, objectPosition + entries * refSize + index * refSize, refSize);
+            if (keyRef >= count || valueRef >= count)
+                continue;
+            var key = ReadBinaryString(data, offsets[keyRef]);
+            var value = ReadBinaryString(data, offsets[valueRef]);
+            if (key is not null && value is not null)
+                values[key] = value;
+        }
+        return values;
+    }
+
+    private static string? ReadBinaryString(byte[] data, ulong offset)
+    {
+        if (offset >= (ulong)data.Length)
+            return null;
+        var marker = data[offset];
+        var type = marker >> 4;
+        if (type is not (0x5 or 0x6))
+            return null;
+        var position = (int)offset + 1;
+        if (!TryReadBinaryCount(data, ref position, marker & 0xF, out var length)
+            || length < 0)
+        {
+            return null;
+        }
+
+        var bytes = type == 0x6 ? length * 2 : length;
+        if (bytes < 0 || (ulong)position + (ulong)bytes > (ulong)data.Length)
+            return null;
+        return type == 0x6
+            ? Encoding.BigEndianUnicode.GetString(data, position, bytes)
+            : Encoding.UTF8.GetString(data, position, bytes);
+    }
+
+    private static bool TryReadBinaryCount(
+        byte[] data,
+        ref int position,
+        int low,
+        out int count)
+    {
+        count = 0;
+        if (low != 0xF)
+        {
+            count = low;
+            return true;
+        }
+
+        if (position >= data.Length || (data[position] >> 4) != 0x1)
+            return false;
+        var exponent = data[position] & 0xF;
+        if (exponent > 3)
+            return false;
+        var width = 1 << exponent;
+        if ((ulong)position + 1 + (ulong)width > (ulong)data.Length)
+            return false;
+        var value = ReadBigEndian(data, position + 1, width);
+        if (value > int.MaxValue)
+            return false;
+        count = (int)value;
+        position += 1 + width;
+        return true;
+    }
+
+    private static ulong ReadBigEndian(byte[] data, int offset, int width)
+    {
+        ulong value = 0;
+        for (var index = 0; index < width; index++)
+            value = (value << 8) | data[offset + index];
+        return value;
     }
 
     private static bool IsExecutable(string path)
@@ -275,9 +417,13 @@ internal static class ExecutableScan
         Path.GetExtension(path).Equals(".app", StringComparison.OrdinalIgnoreCase)
         && Directory.Exists(path);
 
-    private static bool IsInstaller(string name) =>
+    internal static bool IsInstallerName(string name) =>
         InstallerMarkers.Any(marker =>
             name.Contains(marker, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsGameCategory(string? category) =>
+        !string.IsNullOrWhiteSpace(category)
+        && category.Contains("games", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSkipped(string path) =>
         Path.GetFileName(path).StartsWith(".", StringComparison.Ordinal);

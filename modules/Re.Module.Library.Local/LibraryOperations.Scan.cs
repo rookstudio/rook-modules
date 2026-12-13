@@ -18,7 +18,10 @@ internal sealed partial class LibraryOperations
         {
             "desktop" => "desktop",
             "executables" => "executables",
-            "auto" when OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() => "executables",
+            "start-menu" or "shortcuts" or "lnk" => "start-menu",
+            "applications" or "apps" => "applications",
+            "auto" when OperatingSystem.IsWindows() => "start-menu",
+            "auto" when OperatingSystem.IsMacOS() => "applications",
             "auto" => "desktop",
             _ => "",
         };
@@ -26,16 +29,24 @@ internal sealed partial class LibraryOperations
         {
             return ProductCommandResult.Refusal(
                 LocalGameErrors.Invalid,
-                "Use --from auto, desktop or executables.");
+                "Use --from auto, desktop, start-menu, applications or executables.");
         }
 
+        if ((source is "executables" or "start-menu" or "applications")
+            && input.Depth is < 1 or > 8)
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.Invalid, "--depth must be between 1 and 8.");
+        }
+
+        var explicitRoot = !string.IsNullOrWhiteSpace(input.Root);
         IReadOnlyList<string> directories;
         ScannedGameDiscovery discovery;
         try
         {
             if (source == "executables")
             {
-                if (string.IsNullOrWhiteSpace(input.Root))
+                if (!explicitRoot)
                 {
                     return ProductCommandResult.Refusal(
                         LocalGameErrors.Invalid,
@@ -43,14 +54,43 @@ internal sealed partial class LibraryOperations
                         + "the whole disk or a launcher's tree. Use 'rl library add' for one game.");
                 }
 
-                if (input.Depth is < 1 or > 8)
-                {
-                    return ProductCommandResult.Refusal(
-                        LocalGameErrors.Invalid, "--depth must be between 1 and 8.");
-                }
-
                 directories = LibraryScanPaths.ExecutableDirectories(input.Root);
                 discovery = ExecutableScan.Discover(directories, input.Depth);
+            }
+            else if (source == "start-menu")
+            {
+                if (!explicitRoot && !OperatingSystem.IsWindows())
+                {
+                    return ProductCommandResult.Refusal(
+                        LocalGameErrors.Invalid,
+                        "Start Menu scanning is automatic only on Windows. Pass --root with a "
+                        + "folder of .lnk shortcuts or use --from executables.");
+                }
+
+                directories = explicitRoot
+                    ? LibraryScanPaths.ExecutableDirectories(input.Root)
+                    : LibraryScanPaths.StartMenuDirectories();
+                discovery = WindowsShortcutScan.Discover(
+                    directories, input.Depth, requireGameTarget: !explicitRoot);
+            }
+            else if (source == "applications")
+            {
+                if (!explicitRoot && !OperatingSystem.IsMacOS())
+                {
+                    return ProductCommandResult.Refusal(
+                        LocalGameErrors.Invalid,
+                        "Application scanning is automatic only on macOS. Pass --root with an "
+                        + "Applications folder or use --from executables.");
+                }
+
+                directories = explicitRoot
+                    ? LibraryScanPaths.ExecutableDirectories(input.Root)
+                    : LibraryScanPaths.MacApplicationDirectories();
+                discovery = ExecutableScan.Discover(
+                    directories,
+                    input.Depth,
+                    bundlesOnly: true,
+                    requireGameCategory: !explicitRoot);
             }
             else
             {
@@ -195,9 +235,13 @@ internal sealed partial class LibraryOperations
         string? detail = directories.Count == 0
             ? "No scan directories were found."
             : discovery.Scanned == 0
-                ? source == "desktop"
-                    ? "No .desktop files were found in the scanned directories."
-                    : "No executable or .app bundle was found in the scanned roots."
+                ? source switch
+                {
+                    "desktop" => "No .desktop files were found in the scanned directories.",
+                    "start-menu" => "No .lnk shortcuts were found in the scanned directories.",
+                    "applications" => "No .app bundles were found in the scanned directories.",
+                    _ => "No executable or .app bundle was found in the scanned roots.",
+                }
                 : !input.Yes && ready == 0
                     ? "No new game entries were found."
                     : input.Yes && imported == 0
@@ -257,7 +301,7 @@ internal sealed partial class LibraryOperations
                 "Next",
                 ready == 0
                     ? "rl library add"
-                    : $"rl library scan --from desktop{rootArgument} --yes"));
+                    : $"rl library scan --from {source}{rootArgument} --yes"));
         }
 
         if (detail is not null)
@@ -317,13 +361,7 @@ internal sealed partial class LibraryOperations
             id,
             candidate.Name,
             Metadata: new LocalGameMetadata(
-                Platform: candidate.Source == "desktop"
-                    ? "Linux"
-                    : OperatingSystem.IsWindows()
-                        ? "Windows"
-                        : OperatingSystem.IsMacOS()
-                            ? "macOS"
-                            : null,
+                Platform: PlatformFor(candidate),
                 Source: candidate.Source,
                 SourceId: candidate.SourceId),
             Artwork: candidate.Icon is null
@@ -343,4 +381,17 @@ internal sealed partial class LibraryOperations
                     RunnerKind: LibraryRunnerKinds.Native),
             ],
             AddedAt: DateTimeOffset.UtcNow);
+
+    private static string? PlatformFor(ScannedGameCandidate candidate) =>
+        candidate.Source switch
+        {
+            "desktop" => "Linux",
+            "start-menu" => "Windows",
+            "macos-app" => "macOS",
+            _ when Path.GetExtension(candidate.Executable)
+                .Equals(".exe", StringComparison.OrdinalIgnoreCase) => "Windows",
+            _ when OperatingSystem.IsWindows() => "Windows",
+            _ when OperatingSystem.IsMacOS() => "macOS",
+            _ => null,
+        };
 }

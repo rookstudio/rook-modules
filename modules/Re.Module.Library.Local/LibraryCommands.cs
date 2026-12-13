@@ -321,21 +321,26 @@ public sealed record LibraryRemoveInput(
         Effect = ParamEffect.Delete)]
     bool Yes = false);
 
-/// <summary>Discovers installed games from desktop entries or explicit executable roots.</summary>
+/// <summary>Discovers installed games from platform application entries, shortcuts or explicit
+/// executable roots.</summary>
 [Payload(typeof(LibraryScanResult))]
 [Command("re.product/library.scan", Summary = "Discover installed games", Execution = CommandExecution.Standard,
     Description =
-        "Reads freedesktop Type=Application entries whose Categories contain Game, or walks an "
-        + "explicit --root for Windows .exe files, Linux executables and macOS .app bundles. "
-        + "It previews one direct recipe per candidate; no process is started and nothing is "
-        + "written until the command is re-run with --yes. Existing source entries and ids are "
-        + "skipped. `auto` uses desktop entries on Linux and requires --from executables --root "
-        + "on Windows and macOS.",
+        "Reads native application entries on the host: freedesktop Game entries on Linux, "
+        + "Start Menu .lnk shortcuts on Windows and /Applications .app bundles on macOS. "
+        + "`--from executables --root DIR` walks explicit folders for Windows .exe, Linux "
+        + "executables and macOS .app bundles. It previews one direct recipe per candidate; no "
+        + "process is started and nothing is written until the command is re-run with --yes. "
+        + "Existing source entries and ids are skipped. Automatic shortcut scanning keeps only "
+        + "targets under game-looking folders; automatic /Applications scanning keeps bundles "
+        + "whose LSApplicationCategoryType names games. An explicit --root previews every valid "
+        + "candidate so the caller decides.",
     Examples = new[]
     {
-        "rl library scan --from desktop",
+        "rl library scan",
         "rl library scan --from desktop --yes",
-        "rl library scan --from desktop --root /usr/share/applications --yes",
+        "rl library scan --from start-menu",
+        "rl library scan --from applications --yes",
         "rl library scan --from executables --root ~/Games",
         "rl library scan --from executables --root C:\\Games --depth 3 --yes",
     })]
@@ -345,13 +350,15 @@ public sealed class LibraryScanCommand(ILocalLibraryOperations service)
 /// <summary>Input for one read-only-by-default discovery pass.</summary>
 public sealed record LibraryScanInput(
     [property: Option("--from", help:
-        "auto, desktop or executables; auto uses desktop entries on Linux.")]
+        "auto, desktop, start-menu, applications or executables; auto picks the host's native "
+        + "source.")]
     string From = "auto",
     [property: Option("--root", help:
-        "Comma-separated application directories or explicit executable roots.")]
+        "Comma-separated source directories or explicit executable roots. Native sources use "
+        + "their platform defaults when omitted.")]
     string? Root = null,
     [property: Option("--depth", help:
-        "Executable root recursion depth, 1-8; default 2.")]
+        "Recursion depth for shortcut, application and executable roots, 1-8; default 2.")]
     int Depth = 2,
     [property: Flag("--yes", help: "Write the discovered recipes; without it only preview.",
         Effect = ParamEffect.Write)]
