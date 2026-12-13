@@ -133,24 +133,45 @@ public static class LibraryRunner
         var gameArguments = LibraryText.Split(profile.Arguments);
         var arguments = new List<string>();
         var program = profile.Executable;
-        if (!kind.Equals(LibraryRunnerKinds.Native, StringComparison.Ordinal))
+        var macBundle = kind.Equals(LibraryRunnerKinds.Native, StringComparison.Ordinal)
+            ? MacBundle(profile.Executable)
+            : null;
+        if (macBundle is not null)
         {
-            program = runner;
-            if (kind.Equals(LibraryRunnerKinds.Proton, StringComparison.Ordinal)
-                && string.IsNullOrWhiteSpace(profile.RunnerArguments))
+            // A bundle is a directory. `open -W` is the macOS launcher that gives the app its
+            // bundle identity and still lets the platform supervise one process tree.
+            program = "/usr/bin/open";
+            arguments.Add("-W");
+            arguments.Add("-a");
+            arguments.Add(macBundle);
+            if (gameArguments.Count > 0 || extraArguments.Count > 0)
             {
-                arguments.Add("run");
+                arguments.Add("--args");
+                arguments.AddRange(gameArguments);
+                arguments.AddRange(extraArguments);
             }
-            else
-            {
-                arguments.AddRange(LibraryText.Split(profile.RunnerArguments));
-            }
-
-            arguments.Add(profile.Executable);
         }
+        else
+        {
+            if (!kind.Equals(LibraryRunnerKinds.Native, StringComparison.Ordinal))
+            {
+                program = runner;
+                if (kind.Equals(LibraryRunnerKinds.Proton, StringComparison.Ordinal)
+                    && string.IsNullOrWhiteSpace(profile.RunnerArguments))
+                {
+                    arguments.Add("run");
+                }
+                else
+                {
+                    arguments.AddRange(LibraryText.Split(profile.RunnerArguments));
+                }
 
-        arguments.AddRange(gameArguments);
-        arguments.AddRange(extraArguments);
+                arguments.Add(profile.Executable);
+            }
+
+            arguments.AddRange(gameArguments);
+            arguments.AddRange(extraArguments);
+        }
 
         var environment = new Dictionary<string, string>(
             profile.EnvironmentOrEmpty, StringComparer.Ordinal);
@@ -406,6 +427,13 @@ public static class LibraryRunner
 
     private static bool IsExecutable(string path)
     {
+        if (OperatingSystem.IsMacOS()
+            && path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+            && Directory.Exists(path))
+        {
+            return true;
+        }
+
         if (!File.Exists(path))
             return false;
         if (OperatingSystem.IsWindows())
@@ -424,6 +452,32 @@ public static class LibraryRunner
             // the exact failure rather than pretending the path is absent.
             return true;
         }
+    }
+
+    private static string? MacBundle(string executable)
+    {
+        if (!OperatingSystem.IsMacOS())
+            return null;
+        if (executable.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+            && Directory.Exists(executable))
+        {
+            return Path.GetFullPath(executable);
+        }
+
+        var current = Path.GetDirectoryName(Path.GetFullPath(executable));
+        while (!string.IsNullOrWhiteSpace(current))
+        {
+            if (current.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+                && Directory.Exists(current))
+            {
+                return current;
+            }
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrWhiteSpace(parent) || parent == current)
+                break;
+            current = parent;
+        }
+        return null;
     }
 
     private static string? DirectoryOf(string executable) =>
