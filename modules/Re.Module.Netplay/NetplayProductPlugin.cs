@@ -17,6 +17,8 @@ internal sealed class NetplayProductPlugin(
     private readonly NetplayPartyJoinService _joiner = new(operations);
     private readonly NetplayPartyInviteSource? _source =
         sessions is null ? null : new NetplayPartyInviteSource(sessions, time);
+    private ProviderRegistration<string, IPartyJoinService>? _joinerRegistration;
+    private ProviderRegistration<string, IPartyInviteSource>? _sourceRegistration;
 
     /// <inheritdoc />
     public void Configure(IPluginBuilder builder)
@@ -35,11 +37,11 @@ internal sealed class NetplayProductPlugin(
             // composition into a duplicate-id error. Remove first so the id always names the live
             // instance.
             parties.RemoveJoiner(_joiner.SourceId);
-            parties.AddJoiner(_joiner);
+            _joinerRegistration = parties.AddJoinerWithOwner(_joiner, Id.Value);
             if (_source is not null)
             {
                 parties.RemoveSource(_source.SourceId);
-                parties.AddSource(_source);
+                _sourceRegistration = parties.AddSourceWithOwner(_source, Id.Value);
             }
         }
         return Task.CompletedTask;
@@ -48,12 +50,10 @@ internal sealed class NetplayProductPlugin(
     /// <inheritdoc />
     public Task DeactivateAsync(CancellationToken ct)
     {
-        if (parties is not null)
-        {
-            parties.RemoveJoiner(_joiner.SourceId);
-            if (_source is not null)
-                parties.RemoveSource(_source.SourceId);
-        }
+        _joinerRegistration?.Dispose();
+        _joinerRegistration = null;
+        _sourceRegistration?.Dispose();
+        _sourceRegistration = null;
         return Task.CompletedTask;
     }
 }

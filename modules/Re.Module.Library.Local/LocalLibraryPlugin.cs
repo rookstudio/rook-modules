@@ -24,7 +24,7 @@ internal sealed class LocalLibraryPlugin(
                 Cardinality.One,
                 Ordering.Priority,
                 OnConflict.Fail,
-                MinimumTrust: TrustLevel.Unsigned,
+                MinimumTrust: TrustLevel.Signed,
                 Wire: WireMode.InProcessOnly));
         var operations = new LibraryOperations(repository, overlay, _compatibility, playStats);
         var launch = new LocalRecipeLaunch(repository);

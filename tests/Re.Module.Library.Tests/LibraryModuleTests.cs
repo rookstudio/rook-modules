@@ -982,7 +982,7 @@ public sealed class LibraryModuleTests
         var preview = await host.RunAsync("library", "import", "--from", "lutris");
         preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
         preview.StandardOutput.Should().Contain("preview").And.Contain("skyrim");
-        (await host.RunAsync("library", "list")).StandardOutput.Should().Contain("No entries");
+        (await host.RunAsync("library", "list")).StandardOutput.Should().Contain("No games in the library yet.");
 
         var imported = await host.RunAsync(
             "--json", "library", "import", "--from", "lutris", "--yes");
