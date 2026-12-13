@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.16.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.17.0-pre.tar.gz
 ```
 
 Every typed `--json` payload carries `payloadSchemaVersion` (`1`); additive fields keep that

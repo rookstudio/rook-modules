@@ -159,6 +159,13 @@ internal static partial class DevAuditPolicy
             {
                 if (IsSkipped(project, root))
                     continue;
+                // Test projects are not packaged. They legitimately reference the host to run
+                // ModuleTestHost; the module project is the artifact whose references are gated.
+                if (Path.GetFileName(project).EndsWith(
+                        ".Tests.csproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
                 var content = File.ReadAllText(project);
                 foreach (var name in ForbiddenReferences)
                 {
