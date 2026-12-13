@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Re.GameFamilies.Loaders;
 using Re.GameKit;
 
 namespace Re.Module.Recipes;
@@ -11,8 +12,8 @@ namespace Re.Module.Recipes;
 internal sealed record GamePack
 {
     public const string KindName = "game-pack";
-    public const string FamilyName = "bepinex-thunderstore/v1";
-    public const string MelonLoaderFamilyName = "melonloader-thunderstore/v1";
+    public const string FamilyName = LoaderFamilies.BepInExFamilyName;
+    public const string MelonLoaderFamilyName = LoaderFamilies.MelonLoaderFamilyName;
     internal const int SupportedSchema = 1;
     internal const int SupportedRuntime = 1;
 

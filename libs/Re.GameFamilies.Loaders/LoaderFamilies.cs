@@ -1,6 +1,4 @@
-using Re.GameFamilies.Loaders;
-
-namespace Re.Module.Recipes;
+namespace Re.GameFamilies.Loaders;
 
 /// <summary>The one closed descriptor of a loader family: the primitive, its preloader and owned
 /// roots, the profile primitive/variant, the display label and the package mapper. Pack
@@ -26,9 +24,15 @@ internal sealed record LoaderFamily(
 
 internal static class LoaderFamilies
 {
+    /// <summary>The pack family every BepInEx variant belongs to.</summary>
+    internal const string BepInExFamilyName = "bepinex-thunderstore/v1";
+
+    /// <summary>The pack family MelonLoader belongs to.</summary>
+    internal const string MelonLoaderFamilyName = "melonloader-thunderstore/v1";
+
     public static readonly LoaderFamily BepInEx5 = new(
         "bepinex5.loader",
-        GamePack.FamilyName,
+        BepInExFamilyName,
         "bepinex.content-profile",
         null,
         "BepInEx",
@@ -41,7 +45,7 @@ internal static class LoaderFamilies
 
     public static readonly LoaderFamily BepInEx6 = new(
         "bepinex6.loader",
-        GamePack.FamilyName,
+        BepInExFamilyName,
         "bepinex.content-profile",
         null,
         "BepInEx",
@@ -54,7 +58,7 @@ internal static class LoaderFamilies
 
     public static readonly LoaderFamily MelonLoader = new(
         "melonloader.loader",
-        GamePack.MelonLoaderFamilyName,
+        MelonLoaderFamilyName,
         "melonloader.content-profile",
         "recursive",
         "MelonLoader",

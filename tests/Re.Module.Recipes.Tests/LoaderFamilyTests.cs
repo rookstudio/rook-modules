@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Re.GameFamilies.Loaders;
 using Re.Module.Recipes;
 
 namespace Re.Module.Recipes.Tests;

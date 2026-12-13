@@ -13,5 +13,7 @@
     <InternalsVisibleTo Include="Re.GameFamilies.Loaders.Tests" />
     <InternalsVisibleTo Include="Re.Module.Recipes" />
     <InternalsVisibleTo Include="Re.Module.Recipes.Tests" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
   </ItemGroup>
 </Project>
