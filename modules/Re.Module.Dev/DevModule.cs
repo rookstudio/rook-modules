@@ -330,7 +330,9 @@ internal sealed record DevAuditInput(
     [property: Option("--trust-key", help: "Publisher public key for package and registry verification.")]
     string? TrustKey = null,
     [property: Flag("--keep", help: "Keep the temporary audit root and print its path.")]
-    bool Keep = false);
+    bool Keep = false,
+    [property: Option("--report", help: "Write the JSON scorecard to this file.")]
+    string? Report = null);
 
 /// <summary>Starts the real desktop launcher against the active isolated profile.</summary>
 [Command("re.dev/dev.gui", Summary = "Open the desktop shell against the developer profile",

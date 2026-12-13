@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.10.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.11.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -90,6 +90,7 @@ rl dev audit ~/src/Acme.Game
 rl dev audit ~/src/Acme.Game --tier preview
 rl dev audit ~/src/Acme.Game --tier publish --sign publisher.pem --trust-key publisher-public.pem
 rl --json dev audit ~/src/Acme.Game --tier preview
+rl dev audit ~/src/Acme.Game --tier preview --report /tmp/acme-audit.json
 ```
 
 The audit runs the static source policy, `rl module check` (tests by default), `rl module pack`,
@@ -104,7 +105,8 @@ The audit runs the static source policy, `rl module check` (tests by default), `
 `--load` executes the packed module in the native host. `--publish` remains a compatibility alias
 for `--tier publish`. The source policy is static: it reads files, never executes module code.
 `--json` returns the typed scorecard under `payload.checks`, with `policy`, `source`, `package`,
-`verify`, `signature`, `registry` and `tier` entries.
+`verify`, `signature`, `registry` and `tier` entries. `--report FILE` writes the same scorecard as a
+standalone indented JSON document; the file is written for passing and failing audits.
 
 ## GUI
 

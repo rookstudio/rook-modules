@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Re.Vocab.Core;
 
 namespace Re.Module.Dev;
@@ -13,6 +14,12 @@ internal enum DevAuditTier
 
 internal sealed partial class DevOperations
 {
+    private static readonly JsonSerializerOptions AuditReportJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+    };
+
     private async Task<ProductCommandResult> AuditAsync(DevAuditInput input, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(input.Project))
@@ -117,7 +124,7 @@ internal sealed partial class DevOperations
                 "tier", "failed", $"{TierName(tier)}: {hard.Count} hard, {warnings.Count} warning(s)"));
             return AuditResult(
                 source, tier, policy, checks, workspace, archive, null, "unknown",
-                hard, warnings, transcript, input.Keep);
+                hard, warnings, transcript, input.Keep, input.Report);
         }
 
         string? moduleId = null;
@@ -205,7 +212,7 @@ internal sealed partial class DevOperations
             $"{TierName(tier)}: {hard.Count} hard, {warnings.Count} warning(s)"));
         return AuditResult(
             source, tier, policy, checks, workspace, archive, sha256, signature,
-            hard, warnings, transcript, input.Keep);
+            hard, warnings, transcript, input.Keep, input.Report);
     }
 
     private static bool TryTier(DevAuditInput input, out DevAuditTier tier, out string? error)
@@ -279,9 +286,13 @@ internal sealed partial class DevOperations
         IReadOnlyList<string> hard,
         IReadOnlyList<string> warnings,
         StringBuilder transcript,
-        bool keep)
+        bool keep,
+        string? report)
     {
         var succeeded = hard.Count == 0;
+        var reportPath = string.IsNullOrWhiteSpace(report)
+            ? null
+            : Path.GetFullPath(report);
         var fields = new List<ResultField>
         {
             new("Module", policy.ModuleId ?? "(unknown)"),
@@ -299,6 +310,8 @@ internal sealed partial class DevOperations
             new("Root", workspace.Root),
             new("Kept", keep ? "yes" : "no"),
         };
+        if (reportPath is not null)
+            fields.Add(new ResultField("Report", reportPath));
         foreach (var check in checks)
             fields.Add(new ResultField("Check", $"{check.Name}: {check.Status} — {check.Detail}"));
         foreach (var problem in hard)
@@ -307,23 +320,39 @@ internal sealed partial class DevOperations
             fields.Add(new ResultField("Warning", warning));
         if (transcript.Length > 0)
             fields.Add(new ResultField("Output", transcript.ToString().TrimEnd()));
-        return new ProductCommandResult(
+        var view = new DevAuditView(
+            policy.ModuleId,
+            policy.Version,
+            TierName(tier),
+            source,
+            archive,
+            sha256,
+            signature,
             succeeded,
-            fields,
-            new DevAuditView(
-                policy.ModuleId,
-                policy.Version,
-                TierName(tier),
-                source,
-                archive,
-                sha256,
-                signature,
-                succeeded,
-                checks.ToArray(),
-                hard.ToArray(),
-                warnings.ToArray(),
-                transcript.ToString(),
-                keep ? workspace.Root : null));
+            checks.ToArray(),
+            hard.ToArray(),
+            warnings.ToArray(),
+            transcript.ToString(),
+            keep ? workspace.Root : null,
+            reportPath);
+        if (reportPath is not null)
+        {
+            try
+            {
+                var directory = Path.GetDirectoryName(reportPath);
+                if (!string.IsNullOrWhiteSpace(directory))
+                    Directory.CreateDirectory(directory);
+                File.WriteAllText(reportPath, JsonSerializer.Serialize(view, AuditReportJson) + "\n");
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                fields.Add(new ResultField("Error", $"Could not write the audit report: {exception.Message}"));
+                succeeded = false;
+                view = view with { Succeeded = false };
+            }
+        }
+        return new ProductCommandResult(succeeded, fields, view);
     }
 }
 
@@ -344,4 +373,5 @@ internal sealed record DevAuditView(
     IReadOnlyList<string> Hard,
     IReadOnlyList<string> Warnings,
     string Output,
-    string? Root);
+    string? Root,
+    string? Report);
