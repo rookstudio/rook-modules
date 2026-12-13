@@ -74,14 +74,33 @@ internal static class GogImport
         return candidates;
     }
 
-    private static IReadOnlyList<string?> DefaultRoots() =>
-    [
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GOG Games"),
-        Path.Combine(LibraryImportSupport.Xdg("XDG_DATA_HOME", ".local/share"), "GOG"),
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "GOG"),
-    ];
+    private static IReadOnlyList<string?> DefaultRoots()
+    {
+        var roots = new List<string?>
+        {
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GOG Games"),
+            Path.Combine(LibraryPaths.DataHome, "GOG"),
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "GOG"),
+        };
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var programFiles in new[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            })
+            {
+                if (!string.IsNullOrWhiteSpace(programFiles))
+                {
+                    roots.Add(Path.Combine(
+                        programFiles, "GOG Galaxy", "Games"));
+                }
+            }
+        }
+        return roots;
+    }
 
     private static LibraryImportCandidate? Read(string file, HashSet<string> used)
     {
@@ -176,7 +195,8 @@ internal static class GogImport
         string installDirectory,
         string? workingDirectory)
     {
-        var wine = executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        var windowsTarget = executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        var wine = windowsTarget && !OperatingSystem.IsWindows();
         return new LocalLaunchProfile(
             id,
             name,

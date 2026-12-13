@@ -79,13 +79,15 @@ internal static class SteamShortcutImport
                 var suffix = 2;
                 while (!ids.Add(id))
                     id = $"{baseId}-{suffix++}";
+                var executable = NormalizeExecutable(shortcut.Executable);
                 var profile = new LocalLaunchProfile(
                     "default",
                     "Default",
-                    LibraryText.NormalizeProgram(shortcut.Executable),
+                    executable,
                     LibraryRunner.Native,
                     null,
-                    NormalizeDirectory(shortcut.StartDirectory),
+                    NormalizeDirectory(shortcut.StartDirectory)
+                        ?? Path.GetDirectoryName(executable),
                     null,
                     string.IsNullOrWhiteSpace(shortcut.Arguments)
                         ? null
@@ -96,6 +98,7 @@ internal static class SteamShortcutImport
                     id,
                     shortcut.Name.Trim(),
                     Metadata: new LocalGameMetadata(
+                        Platform: PlatformFor(shortcut.Executable),
                         Source: Source,
                         SourceId: shortcut.AppId == 0
                             ? null
@@ -112,6 +115,40 @@ internal static class SteamShortcutImport
 
         return candidates;
     }
+
+    private static string NormalizeExecutable(string value)
+    {
+        var executable = LibraryText.NormalizeProgram(value);
+        if (!executable.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+            || !Directory.Exists(executable))
+        {
+            return executable;
+        }
+
+        var macos = Path.Combine(executable, "Contents", "MacOS");
+        try
+        {
+            return Directory.EnumerateFiles(macos)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .FirstOrDefault() ?? executable;
+        }
+        catch (Exception exception) when (exception is
+            IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        {
+            return executable;
+        }
+    }
+
+    private static string PlatformFor(string executable) =>
+        executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? "Windows"
+            : executable.EndsWith(".app", StringComparison.OrdinalIgnoreCase)
+                ? "macOS"
+                : OperatingSystem.IsWindows()
+                    ? "Windows"
+                    : OperatingSystem.IsMacOS()
+                        ? "macOS"
+                        : "Linux";
 
     private static LibraryImportCandidate UnreadableShortcut(
         string path,

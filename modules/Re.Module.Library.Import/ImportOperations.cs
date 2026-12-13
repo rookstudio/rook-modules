@@ -66,6 +66,14 @@ internal sealed class ImportOperations(
                 "Use --from " + LibraryImportSources.List().Replace(", rook", " or rook") + ".");
         }
 
+        if (!LibraryImportSources.IsSupportedOnCurrentHost(source))
+        {
+            return ProductCommandResult.Refusal(
+                LocalGameErrors.ImportSourceMissing,
+                $"--from {source} reads a Linux launcher and is only available on Linux. "
+                + "Use --from steam, steam-apps, gog or rook on this host.");
+        }
+
         IReadOnlyList<LibraryImportCandidate> candidates;
         string? detail = null;
         try

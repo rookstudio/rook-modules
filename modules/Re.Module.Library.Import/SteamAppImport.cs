@@ -54,7 +54,7 @@ internal static class SteamAppImport
                 id,
                 app.Name,
                 Metadata: new LocalGameMetadata(
-                    Platform: "Linux",
+                    Platform: HostPlatform(),
                     Source: Source,
                     SourceId: app.AppId.ToString(CultureInfo.InvariantCulture)),
                 Artwork: artwork,
@@ -68,6 +68,13 @@ internal static class SteamAppImport
 
         return candidates;
     }
+
+    private static string HostPlatform() =>
+        OperatingSystem.IsWindows()
+            ? "Windows"
+            : OperatingSystem.IsMacOS()
+                ? "macOS"
+                : "Linux";
 
     private static bool IsSteamTool(SteamApp app)
     {

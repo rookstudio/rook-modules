@@ -30,6 +30,16 @@ internal static class LibraryImportSources
     internal static bool IsKnown(string source) =>
         Names.Contains(source, StringComparer.Ordinal);
 
+    /// <summary>Lutris, Heroic, Bottles and RetroArch are Linux launchers. Steam, GOG and a Rook
+    /// export are readable on every host the importer is installed on.</summary>
+    internal static bool IsSupportedOnCurrentHost(string source) =>
+        source switch
+        {
+            LutrisImport.Source or HeroicImport.Source
+                or BottlesImport.Source or RetroArchImport.Source => OperatingSystem.IsLinux(),
+            _ => true,
+        };
+
     internal static IReadOnlyList<LibraryImportCandidate> Discover(
         string source,
         ModuleOptions options) => source switch
