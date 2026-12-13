@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "0.18.0-pre",
+  "version": "0.19.0-pre",
   "id": "dev",
   "assembly": "Re.Module.Dev.dll",
   "entry": "Re.Module.Dev.DevModule",
@@ -22,6 +22,8 @@
     "dev:fixture",
     "dev:registry",
     "dev:compat",
-    "dev:logs"
+    "dev:logs",
+    "dev:watch",
+    "dev:bench"
   ]
 }
