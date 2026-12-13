@@ -14,6 +14,8 @@ internal sealed record LoaderFamily(
     string Label,
     string Preloader,
     IReadOnlyList<string> BaseRoots,
+    IReadOnlyList<string> LogPaths,
+    IReadOnlyList<string> ConfigRoots,
     Func<byte[], string, string, string, ICollection<string>, IReadOnlyList<PackageFile>> Map);
 
 internal static class LoaderFamilies
@@ -26,6 +28,8 @@ internal static class LoaderFamilies
         "BepInEx",
         "BepInEx/core/BepInEx.Preloader.dll",
         ["BepInEx", "doorstop_libs"],
+        ["BepInEx/LogOutput.log"],
+        ["BepInEx/config"],
         (zip, packageNamespace, packageName, _, warnings) =>
             BepInExPackageMapper.Map(zip, packageNamespace, packageName, warnings));
 
@@ -37,6 +41,8 @@ internal static class LoaderFamilies
         "BepInEx",
         "BepInEx/core/BepInEx.Preloader.Core.dll",
         ["BepInEx", "doorstop_libs", "dotnet"],
+        ["BepInEx/LogOutput.log"],
+        ["BepInEx/config"],
         (zip, packageNamespace, packageName, _, warnings) =>
             BepInExPackageMapper.Map(zip, packageNamespace, packageName, warnings));
 
@@ -48,6 +54,8 @@ internal static class LoaderFamilies
         "MelonLoader",
         "MelonLoader/net6/MelonLoader.dll",
         ["MelonLoader"],
+        ["MelonLoader/Latest.log"],
+        ["UserData"],
         (zip, packageNamespace, packageName, variant, warnings) =>
             MelonLoaderPackageMapper.Map(
                 zip, packageNamespace, packageName, variant, warnings));

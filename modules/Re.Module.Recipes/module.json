@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "0.1.0-pre",
+  "version": "0.2.0-pre",
   "id": "recipes",
   "assembly": "Re.Module.Recipes.dll",
   "entry": "Re.Module.Recipes.RecipesModule",
@@ -18,6 +18,10 @@
     "recipe:loader",
     "recipe:profiles",
     "recipe:mods",
-    "recipe:play"
+    "recipe:play",
+    "recipe:diagnostics",
+    "recipe:verify",
+    "recipe:share",
+    "recipe:mods.update"
   ]
 }

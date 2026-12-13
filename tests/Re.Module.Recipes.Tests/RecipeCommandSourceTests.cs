@@ -34,6 +34,65 @@ public sealed class RecipeCommandSourceTests
     }
 
     [Fact]
+    public async Task ModLifecycleAndLoaderVerifyDeclareEffectsAndCompletion()
+    {
+        var source = new RecipeCommandSource(null!);
+        var commands = await source.GetCommandsAsync();
+
+        var ids = commands.Select(command => command.Id.Value).ToArray();
+        ids.Should().Contain(
+            "recipe/recipe.mods.search",
+            "recipe/recipe.mods.outdated",
+            "recipe/recipe.mods.update",
+            "recipe/recipe.mods.enable",
+            "recipe/recipe.mods.disable",
+            "recipe/recipe.loader.verify");
+
+        var search = commands.Single(command => command.Id.Value == "recipe/recipe.mods.search");
+        search.Params.Single(parameter => parameter.Name == "allow-network")
+            .Effect.Should().Be(ParamEffect.Network);
+        search.Params.Single(parameter => parameter.Name == "limit").WireType
+            .Should().Be(WireType.Int32);
+        search.Params.Single(parameter => parameter.Name == "id")
+            .CompleterTypeName.Should().NotBeNullOrEmpty();
+
+        var outdated = commands.Single(
+            command => command.Id.Value == "recipe/recipe.mods.outdated");
+        outdated.Params.Single(parameter => parameter.Name == "allow-network")
+            .Effect.Should().Be(ParamEffect.Network);
+        outdated.Params.Should().NotContain(parameter => parameter.Effect == ParamEffect.Write);
+
+        var update = commands.Single(command => command.Id.Value == "recipe/recipe.mods.update");
+        update.Params.Single(parameter => parameter.Name == "allow-network")
+            .Effect.Should().Be(ParamEffect.Network);
+        update.Params.Single(parameter => parameter.Name == "allow-write")
+            .Effect.Should().Be(ParamEffect.Write);
+        update.Params.Single(parameter => parameter.Name == "yes")
+            .Effect.Should().Be(ParamEffect.Write);
+        update.Params.Single(parameter => parameter.Name == "packages")
+            .Required.Should().BeFalse();
+
+        foreach (var id in new[]
+        {
+            "recipe/recipe.mods.enable",
+            "recipe/recipe.mods.disable",
+        })
+        {
+            var command = commands.Single(candidate => candidate.Id.Value == id);
+            command.Params.Single(parameter => parameter.Name == "allow-write")
+                .Effect.Should().Be(ParamEffect.Write);
+            command.Params.Single(parameter => parameter.Name == "force")
+                .Effect.Should().Be(ParamEffect.Write);
+            command.Params.Single(parameter => parameter.Name == "packages")
+                .Required.Should().BeTrue();
+        }
+
+        var verify = commands.Single(command => command.Id.Value == "recipe/recipe.loader.verify");
+        verify.Params.Should().ContainSingle(parameter => parameter.Name == "id");
+        verify.Params.Should().OnlyContain(parameter => parameter.Effect == ParamEffect.None);
+    }
+
+    [Fact]
     public async Task ProfileAndModCommandsDeclareTheirRecoveryFlags()
     {
         var source = new RecipeCommandSource(null!);

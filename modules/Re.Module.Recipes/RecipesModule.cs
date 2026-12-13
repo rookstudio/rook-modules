@@ -57,6 +57,9 @@ public sealed class RecipesModule : ILauncherModule
             sources.Add(source);
         else
             services.Provide<IDynamicCommandSource>(source);
+        builder.AddDoctorProbe(new RecipeDoctorProbe(runtime));
+        foreach (var pack in runtime.Packs)
+            builder.AddShareGame(new RecipeShareGame(runtime, pack));
         if (registry is not null)
         {
             registry.AddProvider(new RecipeGameStatusProvider(runtime));

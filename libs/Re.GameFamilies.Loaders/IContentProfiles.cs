@@ -33,4 +33,8 @@ public interface IContentProfiles
 
     /// <summary>Removes packages and their unchanged owned files.</summary>
     RemoveResult Remove(IReadOnlyList<string> tokens, bool force);
+
+    /// <summary>Enables or disables packages, refusing to orphan enabled dependents without
+    /// <paramref name="force"/>.</summary>
+    ToggleResult SetEnabled(IReadOnlyList<string> tokens, bool enabled, bool force);
 }

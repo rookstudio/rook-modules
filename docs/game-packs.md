@@ -2,10 +2,12 @@
 
 Status: **implemented foundation, embedded effectful packs enabled, active development**. This
 document is the design contract for data-driven game support (“game packs”). The shared libraries,
-dynamic command bridge, read-only runtime and embedded official packs exist; loader/profile/mod/play
-writes are enabled only when the signed embedded digest index matches every pack. Separately shipped
-packs still need the trust-anchor work below. The pack schema and contracts may change between
-releases.
+dynamic command bridge and embedded official packs exist; loader/profile/mod/play writes and
+profile sharing are enabled per pack only when the signed embedded digest index admitted that
+pack's bytes. Each pack with local content publishes one `install` instance with loader
+diagnostics, file verification and bounded repair, and a mod
+search/update/enable/disable lifecycle. Separately shipped packs still
+need the trust-anchor work below. The pack schema and contracts may change between releases.
 
 Audience: launcher platform, `rook-games`, `rook-modules`, security review, release engineering.
 
@@ -58,7 +60,7 @@ In scope for this specification:
 - a compiled module per simple game;
 - user-authored effect packs in v1;
 - a data-only module/package kind in v1;
-- share and netplay in v1;
+- netplay in v1; share is limited to a profile document with config attachments;
 - loader installation without an exact file allowlist and digest;
 - BepInEx, Thunderstore or game names in `rook/`, `rook-core/` or `Re.Module.Sdk`;
 - replacing `LibraryInstallerRecipe` semantics;
@@ -71,7 +73,8 @@ The first implementation slice is in this repository:
 
 - `libs/Re.GameFamilies.Loaders` — loader allowlist/digest, safe removal, profiles, package mapping.
 - `libs/Re.GameFamilies.Thunderstore` — verified downloads, identity and size checks, resolver.
-- `modules/Re.Module.Recipes` — strict embedded packs, live cards, `rl recipe ...` commands.
+- `modules/Re.Module.Recipes` — strict embedded packs, live cards, `install` instances with
+  diagnostics/verify/share, and `rl recipe ...` commands.
 - `rook-core`/`rook` — `IDynamicCommandSource` and the Respect command bridge.
 - `tools/Re.Tool.EcosystemSync` — the pinned-snapshot generator that turns the Thunderstore
   ecosystem schema into the pack supply, the game catalog and loader pins.
@@ -102,7 +105,7 @@ anchored outside the module and revocation admission.
 | D7 | No data-only package kind in v1. One registry entry installs the runtime and its packs. |
 | D8 | Do not change Respect.CommandLine. Add a host-neutral dynamic-command bridge in Rook; it is a generic feature, independent of packs. |
 | D9 | Per-game command roots (`rl <game> ...`) are optional UX parity, not a pack-v1 prerequisite. `rl recipe ...` plus GUI cards is v1. |
-| D10 | Share and netplay are not in v1. Typical Steam+BepInEx+Thunderstore games, including R.E.P.O. and Valheim, use the single recipes materializer; compiled modules remain only for games that need behavior outside the family. |
+| D10 | Netplay is not in v1; share is a profile document with config-only attachments. Typical Steam+BepInEx+Thunderstore games, including R.E.P.O. and Valheim, use the single recipes materializer; compiled modules remain only for games that need behavior outside the family. |
 | D11 | Effectful packs require a full trust anchor (`v3` or equivalent signed pack index). `v2` alone is not enough for effects. |
 | D12 | One malformed pack must not hide other packs. Use per-pack isolation and diagnostic cards. |
 | D13 | A trusted external feed replaces an embedded pack only with a strictly greater semantic version; equal, older, untrusted or storage-root-conflicting entries are diagnosed and the embedded pack stays. |
@@ -559,13 +562,15 @@ The runtime MUST contain no family-specific game names. Family code lives in
 - The runtime computes the path; the pack supplies only tokens.
 - Seals saves/worlds/characters/settings as fixed per family; pack may add seals, never remove.
 
-### 8.7 `share.profile-document` (later)
+### 8.7 `share.profile-document`
 
-- Not v1.
-- Input: primitive id; fixed payload kind.
-- Reuses the shared profile store; attachments restricted to config only; no DLL/core/profile;
-  per-file consent; sealed paths; no arbitrary profile-relative writes.
-- Share adapters are a later primitive; no per-game compiled module is retained just to provide one.
+- Input: primitive id; fixed payload kind `recipes/profile-v1`.
+- One `IShareGame` per pack; the adapter returns targets only for packs with local content.
+  Targets are `<pack>/<profile>` and the bare pack id for the active profile.
+- Reuses the shared profile store; attachments are config files under the family config root,
+  bounded to 1 MiB per file and 8 MiB total, hash-verified; no DLL/core/profile; per-file consent;
+  sealed paths; no arbitrary profile-relative writes.
+- No per-game compiled module is retained just to provide one.
 
 ### 8.8 `netplay.*` (later)
 
@@ -583,9 +588,10 @@ The runtime MUST contain no family-specific game names. Family code lives in
 | R.E.P.O. | Photon Cloud; no dedicated server and no fixed UDP ports. The pack has no netplay block. |
 | Contract | `INetplayGame` requires `DiscoverHostAsync` + `LaunchJoinAsync`, not a port list. Ports are display metadata for a typed join primitive. |
 
-### 8.9 `launch.direct` / `launch.direct-script` (later/Valheim)
+### 8.9 `launch.direct` / `launch.direct-script`
 
-- Not v1 for packs.
+- Shipped for packs whose `launch.default` is `direct` or `direct-script`; other packs use Steam
+  handoff.
 - Owns executable discovery, working directory, environment, script name and argv.
 - Pack cannot supply any of them.
 - Valheim behavior is the reference: direct BepInEx script when loader installed, otherwise
@@ -612,10 +618,11 @@ The runtime MUST contain no family-specific game names. Family code lives in
 4. Resolve required primitives; refuse the pack if the runtime is older.
 5. Build one `IGameStatusProvider` per pack (or one provider with per-pack catch) and register it
    with `IGameStatusRegistry` from `builder.Services`.
-6. Register `IShareGame` per pack when `share` is present (later).
-7. Register `INetplayGame` per pack when `netplay` is present (later).
+6. Register one `IShareGame` per pack; it claims only packs with local content.
+7. Register `INetplayGame` per pack when a typed netplay primitive exists (later).
 8. Register generic product operations and a dynamic command source (optional).
-9. Register a doctor probe that validates packs and reports diagnostics.
+9. Register the `recipes.packs` doctor probe that validates the catalog, index, effects and pack
+   count without scanning per-pack disk state.
 
 ### 9.3 Failure isolation
 
@@ -633,18 +640,22 @@ The runtime MUST contain no family-specific game names. Family code lives in
 
 ### 9.5 Status
 
-- Payload type: `GamePackStatus` (generic), fields:
-  - pack id, family, version, display name;
-  - Steam app id/install state/evidence;
-  - loader state/version;
-  - active profile, enabled/total packages;
-  - running state;
-  - capabilities (`HasMods`, `ManagesInstall`, `ManagesLaunch`, `ExternalStore`, etc.);
-  - next command;
-  - pack validation diagnostics.
-- `SelectedSubject` is the pack profile kind (`eco:<id>/profile` or the family's profile kind).
-- `ManagesLaunch` is true only for a direct managed launch; false for Steam handoff.
+- Each pack with local content contributes one `LauncherInstanceView` with instance id `install`
+  (the `ContentInstanceIds.Single` convention), game id `eco:<pack.Id>` and the pack display name.
+  A pack with no local content has no card; `rl recipe catalog` still lists it.
+- The instance is always the selected one and its `Installed` flag reflects the Steam install; the
+  card is ready only when Steam, the game and the loader are present. It sets
+  `SelectedInstanceId = install` and `Capabilities.ContributesInstances = true`.
+- Fields/facts: pack id, family, version, display name; Steam app id/install state/evidence;
+  loader state/version; active profile, enabled/total packages; running state; capabilities
+  (`HasMods`, `ManagesInstall`, `ManagesLaunch`, `ExternalStore`, etc.); next command; pack
+  validation diagnostics; `source=recipe`, `kind=recipe`, `launchModes`, `loaderIntegrity`.
+- `SelectedSubject` is `GameSubjectRef("recipe:profile", <active profile>, <active profile>)`.
+- `ManagesLaunch` is true only for a direct `launch.direct`/`launch.direct-script` pack; false for
+  Steam handoff.
 - No network in status.
+- The same object implements `IDiagnostics` and `IGameVerify`; a separate `IShareGame` carries
+  profile sharing. Consumers discover all three through the game-status registry.
 
 ### 9.6 Presentation
 
@@ -661,11 +672,28 @@ The runtime MUST contain no family-specific game names. Family code lives in
 - `rl recipe packs validate` validates every pack, index, primitive and conflict without side
   effects.
 - `rl recipe packs list` shows id, family, version, provenance, validation status and a next step.
-- A doctor probe reports pack errors and valid/invalid counts.
+- The `recipes.packs` doctor probe (`DoctorArea.Ecosystem`) reports catalog errors, an untrusted
+  index, zero packs and disabled effects; it never scans per-pack disk state.
+- Per-instance diagnostics come from the family loader log only: BepInEx `BepInEx/LogOutput.log`;
+  MelonLoader `MelonLoader/Latest.log`. That current-session log is the one listed source; an
+  unknown instance has none. `DiagnoseAsync`
+  reads that file bounded by `TailLines`, redacts it and returns `recipe.loader-log-error`,
+  `recipe.loader-log-warning`, `recipe.loader-log-missing` and `recipe.loader-log-unreadable`. A
+  missing loader returns `recipe.loader-not-installed` with the exact next
+  `rl recipe loader install` command. No network, no writes.
+- `rl recipe loader verify <id>` is read-only and checks the Steam install, loader
+  `Missing`/`Tampered`/`Extra` state, the active profile and every `InstalledPackage.Files` hash;
+  it reports `ChecksKind=files`, counts, findings and a summary. A repair re-installs a
+  missing/tampered loader and rewrites only the affected exact package versions through the
+  confined profile writer, then returns the post-repair verification. Repair writes only after
+  confirmation and explicit download consent; verification is read-only except the loader
+  installer's pre-existing interrupted-transaction recovery.
 - Stable codes (non-exhaustive): `PACK_INDEX_INVALID`, `PACK_SIGNATURE_INVALID`,
   `PACK_REVOKED`, `PACK_UNKNOWN_SCHEMA`, `PACK_UNKNOWN_FAMILY`, `PACK_UNKNOWN_PRIMITIVE`,
   `PACK_RUNTIME_TOO_OLD`, `PACK_INVALID_FIELD`, `PACK_ID_CONFLICT`, `PACK_DUPLICATE`,
   `PACK_LOADER_DIGEST`, `PACK_PACKAGE_IDENTITY`, `PACK_PATH_ESCAPE`, `PACK_ISOLATED_FAILURE`.
+  Runtime operations add stable operation codes (`RECIPE_LOADER_REQUIREMENT` and the resolver
+  codes); every failure names the pack id, a code and one next command.
 - Diagnostics include the pack id/path, a stable code, and one next command. A bad pack is a
   visible card/error, never a silent omission.
 
@@ -683,16 +711,24 @@ rl recipe packs list
 rl recipe packs validate
 rl recipe catalog [<query>] [--support pack|curated|catalog]
 rl recipe status [<id>]
-rl recipe play <id> [--allow-launch] [--args ...]
 rl recipe loader install <id> --allow-network --allow-write [--force]
 rl recipe loader remove <id> --allow-write
+rl recipe loader verify <id>
 rl recipe mods list <id> [--all]
+rl recipe mods search <id> <query> [--limit <n>] --allow-network
 rl recipe mods install <id> <packages> --allow-network --allow-write
+rl recipe mods outdated <id> --allow-network
+rl recipe mods update <id> [<packages>] [--all] --allow-network --allow-write [--yes]
 rl recipe mods remove <id> <packages> --allow-write [--force]
+rl recipe mods enable <id> <packages> [--force] --allow-write [--yes]
+rl recipe mods disable <id> <packages> [--force] --allow-write [--yes]
 rl recipe profiles list <id>
 rl recipe profiles create <id> <name> --yes
 rl recipe profiles use <id> <name> --yes [--adopt]
 rl recipe profiles delete <id> <name> --yes
+rl recipe profiles export <id> <name> <file> --allow-write
+rl recipe profiles import <id> <file> [--name <name>] --allow-write --yes [--replace]
+rl recipe play <id> [--allow-launch] [--args ...]
 ```
 
 `rl recipe catalog` lists every Thunderstore game the generated catalog knows (412 at the pinned
@@ -702,10 +738,14 @@ executable or data-folder facts, no loader package, an unlisted community, or an
 module. The
 filter is a substring over the id and display name; `--support` narrows to one support tier.
 
-Search/enable/disable/outdated/update and profile export/import remain roadmap items; they are not
-part of the shipped surface. The profile create/use/delete commands require the effects gate and a
-pack whose `IsEffectfulSupported` is true. Valheim and R.E.P.O. share the same recipe runtime;
-Valheim's `launch.script` selects the BepInEx direct-script path.
+Every mutating command keeps fixed effects and shows the resolved package identity, loader
+version/digest, target paths and pack provenance. `mods update` preserves enabled/disabled state,
+refuses a `latest` downgrade and deletes only hash-matching stale files it owns; `mods enable` and
+`mods disable` use the profile toggle, with `--force` as the explicit override. `profiles export`
+and `profiles import` are shipped; import validates paths, ownership hashes and links before
+writing. The profile commands require the effects gate and a pack whose `IsEffectfulSupported` is
+true. Valheim and R.E.P.O. share the same recipe runtime; Valheim's `launch.script` selects the
+BepInEx direct-script path, while R.E.P.O. uses Steam handoff.
 
 ### 10.2 Dynamic per-game roots (optional, parallel)
 
@@ -852,6 +892,8 @@ public sealed record DynamicCommandDiagnostic(
   by Rook.
 - No `latest` auto-update for effectful packs; a loader update is a new pack/module release.
 - Thunderstore API has no publisher checksum; the Rook signed pack supplies the expected digest.
+- `LoaderState` reports `Missing`, `Tampered` and `Extra`; `rl recipe loader verify` reads those
+  states without writing, and a consented repair re-installs only a missing or tampered loader.
 
 ### 12.3 Mod packages
 
@@ -861,6 +903,16 @@ public sealed record DynamicCommandDiagnostic(
 - Curated bundles (later) MUST pin archive SHA-256 per package.
 - Download verifies HTTPS, exact host/redirect policy, size cap, returned identity; digest when
   available.
+- The shipped lifecycle is `mods list/search/install/outdated/update/remove/enable/disable`.
+  Update resolves the latest version for the named or all packages, preserves the enabled/disabled
+  set, writes the profile atomically and removes only stale files whose hash it owns; it refuses to
+  replace an installed version with a lower `latest`. Enable/disable call the profile's
+  `SetEnabled`; `--force` is the explicit override for disabling an enabled dependent. Resolver
+  refusals such as `RECIPE_LOADER_REQUIREMENT` are stable codes on the action result, not generic
+  exceptions.
+- `mods search` and `mods outdated` are read-only apart from their declared network consent.
+- The platform has no `IContentUpdate`/`IContentGame` object for a pack yet; the private command
+  surface is the only mod lifecycle today (see §14 and the friction register).
 
 ### 12.4 Revocation
 
@@ -877,6 +929,28 @@ public sealed record DynamicCommandDiagnostic(
   rollback, revocation and no effect fields.
 - Local unsigned packs MUST NOT install loaders/mods, launch processes or write outside a
   display-only cache.
+
+### 12.6 Profile sharing
+
+- One `IShareGame` per pack; it returns targets only for packs with local content.
+  `ListTargetsAsync` reads the profiles and returns one target per profile: id
+  `<pack>/<profile>`, content count and enabled count. The bare `<pack>` id resolves to the
+  active profile.
+- `CaptureAsync` writes payload kind `recipes/profile-v1` with pack id, profile name and package
+  identity/version/enabled; manifest entries use provider `thunderstore`, project id
+  `<namespace>/<name>`, file id/version and kind `Mod`. Sources are `thunderstore.io`, `ccdn` and
+  `gcdn`; no mod bytes are captured.
+- With `IncludeUserFiles`, config files under the family config root become base64
+  `ShareAttachment`s, bounded to 1 MiB per file and 8 MiB total and hash-verified. No executable,
+  loader core or launcher control document is a candidate.
+- `PreviewAsync` decodes and validates the payload, resolves the target profile, compares versions
+  (Add/Update/Keep), reports conflicts, steps and download bytes, and writes nothing. `ApplyAsync`
+  requires the write/network/user-data consents, creates or selects the target profile, applies
+  exact pins through the package service, writes only selected config attachments under the config
+  root, activates the profile and returns the local target id. `FingerprintAsync` hashes the
+  canonical profile document and returns null when it is absent.
+- All refusals are `ShareException`s with the existing `ShareCodes`; no arbitrary paths and no
+  writes outside the profile roots.
 
 ---
 
@@ -917,7 +991,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | Thunderstore redirect/metadata substitution | Exact origins, HTTPS, manual redirects, size, identity, digest |
 | Path traversal/symlink escape | Runtime-computed paths, `PathSafety`/`LocalRealm`, staging, no-follow |
 | Sealed saves modified | Kernel seals on every write; no direct writes |
-| Share attachment writes DLL | Config-only allowlist; defer share |
+| Share attachment writes DLL | Config-only allowlist; no executable/core/control document |
 | Manifest/recipe tamper | v3/full trust anchor; signed pack index; case-sensitive file set |
 | Revoked pack loads | Revocation at load, fail closed |
 | One bad pack hides family | Per-pack isolation + diagnostic card |
@@ -931,7 +1005,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 |---|---|---|---|---|---|
 | G1 | `LoaderInstaller` writes every zip entry; can overwrite game exe/scripts | High | Yes | `rook-games` / family library | Exact loader allowlist + digest + transaction |
 | G2 | `ThunderstoreClient` trusts `download_url`; no host/redirect/size/digest | High | Yes | family library | Source primitive with exact origins, caps, identity, digest |
-| G3 | Share attachments can write arbitrary profile paths (DLL/core/profile) | High | No (share deferred) | `rook-games` | Config-only allowlist, seals, per-file consent |
+| G3 | Share attachments can write arbitrary profile paths (DLL/core/profile) | High | No | runtime/family | Closed: config-only under the family config root, 1 MiB/file and 8 MiB total, hash-verified, no executable/core/control document |
 | G4 | v2 signature does not cover `module.json`; case-insensitive file set | High | Yes | `rook` | v3 or signed pack index anchored outside module; ordinal file set |
 | G5 | Revocation feed not checked at load | Medium/High | Yes | `rook` | Signed local snapshot checked before load/install/rollback |
 | G6 | Lexical path containment + symlink/TOCTOU; direct writes bypass seals | Medium/High | Yes | `rook` / family library | Kernel/`LocalRealm` no-follow; staging; seals on every write |
@@ -946,6 +1020,11 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G15 | Loader removal trusts hash ledger; tampered record can list game files | High | Yes | family library | Allowlist-restricted removal + protected record |
 | G16 | Profile import file ownership not validated | Medium | No (import is local) | runtime/family | Validate paths/hashes/links/seals |
 | G17 | Pack runtime uses a different launcher data key/profile/loader document than the compiled module | High | Yes for migration/parity | runtime/family | Reuse `repo`/`valheim` keys and the same documents; add migration parity test |
+| G18 | A pack has no `IContentUpdate`/`IContentGame` object; platform content UI cannot see or apply it | Medium | No | `rook` / runtime | Add a pack-aware content contract or adapter; today the private `recipe mods` surface is the lifecycle |
+| G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | New compiled loader families/primitives; catalog-only until then |
+| G20 | No netplay typed primitive or server browser for packs | Feature | No | runtime/family | Add `INetplayGame` per pack only with a typed primitive and 3-game evidence |
+| G21 | Packs have no verified save/capture root | Medium | No | runtime | Add only a family-verified save/capture root; inventing one is forbidden |
+| G22 | Pack update/rollback has no platform lifecycle | Medium | No | `rook` | A pack-generation seam with pin, check, apply and rollback; a feed refresh is restart-scoped |
 
 “Blocks effectful v1” means the pack runtime MUST NOT install/launch/write until the gap is closed.
 
@@ -953,8 +1032,9 @@ Thunderstore → download; shared profile → adapter; user → consent.
 
 - Closed at the library/runtime level: **G1** (exact loader allowlist, digest and staged commit),
   **G2** (manual redirects, pinned origins, caps, response/archive identity, SHA-256), **G3**
-  (attachment policy refuses executables, loader cores and launcher control documents before an
-  adapter sees them), **G4** (signature version 3 binds the manifest declarations the loader acts
+  (the share adapter refuses executables, loader cores and launcher control documents and writes
+  only bounded, hash-verified config attachments under the family config root), **G4**
+  (signature version 3 binds the manifest declarations the loader acts
   on and the file set is compared ordinally), **G5** (module revocation is loaded from the verified
   cache before module admission; a separately shipped pack is checked against pack-level revocation
   through the host admission port), **G6** (family writes use `ConfinedFileSet`; the configured root
@@ -968,6 +1048,10 @@ Thunderstore → download; shared profile → adapter; user → consent.
   archives validate paths, digests and package ownership before writing; the local library import
   refuses relative, traversing, missing or link launch paths), and **G17** (the migration fixture
   reads the old `repo`/`valheim` loader/profile documents at the same data key and profile paths).
+- Deferred by decision: **G18** (private pack mod lifecycle; no `IContentUpdate`/`IContentGame`),
+  **G19** (classic MelonLoader install rules and other loader families stay catalog-only), **G20**
+  (netplay), **G21** (saves/captures) and **G22** (pack update/rollback). Each needs a new typed
+  primitive or platform seam; none is a pack field.
 - Closed by decision, not by a new code path: **G13** (data-only package kind). The runtime stays one
   signed `recipes` extension. A separately shipped feed is signed pack data under
   `<data>/recipe-packs/` with a detached `index.sig`; it is not a new module/package kind and cannot
@@ -1045,13 +1129,14 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 
 - Publish `recipes` extension in the registry with signed packs and pack index.
 - `rl recipe ...` is the official surface for the family; no per-game compiled fallback for `repo`/`valheim`.
-- Shared-profile parity remains a separate later primitive.
-- No user effect packs, no data package kind, no share/netplay yet.
+- Shared-profile parity with the compiled modules remains a later comparison.
+- No user effect packs, no data package kind, no netplay yet; profile sharing is shipped.
 
 ### Phase 8 — Later
 
-- Share primitive + attachment allowlist + parity (REPO/Valheim).
 - Netplay typed primitive + server browser (only with 3-game evidence).
+- A pack-aware platform content contract (`IContentUpdate`/`IContentGame`) and per-pack
+  update/rollback.
 - Data-only signed pack feed/kind, per-pack updates/rollback/revocation.
 - User packs as display/selection presets, or signed community packs under a separate trust policy.
 - v3 signature with full manifest coverage.
@@ -1065,7 +1150,7 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 - Unknown schema/family/primitive/field refused.
 - Id/version/token grammar; duplicate ids; aliases.
 - Storage company/product tokens; executable basenames; process names.
-- Launch modes closed; share/netplay null or valid.
+- Launch modes closed; share payload `recipes/profile-v1` valid, netplay absent.
 - Required primitives/runtime version.
 - Pack index digest; tampered pack; unlisted pack; case-variant file.
 
@@ -1085,7 +1170,8 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 - R.E.P.O. pack against recorded compiled behavior: status, loader install/remove, mods,
   profiles, Steam handoff.
 - File trees, JSON payloads, diagnostics and next commands compared from the migration fixture.
-- Share excluded with an explicit parity gap until implemented.
+- Share captured/applied with a profile fixture: payload/version compare, config attachments and
+  consent refusals; no mod bytes.
 - Valheim pack against recorded compiled behavior: status, loader, mods, profiles, direct/Steam
   launch; netplay excluded until a typed primitive.
 
@@ -1115,10 +1201,9 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
    parallel, optional service.
 2. Is v3 mandatory for effectful v1, or is a signed pack index anchored outside the module enough?
    Security review must sign off; v2 alone is not enough.
-3. Does v1 include profile share after the attachment allowlist, or defer until parity? Recommended:
-   defer; do not keep a per-game compiled module just for share.
-4. Should the first family support `direct` launch for Valheim in the same release, or strictly
-   Steam-handoff for R.E.P.O. and Valheim later? Recommended: R.E.P.O. only; Valheim acid test.
+3. Profile share is implemented as a profile document with config attachments; parity with the
+   compiled modules' share remains the later comparison.
+4. Valheim's direct launch is shipped in the pack; R.E.P.O. stays Steam-handoff only.
 5. Where do official packs live: inside `Re.Module.Recipes` or as separately signed data? Recommended:
    inside v1; separate later.
 6. Is a data-only package kind ever needed for community authors, or are signed packs inside a
@@ -1153,22 +1238,27 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 | `installRules` | compiled primitive | Design source, not pack data |
 | categories/sections/assets | not consumed | Presentation/release metadata |
 
-## 19. Appendix: R.E.P.O. v1 command examples
+## 19. Appendix: R.E.P.O. command examples
 
 ```text
 rl recipe packs list
 rl recipe status repo
 rl recipe loader install repo --allow-network --allow-write
+rl recipe loader verify repo
+rl recipe mods search repo REPO --allow-network
 rl recipe mods install repo REPOLib --allow-network --allow-write
+rl recipe mods outdated repo --allow-network
+rl recipe mods update repo --all --allow-network --allow-write --yes
 rl recipe mods list repo
 rl recipe profiles create repo testing --yes
 rl recipe profiles use repo testing --yes
 rl recipe play repo --allow-launch
 ```
 
-Steam-only launch; no share/netplay; profiles and loader/mods are the v1 surface.
+Steam handoff only; loader diagnostics/verify, profile sharing and the mod lifecycle are shipped.
+Netplay is not.
 
-## 20. Appendix: Valheim future examples
+## 20. Appendix: Valheim examples
 
 ```text
 rl recipe status valheim

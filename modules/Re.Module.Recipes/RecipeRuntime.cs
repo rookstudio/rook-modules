@@ -60,7 +60,7 @@ internal sealed record RecipeLaunchPlan(
 
 /// <summary>The shared composition for every pack: discovery, loader/profile primitives and the
 /// neutral status records. It names no game; every game fact comes from a pack.</summary>
-internal sealed class RecipeRuntime
+internal sealed partial class RecipeRuntime
 {
     private static readonly TimeSpan SteamDiscoveryLifetime = TimeSpan.FromSeconds(3);
 
@@ -79,6 +79,7 @@ internal sealed class RecipeRuntime
     private readonly IProcessQuery? _processes;
     private readonly IPackAdmission? _admission;
     private readonly IGameStatusRegistry? _games;
+    private readonly Func<GamePack, IThunderstoreClient>? _clientFactory;
     private readonly uint[] _appIds;
     private readonly object _steamGate = new();
     private SteamEnvironment? _steam;
@@ -93,7 +94,8 @@ internal sealed class RecipeRuntime
         IProcessQuery? processes,
         bool allowEffects,
         IPackAdmission? admission = null,
-        IGameStatusRegistry? games = null)
+        IGameStatusRegistry? games = null,
+        Func<GamePack, IThunderstoreClient>? clientFactory = null)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -104,6 +106,7 @@ internal sealed class RecipeRuntime
         AllowEffects = allowEffects;
         _admission = admission;
         _games = games;
+        _clientFactory = clientFactory;
         _appIds = catalog.Packs
             .Where(pack => pack.Game.Stores.Count > 0)
             .Select(pack => pack.Game.Stores[0].AppId)
@@ -502,8 +505,8 @@ internal sealed class RecipeRuntime
             return RecipeInstallResult.Refused(
                 $"{pack.DisplayName} is running. Close the game before installing the loader.");
 
-        var community = ThunderstoreCommunity.Default(pack.Source.Community);
-        using var client = new ThunderstoreClient(community);
+        var client = CreateClient(pack);
+        using var lease = client as IDisposable;
         var package = await client.GetVersionAsync(
             pack.Loader.Package.Owner,
             pack.Loader.Package.Name,
@@ -567,9 +570,15 @@ internal sealed class RecipeRuntime
             null);
     }
 
-    /// <summary>The package client for one pack. The caller owns disposal.</summary>
-    public ThunderstoreClient CreateClient(GamePack pack) =>
-        new(ThunderstoreCommunity.Default(pack.Source.Community));
+    /// <summary>The package client for one pack. The caller owns disposal when the instance is
+    /// disposable; an injected factory is used unchanged.</summary>
+    public IThunderstoreClient CreateClient(GamePack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return _clientFactory is { } factory
+            ? factory(pack)
+            : new ThunderstoreClient(ThunderstoreCommunity.Default(pack.Source.Community));
+    }
 
     internal static string LoaderLabel(GamePack pack) =>
         LoaderFamilies.Find(pack.Loader.Primitive)?.Label ?? "loader";
@@ -702,11 +711,15 @@ internal sealed class RecipeGameStatusProvider(RecipeRuntime runtime) : IGameSta
 
 /// <summary>One pack's card. It composes the same status read the commands use, so the GUI and
 /// terminal cannot disagree about what is installed.</summary>
-internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : IGameStatus
+internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
+    : IGameStatus, IDiagnostics, IGameVerify
 {
     public string Id => pack.EcosystemId;
 
     public string DisplayName => pack.DisplayName;
+
+    /// <inheritdoc />
+    public string GameId => Id;
 
     public async Task<GameStatus> InspectAsync(CancellationToken ct = default)
     {
@@ -721,6 +734,108 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
             return Failure(Id, DisplayName, exception.Message);
         }
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<DiagnosticSource>> ListSourcesAsync(
+        string instanceId,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (_failure is not null || !RecipeDiagnostics.IsKnownInstance(instanceId))
+            return [];
+        try
+        {
+            var status = runtime.Inspect(pack, ct);
+            return RecipeDiagnostics.Sources(pack, status.GameDirectory);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<DiagnosticReport> DiagnoseAsync(
+        DiagnosticRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        var instanceId = string.IsNullOrWhiteSpace(request.InstanceId)
+            ? ContentInstanceIds.Single
+            : request.InstanceId;
+        if (_failure is { } failure)
+        {
+            return new DiagnosticReport(
+                Id,
+                instanceId,
+                DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                [],
+                [failure]);
+        }
+        if (!RecipeDiagnostics.IsKnownInstance(request.InstanceId))
+        {
+            return new DiagnosticReport(
+                Id,
+                instanceId,
+                DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                [],
+                []);
+        }
+        var status = runtime.Inspect(pack, ct);
+        return await RecipeDiagnostics.DiagnoseAsync(
+                pack,
+                request,
+                status.GameDirectory,
+                status.Loader.Installed,
+                status.Installed,
+                ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<GameVerifyResult> VerifyAsync(
+        string? instanceId,
+        CancellationToken ct = default)
+    {
+        if (_failure is { } failure)
+            return Task.FromResult(UnreadableResult(instanceId, failure));
+        return RecipeVerify.VerifyAsync(runtime, pack, instanceId, ct);
+    }
+
+    /// <inheritdoc />
+    public Task<GameVerifyResult> RepairAsync(
+        GameRepairRequest request,
+        IProgress<GameUpdateProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (_failure is { } failure)
+            return Task.FromResult(UnreadableResult(request.InstanceId, failure));
+        return RecipeVerify.RepairAsync(runtime, pack, request, progress, ct);
+    }
+
+    private GameVerifyResult UnreadableResult(string? instanceId, string message) =>
+        new(
+            Id,
+            string.IsNullOrWhiteSpace(instanceId) ? ContentInstanceIds.Single : instanceId,
+            Complete: false,
+            Checked: 0,
+            Missing: 0,
+            Repaired: 0,
+            "The pack could not be read, so its install was not verified.")
+        {
+            Findings =
+            [
+                new GameVerifyFinding("unreadable", message),
+            ],
+            Warnings = [message],
+            ChecksKind = "files",
+        };
 
     internal static RecipeGameStatus Failed(GamePack pack, string message) =>
         new(pack, runtime: null!, message);
@@ -760,6 +875,46 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
                             + $"'{status.ActiveProfile.Name}'"
                             + (status.Running ? " (game running)" : string.Empty);
         var activeName = status.ActiveProfile?.Name ?? "default";
+        var instanceFacts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["loader"] = RecipeRuntime.LoaderLabel(pack),
+            ["loaderVersion"] = status.Loader.Version ?? string.Empty,
+            ["packVersion"] = pack.Version,
+            ["profile"] = activeName,
+            ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
+            ["steamAppId"] = pack.Game.Stores[0].AppId.ToString(CultureInfo.InvariantCulture),
+        };
+        var instances = new[]
+        {
+            new LauncherInstanceView(
+                ContentInstanceIds.Single,
+                DisplayName,
+                Id,
+                pack.Version,
+                Selected: true,
+                Installed: status.Installed,
+                PendingInstall: false,
+                AccountId: null)
+            {
+                Facts = instanceFacts,
+                Image = runtime.Art(pack),
+            },
+        };
+        var facts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["source"] = "recipe",
+            ["kind"] = "recipe",
+            ["steamAppId"] = pack.Game.Stores[0].AppId.ToString(CultureInfo.InvariantCulture),
+            ["packId"] = pack.Id,
+            ["packVersion"] = pack.Version,
+            ["family"] = pack.Family,
+            ["launchModes"] = string.Join(",", pack.Launch.Modes),
+            ["loaderIntegrity"] = status.Loader.Integrity.ToString().ToLowerInvariant(),
+            ["loader"] = RecipeRuntime.LoaderLabel(pack),
+            ["loaderVersion"] = status.Loader.Version ?? string.Empty,
+            ["profile"] = activeName,
+            ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
+        };
         return new GameStatus(
             Id,
             DisplayName,
@@ -768,13 +923,15 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
             steps,
             status.Next)
         {
+            Instances = instances,
+            SelectedInstanceId = ContentInstanceIds.Single,
             Capabilities = new GameCapabilities
             {
                 HasMods = true,
                 ManagesInstall = false,
-                ManagesLaunch = false,
+                ManagesLaunch = pack.Launch.Default is "direct" or "direct-script",
                 ExternalStore = "steam",
-                ContributesInstances = false,
+                ContributesInstances = true,
                 UsesAccounts = false,
             },
             InstallState = status.Installed
@@ -790,14 +947,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
                     status.App.BuildId,
                     status.App.LastUpdated),
             SelectedSubject = new GameSubjectRef("recipe:profile", activeName, activeName),
-            Facts = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["steamAppId"] = pack.Game.Stores[0].AppId.ToString(CultureInfo.InvariantCulture),
-                ["profile"] = activeName,
-                ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
-                ["family"] = pack.Family,
-                ["packId"] = pack.Id,
-            },
+            Facts = facts,
             Image = runtime.Art(pack),
         };
     }
@@ -813,6 +963,8 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack) : I
         {
             Facts = new Dictionary<string, string>(StringComparer.Ordinal)
             {
+                ["source"] = "recipe",
+                ["kind"] = "recipe",
                 ["error"] = message,
             },
         };

@@ -12,7 +12,9 @@ namespace Re.Module.Recipes;
 
 /// <summary>The one dynamic command source the module contributes. Every command operates on a
 /// pack id; adding a pack never adds a compiled command class.</summary>
-internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicCommandSource
+internal sealed class RecipeCommandSource(
+    RecipeRuntime runtime,
+    Func<GamePack, IThunderstoreClient>? clients = null) : IDynamicCommandSource
 {
     public string Id => "recipes";
 
@@ -38,9 +40,17 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             "recipe/recipe.status" => Status(invocation, ct),
             "recipe/recipe.loader.install" => await LoaderInstallAsync(invocation, ct).ConfigureAwait(false),
             "recipe/recipe.loader.remove" => await LoaderRemoveAsync(invocation, ct).ConfigureAwait(false),
+            "recipe/recipe.loader.verify" => LoaderVerify(invocation),
             "recipe/recipe.mods.list" => ModsList(invocation),
             "recipe/recipe.mods.install" => await ModsInstallAsync(invocation, ct).ConfigureAwait(false),
             "recipe/recipe.mods.remove" => ModsRemove(invocation),
+            "recipe/recipe.mods.search" => await ModsSearchAsync(invocation, ct).ConfigureAwait(false),
+            "recipe/recipe.mods.outdated" => await ModsOutdatedAsync(invocation, ct).ConfigureAwait(false),
+            "recipe/recipe.mods.update" => await ModsUpdateAsync(invocation, ct).ConfigureAwait(false),
+            "recipe/recipe.mods.enable" => await ModsToggleAsync(invocation, true, ct)
+                .ConfigureAwait(false),
+            "recipe/recipe.mods.disable" => await ModsToggleAsync(invocation, false, ct)
+                .ConfigureAwait(false),
             "recipe/recipe.profiles.list" => ProfilesList(invocation),
             "recipe/recipe.profiles.create" => ProfilesCreate(invocation),
             "recipe/recipe.profiles.use" => ProfilesUse(invocation),
@@ -173,12 +183,20 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         var pack = RequirePack(Text(invocation.Values, "id"));
         if (pack is null)
             return RecipeActionResult.Failed("Name a valid pack id.");
-        var result = await runtime.InstallLoaderAsync(
-            pack,
-            Flag(invocation.Values, "force"),
-            Flag(invocation.Values, "allow-network"),
-            Flag(invocation.Values, "allow-write"),
-            ct).ConfigureAwait(false);
+        RecipeInstallResult result;
+        try
+        {
+            result = await runtime.InstallLoaderAsync(
+                pack,
+                Flag(invocation.Values, "force"),
+                Flag(invocation.Values, "allow-network"),
+                Flag(invocation.Values, "allow-write"),
+                ct).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsPackageFailure(exception))
+        {
+            return Failure(exception);
+        }
         return ToAction(result);
     }
 
@@ -262,10 +280,21 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             status = context.Status;
         }
 
-        using var client = runtime.CreateClient(pack);
-        var resolver = new ThunderstoreResolver(
-            client, pack.Loader.Package.Owner, pack.Loader.Package.Name);
-        var resolution = await resolver.ResolveAsync(tokens, ct).ConfigureAwait(false);
+        var client = runtime.CreateClient(pack);
+        using var lease = client as IDisposable;
+        ThunderstoreResolution resolution;
+        try
+        {
+            var resolver = new ThunderstoreResolver(
+                client, pack.Loader.Package.Owner, pack.Loader.Package.Name);
+            resolution = await resolver.ResolveAsync(tokens, ct).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsPackageFailure(exception))
+        {
+            return Failure(exception);
+        }
+        if (ValidateLoaderRequirements(pack, resolution.LoaderRequirements) is { } requirement)
+            return requirement;
         var layout = context.Layout;
         var profiles = context.Profiles;
         var profileName = profiles.EnsureDefaultActive();
@@ -303,14 +332,22 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
                 existing[version.Key] = current with { Enabled = true };
                 continue;
             }
-            var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
-            var family = LoaderFamilies.Require(pack.Loader.Primitive);
-            var files = await Task.Run(() => family.Map(
-                download.Bytes,
-                version.Namespace,
-                version.Name,
-                pack.Profile.Variant,
-                warnings), ct).ConfigureAwait(false);
+            IReadOnlyList<PackageFile> files;
+            try
+            {
+                var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
+                var family = LoaderFamilies.Require(pack.Loader.Primitive);
+                files = await Task.Run(() => family.Map(
+                    download.Bytes,
+                    version.Namespace,
+                    version.Name,
+                    pack.Profile.Variant,
+                    warnings), ct).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsPackageFailure(exception))
+            {
+                return Failure(exception);
+            }
             if (files.Count == 0)
             {
                 warnings.Add($"{version.Key} contained no installable files.");
@@ -411,6 +448,216 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         {
             return RecipeActionResult.Failed(exception.Message);
         }
+    }
+
+    private object LoaderVerify(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        try
+        {
+            var status = runtime.InspectContext(pack).Status;
+            var loader = status.Loader;
+            var unhealthy = loader.Integrity.HasFlag(LoaderIntegrity.Missing)
+                || loader.Integrity.HasFlag(LoaderIntegrity.Tampered);
+            var healthy = loader.Installed && !unhealthy;
+            var warnings = new List<string>();
+            if (loader.ExtraFiles.Count > 0)
+            {
+                warnings.Add(
+                    $"{loader.ExtraFiles.Count} unrecorded file(s) exist under the loader's "
+                    + "owned directories; they are left alone.");
+            }
+            return new RecipeLoaderVerifyView(
+                pack.Id,
+                loader.Installed,
+                healthy,
+                loader.Version,
+                loader.Integrity.ToString(),
+                loader.FileCount,
+                loader.MissingFiles,
+                loader.TamperedFiles,
+                loader.ExtraFiles,
+                healthy
+                    ? $"rl recipe status {pack.Id}"
+                    : loader.Installed
+                        ? $"rl recipe loader install {pack.Id} --allow-network --allow-write --force"
+                        : $"rl recipe loader install {pack.Id} --allow-network --allow-write",
+                !loader.Installed
+                    ? RecipePackageCodes.LoaderNotInstalled
+                    : healthy ? null : RecipePackageCodes.LoaderIntegrity,
+                warnings);
+        }
+        catch (Exception exception) when (IsPackageFailure(exception))
+        {
+            return Failure(exception);
+        }
+    }
+
+    private async Task<object> ModsSearchAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (!Flag(invocation.Values, "allow-network"))
+            return RecipeActionResult.Failed(
+                "Package search needs --allow-network.", RecipePackageCodes.Consent);
+        var query = Text(invocation.Values, "query")?.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+            return RecipeActionResult.Failed("Name a search query.", RecipePackageCodes.Argument);
+        var limit = Number(invocation.Values, "limit", 20);
+        try
+        {
+            var service = new RecipePackageService(runtime, clients);
+            var rows = await service.SearchAsync(pack, query, limit, ct).ConfigureAwait(false);
+            return new RecipeSearchView(rows);
+        }
+        catch (Exception exception) when (IsPackageFailure(exception))
+        {
+            return Failure(exception);
+        }
+    }
+
+    private async Task<object> ModsOutdatedAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (!Flag(invocation.Values, "allow-network"))
+            return RecipeActionResult.Failed(
+                "Outdated checks need --allow-network.", RecipePackageCodes.Consent);
+        try
+        {
+            var service = new RecipePackageService(runtime, clients);
+            var rows = await service.OutdatedAsync(pack, ct).ConfigureAwait(false);
+            return new RecipeOutdatedView(rows);
+        }
+        catch (Exception exception) when (IsPackageFailure(exception))
+        {
+            return Failure(exception);
+        }
+    }
+
+    private async Task<object> ModsUpdateAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal, RecipePackageCodes.Refused);
+        if (!Flag(invocation.Values, "allow-network") || !Flag(invocation.Values, "allow-write"))
+        {
+            return RecipeActionResult.Failed(
+                "Mod updates need both --allow-network and --allow-write.",
+                RecipePackageCodes.Consent);
+        }
+        var tokens = SplitPackages(Text(invocation.Values, "packages"));
+        var all = Flag(invocation.Values, "all");
+        if (!all && tokens.Count == 0)
+        {
+            return RecipeActionResult.Failed(
+                "Name at least one package or pass --all.", RecipePackageCodes.Argument);
+        }
+        var service = new RecipePackageService(runtime, clients);
+        return await service.UpdateAsync(pack, tokens, all, ct).ConfigureAwait(false);
+    }
+
+    private async Task<object> ModsToggleAsync(
+        DynamicCommandInvocation invocation,
+        bool enabled,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            return RecipeActionResult.Failed(refusal, RecipePackageCodes.Refused);
+        if (!Flag(invocation.Values, "allow-write"))
+        {
+            return RecipeActionResult.Failed(
+                "Changing package state needs --allow-write.", RecipePackageCodes.Consent);
+        }
+        var tokens = SplitPackages(Text(invocation.Values, "packages"));
+        if (tokens.Count == 0)
+            return RecipeActionResult.Failed("Name at least one package.", RecipePackageCodes.Argument);
+        var service = new RecipePackageService(runtime, clients);
+        return await service.SetEnabledAsync(
+            pack, tokens, enabled, Flag(invocation.Values, "force"), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Refuses a resolution that asks for a loader identity the pack does not pin. Exact
+    /// duplicates are collapsed so one dependency cannot name the same requirement twice.</summary>
+    internal static RecipeActionResult? ValidateLoaderRequirements(
+        GamePack pack,
+        IReadOnlyList<ThunderstorePackageSpec> requirements)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(requirements);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var requirement in requirements)
+        {
+            var identity = $"{requirement.Namespace}/{requirement.Name}@{requirement.Version ?? "*"}";
+            if (!seen.Add(identity))
+                continue;
+            var samePackage =
+                string.Equals(
+                    requirement.Namespace,
+                    pack.Loader.Package.Owner,
+                    StringComparison.OrdinalIgnoreCase)
+                && string.Equals(
+                    requirement.Name,
+                    pack.Loader.Package.Name,
+                    StringComparison.OrdinalIgnoreCase);
+            var sameVersion = requirement.Version is null
+                || string.Equals(
+                    requirement.Version,
+                    pack.Loader.Package.Version,
+                    StringComparison.Ordinal);
+            if (samePackage && sameVersion)
+                continue;
+            return RecipeActionResult.Failed(
+                $"The package resolution requires loader '{requirement.Key}"
+                + $"{(requirement.Version is null ? string.Empty : "@" + requirement.Version)}', "
+                + $"but pack '{pack.Id}' pins "
+                + $"'{pack.Loader.Package.Owner}/{pack.Loader.Package.Name}"
+                + $"@{pack.Loader.Package.Version}'.",
+                RecipePackageCodes.LoaderRequirement);
+        }
+        return null;
+    }
+
+    private static RecipeActionResult Failure(Exception exception) =>
+        RecipeActionResult.Failed(
+            exception.Message, RecipePackageService.CodeFor(exception));
+
+    private static bool IsPackageFailure(Exception exception) =>
+        exception is ThunderstoreException
+            or IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or UnauthorizedAccessException
+            or PathSafetyException;
+
+    private static int Number(
+        IReadOnlyDictionary<string, object?> values,
+        string name,
+        int fallback)
+    {
+        var text = Text(values, name);
+        return int.TryParse(
+            text,
+            System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var value)
+            ? value
+            : fallback;
     }
 
     private object ProfilesList(DynamicCommandInvocation invocation)
@@ -836,7 +1083,8 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             result.WasRefused,
             result.Detail,
             result.Version,
-            result.Warnings);
+            result.Warnings,
+            result.WasRefused ? RecipePackageCodes.Refused : null);
 
     private static readonly CommandDeclaration[] Commands =
     [
@@ -870,6 +1118,37 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
             Arg("packages", "Comma-separated package specs"),
             FlagDecl("allow-write", "Allow deleting profile files"),
             FlagDecl("force", "Remove a package with dependent packages")),
+        Decl("recipe/recipe.mods.search", "Search Thunderstore for packages", "recipe.mod-search@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("query", "Search text"),
+            IntOptionDecl("limit", "Maximum hits, 1-100 (default 20)"),
+            FlagDecl("allow-network", "Allow Thunderstore requests")),
+        Decl("recipe/recipe.mods.outdated", "List installed packages with a newer release",
+            "recipe.mod-outdated@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            FlagDecl("allow-network", "Allow Thunderstore requests")),
+        Decl("recipe/recipe.mods.update", "Update installed packages to their latest release",
+            "recipe.mod-update@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("packages", "Comma-separated installed packages", required: false),
+            FlagDecl("all", "Update every installed package"),
+            FlagDecl("allow-network", "Allow Thunderstore requests"),
+            FlagDecl("allow-write", "Allow writing profile files"),
+            FlagDecl("yes", "Confirm the update", ParamEffect.Write)),
+        Decl("recipe/recipe.mods.enable", "Enable installed packages", "recipe.mod-toggle@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("packages", "Comma-separated installed packages"),
+            FlagDecl("force", "Also enable dependent packages"),
+            FlagDecl("allow-write", "Allow writing the profile"),
+            FlagDecl("yes", "Confirm the change", ParamEffect.Write)),
+        Decl("recipe/recipe.mods.disable", "Disable installed packages", "recipe.mod-toggle@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("packages", "Comma-separated installed packages"),
+            FlagDecl("force", "Also disable dependent packages"),
+            FlagDecl("allow-write", "Allow writing the profile"),
+            FlagDecl("yes", "Confirm the change", ParamEffect.Write)),
+        Decl("recipe/recipe.loader.verify", "Verify the installed loader's files", "recipe.loader-verify@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id")),
         Decl("recipe/recipe.profiles.list", "List profiles", "recipe.profile-list@1",
             Arg("id", "Pack id", completer: "recipe.pack-id")),
         Decl("recipe/recipe.profiles.create", "Create a profile", "recipe.profile@1",
@@ -983,6 +1262,19 @@ internal sealed class RecipeCommandSource(RecipeRuntime runtime) : IDynamicComma
         CompleterTypeName: null,
         Dependencies: null,
         IdTypeName: null);
+
+    private static ParamDeclaration IntOptionDecl(string name, string help) => new(
+        name,
+        ParamKind.Option,
+        WireType.Int32,
+        Required: false,
+        Position: null,
+        LongName: "--" + name,
+        ShortName: null,
+        Help: help,
+        CompleterTypeName: null,
+        Dependencies: null,
+        IdTypeName: null);
 }
 
 internal sealed record RecipeCatalogRow(
@@ -1067,13 +1359,81 @@ internal sealed record RecipeActionView(
     bool Refused,
     string Detail,
     string? Version,
-    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+    IReadOnlyList<string> Warnings,
+    string? Code = null) : ICommandOutcome, IPresentableResult
 {
     public IReadOnlyList<ResultField> Describe() =>
     [
         new("Detail", Detail),
+        new("Code", Code),
         new("Refused", Refused ? "yes" : "no"),
         new("Version", Version),
+        .. Warnings.Select(warning => new ResultField("Warning", warning)),
+    ];
+}
+
+internal sealed record RecipeSearchView(
+    IReadOnlyList<RecipeSearchRow> Packages) : IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+        Packages.Count == 0
+            ? [new ResultField("Package", "No package matched the search.")]
+            :
+            [
+                .. Packages.Select(package => new ResultField(
+                    "Package",
+                    $"{package.Namespace}/{package.Name} — "
+                    + (package.Description ?? "no description")
+                    + $" ({package.Downloads} downloads)"
+                    + (package.Deprecated ? " [deprecated]" : string.Empty))),
+            ];
+}
+
+internal sealed record RecipeOutdatedView(
+    IReadOnlyList<RecipeOutdatedRow> Packages) : IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+        Packages.Count == 0
+            ? [new ResultField("Package", "Every installed package is up to date.")]
+            :
+            [
+                .. Packages.Select(package => new ResultField(
+                    "Package",
+                    $"{package.Namespace}/{package.Name}: {package.Installed} -> "
+                    + $"{package.Latest}"
+                    + (package.Enabled ? string.Empty : " [disabled]"))),
+            ];
+}
+
+internal sealed record RecipeLoaderVerifyView(
+    string Id,
+    bool Installed,
+    bool Healthy,
+    string? Version,
+    string Integrity,
+    int FileCount,
+    IReadOnlyList<string> MissingFiles,
+    IReadOnlyList<string> TamperedFiles,
+    IReadOnlyList<string> ExtraFiles,
+    string Next,
+    string? Code,
+    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+{
+    public bool Succeeded => Installed && Healthy;
+
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        new("Id", Id),
+        new("Installed", Installed ? "yes" : "no"),
+        new("Healthy", Healthy ? "yes" : "no"),
+        new("Code", Code),
+        new("Version", Version),
+        new("Integrity", Integrity),
+        new("FileCount", FileCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        .. MissingFiles.Select(file => new ResultField("Missing", file)),
+        .. TamperedFiles.Select(file => new ResultField("Tampered", file)),
+        .. ExtraFiles.Select(file => new ResultField("Extra", file)),
+        new("Next", Next),
         .. Warnings.Select(warning => new ResultField("Warning", warning)),
     ];
 }
@@ -1132,13 +1492,16 @@ internal sealed record RecipePlayView(
 internal sealed record RecipeActionResult(
     bool Succeeded,
     string Error,
-    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+    IReadOnlyList<string> Warnings,
+    string? Code = null) : ICommandOutcome, IPresentableResult
 {
-    public static RecipeActionResult Failed(string error) => new(false, error, []);
+    public static RecipeActionResult Failed(string error, string? code = null) =>
+        new(false, error, [], code);
 
     public IReadOnlyList<ResultField> Describe() =>
     [
         new("Error", Error),
+        new("Code", Code),
         .. Warnings.Select(warning => new ResultField("Warning", warning)),
     ];
 }

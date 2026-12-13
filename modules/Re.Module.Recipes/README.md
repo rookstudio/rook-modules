@@ -10,19 +10,43 @@ rl recipe packs list
 rl recipe packs validate
 rl recipe catalog [QUERY] [--support pack|curated|catalog]
 rl recipe status [PACK]
-rl recipe loader install PACK --allow-network --allow-write
+rl recipe loader install PACK --allow-network --allow-write [--force]
 rl recipe loader remove PACK --allow-write
+rl recipe loader verify PACK
 rl recipe mods list PACK [--all]
+rl recipe mods search PACK QUERY [--limit N] --allow-network
 rl recipe mods install PACK PACKAGE[,PACKAGE...] --allow-network --allow-write
-rl recipe mods remove PACK PACKAGE[,PACKAGE...] --allow-write
+rl recipe mods outdated PACK --allow-network
+rl recipe mods update PACK [PACKAGE[,PACKAGE...]] [--all] --allow-network --allow-write [--yes]
+rl recipe mods remove PACK PACKAGE[,PACKAGE...] --allow-write [--force]
+rl recipe mods enable PACK PACKAGE[,PACKAGE...] [--force] --allow-write [--yes]
+rl recipe mods disable PACK PACKAGE[,PACKAGE...] [--force] --allow-write [--yes]
 rl recipe profiles list PACK
 rl recipe profiles create PACK NAME --yes
-rl recipe profiles use PACK NAME --yes
+rl recipe profiles use PACK NAME --yes [--adopt]
 rl recipe profiles delete PACK NAME --yes
 rl recipe profiles export PACK NAME FILE --allow-write
 rl recipe profiles import PACK FILE [--name NAME] --allow-write --yes [--replace]
 rl recipe play PACK --allow-launch [--args "..."]
 ```
+
+Every installed pack publishes one platform instance, `install`, whose game id is `eco:<pack.Id>`
+and whose facts carry the loader, loader version, pack version, active profile, enabled mod count,
+Steam app id, launch modes and loader integrity. The status object is also discovered as
+`IDiagnostics` and `IGameVerify`: diagnostics read only the family loader log (`BepInEx/LogOutput.log`
+for BepInEx, `MelonLoader/Latest.log` and historical `MelonLoader/Logs/*.log` for MelonLoader),
+redact it and return bounded findings with a next command. `rl recipe loader verify` checks the
+Steam install, loader
+integrity, active profile and every recorded package hash; a consented repair re-installs a
+missing or tampered loader and rewrites only the affected exact package versions through the
+confined profile writer. `IShareGame` exposes one target per profile as `<pack>/<profile>`, plus the
+bare pack id for the active profile, with payload kind `recipes/profile-v1`; captured user files
+are bounded, hash-verified config attachments under the family config root, never mod or loader
+bytes. The module advertises `recipe:diagnostics`, `recipe:verify`, `recipe:share` and
+`recipe:mods.update` beside packs, status, loader, profiles, mods and play. Mod search,
+outdated, update, enable and disable use the same consent model, preserve the enabled set, never
+replace an installed version with a downgrade, and remove only hash-matching files the profile
+owns.
 
 The default is effectful only when the embedded digest index matches every pack. The index and
 the packs are covered by the signed module manifest, so an effectful pack is admitted only from a
