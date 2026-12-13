@@ -76,6 +76,8 @@ internal sealed partial class DevOperations
         }
 
         var bundled = workspace.CopyBundled(info.BaseDirectory, moduleId);
+        var fixtures = !input.NoFixtures
+            && DevFixtures.CopyInstalled(info.ProductData, workspace.Modules, moduleId);
         var nested = new List<string> { "--profile", root, "--no-color" };
         if (input.Arguments is { Length: > 0 })
             nested.AddRange(input.Arguments);
@@ -96,6 +98,7 @@ internal sealed partial class DevOperations
             new("Profile", root),
             new("Root", workspace.Root),
             new("Bundled", bundled.ToString(CultureInfo.InvariantCulture)),
+            new("Fixtures", fixtures ? DevFixtures.ModuleId : "none"),
             new("Exit", run.ExitCode.ToString(CultureInfo.InvariantCulture)),
             new("Command", string.Join(' ', nested)),
             new("Kept", input.Keep ? "yes" : "no"),
@@ -112,6 +115,7 @@ internal sealed partial class DevOperations
                 root,
                 workspace.Root,
                 bundled,
+                fixtures,
                 run.ExitCode,
                 run.Output,
                 input.Keep));
@@ -145,6 +149,7 @@ internal sealed record DevRunView(
     string Profile,
     string Root,
     int BundledModules,
+    bool Fixtures,
     int ExitCode,
     string Output,
     bool Kept);

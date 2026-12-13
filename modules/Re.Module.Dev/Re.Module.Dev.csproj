@@ -9,12 +9,14 @@
   <ItemGroup>
     <Using Include="Re.Product" />
     <InternalsVisibleTo Include="Re.Module.Dev.Tests" />
+    <ProjectReference Include="Fixtures\Re.Module.Dev.Fixtures.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Vocab.Core\Re.Vocab.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Remove="Fixtures/**/*.cs" />
     <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

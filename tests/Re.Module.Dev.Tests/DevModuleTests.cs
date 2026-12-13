@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Re.Module.Dev.Fixtures;
 using Re.Module.Testing;
 
 namespace Re.Module.Dev.Tests;
@@ -15,6 +16,7 @@ public sealed class DevModuleTests
             "re.dev/dev.environment",
             "re.dev/dev.doctor",
             "re.dev/dev.run",
+            "re.dev/dev.test",
             "re.dev/dev.audit",
             "re.dev/dev.gui",
             "re.dev/dev.fixture.list",

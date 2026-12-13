@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ModuleProject>true</ModuleProject>
+    <AssemblyName>Re.Module.Dev.Fixtures</AssemblyName>
+    <RootNamespace>Re.Module.Dev.Fixtures</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Re.Module.Dev.Tests" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Vocab.Core\Re.Vocab.Core.csproj" />
+  </ItemGroup>
+</Project>

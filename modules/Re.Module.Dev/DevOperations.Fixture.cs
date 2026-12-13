@@ -73,10 +73,9 @@ internal sealed partial class DevOperations
                 ["distribution"] = "registry",
                 ["version"] = version,
                 ["id"] = DevFixtures.ModuleId,
-                ["assembly"] = "Re.Module.Dev.dll",
-                ["entry"] = "Re.Module.Dev.DevFixtureModule",
+                ["assembly"] = "Re.Module.Dev.Fixtures.dll",
+                ["entry"] = "Re.Module.Dev.Fixtures.DevFixtureModule",
                 ["minHostApi"] = 3,
-                ["after"] = new JsonArray("dev"),
                 ["capabilities"] = new JsonArray("fixture:fake-game"),
             };
             File.WriteAllText(

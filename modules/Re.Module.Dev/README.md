@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.3.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.4.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -31,10 +31,23 @@ rl --profile /tmp/rook-dev-profile dev run ~/src/Acme.Game -- --json acme --help
 ```
 
 `dev run` packs the source tree with `rl module pack`, extracts the exact archive into a temporary
-root, copies the launcher's bundled modules beside it, and runs the real launcher with
-`RL_MODULES` pointing at that root. The active user profile is required and is reused for product
-data; user-installed modules are not in `RL_MODULES`. `--tests` runs the module test project first;
-`--keep` prints the temporary root instead of deleting it.
+root, copies the launcher's bundled modules beside it, includes the installed `dev.fixture` module,
+and runs the real launcher with `RL_MODULES` pointing at that root. The active user profile is
+required and is reused for product data; other user-installed modules are not copied. `--tests`
+runs the module test project first; `--no-fixtures` excludes the fixture; `--keep` prints the
+temporary root instead of deleting it.
+
+## Test
+
+```bash
+rl dev test ~/src/Acme.Game
+rl dev test ~/src/Acme.Game --no-load
+```
+
+`dev test` runs `rl module check --tests --load`, packs the exact archive, stages it with bundled
+modules and the installed fixture, and runs the nested launcher's command registry. It proves
+conformance, host-journey tests, entry/registration and command composition. `--keep` preserves the
+temporary root when a stage fails.
 
 ## Audit
 
@@ -72,8 +85,9 @@ rl --profile /tmp/rook-dev-profile dev fixture remove
 ```
 
 `dev fixture install fake-game` writes a separate `dev.fixture` module beside the dev package and
-installs it under the active profile's `user-modules`. It has its own manifest and entry point, so
-the production loader discovers it exactly like an installed module. The fixture contributes one
+installs it under the active profile's `user-modules`. It has its own manifest, entry point and
+`Re.Module.Dev.Fixtures.dll` assembly, so the production loader discovers it exactly like an
+installed module and it cannot collide with the dev tool assembly. The fixture contributes one
 deterministic game card and touches no game files. It is copied outside `rl module install`;
 permissive trust therefore reports the missing trust-history entry as a warning. Remove it before
 returning the profile to a normal development state.

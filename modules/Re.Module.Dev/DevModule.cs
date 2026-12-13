@@ -58,6 +58,7 @@ internal sealed partial class DevOperations(
             "dev.environment" => Task.FromResult(Environment()),
             "dev.doctor" => Task.FromResult(Doctor()),
             "dev.run" => RunAsync((DevRunInput)input, ct),
+            "dev.test" => TestAsync((DevTestInput)input, ct),
             "dev.audit" => AuditAsync((DevAuditInput)input, ct),
             "dev.gui" => GuiAsync((DevGuiInput)input, ct),
             "dev.fixture.list" => Task.FromResult(FixtureList()),
@@ -133,6 +134,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevEnvironmentCommand, DevEnvironmentInput, ProductCommandResult>();
         builder.AddCommand<DevDoctorCommand, DevDoctorInput, ProductCommandResult>();
         builder.AddCommand<DevRunCommand, DevRunInput, ProductCommandResult>();
+        builder.AddCommand<DevTestCommand, DevTestInput, ProductCommandResult>();
         builder.AddCommand<DevAuditCommand, DevAuditInput, ProductCommandResult>();
         builder.AddCommand<DevGuiCommand, DevGuiInput, ProductCommandResult>();
         builder.AddCommand<DevFixtureListCommand, DevFixtureListInput, ProductCommandResult>();
@@ -207,6 +209,8 @@ internal sealed record DevRunInput(
     bool Tests = false,
     [property: Flag("--keep", help: "Keep the temporary module root and print its path.")]
     bool Keep = false,
+    [property: Flag("--no-fixtures", help: "Do not copy the installed dev fixture module.")]
+    bool NoFixtures = false,
     [property: Passthrough] string[]? Arguments = null);
 
 /// <summary>Runs the native source, package, trust and registry gates plus the static policy.</summary>
@@ -336,3 +340,30 @@ internal sealed record DevRegistryCheckInput(
     string? TrustKey = null,
     [property: Flag("--allow-unsigned", help: "Allow unsigned packages in a draft registry.")]
     bool AllowUnsigned = false);
+
+/// <summary>Runs the source tests, native loader check, exact package and command-registry smoke.</summary>
+[Command("re.dev/dev.test", Summary = "Test a module through the native host",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Run `rl module check --tests --load`, pack the exact archive, stage it beside bundled "
+        + "modules and the installed fixture, then run the nested launcher's command registry. "
+        + "This proves conformance, host journey tests, entry/registration and command composition "
+        + "without copying the source into the user profile.",
+    Examples = new[]
+    {
+        "rl dev test ~/src/Acme.Game",
+        "rl dev test ~/src/Acme.Game --no-load",
+    })]
+internal sealed class DevTestCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevTestInput>(service, "dev.test");
+
+/// <summary>Input for the module development test gate.</summary>
+internal sealed record DevTestInput(
+    [property: Argument("project", help: "Module source directory.")]
+    string Project,
+    [property: Flag("--no-load", help: "Skip the native temporary-root loader check.")]
+    bool NoLoad = false,
+    [property: Flag("--no-fixtures", help: "Do not copy the installed dev fixture module.")]
+    bool NoFixtures = false,
+    [property: Flag("--keep", help: "Keep the temporary test root and print its path.")]
+    bool Keep = false);
