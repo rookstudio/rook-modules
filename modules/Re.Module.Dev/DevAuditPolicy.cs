@@ -30,7 +30,11 @@ internal static partial class DevAuditPolicy
         "Re.Platform.Local", "Re.Kernel",
     ];
 
-    public static DevPolicyResult Evaluate(string root, bool publish)
+    public static DevPolicyResult Evaluate(
+        string root,
+        bool publish,
+        bool requireHostJourney = false,
+        bool signing = false)
     {
         root = Path.GetFullPath(root);
         var hard = new List<string>();
@@ -105,7 +109,7 @@ internal static partial class DevAuditPolicy
             {
                 hard.Add("manifest: an extension must not declare contributes.games");
             }
-            if (string.IsNullOrWhiteSpace(Text(manifest, "signature")))
+            if (!signing && string.IsNullOrWhiteSpace(Text(manifest, "signature")))
             {
                 warnings.Add("manifest: unsigned source; rl module pack --key is required for a registry release");
             }
@@ -129,13 +133,23 @@ internal static partial class DevAuditPolicy
                 if (!testSource.Contains("ModuleConformance", StringComparison.Ordinal))
                     hard.Add("tests: no ModuleConformance.Inspect call");
                 if (!testSource.Contains("ModuleTestHost", StringComparison.Ordinal))
-                    warnings.Add("tests: no host journey (ModuleTestHost)");
+                {
+                    if (requireHostJourney)
+                        hard.Add("tests: no host journey (ModuleTestHost)");
+                    else
+                        warnings.Add("tests: no host journey (ModuleTestHost)");
+                }
             }
 
             if (!File.Exists(Path.Combine(root, "README.md")))
                 hard.Add("docs: README.md is missing");
             if (!File.Exists(Path.Combine(root, "LICENSE")))
-                warnings.Add("docs: LICENSE is missing");
+            {
+                if (publish)
+                    hard.Add("docs: LICENSE is missing");
+                else
+                    warnings.Add("docs: LICENSE is missing");
+            }
             if (!File.Exists(Path.Combine(root, "ROOK-FRICTION.md")))
                 warnings.Add("docs: ROOK-FRICTION.md is missing; record a missing seam instead of copying one");
             if (!File.Exists(Path.Combine(root, "AGENTS.md")))

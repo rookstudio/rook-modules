@@ -42,6 +42,39 @@ public sealed class DevAuditPolicyTests
     }
 
     [Fact]
+    public void PublishRequiresAHostJourney()
+    {
+        using var fixture = new ModuleFixture();
+        fixture.Write("tests/ConformanceTests.cs", "ModuleConformance.Inspect();");
+
+        var result = DevAuditPolicy.Evaluate(
+            fixture.Root, publish: true, requireHostJourney: true);
+
+        result.Hard.Should().Contain(problem => problem.Contains("host journey"));
+    }
+
+    [Fact]
+    public void PublishRequiresALicense()
+    {
+        using var fixture = new ModuleFixture();
+        File.Delete(Path.Combine(fixture.Root, "LICENSE"));
+
+        var result = DevAuditPolicy.Evaluate(fixture.Root, publish: true);
+
+        result.Hard.Should().Contain(problem => problem.Contains("LICENSE"));
+    }
+
+    [Fact]
+    public void SigningSuppressesTheUnsignedSourceWarning()
+    {
+        using var fixture = new ModuleFixture();
+
+        var result = DevAuditPolicy.Evaluate(fixture.Root, publish: true, signing: true);
+
+        result.Warnings.Should().NotContain(problem => problem.Contains("unsigned source"));
+    }
+
+    [Fact]
     public void PublishRequiresSchemaThree()
     {
         using var fixture = new ModuleFixture(schemaVersion: 1);

@@ -219,12 +219,13 @@ internal sealed record DevRunInput(
     Description =
         "Run the static source policy, rl module check, pack the exact archive, verify the package "
         + "(optionally loading it), and check a one-entry registry. Tests run by default. "
-        + "--publish requires --sign and --trust-key so a publish claim is never unsigned.",
+        + "--tier draft|preview|publish selects the gate; publish requires --sign and --trust-key "
+        + "and rejects every warning.",
     Examples = new[]
     {
         "rl dev audit ~/src/Acme.Game",
-        "rl dev audit ~/src/Acme.Game --load",
-        "rl dev audit ~/src/Acme.Game --publish --sign publisher.pem --trust-key publisher-public.pem",
+        "rl dev audit ~/src/Acme.Game --tier preview",
+        "rl dev audit ~/src/Acme.Game --tier publish --sign publisher.pem --trust-key publisher-public.pem",
     })]
 internal sealed class DevAuditCommand(IDevOperations service)
     : ProductCommand<IDevOperations, DevAuditInput>(service, "dev.audit");
@@ -237,7 +238,9 @@ internal sealed record DevAuditInput(
     bool NoTests = false,
     [property: Flag("--load", help: "Load the packed module in the native host before accepting it.")]
     bool Load = false,
-    [property: Flag("--publish", help: "Apply the publish policy and require a signed package.")]
+    [property: Option("--tier", help: "draft (default), preview or publish.")]
+    string? Tier = null,
+    [property: Flag("--publish", help: "Compatibility alias for --tier publish.")]
     bool Publish = false,
     [property: Option("--sign", help: "Publisher ECDSA P-256 private key for the package.")]
     string? Sign = null,

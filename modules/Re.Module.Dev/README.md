@@ -53,14 +53,24 @@ temporary root when a stage fails.
 
 ```bash
 rl dev audit ~/src/Acme.Game
-rl dev audit ~/src/Acme.Game --load
-rl dev audit ~/src/Acme.Game --publish --sign publisher.pem --trust-key publisher-public.pem
+rl dev audit ~/src/Acme.Game --tier preview
+rl dev audit ~/src/Acme.Game --tier publish --sign publisher.pem --trust-key publisher-public.pem
+rl --json dev audit ~/src/Acme.Game --tier preview
 ```
 
 The audit runs the static source policy, `rl module check` (tests by default), `rl module pack`,
-`rl module verify` and a one-entry `rl module registry check`. `--load` executes the packed module
-in the native host; `--publish` requires `--sign` and `--trust-key`, and requires manifest schema 3.
-The source policy is static: it reads files, never executes module code.
+`rl module verify` and a one-entry `rl module registry check`. Tiers:
+
+| Tier | Requires |
+|---|---|
+| `draft` | policy, source check, tests, package shape |
+| `preview` | draft plus native load, verify and registry shape; zero hard findings |
+| `publish` | preview plus signed package, trust key, schema 3, license, host journey and zero warnings |
+
+`--load` executes the packed module in the native host. `--publish` remains a compatibility alias
+for `--tier publish`. The source policy is static: it reads files, never executes module code.
+`--json` returns the typed scorecard under `payload.checks`, with `policy`, `source`, `package`,
+`verify`, `signature`, `registry` and `tier` entries.
 
 ## GUI
 
