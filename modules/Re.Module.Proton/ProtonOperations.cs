@@ -174,10 +174,7 @@ internal sealed class ProtonOperations(
         var skipped = new List<ProtonManagedTool>();
         foreach (var tool in selected)
         {
-            var entry = catalog.Find(tool.Id);
-            var target = entry is not null
-                ? catalog.LatestFor(entry)
-                : catalog.LatestFor(tool.Provider, tool.Channel);
+            var target = catalog.LatestFor(tool);
             if (target is null)
             {
                 skipped.Add(tool);

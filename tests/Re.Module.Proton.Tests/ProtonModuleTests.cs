@@ -453,6 +453,8 @@ public sealed class ProtonModuleTests : IDisposable
                     new
                     {
                         id = "ge-test-old",
+                        provider = "ge-test",
+                        channel = "stable",
                         folder = "GE-Test-Old",
                         version = "GE-Test-Old",
                         url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
@@ -479,6 +481,7 @@ public sealed class ProtonModuleTests : IDisposable
                     new
                     {
                         id = "ge-test-new",
+                        provider = "ge-test",
                         displayName = "GE-Test-New",
                         folder = "GE-Test-New",
                         channel = "stable",
@@ -490,6 +493,7 @@ public sealed class ProtonModuleTests : IDisposable
                     new
                     {
                         id = "ge-test-old",
+                        provider = "ge-test",
                         displayName = "GE-Test-Old",
                         folder = "GE-Test-Old",
                         channel = "stable",
@@ -550,6 +554,8 @@ public sealed class ProtonModuleTests : IDisposable
                     new
                     {
                         id = "ge-test-old",
+                        provider = "ge-test",
+                        channel = "stable",
                         folder = "GE-Test-Old",
                         version = "GE-Test-Old",
                         url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
@@ -561,6 +567,8 @@ public sealed class ProtonModuleTests : IDisposable
                     new
                     {
                         id = "ge-test-new",
+                        provider = "ge-test",
+                        channel = "stable",
                         folder = "GE-Test-New",
                         version = "GE-Test-New",
                         url = new Uri(Path.Combine(_root, "new.tar.gz")).AbsoluteUri,
@@ -583,6 +591,7 @@ public sealed class ProtonModuleTests : IDisposable
                     new
                     {
                         id = "ge-test-new",
+                        provider = "ge-test",
                         displayName = "GE-Test-New",
                         folder = "GE-Test-New",
                         channel = "stable",
@@ -594,6 +603,7 @@ public sealed class ProtonModuleTests : IDisposable
                     new
                     {
                         id = "ge-test-old",
+                        provider = "ge-test",
                         displayName = "GE-Test-Old",
                         folder = "GE-Test-Old",
                         channel = "stable",

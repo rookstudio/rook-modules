@@ -128,11 +128,23 @@ internal sealed class ProtonCatalog(ModuleOptions options)
             candidate.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase)
             && candidate.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The newest offer for a managed record. Legacy records without explicit provider
+    /// metadata fall back only when their id is a GE-Proton id; custom records are skipped.</summary>
+    public ProtonCatalogEntry? LatestFor(ProtonManagedTool tool)
+    {
+        if (Find(tool.Id) is { } entry)
+            return LatestFor(entry);
+        if (tool.Provider.Equals("proton-ge", StringComparison.OrdinalIgnoreCase)
+            && !tool.Id.StartsWith("ge-proton-", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return LatestFor(tool.Provider, tool.Channel);
+    }
+
     public bool UpdateAvailable(ProtonManagedTool tool)
     {
-        var latest = Find(tool.Id) is { } entry
-            ? LatestFor(entry)
-            : LatestFor(tool.Provider, tool.Channel);
+        var latest = LatestFor(tool);
         return latest is not null
             && (!latest.Id.Equals(tool.Id, StringComparison.OrdinalIgnoreCase)
                 || !latest.Version.Equals(tool.Version, StringComparison.Ordinal)
