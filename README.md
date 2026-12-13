@@ -55,12 +55,12 @@ library, netplay and optional Discord Rich Presence:
   with favorite/hidden/categories/tags/notes/custom-artwork overlay and launch routing. It is a
   bundled base module, not a registry entry.
 - `library.local` — local launch recipes for native games, Wine/Proton prefixes, emulator
-  frontends and wrapper commands, including `library add`, named profiles and a consented
-  `library scan --from desktop` for installed freedesktop game entries. It is bundled with the base
-  launcher and contributes its entries to the platform registry; no third-party launcher is
-  required.
-- `library.import` — optional read-only import from Lutris, Steam shortcuts/apps, Heroic, GOG,
-  Bottles, RetroArch and a Rook export.
+  frontends and wrapper commands, including `library add`, named profiles and consented native
+  discovery (`desktop` on Linux, `start-menu` on Windows, `applications` on macOS). It is bundled
+  with the base launcher and contributes its entries to the platform registry; no third-party
+  launcher is required.
+- `library.import` — optional read-only import from Steam and GOG on every host; Lutris, Heroic,
+  Bottles and RetroArch scanners are Linux-only. A Rook export imports everywhere.
 - `library.install` — optional typed, checksum-verified installer recipes.
 - `library.metadata` — optional artwork cache and online metadata providers.
 
@@ -507,7 +507,9 @@ Each game can carry year, developer, publisher, platform, genres, description, c
 notes, favorite/hidden flags and local logo/cover/banner/hero/icon paths. `--runner` accepts any
 executable: Wine, a Proton script, RetroArch, a wrapper script, or a launcher. `--runner-kind`
 selects `native`, `wine`, `proton`, `emulator` or `custom`; when omitted it is inferred from
-`--runner`. `--runner-args` is inserted before the game executable; `--args` follows it.
+`--runner`. Proton is accepted only on Linux; Wine is accepted on Linux and macOS and refused on
+Windows, where the game executable starts natively. `--runner-args` is inserted before the game
+executable; `--args` follows it.
 
 A wine profile adds `WINEPREFIX`, `WINEARCH` and `WINEDLLOVERRIDES` to the launch. Proton defaults
 to `run` and receives `STEAM_COMPAT_DATA_PATH` when a prefix is set. `--wrapper` applies command
@@ -628,7 +630,9 @@ entry; `rl library status <recipe>` keeps the recipe-specific profile detail. En
 the shared product database and appear as `library:<id>` cards in `rl status` and `rl overview`.
 The 1.3 schema nests metadata and profiles; entries written by 1.2 are not migrated.
 
-The installer commands require the optional `library.install` module.
+The installer commands require the optional `library.install` module. Its default install root
+and download cache use the host's native per-user directories (`XDG` on Linux,
+`LocalApplicationData` on Windows, `~/Library/Application Support` and `~/Library/Caches` on macOS).
 
 A local installer recipe describes typed effects rather than a shell script. The engine supports
 JSON and a small YAML subset, verifies every download, refuses paths outside the install root, and
@@ -678,7 +682,9 @@ rl library import --from rook --file ~/rook-library.json --yes
 ```
 
 The importer is the optional `library.import` module. Local recipes can also be imported without
-modifying the source launcher:
+modifying the source launcher. Steam, Steam shortcuts, GOG and a Rook export are available on every
+host; `lutris`, `heroic`, `bottles` and `retroarch` are Linux-only and refuse with a clear message
+elsewhere.
 
 ```bash
 rl library import --from lutris --yes
@@ -703,7 +709,8 @@ RetroArch import reads `.lpl` playlists under `$XDG_CONFIG_HOME/retroarch` or
 
 The artwork cache and online metadata commands require the optional `library.metadata` module.
 Artwork paths can be moved into a Rook-owned cache so a source launcher's files are not needed at
-draw time:
+draw time; the cache uses the host's native data directory and preserves `.icns` icons from macOS
+bundles:
 
 ```bash
 rl library artwork cache --id factorio
