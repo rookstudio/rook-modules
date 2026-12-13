@@ -17,6 +17,8 @@ public sealed class DevPayloadTests
 
     [Theory]
     [InlineData("audit")]
+    [InlineData("watch")]
+    [InlineData("bench")]
     [InlineData("inspect")]
     [InlineData("compat")]
     [InlineData("logs")]
@@ -90,6 +92,19 @@ public sealed class DevPayloadTests
             string.Empty,
             null,
             null),
+        "watch" => new DevWatchView(
+            "source",
+            "test",
+            "profile",
+            1,
+            true,
+            false,
+            [new DevWatchRun(1, "new", 0, 12.5)]),
+        "bench" => new DevBenchView(
+            "source",
+            1,
+            [new DevBenchStageView("check", 1, 10, 10, 10, null),
+             new DevBenchStageView("pack", 1, 20, 20, 20, 4096)]),
         "inspect" => new DevInspectView(
             "acme.test",
             "1.0.0",

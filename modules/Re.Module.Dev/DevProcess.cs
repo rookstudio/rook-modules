@@ -12,7 +12,7 @@ internal sealed record DevProcessResult(int ExitCode, string Output, bool TimedO
 
 internal static class DevProcess
 {
-    private const int OutputLimit = 64 * 1024;
+    private const int OutputLimit = 4 * 1024 * 1024;
 
     public static async Task<DevProcessResult> RunAsync(
         string file,

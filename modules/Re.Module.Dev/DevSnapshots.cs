@@ -236,7 +236,14 @@ internal static class DevSnapshots
         foreach (var game in games.EnumerateArray())
         {
             if (game.ValueKind == JsonValueKind.String && game.GetString() is { Length: > 0 } id)
+            {
                 values.Add(id);
+            }
+            else if (game.ValueKind == JsonValueKind.Object
+                && ReadText(game, "id") is { Length: > 0 } objectId)
+            {
+                values.Add(objectId);
+            }
         }
         return values;
     }

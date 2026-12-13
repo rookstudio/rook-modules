@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.18.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.19.0-pre.tar.gz
 ```
 
 Every typed `--json` payload carries `payloadSchemaVersion` (`1`); additive fields keep that
@@ -179,6 +179,46 @@ for `--tier publish`. The source policy is static: it reads files, never execute
 `--json` returns the typed scorecard under `payload.checks`, with `policy`, `source`, `package`,
 `verify`, `signature`, `registry` and `tier` entries. `--report FILE` writes the same scorecard as a
 standalone indented JSON document; the file is written for passing and failing audits.
+
+## Watch
+
+```bash
+rl --profile /tmp/rook-dev-profile dev watch ~/src/Acme.Game
+rl --profile /tmp/rook-dev-profile dev watch ~/src/Acme.Game --command check --interval 1
+rl --profile /tmp/rook-dev-profile dev watch ~/src/Acme.Game --once
+rl --profile /tmp/rook-dev-profile dev watch ~/src/Acme.Game --max-runs 10
+```
+
+`dev watch` runs one gate immediately, then polls the module source tree every `--interval`
+seconds (default 2, range 1..60) and reruns only when a path, byte length or last-write time
+changes. It delegates each run to the current launcher against the active isolated profile, so
+there is never a second host:
+
+| `--command` | Child command |
+|---|---|
+| `test` (default) | `dev test <project>` |
+| `check` | `module check <project> --tests` |
+| `audit` | `dev audit <project> --tier draft` |
+
+Runs are sequential and never overlap. A failed run keeps the watch alive and the next change
+retries it. `--once` runs exactly once and exits with that run's status; `--max-runs N` stops after
+N runs (`0` is unlimited); Ctrl-C stops an interactive watch with a clean exit. Each run prints a
+compact banner with its number, `new`/`change`, exit code and duration. `--json` carries the same
+history under `payload.history`. `bin`, `obj`, `.git`, `artifacts` and `node_modules` are ignored.
+
+## Bench
+
+```bash
+rl dev bench ~/src/Acme.Game
+rl dev bench ~/src/Acme.Game --runs 5
+rl --json dev bench ~/src/Acme.Game --runs 1
+```
+
+`dev bench` measures `rl module check` (a plain source build without tests) and `rl module pack`
+with a fresh temporary profile and package directory per run. It reports the sample count,
+min/median/max milliseconds and package bytes for each stage as a table or under `payload.stages`
+in `--json`. No module code executes and the active user tree is never written; `--runs` bounds the
+sample to 1..10. A failed stage exits nonzero and prints the child output tail.
 
 ## GUI
 

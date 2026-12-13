@@ -73,6 +73,8 @@ internal sealed partial class DevOperations(
             "dev.scenario" => ScenarioAsync((DevScenarioInput)input, ct),
             "dev.test" => TestAsync((DevTestInput)input, ct),
             "dev.audit" => AuditAsync((DevAuditInput)input, ct),
+            "dev.watch" => WatchAsync((DevWatchInput)input, ct),
+            "dev.bench" => BenchAsync((DevBenchInput)input, ct),
             "dev.gui" => GuiAsync((DevGuiInput)input, ct),
             "dev.fixture.list" => Task.FromResult(FixtureList()),
             "dev.fixture.install" => Task.FromResult(FixtureInstall((DevFixtureInstallInput)input)),
@@ -135,6 +137,8 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevScenarioCommand, DevScenarioInput, ProductCommandResult>();
         builder.AddCommand<DevTestCommand, DevTestInput, ProductCommandResult>();
         builder.AddCommand<DevAuditCommand, DevAuditInput, ProductCommandResult>();
+        builder.AddCommand<DevWatchCommand, DevWatchInput, ProductCommandResult>();
+        builder.AddCommand<DevBenchCommand, DevBenchInput, ProductCommandResult>();
         builder.AddCommand<DevGuiCommand, DevGuiInput, ProductCommandResult>();
         builder.AddCommand<DevFixtureListCommand, DevFixtureListInput, ProductCommandResult>();
         builder.AddCommand<DevFixtureInstallCommand, DevFixtureInstallInput, ProductCommandResult>();
@@ -406,6 +410,63 @@ internal sealed record DevAuditInput(
     bool Keep = false,
     [property: Option("--report", help: "Write the JSON scorecard to this file.")]
     string? Report = null);
+
+/// <summary>Watches a module source tree and reruns one shipping gate on change.</summary>
+[Command("re.dev/dev.watch", Summary = "Watch a module and rerun a gate when sources change",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Run once immediately, then poll the source tree and rerun only when paths, byte lengths "
+        + "or last-write times change. Each run delegates to the current launcher against the "
+        + "active isolated profile: `dev test` (default), `module check --tests`, or "
+        + "`dev audit --tier draft`. Runs never overlap and a failed run keeps watching. "
+        + "--interval bounds polling to 1..60 seconds, --max-runs stops after N runs (0 is "
+        + "unlimited) and --once runs exactly once and exits with that run's status.",
+    Examples = new[]
+    {
+        "rl --profile /tmp/rook-dev dev watch ~/src/Acme.Game",
+        "rl --profile /tmp/rook-dev dev watch ~/src/Acme.Game --command check --interval 1",
+        "rl --profile /tmp/rook-dev dev watch ~/src/Acme.Game --once",
+        "rl --profile /tmp/rook-dev dev watch ~/src/Acme.Game --max-runs 10",
+    })]
+internal sealed class DevWatchCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevWatchInput>(service, "dev.watch");
+
+/// <summary>Input for the source-tree watcher.</summary>
+internal sealed record DevWatchInput(
+    [property: Argument("project", help: "Module source directory.")]
+    string Project,
+    [property: Option("--command", help: "test (default), check or audit.")]
+    string? Command = null,
+    [property: Option("--interval", help: "Poll interval in seconds, 1..60 (default 2).")]
+    int Interval = 2,
+    [property: Flag("--once", help: "Run once and exit with that run's status.")]
+    bool Once = false,
+    [property: Option("--max-runs", help: "Stop after N runs; 0 is unlimited (1..100).")]
+    int MaxRuns = 0);
+
+/// <summary>Measures the native source check and package stages in fresh temporary roots.</summary>
+[Command("re.dev/dev.bench", Summary = "Benchmark a module's check and pack stages",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Measure `rl module check` (a plain source build, no tests) and `rl module pack` with a "
+        + "fresh temporary workspace per run. Report run count, min/median/max milliseconds and "
+        + "package bytes for each stage as a table or a typed --json payload. No module code "
+        + "executes and the active user tree is never written. --runs bounds the sample to 1..10.",
+    Examples = new[]
+    {
+        "rl dev bench ~/src/Acme.Game",
+        "rl dev bench ~/src/Acme.Game --runs 5",
+        "rl --json dev bench ~/src/Acme.Game --runs 1",
+    })]
+internal sealed class DevBenchCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevBenchInput>(service, "dev.bench");
+
+/// <summary>Input for the source check/pack benchmark.</summary>
+internal sealed record DevBenchInput(
+    [property: Argument("project", help: "Module source directory.")]
+    string Project,
+    [property: Option("--runs", help: "Sample count, 1..10 (default 3).")]
+    int Runs = 3);
 
 /// <summary>Starts the real desktop launcher against the active isolated profile.</summary>
 [Command("re.dev/dev.gui", Summary = "Open the desktop shell against the developer profile",

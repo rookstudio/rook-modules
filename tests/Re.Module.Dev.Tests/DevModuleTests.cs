@@ -26,6 +26,8 @@ public sealed class DevModuleTests
             "re.dev/dev.scenario",
             "re.dev/dev.test",
             "re.dev/dev.audit",
+            "re.dev/dev.watch",
+            "re.dev/dev.bench",
             "re.dev/dev.gui",
             "re.dev/dev.fixture.list",
             "re.dev/dev.fixture.install",
@@ -346,6 +348,44 @@ public sealed class DevModuleTests
             logs.StandardOutput.Should().Contain("session-one");
             logs.StandardOutput.Should().Contain("session-two");
             logs.StandardOutput.Should().Contain("bytes");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompatReadsObjectGameContributions()
+    {
+        var root = TempRoot("dev-compat-game-");
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(root, "module.json"),
+                """
+                {
+                  "schemaVersion": 3,
+                  "kind": "game",
+                  "distribution": "registry",
+                  "version": "1.0.0",
+                  "id": "acme.compat.game",
+                  "assembly": "Acme.Compat.Game.dll",
+                  "entry": "Acme.Compat.Game.Module",
+                  "minHostApi": 3,
+                  "contractVersion": 3,
+                  "contributes": {
+                    "games": [{ "id": "eco:acme-compat", "name": "Acme Compat" }]
+                  }
+                }
+                """);
+            await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+            var compat = await host.RunAsync("dev", "compat", root);
+
+            compat.Succeeded.Should().BeTrue(compat.StandardError);
+            compat.StandardOutput.Should().Contain("compatible");
+            compat.StandardOutput.Should().NotContain("a game must declare contributes.games");
         }
         finally
         {
