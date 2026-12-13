@@ -279,6 +279,28 @@ internal sealed class RecipePackageService
         var byKey = resolution.Versions.ToDictionary(
             version => version.Key,
             StringComparer.OrdinalIgnoreCase);
+        var seenConflicts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var version in resolution.Versions)
+        {
+            foreach (var dependencyText in version.Dependencies)
+            {
+                if (!ThunderstorePackageSpec.TryParse(dependencyText, out var dependency)
+                    || IsLoader(pack, dependency.Namespace, dependency.Name)
+                    || dependency.Version is not { } required
+                    || !byKey.TryGetValue(dependency.Key, out var resolved)
+                    || string.Equals(resolved.Version, required, StringComparison.Ordinal)
+                    || !seenConflicts.Add($"{version.Key}:{dependency.Key}"))
+                {
+                    continue;
+                }
+                conflicts.Add(new ContentConflict(
+                    $"thunderstore:{version.Namespace}/{version.Name}",
+                    "version",
+                    $"{version.Key} requires {dependency.Key}@{required}, but the closure "
+                    + $"resolved {dependency.Key}@{resolved.Version}."));
+            }
+        }
+
         var references = resolution.Requested
             .Concat(resolution.Dependencies)
             .GroupBy(reference => reference.Key, StringComparer.OrdinalIgnoreCase)

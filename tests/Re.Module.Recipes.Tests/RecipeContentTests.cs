@@ -118,6 +118,38 @@ public sealed class RecipeContentTests
     }
 
     [Fact]
+    public async Task ResolveRefusesTwoExactVersionsOfTheSameDependency()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var client = new FakeThunderstoreClient()
+            .Add("One", "First", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/first.dll", "first")),
+                dependencies: ["Dep-Other-1.0.0"])
+            .Add("Two", "Second", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/second.dll", "second")),
+                dependencies: ["Dep-Other-2.0.0"])
+            .Add("Dep", "Other", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/other-one.dll", "one")), latest: false)
+            .Add("Dep", "Other", "2.0.0",
+                RecipeTestRuntime.Archive(("plugins/other-two.dll", "two")));
+        var runtime = RecipeTestRuntime.Create(root.Path, http, _ => client);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var game = new RecipeGameStatus(runtime, pack).Should().BeAssignableTo<IContentGame>().Subject;
+
+        var plan = await game.ResolveAsync(new ContentPlanRequest(
+            ContentInstanceIds.Single,
+            [
+                new ContentSelection("thunderstore:One/First", "1.0.0"),
+                new ContentSelection("thunderstore:Two/Second", "1.0.0"),
+            ],
+            ContentVersionPolicies.Exact));
+
+        plan.CanApply.Should().BeFalse();
+        plan.Conflicts.Should().Contain(conflict => conflict.Kind == "version");
+    }
+
+    [Fact]
     public async Task ApplyInstallsTheExactClosureAndEditTogglesIt()
     {
         using var root = new TempRoot();
