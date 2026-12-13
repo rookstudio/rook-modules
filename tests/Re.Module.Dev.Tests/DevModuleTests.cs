@@ -16,7 +16,6 @@ public sealed class DevModuleTests
             "re.dev/dev.doctor",
             "re.dev/dev.run",
             "re.dev/dev.audit",
-            "re.dev/dev.gui");
             "re.dev/dev.gui",
             "re.dev/dev.fixture.list",
             "re.dev/dev.fixture.install",
