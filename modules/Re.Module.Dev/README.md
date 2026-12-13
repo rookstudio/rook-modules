@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.9.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.10.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -43,14 +43,18 @@ rl dev diff ./old.tar.gz ./new.tar.gz --fail-on-change
 ```bash
 rl --profile /tmp/rook-dev-profile dev run ~/src/Acme.Game -- --json commands
 rl --profile /tmp/rook-dev-profile dev run ~/src/Acme.Game -- --json acme --help
+rl --profile /tmp/rook-dev-profile dev run ~/src/Acme.Game --install -- --json acme status
 ```
 
 `dev run` packs the source tree with `rl module pack`, extracts the exact archive into a temporary
 root, copies the launcher's bundled modules beside it, includes the installed `dev.fixture` module,
 and runs the real launcher with `RL_MODULES` pointing at that root. The active user profile is
 required and is reused for product data; `--ephemeral` uses a temporary profile instead. Other
-user-installed modules are not copied. `--tests` runs the module test project first;
-`--no-fixtures` excludes the fixture; `--keep` prints the temporary root instead of deleting it.
+user-installed modules are not copied. `--install` uses a temporary profile and installs the packed package through the native module
+installer instead of staging it with `RL_MODULES`, proving the install/trust path without touching
+the active profile. `--tests`
+runs the module test project first; `--no-fixtures` excludes the fixture; `--keep` prints the
+temporary root instead of deleting it.
 
 ## Verify
 
@@ -69,13 +73,15 @@ manifest, assembly digest, signature against the selected trust policy and decla
 ```bash
 rl dev test ~/src/Acme.Game
 rl dev test ~/src/Acme.Game --no-load
+rl dev test ~/src/Acme.Game --install
 ```
 
 `dev test` runs `rl module check --tests --load`, packs the exact archive, stages it with bundled
 modules and the installed fixture, and runs the nested launcher's command registry. It proves
 conformance, host-journey tests, entry/registration and command composition. It always uses a
-temporary profile and never writes the active product data; `--keep` preserves the temporary root
-when a stage fails.
+temporary profile and never writes the active product data; `--install` installs the exact package
+through the native installer before the command smoke, proving the install/trust path. `--keep`
+preserves the temporary root when a stage fails.
 
 ## Audit
 

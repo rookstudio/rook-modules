@@ -17,6 +17,7 @@ internal sealed class DevWorkspace : IDisposable
         Modules = Path.Combine(root, "modules");
         Empty = Path.Combine(root, "empty");
         Profile = Path.Combine(root, "profile");
+        UserModules = Path.Combine(Profile, "data", "rook", "user-modules");
         Registry = Path.Combine(root, "registry");
         Directory.CreateDirectory(Packages);
         Directory.CreateDirectory(Modules);
@@ -35,6 +36,8 @@ internal sealed class DevWorkspace : IDisposable
     public string Empty { get; }
 
     public string Profile { get; }
+
+    public string UserModules { get; }
 
     public string Registry { get; }
 

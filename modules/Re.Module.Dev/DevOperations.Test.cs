@@ -14,7 +14,7 @@ internal sealed partial class DevOperations
             return ProductCommandResult.Failure($"'{source}' is not a module directory.");
 
         using var workspace = DevWorkspace.Create(input.Keep);
-        var environment = ChildEnvironment(workspace.Empty);
+        var environment = ChildEnvironment(input.Install ? null : workspace.Empty);
         var checkArguments = new List<string>
         {
             "--profile", workspace.Profile, "--no-color", "module", "check", source, "--tests",
@@ -60,10 +60,26 @@ internal sealed partial class DevOperations
             return TestFailure(source, "package", exception.Message, input.Keep, workspace);
         }
 
-        var bundled = workspace.CopyBundled(info.BaseDirectory, moduleId);
-        var fixtures = !input.NoFixtures
-            && DevFixtures.CopyInstalled(info.ProductData, workspace.Modules, moduleId);
-        var smokeEnvironment = ChildEnvironment(workspace.Modules);
+        var bundled = 0;
+        var fixtures = false;
+        var install = "not requested";
+        if (input.Install)
+        {
+            var installed = await InstallAsync(archive, workspace, ct).ConfigureAwait(false);
+            if (!installed.Succeeded)
+                return TestFailure(source, "install", installed.Output, input.Keep, workspace, input.Install);
+            install = "passed";
+            fixtures = !input.NoFixtures
+                && DevFixtures.CopyInstalled(info.ProductData, workspace.UserModules, moduleId);
+        }
+        else
+        {
+            bundled = workspace.CopyBundled(info.BaseDirectory, moduleId);
+            fixtures = !input.NoFixtures
+                && DevFixtures.CopyInstalled(info.ProductData, workspace.Modules, moduleId);
+        }
+
+        var smokeEnvironment = ChildEnvironment(input.Install ? null : workspace.Modules);
         var smoke = await DevProcess.RunAsync(
             info.Executable,
             ["--profile", workspace.Profile, "--no-color", "--json", "commands"],
@@ -81,6 +97,7 @@ internal sealed partial class DevOperations
                 new ResultField("Source", source),
                 new ResultField("Package", archive),
                 new ResultField("Tests", "passed"),
+                new ResultField("Install", install),
                 new ResultField("Load", input.NoLoad ? "skipped" : "passed"),
                 new ResultField("Commands", "passed"),
                 new ResultField("Bundled", bundled.ToString(CultureInfo.InvariantCulture)),
@@ -92,6 +109,7 @@ internal sealed partial class DevOperations
                 moduleId,
                 source,
                 archive,
+                input.Install,
                 !input.NoLoad,
                 true,
                 bundled,
@@ -122,7 +140,8 @@ internal sealed partial class DevOperations
         string stage,
         string output,
         bool keep,
-        DevWorkspace workspace) =>
+        DevWorkspace workspace,
+        bool installed = false) =>
         new(
             false,
             [
@@ -137,6 +156,7 @@ internal sealed partial class DevOperations
                 null,
                 source,
                 null,
+                installed,
                 false,
                 false,
                 0,
@@ -150,6 +170,7 @@ internal sealed record DevTestView(
     string? Module,
     string Source,
     string? Package,
+    bool Installed,
     bool Loaded,
     bool CommandsPassed,
     int BundledModules,

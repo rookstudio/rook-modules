@@ -26,8 +26,8 @@ internal sealed partial class DevOperations
         }
 
         using var workspace = DevWorkspace.Create(input.Keep);
-        var childProfile = input.Ephemeral ? workspace.Profile : root;
-        var environment = ChildEnvironment(workspace.Modules);
+        var childProfile = input.Ephemeral || input.Install ? workspace.Profile : root;
+        var environment = ChildEnvironment(input.Install ? null : workspace.Modules);
         if (Directory.Exists(source) && input.Tests)
         {
             var check = await DevProcess.RunAsync(
@@ -76,9 +76,25 @@ internal sealed partial class DevOperations
             return ProductCommandResult.Failure($"The module package is not a usable archive: {exception.Message}");
         }
 
-        var bundled = workspace.CopyBundled(info.BaseDirectory, moduleId);
-        var fixtures = !input.NoFixtures
-            && DevFixtures.CopyInstalled(info.ProductData, workspace.Modules, moduleId);
+        var bundled = 0;
+        var fixtures = false;
+        var install = "not requested";
+        if (input.Install)
+        {
+            var installed = await InstallAsync(archive, workspace, ct).ConfigureAwait(false);
+            if (!installed.Succeeded)
+                return Failed("rl module install failed.", installed.Output);
+            install = "passed";
+            fixtures = !input.NoFixtures
+                && DevFixtures.CopyInstalled(info.ProductData, workspace.UserModules, moduleId);
+        }
+        else
+        {
+            bundled = workspace.CopyBundled(info.BaseDirectory, moduleId);
+            fixtures = !input.NoFixtures
+                && DevFixtures.CopyInstalled(info.ProductData, workspace.Modules, moduleId);
+        }
+
         var nested = new List<string> { "--profile", childProfile, "--no-color" };
         if (input.Arguments is { Length: > 0 })
             nested.AddRange(input.Arguments);
@@ -89,7 +105,7 @@ internal sealed partial class DevOperations
             info.Executable,
             nested,
             Path.GetDirectoryName(source) ?? info.BaseDirectory,
-            environment,
+            input.Install ? ChildEnvironment(null) : environment,
             TimeSpan.FromMinutes(30),
             ct).ConfigureAwait(false);
 
@@ -98,6 +114,7 @@ internal sealed partial class DevOperations
             new("Module", moduleId),
             new("Profile", childProfile),
             new("Root", workspace.Root),
+            new("Install", install),
             new("Bundled", bundled.ToString(CultureInfo.InvariantCulture)),
             new("Fixtures", fixtures ? DevFixtures.ModuleId : "none"),
             new("Exit", run.ExitCode.ToString(CultureInfo.InvariantCulture)),
@@ -115,6 +132,7 @@ internal sealed partial class DevOperations
                 moduleId,
                 childProfile,
                 workspace.Root,
+                input.Install,
                 bundled,
                 fixtures,
                 run.ExitCode,
@@ -122,7 +140,7 @@ internal sealed partial class DevOperations
                 input.Keep));
     }
 
-    private Dictionary<string, string?> ChildEnvironment(string moduleRoot) =>
+    private Dictionary<string, string?> ChildEnvironment(string? moduleRoot) =>
         new()
         {
             ["RL_MODULES"] = moduleRoot,
@@ -131,6 +149,21 @@ internal sealed partial class DevOperations
             ["RL_MODULE_WORKER"] = null,
             ["ROOK_RL_DAEMON_SOCKET"] = null,
         };
+
+    private async Task<DevProcessResult> InstallAsync(
+        string archive,
+        DevWorkspace workspace,
+        CancellationToken ct) =>
+        await DevProcess.RunAsync(
+            info.Executable,
+            [
+                "--profile", workspace.Profile, "--no-color", "module", "install", archive,
+                "--replace",
+            ],
+            Path.GetDirectoryName(archive) ?? info.BaseDirectory,
+            ChildEnvironment(null),
+            TimeSpan.FromMinutes(10),
+            ct).ConfigureAwait(false);
 
     private static ProductCommandResult Failed(string error, string output) =>
         new(
@@ -149,6 +182,7 @@ internal sealed record DevRunView(
     string Module,
     string Profile,
     string Root,
+    bool Installed,
     int BundledModules,
     bool Fixtures,
     int ExitCode,

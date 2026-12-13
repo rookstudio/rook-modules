@@ -292,6 +292,8 @@ internal sealed record DevRunInput(
     bool NoFixtures = false,
     [property: Flag("--ephemeral", help: "Use a temporary profile instead of the active product data.")]
     bool Ephemeral = false,
+    [property: Flag("--install", help: "Install the packed module into the isolated profile.")]
+    bool Install = false,
     [property: Passthrough] string[]? Arguments = null);
 
 /// <summary>Runs the native source, package, trust and registry gates plus the static policy.</summary>
@@ -492,5 +494,7 @@ internal sealed record DevTestInput(
     bool NoLoad = false,
     [property: Flag("--no-fixtures", help: "Do not copy the installed dev fixture module.")]
     bool NoFixtures = false,
+    [property: Flag("--install", help: "Install the packed module into the temporary profile.")]
+    bool Install = false,
     [property: Flag("--keep", help: "Keep the temporary test root and print its path.")]
     bool Keep = false);
