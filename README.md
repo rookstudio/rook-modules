@@ -64,6 +64,13 @@ library, netplay and optional Discord Rich Presence:
 - `library.install` — optional typed, checksum-verified installer recipes.
 - `library.metadata` — optional artwork cache and online metadata providers.
 
+The optional library behavior seams are typed broker points: `library.local` owns
+`library/compatibility@1` and `proton` contributes the managed-runner runtime; `library.metadata`
+owns `library/metadata@1` and contributes the Steam/IGDB/SteamGridDB providers; `library.import`
+owns `library/import@1` and contributes its launcher scanners. A package can join either ordered
+chain without referencing the owner module. `library.install` deliberately has no point: its typed
+recipe steps are a closed data/effect vocabulary with one engine, not a provider family.
+
 The library modules share one runtime assembly, `src/Re.Module.Library.Runtime` (not a module or
 registry entry). It holds runner expansion, command-line/path parsing, status views, the YAML
 subset and verified-archive helpers over `Re.Product` models, plus the user overlay repository,
