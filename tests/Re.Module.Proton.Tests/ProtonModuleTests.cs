@@ -323,6 +323,21 @@ public sealed class ProtonModuleTests : IDisposable
             && entry.Url.StartsWith(
                 "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/",
                 StringComparison.Ordinal));
+
+        var latest = catalog.Entries[0];
+        var current = new ProtonManagedTool(
+            latest.Id, latest.Folder, latest.Version, latest.Url, latest.Sha512,
+            latest.Bytes, DateTimeOffset.UnixEpoch, Path.Combine(_root, latest.Folder));
+        catalog.UpdateAvailable(current).Should().BeFalse();
+        var oldest = catalog.Entries[^1];
+        var stale = current with
+        {
+            Id = oldest.Id,
+            Folder = oldest.Folder,
+            Version = oldest.Version,
+            Sha512 = oldest.Sha512,
+        };
+        catalog.UpdateAvailable(stale).Should().BeTrue();
     }
 
     [Fact]
@@ -356,6 +371,191 @@ public sealed class ProtonModuleTests : IDisposable
 
         findings.Should().ContainSingle()
             .Which.Code.Should().Be(ProtonDoctorProbe.SteamMissing);
+    }
+
+    [Fact]
+    public async Task UpdateMovesAManagedBuildAndItsMappingToLatest()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Test-Old"), "GE-Test-Old");
+        var state = Path.Combine(_root, "state");
+        Directory.CreateDirectory(state);
+        File.WriteAllText(
+            Path.Combine(state, "managed.json"),
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                tools = new[]
+                {
+                    new
+                    {
+                        id = "ge-test-old",
+                        folder = "GE-Test-Old",
+                        version = "GE-Test-Old",
+                        url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
+                        sha512 = new string('a', 128),
+                        bytes = 0L,
+                        installedAt = "2026-01-01T00:00:00+00:00",
+                        path = Path.Combine(tools, "GE-Test-Old"),
+                    },
+                },
+            }));
+
+        var archive = Path.Combine(_root, "GE-Test-New.tar.gz");
+        WriteArchive(archive, "GE-Test-New", "GE-Test-New");
+        var hash = Convert.ToHexString(SHA512.HashData(File.ReadAllBytes(archive)))
+            .ToLowerInvariant();
+        var catalog = Path.Combine(_root, "catalog.json");
+        File.WriteAllText(
+            catalog,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "ge-test-new",
+                        displayName = "GE-Test-New",
+                        folder = "GE-Test-New",
+                        channel = "test",
+                        version = "GE-Test-New",
+                        url = new Uri(archive).AbsoluteUri,
+                        sha512 = hash,
+                        bytes = new FileInfo(archive).Length,
+                    },
+                    new
+                    {
+                        id = "ge-test-old",
+                        displayName = "GE-Test-Old",
+                        folder = "GE-Test-Old",
+                        channel = "test",
+                        version = "GE-Test-Old",
+                        url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
+                        sha512 = new string('a', 128),
+                        bytes = 0L,
+                    },
+                },
+            }));
+        await using var host = await StartAsync(
+            steam, tools, state, Path.Combine(_root, "cache"), catalog);
+
+        var use = await host.RunAsync(
+            "--json", "proton", "use", "105600", "GE-Test-Old", "--yes");
+        use.Succeeded.Should().BeTrue(use.StandardOutput + use.StandardError);
+
+        var update = await host.RunAsync(
+            "--json", "proton", "update", "--id", "ge-test-old", "--yes");
+
+        update.Succeeded.Should().BeTrue(update.StandardOutput + update.StandardError);
+        var item = Payload(update.StandardOutput).GetProperty("items").EnumerateArray().Single();
+        item.GetProperty("id").GetString().Should().Be("ge-test-old");
+        item.GetProperty("changed").GetBoolean().Should().BeTrue();
+        item.GetProperty("detail").GetString().Should().Contain("Migrated 1 Steam mapping(s)");
+        Directory.Exists(Path.Combine(tools, "GE-Test-New")).Should().BeTrue();
+        Directory.Exists(Path.Combine(tools, "GE-Test-Old")).Should().BeFalse();
+        File.ReadAllText(Path.Combine(steam, "config", "config.vdf"))
+            .Should().Contain("\"name\" \"GE-Test-New\"")
+            .And.NotContain("GE-Test-Old");
+
+        using var saved = JsonDocument.Parse(File.ReadAllText(Path.Combine(state, "managed.json")));
+        var managedIds = saved.RootElement.GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("id").GetString())
+            .ToArray();
+        managedIds.Should().Contain("ge-test-new").And.NotContain("ge-test-old");
+    }
+
+    [Fact]
+    public async Task UpdateAllRetiresOldBuildsWhenLatestIsAlreadyInstalled()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Test-Old"), "GE-Test-Old");
+        WriteTool(Path.Combine(tools, "GE-Test-New"), "GE-Test-New");
+        var state = Path.Combine(_root, "state");
+        Directory.CreateDirectory(state);
+        var latestHash = new string('b', 128);
+        File.WriteAllText(
+            Path.Combine(state, "managed.json"),
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                tools = new object[]
+                {
+                    new
+                    {
+                        id = "ge-test-old",
+                        folder = "GE-Test-Old",
+                        version = "GE-Test-Old",
+                        url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
+                        sha512 = new string('a', 128),
+                        bytes = 0L,
+                        installedAt = "2026-01-01T00:00:00+00:00",
+                        path = Path.Combine(tools, "GE-Test-Old"),
+                    },
+                    new
+                    {
+                        id = "ge-test-new",
+                        folder = "GE-Test-New",
+                        version = "GE-Test-New",
+                        url = new Uri(Path.Combine(_root, "new.tar.gz")).AbsoluteUri,
+                        sha512 = latestHash,
+                        bytes = 0L,
+                        installedAt = "2026-01-02T00:00:00+00:00",
+                        path = Path.Combine(tools, "GE-Test-New"),
+                    },
+                },
+            }));
+
+        var catalog = Path.Combine(_root, "catalog.json");
+        File.WriteAllText(
+            catalog,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "ge-test-new",
+                        displayName = "GE-Test-New",
+                        folder = "GE-Test-New",
+                        channel = "test",
+                        version = "GE-Test-New",
+                        url = new Uri(Path.Combine(_root, "new.tar.gz")).AbsoluteUri,
+                        sha512 = latestHash,
+                        bytes = 0L,
+                    },
+                    new
+                    {
+                        id = "ge-test-old",
+                        displayName = "GE-Test-Old",
+                        folder = "GE-Test-Old",
+                        channel = "test",
+                        version = "GE-Test-Old",
+                        url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
+                        sha512 = new string('a', 128),
+                        bytes = 0L,
+                    },
+                },
+            }));
+        await using var host = await StartAsync(steam, tools, state, Path.Combine(_root, "cache"), catalog);
+
+        var update = await host.RunAsync("--json", "proton", "update", "--all", "--yes");
+
+        update.Succeeded.Should().BeTrue(update.StandardOutput + update.StandardError);
+        Directory.Exists(Path.Combine(tools, "GE-Test-New")).Should().BeTrue();
+        Directory.Exists(Path.Combine(tools, "GE-Test-Old")).Should().BeFalse();
+        using var saved = JsonDocument.Parse(File.ReadAllText(Path.Combine(state, "managed.json")));
+        var managedIds = saved.RootElement.GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("id").GetString())
+            .ToArray();
+        managedIds.Should().Equal("ge-test-new");
     }
 
     [Fact]
@@ -515,16 +715,19 @@ public sealed class ProtonModuleTests : IDisposable
             """);
     }
 
-    private static void WriteArchive(string path)
+    private static void WriteArchive(
+        string path,
+        string folder = "GE-Test",
+        string version = "GE-Test")
     {
         using var file = File.Create(path);
         using var gzip = new GZipStream(file, CompressionLevel.Fastest);
         using var tar = new TarWriter(gzip, TarEntryFormat.Pax);
-        WriteEntry(tar, "GE-Test/proton", "#!/bin/sh\nexit 0\n");
-        WriteEntry(tar, "GE-Test/version", "GE-Test\n");
+        WriteEntry(tar, $"{folder}/proton", "#!/bin/sh\nexit 0\n");
+        WriteEntry(tar, $"{folder}/version", version + "\n");
         WriteEntry(
             tar,
-            "GE-Test/compatibilitytool.vdf",
+            $"{folder}/compatibilitytool.vdf",
             "\"compatibilitytools\" { \"compatibilitytools\" { } }\n");
     }
 

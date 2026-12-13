@@ -14,7 +14,7 @@ library, netplay and optional Discord Rich Presence:
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
-- `proton` — Linux Proton/Wine compatibility-tool discovery, managed runners and components, prefix tools, launch options and safe Steam mappings. The pinned catalog ships ten GE-Proton 11 releases (`11-9` through `11-18`); `scripts/update-proton-catalog.py --check` proves the pins still match the upstream release sums, and running it without `--check` refreshes both embedded catalogs.
+- `proton` — Linux Proton/Wine compatibility-tool discovery, managed runners and components, prefix tools, launch options and safe Steam mappings. The pinned catalog ships ten GE-Proton 11 releases (`11-9` through `11-18`); `proton update` moves a managed build to the newest catalog offer, migrates its Steam mappings while Steam is closed, and removes the old build after the replacement. `scripts/update-proton-catalog.py --check` proves the pins still match the upstream release sums, and running it without `--check` refreshes both embedded catalogs.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
   daemon-owned sessions, custom relays, a signed community relay directory from a local file
   or a registry URL with signed revocations, a `RLPARTY1`
