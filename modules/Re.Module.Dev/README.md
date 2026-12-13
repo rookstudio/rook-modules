@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.14.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.15.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -21,7 +21,10 @@ rl --profile /tmp/rook-dev-profile dev doctor
 |---|---|
 | `dev profile` | launcher, bundle, product data, active root, daemon socket |
 | `dev environment` | `ROOK_RL`, `RL_PROFILE`, `ROOKD_PORT`, `ROOKD_TOKEN_FILE`, daemon socket |
-| `dev doctor` | isolation, launcher/bundle presence and port wiring |
+| `dev doctor` | isolation, launcher/bundle/modules, port wiring, dotnet/tar/git and signing key presence |
+
+`dev doctor` runs bounded `dotnet --version`, `tar --version` and `git --version` checks. It reports
+the signing key as only `set` or `not set`; the value is never printed.
 | `dev inspect` | manifest, package digest, size, file count and source/package shape |
 | `dev diff` | manifest fields and relative file hashes between two snapshots |
 

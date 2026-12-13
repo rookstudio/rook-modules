@@ -56,7 +56,7 @@ internal sealed partial class DevOperations(
         {
             "dev.profile" => Task.FromResult(Profile()),
             "dev.environment" => Task.FromResult(Environment()),
-            "dev.doctor" => Task.FromResult(Doctor()),
+            "dev.doctor" => DoctorAsync(ct),
             "dev.inspect" => Task.FromResult(Inspect((DevInspectInput)input)),
             "dev.diff" => Task.FromResult(Diff((DevDiffInput)input)),
             "dev.verify" => VerifyAsync((DevVerifyInput)input, ct),
@@ -105,28 +105,6 @@ internal sealed partial class DevOperations(
         return new ProductCommandResult(true, values);
     }
 
-    private ProductCommandResult Doctor()
-    {
-        var port = environment.GetEnvironmentVariable("ROOKD_PORT");
-        var isolated = info.ActiveRoot is not null;
-        var executable = !string.IsNullOrWhiteSpace(info.Executable);
-        var bundle = Directory.Exists(info.BaseDirectory);
-        var status = isolated && executable && bundle ? "ok" : "warning";
-        var next = isolated
-            ? "rl --profile <root> dev environment"
-            : "rl --profile <root> dev profile";
-        return new ProductCommandResult(
-            true,
-            [
-                new ResultField("Status", status),
-                new ResultField("Profile isolated", isolated ? "yes" : "no"),
-                new ResultField("Launcher", executable ? info.Executable : "(missing)"),
-                new ResultField("Bundle", bundle ? info.BaseDirectory : "(missing)"),
-                new ResultField("Port", string.IsNullOrWhiteSpace(port) ? "47654" : port),
-                new ResultField("Daemon socket", info.DaemonSocket),
-                new ResultField("Next", next),
-            ]);
-    }
 }
 
 internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
