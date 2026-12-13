@@ -505,6 +505,30 @@ public sealed class LibraryScanTests
     }
 
     [Fact]
+    public void StartMenuGamesFolderMarksAShortcutAsAGame()
+    {
+        var root = TempRoot();
+        var games = Path.Combine(root, "Games");
+        var utilities = Path.Combine(root, "Utilities");
+        Directory.CreateDirectory(games);
+        Directory.CreateDirectory(utilities);
+        var target = Path.Combine(root, "Launcher.exe");
+        File.WriteAllText(target, string.Empty);
+        var game = WriteShortcut(root, Path.Combine("Games", "Game.lnk"), target);
+        var utility = WriteShortcut(root, Path.Combine("Utilities", "Tool.lnk"), target);
+
+        var gameRead = WindowsShortcutReader.Read(
+            game, "Games/Game.lnk", requireGameTarget: true);
+        var utilityRead = WindowsShortcutReader.Read(
+            utility, "Utilities/Tool.lnk", requireGameTarget: true);
+
+        gameRead.IsGameEntry.Should().BeTrue(gameRead.Reason);
+        gameRead.Candidate.Should().NotBeNull();
+        utilityRead.IsGameEntry.Should().BeFalse();
+        utilityRead.Reason.Should().Be("not-a-game-shortcut");
+    }
+
+    [Fact]
     public void MacApplicationScanFiltersNonGameCategoriesWhenAutomatic()
     {
         var root = TempRoot();

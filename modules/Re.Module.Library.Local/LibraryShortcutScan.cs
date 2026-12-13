@@ -122,9 +122,11 @@ internal static class WindowsShortcutReader
 
     private static readonly string[] GamePathMarkers =
     [
-        "/steamapps/", "/steam/", "/games/", "/epic games/", "/gog games/", "/gog galaxy/",
-        "/riot games/", "/battle.net/", "/ubisoft/", "/ea games/", "/itch/", "/minecraft/",
-        "/roblox/", "/xboxgames/",
+        "/steamapps/", "/steamlibrary/", "/steam/", "/games/", "/game/",
+        "/epic games/", "/gog games/", "/gog galaxy/", "/riot games/", "/battle.net/",
+        "/blizzard/", "/ubisoft/", "/ea games/", "/origin games/", "/rockstar games/",
+        "/amazon games/", "/itch/", "/minecraft", "/roblox", "/xboxgames/",
+        "/gameloft/", "/nexon/", "/wargaming.net/", "/square enix/", "/bethesda.net/",
     ];
 
     internal static ScannedGameReadResult Read(
@@ -168,9 +170,13 @@ internal static class WindowsShortcutReader
             return Skipped(sourceId, baseId, name, "shortcut-target-not-found");
         if (!Path.GetExtension(target).Equals(".exe", StringComparison.OrdinalIgnoreCase))
             return Skipped(sourceId, baseId, name, "shortcut-target-is-not-an-executable");
-        if (requireGameTarget && !LooksLikeGamePath(target))
+        if (requireGameTarget
+            && !LooksLikeGamePath(target)
+            && !LooksLikeGameFolder(sourceId))
+        {
             return new ScannedGameReadResult(
                 false, null, sourceId, baseId, name, "not-a-game-shortcut");
+        }
 
         var resolvedName = string.IsNullOrWhiteSpace(displayName)
             ? targetName
@@ -409,6 +415,12 @@ internal static class WindowsShortcutReader
         return GamePathMarkers.Any(marker =>
             path.Contains(marker, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static bool LooksLikeGameFolder(string sourceId) =>
+        sourceId
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Any(part => part.Equals("Games", StringComparison.OrdinalIgnoreCase)
+                || part.Equals("Game", StringComparison.OrdinalIgnoreCase));
 
     private static string? IconPath(string? value)
     {
