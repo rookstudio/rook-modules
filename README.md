@@ -484,8 +484,16 @@ rl library remove factorio --yes
 `Game`, strips `%f`/`%u` field codes, and previews a direct native recipe for each installed game.
 It never starts a process or writes until `--yes`; existing ids and the same desktop entry are
 skipped, and colliding slugs get a stable numeric suffix. `--root` replaces the XDG application
-directories. Executable scanning is deliberately not offered because importing arbitrary binaries
-is too ambiguous; use `library add` for a non-desktop game.
+directories.
+
+On Windows, macOS and Linux, `scan --from executables --root DIR[,DIR]` walks explicit game
+directories (default `--depth 2`, maximum 8). Windows `.exe` files, Linux executable files and
+macOS `.app` bundles become one direct native recipe each; installer, updater and crash-helper
+names are reported as skipped. The scan never walks a whole disk, follows a reparse point or starts
+a process. macOS bundles read the XML `Info.plist` for the name, executable and icon; a binary
+plist falls back to the bundle name and the first `Contents/MacOS` executable. `auto` uses desktop
+entries on Linux and requires `--root` with executable scanning on Windows/macOS. Use `library add`
+for a single game or a non-standard runner.
 
 Each game can carry year, developer, publisher, platform, genres, description, categories, tags,
 notes, favorite/hidden flags and local logo/cover/banner/hero/icon paths. `--runner` accepts any
