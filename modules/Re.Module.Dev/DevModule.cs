@@ -61,6 +61,7 @@ internal sealed partial class DevOperations(
             "dev.diff" => Task.FromResult(Diff((DevDiffInput)input)),
             "dev.verify" => VerifyAsync((DevVerifyInput)input, ct),
             "dev.run" => RunAsync((DevRunInput)input, ct),
+            "dev.scenario" => ScenarioAsync((DevScenarioInput)input, ct),
             "dev.test" => TestAsync((DevTestInput)input, ct),
             "dev.audit" => AuditAsync((DevAuditInput)input, ct),
             "dev.gui" => GuiAsync((DevGuiInput)input, ct),
@@ -142,6 +143,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevDiffCommand, DevDiffInput, ProductCommandResult>();
         builder.AddCommand<DevVerifyCommand, DevVerifyInput, ProductCommandResult>();
         builder.AddCommand<DevRunCommand, DevRunInput, ProductCommandResult>();
+        builder.AddCommand<DevScenarioCommand, DevScenarioInput, ProductCommandResult>();
         builder.AddCommand<DevTestCommand, DevTestInput, ProductCommandResult>();
         builder.AddCommand<DevAuditCommand, DevAuditInput, ProductCommandResult>();
         builder.AddCommand<DevGuiCommand, DevGuiInput, ProductCommandResult>();
@@ -281,6 +283,37 @@ internal sealed record DevVerifyInput(
     })]
 internal sealed class DevRunCommand(IDevOperations service)
     : ProductCommand<IDevOperations, DevRunInput>(service, "dev.run");
+
+/// <summary>Runs a JSON list of launcher commands against one staged module.</summary>
+[Command("re.dev/dev.scenario", Summary = "Run a multi-command scenario against a module",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Pack or accept one module, stage it with bundled modules and the installed fixture, then "
+        + "run each argument array in the JSON script as a nested launcher command against the same "
+        + "temporary profile. --install uses the native installer instead of RL_MODULES. The run "
+        + "stops at the first failure unless --continue is passed.",
+    Examples = new[]
+    {
+        "rl dev scenario ~/src/Acme.Game ./scenario.json",
+        "rl dev scenario ~/src/Acme.Game ./scenario.json --install --continue",
+    })]
+internal sealed class DevScenarioCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevScenarioInput>(service, "dev.scenario");
+
+/// <summary>Input for a multi-command scenario run.</summary>
+internal sealed record DevScenarioInput(
+    [property: Argument("project", help: "Module directory or .tar.gz package.")]
+    string Project,
+    [property: Argument("script", help: "JSON array of launcher argument arrays.")]
+    string Script,
+    [property: Flag("--install", help: "Install the packed module into the temporary profile.")]
+    bool Install = false,
+    [property: Flag("--no-fixtures", help: "Do not copy the installed dev fixture module.")]
+    bool NoFixtures = false,
+    [property: Flag("--continue", help: "Continue after a failed command.")]
+    bool ContinueOnFailure = false,
+    [property: Flag("--keep", help: "Keep the temporary scenario root and print its path.")]
+    bool Keep = false);
 
 /// <summary>Input for the nested development run.</summary>
 internal sealed record DevRunInput(

@@ -19,6 +19,7 @@ public sealed class DevModuleTests
             "re.dev/dev.diff",
             "re.dev/dev.verify",
             "re.dev/dev.run",
+            "re.dev/dev.scenario",
             "re.dev/dev.test",
             "re.dev/dev.audit",
             "re.dev/dev.gui",

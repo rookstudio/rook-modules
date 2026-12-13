@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.12.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.13.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -55,6 +55,27 @@ installer instead of staging it with `RL_MODULES`, proving the install/trust pat
 the active profile. `--tests`
 runs the module test project first; `--no-fixtures` excludes the fixture; `--keep` prints the
 temporary root instead of deleting it.
+
+## Scenario
+
+```json
+[
+  ["--json", "status"],
+  ["--json", "commands"],
+  ["--json", "game", "versions", "list", "--game", "fixture:fake-game"]
+]
+```
+
+```bash
+rl dev scenario ~/src/Acme.Game ./scenario.json
+rl dev scenario ~/src/Acme.Game ./scenario.json --install --continue
+```
+
+`dev scenario` packs or accepts one module, stages it with bundled modules and the installed
+fixture, then runs every argument array in the JSON script as a nested launcher command against the
+same temporary profile. It always uses a temporary profile. `--install` proves the native install
+path; `--continue` keeps running after a failed command. A module-load failure fails the step even
+when the child exits zero.
 
 ## Verify
 
