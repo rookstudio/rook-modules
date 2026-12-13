@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Re.Product;
 
 namespace Re.Module.Library.Runtime;
@@ -35,6 +36,31 @@ public static class LibraryRunnerKinds
     public static string Normalize(string? kind) =>
         string.IsNullOrWhiteSpace(kind) ? Custom : kind.Trim().ToLowerInvariant();
 
+    /// <summary>Whether this runner kind has a meaningful implementation on the current host.
+    /// Proton is a Linux compatibility layer; Wine is meaningful on Linux and macOS, but not as a
+    /// normal Windows game runner.</summary>
+    public static bool IsSupportedOnCurrentHost(string? kind) =>
+        IsSupportedOn(kind, OperatingSystem.IsWindows()
+            ? OSPlatform.Windows
+            : OperatingSystem.IsMacOS()
+                ? OSPlatform.OSX
+                : OSPlatform.Linux);
+
+    public static bool IsSupportedOn(string? kind, OSPlatform platform) =>
+        Normalize(kind) switch
+        {
+            Proton => platform == OSPlatform.Linux,
+            Wine => platform != OSPlatform.Windows,
+            _ => true,
+        };
+
+    public static string UnsupportedMessage(string? kind) =>
+        Normalize(kind) == Proton
+            ? "Proton profiles are Linux-only; use a native or custom runner on this host."
+            : Normalize(kind) == Wine
+                ? "Wine profiles are not supported on Windows; use a native or custom runner."
+                : $"Runner kind '{kind}' is not supported on this host.";
+
     public static string Infer(string? runner, string? requested)
     {
         if (!string.IsNullOrWhiteSpace(requested))
@@ -63,6 +89,7 @@ public static class LibraryRunner
         ArgumentNullException.ThrowIfNull(profile);
         var kind = Kind(profile);
         var runner = RunnerFor(kind, profile.Runner);
+        var supported = LibraryRunnerKinds.IsSupportedOnCurrentHost(kind);
         var native = kind.Equals(LibraryRunnerKinds.Native, StringComparison.Ordinal)
             || runner.Equals(Native, StringComparison.OrdinalIgnoreCase);
         // A non-native runner receives the game file as an argument. Wine/Proton game files are
@@ -77,18 +104,20 @@ public static class LibraryRunner
             || Directory.Exists(profile.WorkingDirectory);
         var prefixFound = string.IsNullOrWhiteSpace(profile.Prefix)
             || Directory.Exists(profile.Prefix);
-        var ready = executableFound && runnerFound && workingDirectoryFound;
-        var summary = !executableFound
-            ? $"Executable not found: {profile.Executable}"
-            : missingWrapper is not null
-                ? $"Wrapper not found: {missingWrapper}"
-                : !runnerFound
-                    ? $"Runner not found: {runner}"
-                    : !workingDirectoryFound
-                        ? $"Working directory not found: {profile.WorkingDirectory}"
-                        : native
-                            ? "Ready; starts the executable directly."
-                            : $"Ready; starts through {runner}.";
+        var ready = supported && executableFound && runnerFound && workingDirectoryFound;
+        var summary = !supported
+            ? LibraryRunnerKinds.UnsupportedMessage(kind)
+            : !executableFound
+                ? $"Executable not found: {profile.Executable}"
+                : missingWrapper is not null
+                    ? $"Wrapper not found: {missingWrapper}"
+                    : !runnerFound
+                        ? $"Runner not found: {runner}"
+                        : !workingDirectoryFound
+                            ? $"Working directory not found: {profile.WorkingDirectory}"
+                            : native
+                                ? "Ready; starts the executable directly."
+                                : $"Ready; starts through {runner}.";
         return new LocalReadiness(
             executableFound, runnerFound, workingDirectoryFound, prefixFound, ready, summary);
     }

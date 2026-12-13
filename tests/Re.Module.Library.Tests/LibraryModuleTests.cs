@@ -930,6 +930,8 @@ public sealed class LibraryModuleTests
     [Fact]
     public async Task ImportsLutrisRecipesWithoutOverwriting()
     {
+        if (!OperatingSystem.IsLinux())
+            return;
         var root = Path.Combine(
             Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
         var data = Path.Combine(root, "data", "lutris");
@@ -1055,6 +1057,8 @@ public sealed class LibraryModuleTests
     [Fact]
     public async Task ImportsHeroicGogBottlesAndRetroArchLibraries()
     {
+        if (!OperatingSystem.IsLinux())
+            return;
         var root = Path.Combine(
             Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
         var heroic = Path.Combine(root, "heroic");
@@ -1209,9 +1213,14 @@ public sealed class LibraryModuleTests
         var common = Path.Combine(steamApps, "common", "Steam Game");
         Directory.CreateDirectory(common);
         // The importer needs a launch executable. CI has no system Steam, so the fixture supplies
-        // the client wrapper it would otherwise discover at /usr/bin/steam.
-        await File.WriteAllTextAsync(
-            Path.Combine(steam, "steam.sh"), "#!/bin/sh\nexit 0\n");
+        // the client wrapper in the host's native layout.
+        var wrapper = OperatingSystem.IsWindows()
+            ? Path.Combine(steam, "steam.exe")
+            : OperatingSystem.IsMacOS()
+                ? Path.Combine(steam, "Steam.app", "Contents", "MacOS", "steam_osx")
+                : Path.Combine(steam, "steam.sh");
+        Directory.CreateDirectory(Path.GetDirectoryName(wrapper)!);
+        await File.WriteAllTextAsync(wrapper, OperatingSystem.IsWindows() ? "" : "#!/bin/sh\nexit 0\n");
         await File.WriteAllTextAsync(
             Path.Combine(steamApps, "appmanifest_42.acf"),
             """
@@ -1247,6 +1256,12 @@ public sealed class LibraryModuleTests
             "--json", "library", "status", "steam-42")).StandardOutput);
         status.GetProperty("name").GetString().Should().Be("Steam Game");
         status.GetProperty("command").GetString().Should().Contain("-applaunch 42");
+        status.GetProperty("platform").GetString().Should().Be(
+            OperatingSystem.IsWindows()
+                ? "Windows"
+                : OperatingSystem.IsMacOS()
+                    ? "macOS"
+                    : "Linux");
         status.GetProperty("logoPath").GetString().Should().Be(Path.Combine(artwork, "logo.png"));
         status.GetProperty("coverPath").GetString().Should()
             .Be(Path.Combine(artwork, "library_600x900.jpg"));
@@ -1865,6 +1880,8 @@ public sealed class LibraryModuleTests
     [Fact]
     public async Task ProtonGetsRunAndWrapperPrecedesTheProgram()
     {
+        if (!OperatingSystem.IsLinux())
+            return;
         await using var host = await StartAsync(new ModuleServices());
         (await host.RunAsync(
             "library", "add", "proton", "--name", "Proton", "--runner", "/bin/echo",

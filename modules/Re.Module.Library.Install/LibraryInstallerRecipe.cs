@@ -121,6 +121,11 @@ internal static class LibraryInstallerRecipe
                 : !string.IsNullOrWhiteSpace(game.Prefix)
                     ? LibraryRunnerKinds.Wine
                     : LibraryRunnerKinds.Infer(game.Runner, null);
+            if (!LibraryRunnerKinds.IsSupportedOnCurrentHost(kind))
+            {
+                throw Invalid(LibraryRunnerKinds.UnsupportedMessage(kind));
+            }
+
             if (game.WineArch is not null && kind != LibraryRunnerKinds.Wine)
             {
                 throw Invalid("game.wineArch only applies to a wine runner.");

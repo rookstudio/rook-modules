@@ -246,6 +246,22 @@ internal sealed partial class LibraryOperations(
             input.RunnerId, ct).ConfigureAwait(false);
         if (runnerError is not null)
             return runnerError;
+        if (input.Runner is not null || input.RunnerKind is not null)
+        {
+            var current = game.DefaultProfile!;
+            var nextKind = managedRunner?.Kind
+                ?? (input.RunnerKind is null
+                    ? input.Runner is null
+                        ? current.RunnerKind
+                        : LibraryRunnerKinds.Infer(input.Runner, null)
+                    : LibraryRunnerKinds.Normalize(input.RunnerKind));
+            if (!LibraryRunnerKinds.IsSupportedOnCurrentHost(nextKind))
+            {
+                return ProductCommandResult.Refusal(
+                    LocalGameErrors.ProfileInvalid,
+                    LibraryRunnerKinds.UnsupportedMessage(nextKind));
+            }
+        }
 
         LocalGame? updated = null;
         var result = await repository.UpdateAsync(
@@ -537,6 +553,22 @@ internal sealed partial class LibraryOperations(
             input.RunnerId, ct).ConfigureAwait(false);
         if (runnerError is not null)
             return runnerError;
+        if (input.Runner is not null || input.RunnerKind is not null)
+        {
+            var current = game.FindProfile(profileId)!;
+            var nextKind = managedRunner?.Kind
+                ?? (input.RunnerKind is null
+                    ? input.Runner is null
+                        ? current.RunnerKind
+                        : LibraryRunnerKinds.Infer(input.Runner, null)
+                    : LibraryRunnerKinds.Normalize(input.RunnerKind));
+            if (!LibraryRunnerKinds.IsSupportedOnCurrentHost(nextKind))
+            {
+                return ProductCommandResult.Refusal(
+                    LocalGameErrors.ProfileInvalid,
+                    LibraryRunnerKinds.UnsupportedMessage(nextKind));
+            }
+        }
 
         LocalGame? updated = null;
         var result = await repository.UpdateAsync(
@@ -927,6 +959,12 @@ internal sealed partial class LibraryOperations(
         if (!LibraryRunnerKinds.IsKnown(kind))
         {
             error = "Runner kind must be native, wine, proton, emulator or custom.";
+            return false;
+        }
+
+        if (!LibraryRunnerKinds.IsSupportedOnCurrentHost(kind))
+        {
+            error = LibraryRunnerKinds.UnsupportedMessage(kind);
             return false;
         }
 

@@ -18,16 +18,6 @@ internal static class LibraryMetadataSupport
         return null;
     }
 
-    internal static string Xdg(string name, string fallback)
-    {
-        var value = Environment.GetEnvironmentVariable(name);
-        var root = string.IsNullOrWhiteSpace(value)
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), fallback)
-            : value;
-        return Path.GetFullPath(root);
-    }
-
     internal static string? ExistingFile(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))

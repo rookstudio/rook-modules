@@ -27,7 +27,7 @@ internal sealed class LibraryInstaller(
     internal string DefaultRoot(string recipeId) =>
         Path.Combine(
             Path.GetFullPath(options.Setting("RL_LIBRARY_ROOT")
-                ?? Path.Combine(Xdg("XDG_DATA_HOME", ".local/share"), "rook", "library")),
+                ?? LibraryPaths.RookData("library")),
             recipeId);
 
     internal string ResolveRoot(LoadedInstallRecipe recipe, string? installDir) =>
@@ -435,8 +435,7 @@ internal sealed class LibraryInstaller(
                         step.Url!,
                         Path.Combine(
                             Path.GetFullPath(options.Setting("RL_INSTALLER_CACHE")
-                                ?? Path.Combine(
-                                    Xdg("XDG_CACHE_HOME", ".cache"), "rook", "installers")),
+                                ?? LibraryPaths.RookCache("installers")),
                             recipe.Id),
                         step.Hash!.Trim().ToLowerInvariant(),
                         algorithm,
@@ -1014,14 +1013,5 @@ internal sealed class LibraryInstaller(
             path,
             mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute
                 | UnixFileMode.OtherExecute);
-    }
-
-    private static string Xdg(string name, string fallback)
-    {
-        var value = Environment.GetEnvironmentVariable(name);
-        return string.IsNullOrWhiteSpace(value)
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), fallback)
-            : value;
     }
 }

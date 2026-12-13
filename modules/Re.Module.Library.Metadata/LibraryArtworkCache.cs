@@ -29,9 +29,7 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
         {
             var configured = LibraryMetadataSupport.Setting(options, Setting);
             return _root ??= Path.GetFullPath(configured is null
-                ? Path.Combine(
-                    LibraryMetadataSupport.Xdg("XDG_DATA_HOME", ".local/share"),
-                    "rook", "library", "artwork")
+                ? LibraryPaths.RookData("library", "artwork")
                 : LibraryText.ExpandPath(configured));
         }
     }
@@ -231,7 +229,7 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
             safeGame = "game";
         var clean = extension?.ToLowerInvariant();
         if (clean is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif"
-            or ".ico" or ".svg" or ".bmp"))
+            or ".ico" or ".icns" or ".svg" or ".bmp"))
         {
             clean = ".img";
         }
@@ -248,6 +246,7 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
             "image/gif" => ".gif",
             "image/svg+xml" => ".svg",
             "image/x-icon" or "image/vnd.microsoft.icon" => ".ico",
+            "image/icns" => ".icns",
             _ => Path.GetExtension(uri.AbsolutePath),
         };
 

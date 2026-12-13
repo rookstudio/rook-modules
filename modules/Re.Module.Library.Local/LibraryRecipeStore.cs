@@ -286,6 +286,13 @@ internal sealed class LibraryRecipeStore(IStore store) : ILibraryRecipeAuthority
                     "Runner kind must be native, wine, proton, emulator or custom.");
             }
 
+            if (!LibraryRunnerKinds.IsSupportedOnCurrentHost(kind))
+            {
+                return LibraryAddResult.Refused(
+                    LocalGameErrors.ProfileInvalid,
+                    LibraryRunnerKinds.UnsupportedMessage(kind));
+            }
+
             if (string.IsNullOrWhiteSpace(profile.Runner)
                 && kind is LibraryRunnerKinds.Emulator or LibraryRunnerKinds.Custom)
             {
