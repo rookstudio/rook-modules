@@ -14,7 +14,15 @@ library, netplay and optional Discord Rich Presence:
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
-- `proton` — Linux Proton/Wine compatibility-tool discovery, managed runners and components, prefix tools, launch options and safe Steam mappings. The pinned catalog carries GE-Proton, Proton-CachyOS (stable and preview), DW-Proton, Proton-Wineland, Proton-EM, Proton-RTSP and Luxtorpeda; `proton catalog` filters by `--provider` and `--channel`, and `proton install latest --provider … --channel …` selects the newest offer. `proton update` moves a managed build to the newest offer in its own provider and channel, migrates its Steam mappings while Steam is closed, and removes the old build after the replacement. The runner catalog adds four Kron4ek Wine builds, and the component catalog covers doitsujin DXVK, DXVK-Sarek, DXVK-GPLAsync, VKD3D-Proton and VKD3D-Lutris. `scripts/update-proton-catalog.py --check` proves the sidecar-pinned providers still match upstream; Proton-EM stays manually pinned because its release publishes SHA-256 rather than SHA-512.
+- `proton` — Linux Proton/Wine compatibility-tool discovery, managed runners and components,
+  prefix tools, structured launch options and safe Steam mappings. The pinned catalog carries
+  GE-Proton, Proton-CachyOS (stable and preview), DW-Proton, Proton-Wineland, Proton-EM,
+  Proton-RTSP and Luxtorpeda; `proton catalog` filters by provider, channel, search text and
+  architecture, while `catalog refresh` installs a SHA-512-pinned runtime catalog. `proton
+  update` moves a managed build within its provider/channel and migrates Steam mappings while
+  Steam is closed. The runner catalog adds four Kron4ek Wine builds; the component catalog
+  covers doitsujin DXVK, DXVK-Sarek, DXVK-GPLAsync, VKD3D-Proton and VKD3D-Lutris, with
+  stable/preview channel selection.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
   daemon-owned sessions, custom relays, a signed community relay directory from a local file
   or a registry URL with signed revocations, a `RLPARTY1`
@@ -47,8 +55,10 @@ library, netplay and optional Discord Rich Presence:
   with favorite/hidden/categories/tags/notes/custom-artwork overlay and launch routing. It is a
   bundled base module, not a registry entry.
 - `library.local` — local launch recipes for native games, Wine/Proton prefixes, emulator
-  frontends and wrapper commands. It is bundled with the base launcher and contributes its entries
-  to the platform registry.
+  frontends and wrapper commands, including `library add`, named profiles and a consented
+  `library scan --from desktop` for installed freedesktop game entries. It is bundled with the base
+  launcher and contributes its entries to the platform registry; no third-party launcher is
+  required.
 - `library.import` — optional read-only import from Lutris, Steam shortcuts/apps, Heroic, GOG,
   Bottles, RetroArch and a Rook export.
 - `library.install` — optional typed, checksum-verified installer recipes.
@@ -379,6 +389,12 @@ does not name a game and does not start Steam.
 ```bash
 rl proton list
 rl proton catalog
+rl proton catalog --provider proton-cachyos --channel preview --search 2026
+rl proton catalog --arch x86_64
+rl proton catalog refresh --file ~/catalog.json --sha512 <128 hex> --yes
+rl proton catalog reset --yes
+rl proton cache clean --yes
+rl proton install latest --provider proton-cachyos --channel preview --arch x86_64 --yes
 rl proton install ge-proton-11-16 --yes
 rl proton update --all --check
 rl proton update --all --yes
@@ -389,21 +405,40 @@ rl proton default GE-Proton11-16 --yes
 rl proton reset 294100 --yes
 rl proton options 294100
 rl proton options 294100 --options "-force-vulkan" --yes
+rl proton options 294100 --set 'PROTON_LOG=1;DXVK_HUD=fps' --yes
+rl proton options 294100 --unset PROTON_LOG --yes
 rl proton options 294100 --clear --yes
 ```
 
 The pinned catalog is deliberately narrow and checksum-verified; another build can be installed
-with `--url` plus a required `--sha512`. Installs go under Steam's `compatibilitytools.d`, and only
-archives this module recorded are removable. `use`, `default` and `reset` edit Steam's
-`config/config.vdf` `CompatToolMapping`; Steam must be closed, the writer keeps a
-`config.vdf.rook-backup` and verifies the mapping after an atomic replace. `proton use` and
-`proton reset` accept comma-separated app ids or names. `proton options` reads or edits a game's
-`localconfig.vdf` `LaunchOptions`, with the same Steam-closed and backup rules. A running Steam
-client is refused because it rewrites those files on exit.
+with `--url` plus a required `--sha512`. `catalog` filters by provider, stable/preview/legacy
+channel, text and architecture (`x86_64`, `x86_64_v3`, `aarch64`; the host is the default).
+`catalog refresh --url|--file` accepts only a document whose SHA-512 matches the supplied pin,
+validates every entry, and atomically replaces the runtime cache. There is no unsigned live
+provider fetch: the runtime catalog is still pinned supply. `catalog reset` removes the cache and
+returns to the embedded catalog; `cache clean` removes only downloaded archives, never managed
+builds.
+
+Installs go under Steam's `compatibilitytools.d`, and only archives this module recorded are
+removable. `use`, `default` and `reset` edit Steam's `config/config.vdf` `CompatToolMapping`; Steam
+must be closed, the writer keeps a `config.vdf.rook-backup` and verifies the mapping after an
+atomic replace. `proton use` and `proton reset` accept comma-separated app ids or names. `proton
+options` reads or edits a game's `localconfig.vdf` `LaunchOptions`, with the same Steam-closed and
+backup rules. `--options` replaces the raw string; `--set`/`--unset` edit environment assignments
+while preserving unrelated wrappers and arguments. Every row returns parsed tokens, known-option
+descriptions, warnings (for example an environment assignment after `%command%`) and a command
+preview. A running Steam client is refused because it rewrites those files on exit.
 
 The same module exposes the generic compatibility commands: managed Wine/Proton runners
 (`rl library runner ...`), DXVK/VKD3D components (`rl library component ...`) and Wine prefix tools
-(`rl library prefix ...`). This is one compatible surface.
+(`rl library prefix ...`). This is one compatible surface. Component `--channel` filters stable,
+preview and legacy offers; the embedded catalog currently publishes stable offers, and a module
+build can add preview entries without changing the command surface.
+
+```bash
+rl library component list --channel preview
+rl library component install dxvk --channel preview --yes
+```
 
 The compatibility-tool line reads both the app's `CompatToolMapping` entry and Steam's global
 `"0"` default. A per-app entry wins; when only the global default exists, `status` says so and
@@ -430,6 +465,8 @@ rl library add factorio --name Factorio --executable ~/Games/factorio/bin/x64/fa
 rl library add skyrim --name Skyrim --runner wine --runner-kind wine \
   --prefix ~/.wine/skyrim --wine-arch win64 --dll-override 'd3d11=n' \
   --wrapper gamemoderun --executable ~/Games/skyrim/TESV.exe
+rl library scan --from desktop
+rl library scan --from desktop --yes
 rl library prefix init skyrim --yes
 rl library runner list
 rl library profile add factorio modded --name Modded --executable ~/Games/factorio/bin/x64/factorio \
@@ -442,6 +479,13 @@ rl library set factorio --name 'Factorio 2' --cover ~/Pictures/factorio-cover.pn
 rl library set factorio --clear args,env
 rl library remove factorio --yes
 ```
+
+`scan --from desktop` reads freedesktop `Type=Application` entries whose `Categories` contain
+`Game`, strips `%f`/`%u` field codes, and previews a direct native recipe for each installed game.
+It never starts a process or writes until `--yes`; existing ids and the same desktop entry are
+skipped, and colliding slugs get a stable numeric suffix. `--root` replaces the XDG application
+directories. Executable scanning is deliberately not offered because importing arbitrary binaries
+is too ambiguous; use `library add` for a non-desktop game.
 
 Each game can carry year, developer, publisher, platform, genres, description, categories, tags,
 notes, favorite/hidden flags and local logo/cover/banner/hero/icon paths. `--runner` accepts any
