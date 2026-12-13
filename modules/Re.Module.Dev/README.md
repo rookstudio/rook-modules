@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.2.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.3.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -61,6 +61,33 @@ rl --profile /tmp/rook-dev-profile dev gui --dry-run
 `RL_PROFILE`, `ROOKD_PORT` and `ROOK_RL`. The script owns `rookd` and the desktop process; the dev
 module does not duplicate that orchestration. Pass `--launcher` or set `ROOK_DESKTOP_LAUNCHER` when
 the bundle is outside the launcher's directory.
+
+## Fixtures
+
+```bash
+rl --profile /tmp/rook-dev-profile dev fixture list
+rl --profile /tmp/rook-dev-profile dev fixture install fake-game
+rl --profile /tmp/rook-dev-profile status
+rl --profile /tmp/rook-dev-profile dev fixture remove
+```
+
+`dev fixture install fake-game` writes a separate `dev.fixture` module beside the dev package and
+installs it under the active profile's `user-modules`. It has its own manifest and entry point, so
+the production loader discovers it exactly like an installed module. The fixture contributes one
+deterministic game card and touches no game files. It is copied outside `rl module install`;
+permissive trust therefore reports the missing trust-history entry as a warning. Remove it before
+returning the profile to a normal development state.
+
+## Registry check
+
+```bash
+rl dev registry check ./registry --allow-unsigned
+rl dev registry check ./registry --trust-key publisher-public.pem
+```
+
+This is a thin profile-isolated call to `rl module registry check`: package containment, archive
+digests, manifests, dependencies, ABI, provenance and signatures. Unsigned draft registries need
+`--allow-unsigned`; a trust key narrows admission to that publisher.
 
 `rl module pack` produces an unsigned local package by default. The release workflow signs it with
 `RL_MODULE_SIGNING_KEY`; no private key belongs in this checkout, a log, or an argument.

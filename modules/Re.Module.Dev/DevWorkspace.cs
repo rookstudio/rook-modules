@@ -221,7 +221,7 @@ internal sealed class DevWorkspace : IDisposable
     private static string? Text(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
-    private static void CopyDirectory(string source, string destination)
+    public static void CopyDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.EnumerateFiles(source))

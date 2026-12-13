@@ -60,6 +60,10 @@ internal sealed partial class DevOperations(
             "dev.run" => RunAsync((DevRunInput)input, ct),
             "dev.audit" => AuditAsync((DevAuditInput)input, ct),
             "dev.gui" => GuiAsync((DevGuiInput)input, ct),
+            "dev.fixture.list" => Task.FromResult(FixtureList()),
+            "dev.fixture.install" => Task.FromResult(FixtureInstall((DevFixtureInstallInput)input)),
+            "dev.fixture.remove" => Task.FromResult(FixtureRemove((DevFixtureRemoveInput)input)),
+            "dev.registry.check" => RegistryCheckAsync((DevRegistryCheckInput)input, ct),
             _ => Task.FromResult(ProductCommandResult.Failure(
                 $"Unknown developer operation '{operation}'.")),
         };
@@ -131,6 +135,10 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevRunCommand, DevRunInput, ProductCommandResult>();
         builder.AddCommand<DevAuditCommand, DevAuditInput, ProductCommandResult>();
         builder.AddCommand<DevGuiCommand, DevGuiInput, ProductCommandResult>();
+        builder.AddCommand<DevFixtureListCommand, DevFixtureListInput, ProductCommandResult>();
+        builder.AddCommand<DevFixtureInstallCommand, DevFixtureInstallInput, ProductCommandResult>();
+        builder.AddCommand<DevFixtureRemoveCommand, DevFixtureRemoveInput, ProductCommandResult>();
+        builder.AddCommand<DevRegistryCheckCommand, DevRegistryCheckInput, ProductCommandResult>();
     }
 
     public Task ActivateAsync(IActivationContext context, CancellationToken ct) =>
@@ -258,3 +266,73 @@ internal sealed record DevGuiInput(
     string? Launcher = null,
     [property: Flag("--dry-run", help: "Resolve the launcher and print the environment without running it.")]
     bool DryRun = false);
+
+/// <summary>Lists the deterministic fixtures available to a developer profile.</summary>
+[Command("re.dev/dev.fixture.list", Summary = "List developer fixtures",
+    Execution = CommandExecution.ReadOnly,
+    Description =
+        "Show the fixture module installed in the active profile and the built-in fixture names. "
+        + "Fixtures load through the production loader on the next launcher start.",
+    Examples = new[] { "rl --profile /tmp/rook-dev dev fixture list" })]
+internal sealed class DevFixtureListCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevFixtureListInput>(service, "dev.fixture.list");
+
+/// <summary>Input for the fixture list.</summary>
+internal sealed record DevFixtureListInput();
+
+/// <summary>Installs one deterministic fixture module into the active developer profile.</summary>
+[Command("re.dev/dev.fixture.install", Summary = "Install a developer fixture",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Write the built-in fixture module beside the dev package and install it into the active "
+        + "profile's user-modules root. The fixture has its own manifest and entry point and is "
+        + "loaded by the production loader on the next start. It is never installed in a normal "
+        + "profile.",
+    Examples = new[] { "rl --profile /tmp/rook-dev dev fixture install fake-game" })]
+internal sealed class DevFixtureInstallCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevFixtureInstallInput>(service, "dev.fixture.install");
+
+/// <summary>Input for installing a fixture.</summary>
+internal sealed record DevFixtureInstallInput(
+    [property: Argument("name", help: "Fixture name, for example fake-game.")]
+    string Name);
+
+/// <summary>Removes the fixture module from the active developer profile.</summary>
+[Command("re.dev/dev.fixture.remove", Summary = "Remove developer fixtures",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Delete the installed fixture module from the active profile's user-modules root. Omit "
+        + "the name or pass 'all' to remove every fixture.",
+    Examples = new[] { "rl --profile /tmp/rook-dev dev fixture remove" })]
+internal sealed class DevFixtureRemoveCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevFixtureRemoveInput>(service, "dev.fixture.remove");
+
+/// <summary>Input for removing a fixture.</summary>
+internal sealed record DevFixtureRemoveInput(
+    [property: Argument("name", required: false, help: "Fixture name, or 'all'.")]
+    string? Name = null);
+
+/// <summary>Runs the native registry gate against a directory.</summary>
+[Command("re.dev/dev.registry.check", Summary = "Validate a module registry",
+    Execution = CommandExecution.ReadOnly,
+    Description =
+        "Delegate to the native `rl module registry check` gate. It verifies package containment, "
+        + "archive digests, manifests, dependencies, ABI, provenance and signatures without loading "
+        + "package code. Unsigned packages require --allow-unsigned; a trust key narrows admission "
+        + "to that publisher.",
+    Examples = new[]
+    {
+        "rl dev registry check ./registry --allow-unsigned",
+        "rl dev registry check ./registry --trust-key publisher-public.pem",
+    })]
+internal sealed class DevRegistryCheckCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevRegistryCheckInput>(service, "dev.registry.check");
+
+/// <summary>Input for the native registry gate.</summary>
+internal sealed record DevRegistryCheckInput(
+    [property: Argument("directory", help: "Registry directory containing source.json, modules and packages.")]
+    string Directory,
+    [property: Option("--trust-key", help: "Publisher public key (PEM) for signed admission.")]
+    string? TrustKey = null,
+    [property: Flag("--allow-unsigned", help: "Allow unsigned packages in a draft registry.")]
+    bool AllowUnsigned = false);

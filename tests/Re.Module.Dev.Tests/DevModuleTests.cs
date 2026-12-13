@@ -17,6 +17,11 @@ public sealed class DevModuleTests
             "re.dev/dev.run",
             "re.dev/dev.audit",
             "re.dev/dev.gui");
+            "re.dev/dev.gui",
+            "re.dev/dev.fixture.list",
+            "re.dev/dev.fixture.install",
+            "re.dev/dev.fixture.remove",
+            "re.dev/dev.registry.check");
 
         var profile = await host.RunAsync("dev", "profile");
         profile.Succeeded.Should().BeTrue(profile.StandardError);
@@ -75,6 +80,33 @@ public sealed class DevModuleTests
 
         gui.Succeeded.Should().BeFalse();
         (gui.StandardOutput + gui.StandardError).Should().Contain("--profile");
+    }
+
+    [Fact]
+    public async Task FixtureAndRegistryCommandsRefuseWithoutAProfile()
+    {
+        await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+        var fixture = await host.RunAsync("dev", "fixture", "install", "fake-game");
+        fixture.Succeeded.Should().BeFalse();
+        (fixture.StandardOutput + fixture.StandardError).Should().Contain("isolated profile");
+
+        var list = await host.RunAsync("dev", "fixture", "list");
+        list.Succeeded.Should().BeFalse();
+
+        var registry = await host.RunAsync("dev", "registry", "check", ".");
+        registry.Succeeded.Should().BeFalse();
+        (registry.StandardOutput + registry.StandardError).Should().Contain("registry");
+    }
+
+    [Fact]
+    public void TheFixtureModuleIsAValidGameContribution()
+    {
+        var report = Re.Module.Sdk.ModuleConformance.Inspect(
+            new DevFixtureModule(), kind: Re.Module.Sdk.ModuleKind.Extension);
+
+        report.IsValid.Should().BeTrue(
+            string.Join("; ", report.Issues.Select(issue => issue.Message)));
     }
 
     [Fact]

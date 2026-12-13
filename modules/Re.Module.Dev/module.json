@@ -3,6 +3,7 @@
   "kind": "extension",
   "distribution": "registry",
   "version": "0.2.0-pre",
+  "version": "0.3.0-pre",
   "id": "dev",
   "assembly": "Re.Module.Dev.dll",
   "entry": "Re.Module.Dev.DevModule",
@@ -14,5 +15,8 @@
     "dev:run",
     "dev:audit",
     "dev:gui"
+    "dev:gui",
+    "dev:fixture",
+    "dev:registry"
   ]
 }
