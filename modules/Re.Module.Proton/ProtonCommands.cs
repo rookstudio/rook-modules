@@ -75,12 +75,14 @@ public sealed record ProtonInstallInput(
 [Command("re.product/proton.update", Summary = "Update managed Proton builds",
     Execution = CommandExecution.Standard,
     Description =
-        "Compares installed managed builds with the pinned catalog. --check reports only; "
-        + "--all or --id selects entries. Applying needs --yes.",
+        "Moves managed catalog builds to the newest catalog offer, removes the old build after "
+        + "the replacement is installed, and migrates Steam mappings only while Steam is closed. "
+        + "--check reports only; --all or --id selects entries. Applying needs --yes.",
     Examples = new[]
     {
         "rl proton update --all --check",
         "rl proton update --id ge-proton-11-16 --yes",
+        "rl proton update --all --yes",
     })]
 public sealed class ProtonUpdateCommand(IProtonOperations service)
     : ProductCommand<IProtonOperations, ProtonUpdateInput>(service, "proton.update");

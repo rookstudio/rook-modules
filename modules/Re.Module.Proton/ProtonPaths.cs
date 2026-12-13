@@ -111,13 +111,20 @@ internal sealed class ProtonCatalog(ModuleOptions options)
 
     public string Source => _file.Source;
 
+    /// <summary>The newest catalog offer. The generated catalog is ordered newest first.</summary>
+    public ProtonCatalogEntry? Latest => Entries.FirstOrDefault();
+
     public ProtonCatalogEntry? Find(string id) => Entries.FirstOrDefault(entry =>
         entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
-    public bool UpdateAvailable(ProtonManagedTool tool) =>
-        Find(tool.Id) is { } entry
-        && (!entry.Version.Equals(tool.Version, StringComparison.Ordinal)
-            || !entry.Sha512.Equals(tool.Sha512, StringComparison.OrdinalIgnoreCase));
+    public bool UpdateAvailable(ProtonManagedTool tool)
+    {
+        if (Find(tool.Id) is null || Latest is not { } latest)
+            return false;
+        return !latest.Id.Equals(tool.Id, StringComparison.OrdinalIgnoreCase)
+            || !latest.Version.Equals(tool.Version, StringComparison.Ordinal)
+            || !latest.Sha512.Equals(tool.Sha512, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static ProtonCatalogFile Load(ModuleOptions options)
     {
