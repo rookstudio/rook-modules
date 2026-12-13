@@ -59,8 +59,8 @@ library, netplay and optional Discord Rich Presence:
   discovery (`desktop` on Linux, `start-menu` on Windows, `applications` on macOS). It is bundled
   with the base launcher and contributes its entries to the platform registry; no third-party
   launcher is required.
-- `library.import` — optional read-only import from Steam and GOG on every host; Lutris, Heroic,
-  Bottles and RetroArch scanners are Linux-only. A Rook export imports everywhere.
+- `library.import` — optional read-only import from Steam, GOG and Epic on every host; Lutris,
+  Heroic, Bottles and RetroArch scanners are Linux-only. A Rook export imports everywhere.
 - `library.install` — optional typed, checksum-verified installer recipes.
 - `library.metadata` — optional artwork cache and online metadata providers.
 
@@ -686,7 +686,7 @@ rl library import --from rook --file ~/rook-library.json --yes
 The importer is the optional `library.import` module. Local recipes can also be imported without
 modifying the source launcher. Steam, Steam shortcuts, GOG and a Rook export are available on every
 host; `lutris`, `heroic`, `bottles` and `retroarch` are Linux-only and refuse with a clear message
-elsewhere.
+elsewhere. Epic import reads the launcher's `*.item` manifests on Windows and macOS.
 
 ```bash
 rl library import --from lutris --yes
@@ -694,6 +694,7 @@ rl library import --from steam --yes
 rl library import --from steam-apps --yes
 rl library import --from heroic --yes
 rl library import --from gog --yes
+rl library import --from epic --yes
 rl library import --from bottles --yes
 rl library import --from retroarch --yes
 ```
@@ -707,7 +708,7 @@ GOG import scans `goggame-*.info` manifests under `~/GOG Games`, `$XDG_DATA_HOME
 `RL_GOG_ROOT`. Bottles import reads `bottle.yml` external programs and keeps the bottle prefix.
 RetroArch import reads `.lpl` playlists under `$XDG_CONFIG_HOME/retroarch` or
 `RL_RETROARCH_CONFIG`. Source roots can be overridden with `RL_HEROIC_CONFIG`, `RL_GOG_ROOT`,
-`RL_BOTTLES_ROOT` and `RL_RETROARCH_CONFIG`.
+`RL_EPIC_MANIFESTS`, `RL_BOTTLES_ROOT` and `RL_RETROARCH_CONFIG`.
 
 The artwork cache and online metadata commands require the optional `library.metadata` module.
 Artwork paths can be moved into a Rook-owned cache so a source launcher's files are not needed at
