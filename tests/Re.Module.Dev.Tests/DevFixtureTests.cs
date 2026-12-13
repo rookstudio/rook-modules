@@ -59,6 +59,26 @@ public sealed class DevFixtureTests
     }
 
     [Fact]
+    public async Task TheFakeGameAlsoProvidesVersionUpdateAndVerifySurfaces()
+    {
+        var game = new DevFixtureGame();
+
+        var versions = await game.ListAsync(null);
+        var update = await game.CheckAsync("fixture");
+        var verify = await game.VerifyAsync("fixture");
+        var repair = await game.RepairAsync(new GameRepairRequest(InstanceId: "fixture"));
+
+        versions.Should().HaveCount(2);
+        versions[0].Version.Should().Be("1.0.0");
+        versions[0].Installed.Should().BeTrue();
+        update.Available.Should().BeFalse();
+        update.Mandatory.Should().BeFalse();
+        verify.Complete.Should().BeTrue();
+        verify.ChecksKind.Should().Be("presence");
+        repair.Complete.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task TheFakeGameAlsoProvidesAReadOnlyContentSurface()
     {
         var game = new DevFixtureGame();

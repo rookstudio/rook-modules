@@ -15,6 +15,7 @@ public sealed class DevModuleTests
             "re.dev/dev.profile",
             "re.dev/dev.environment",
             "re.dev/dev.doctor",
+            "re.dev/dev.inspect",
             "re.dev/dev.run",
             "re.dev/dev.test",
             "re.dev/dev.audit",
@@ -59,6 +60,45 @@ public sealed class DevModuleTests
 
         report.IsValid.Should().BeTrue(
             string.Join("; ", report.Issues.Select(issue => issue.Message)));
+    }
+
+    [Fact]
+    public async Task InspectReadsTheManifestWithoutLoadingTheModule()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dev-inspect-" + Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(root, "module.json"),
+                """
+                {
+                  "schemaVersion": 3,
+                  "kind": "extension",
+                  "distribution": "registry",
+                  "version": "1.2.3",
+                  "id": "acme.inspect",
+                  "assembly": "Acme.Inspect.dll",
+                  "entry": "Acme.Inspect.Module",
+                  "minHostApi": 3,
+                  "capabilities": ["inspect:demo"],
+                  "after": ["base"]
+                }
+                """);
+            await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+            var inspect = await host.RunAsync("dev", "inspect", root);
+
+            inspect.Succeeded.Should().BeTrue(inspect.StandardError);
+            inspect.StandardOutput.Should().Contain("acme.inspect");
+            inspect.StandardOutput.Should().Contain("1.2.3");
+            inspect.StandardOutput.Should().Contain("inspect:demo");
+            inspect.StandardOutput.Should().Contain("source");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

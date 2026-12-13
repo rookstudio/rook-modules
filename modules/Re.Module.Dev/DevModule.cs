@@ -57,6 +57,7 @@ internal sealed partial class DevOperations(
             "dev.profile" => Task.FromResult(Profile()),
             "dev.environment" => Task.FromResult(Environment()),
             "dev.doctor" => Task.FromResult(Doctor()),
+            "dev.inspect" => Task.FromResult(Inspect((DevInspectInput)input)),
             "dev.run" => RunAsync((DevRunInput)input, ct),
             "dev.test" => TestAsync((DevTestInput)input, ct),
             "dev.audit" => AuditAsync((DevAuditInput)input, ct),
@@ -133,6 +134,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevProfileCommand, DevProfileInput, ProductCommandResult>();
         builder.AddCommand<DevEnvironmentCommand, DevEnvironmentInput, ProductCommandResult>();
         builder.AddCommand<DevDoctorCommand, DevDoctorInput, ProductCommandResult>();
+        builder.AddCommand<DevInspectCommand, DevInspectInput, ProductCommandResult>();
         builder.AddCommand<DevRunCommand, DevRunInput, ProductCommandResult>();
         builder.AddCommand<DevTestCommand, DevTestInput, ProductCommandResult>();
         builder.AddCommand<DevAuditCommand, DevAuditInput, ProductCommandResult>();
@@ -184,6 +186,25 @@ internal sealed class DevDoctorCommand(IDevOperations service)
 
 /// <summary>Input for the doctor view.</summary>
 internal sealed record DevDoctorInput();
+
+/// <summary>Reads a module source tree or package manifest without executing it.</summary>
+[Command("re.dev/dev.inspect", Summary = "Inspect a module source tree or package",
+    Execution = CommandExecution.ReadOnly,
+    Description =
+        "Print the manifest, package digest, byte size, file count and source/package shape for a "
+        + "module directory or .tar.gz. Read-only: no assembly is loaded and no source is built.",
+    Examples = new[]
+    {
+        "rl dev inspect ~/src/Acme.Game",
+        "rl dev inspect ./artifacts/modules/acme-game-1.0.0.tar.gz",
+    })]
+internal sealed class DevInspectCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevInspectInput>(service, "dev.inspect");
+
+/// <summary>Input for the static module inspection.</summary>
+internal sealed record DevInspectInput(
+    [property: Argument("project", help: "Module directory or .tar.gz package.")]
+    string Project);
 
 /// <summary>Packs an exact module and runs a nested launcher against a temporary module root.</summary>
 [Command("re.dev/dev.run", Summary = "Run a module against an isolated development root",
@@ -370,7 +391,5 @@ internal sealed record DevTestInput(
     bool NoLoad = false,
     [property: Flag("--no-fixtures", help: "Do not copy the installed dev fixture module.")]
     bool NoFixtures = false,
-    [property: Flag("--ephemeral", help: "Use a temporary profile instead of the active product data.")]
-    bool Ephemeral = false,
     [property: Flag("--keep", help: "Keep the temporary test root and print its path.")]
     bool Keep = false);

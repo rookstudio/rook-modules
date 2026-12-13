@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.5.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.6.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -22,6 +22,11 @@ rl --profile /tmp/rook-dev-profile dev doctor
 | `dev profile` | launcher, bundle, product data, active root, daemon socket |
 | `dev environment` | `ROOK_RL`, `RL_PROFILE`, `ROOKD_PORT`, `ROOKD_TOKEN_FILE`, daemon socket |
 | `dev doctor` | isolation, launcher/bundle presence and port wiring |
+| `dev inspect` | manifest, package digest, size, file count and source/package shape |
+
+`dev inspect` is static. It accepts a module directory or `.tar.gz`, reads `module.json` and never
+loads an assembly, builds source, or executes module code. A package is hashed; a source tree is
+not. Missing or invalid manifest fields appear as `Issue` rows instead of hiding the other facts.
 
 ## Run
 
@@ -46,8 +51,9 @@ rl dev test ~/src/Acme.Game --no-load
 
 `dev test` runs `rl module check --tests --load`, packs the exact archive, stages it with bundled
 modules and the installed fixture, and runs the nested launcher's command registry. It proves
-conformance, host-journey tests, entry/registration and command composition. `--keep` preserves the
-temporary root when a stage fails.
+conformance, host-journey tests, entry/registration and command composition. It always uses a
+temporary profile and never writes the active product data; `--keep` preserves the temporary root
+when a stage fails.
 
 ## Audit
 
@@ -98,8 +104,9 @@ rl --profile /tmp/rook-dev-profile dev fixture remove
 installs it under the active profile's `user-modules`. It has its own manifest, entry point and
 `Re.Module.Dev.Fixtures.dll` assembly, so the production loader discovers it exactly like an
 installed module and it cannot collide with the dev tool assembly. The fixture contributes one
-deterministic game card, a read-only content search/resolution and a fake account provider. It
-touches no game files and downloads nothing. It is copied outside `rl module install`;
+deterministic game card, a read-only content search/resolution, a fake account provider, a
+version list, an always-current update check and a read-only verify/repair surface. It touches no
+game files and downloads nothing. It is copied outside `rl module install`;
 permissive trust therefore reports the missing trust-history entry as a warning. Remove it before
 returning the profile to a normal development state.
 

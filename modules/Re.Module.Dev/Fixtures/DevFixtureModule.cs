@@ -27,7 +27,7 @@ public sealed class DevFixtureModule : ILauncherModule
     }
 }
 
-internal sealed class DevFixtureGame : IGameStatus, IContentGame
+internal sealed class DevFixtureGame : IGameStatus, IContentGame, IGameVersions, IGameUpdate, IGameVerify
 {
     public string Id => "fixture:fake-game";
 
@@ -96,6 +96,94 @@ internal sealed class DevFixtureGame : IGameStatus, IContentGame
         return Task.FromResult(new ContentResolution(
             true, packages, Next: "fixture content is read-only"));
     }
+
+    public Task<IReadOnlyList<GameVersionInfo>> ListAsync(
+        string? instanceId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        IReadOnlyList<GameVersionInfo> versions =
+        [
+            new(
+                "1.0.0",
+                Channel: "fixture",
+                Label: "Fixture build",
+                Installed: true,
+                SizeBytes: 0,
+                Source: "fixture"),
+            new(
+                "0.9.0",
+                Channel: "fixture",
+                Label: "Previous fixture build",
+                SizeBytes: 0,
+                Source: "fixture"),
+        ];
+        return Task.FromResult(versions);
+    }
+
+    public bool RequiresCurrentVersion => false;
+
+    public Task<GameUpdateCheck> CheckAsync(
+        string? instanceId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(new GameUpdateCheck(
+            Id,
+            instanceId,
+            InstalledVersion: "1.0.0",
+            AvailableVersion: "1.0.0",
+            Available: false,
+            Mandatory: false,
+            Summary: "The fixture install is current."));
+    }
+
+    public Task<GameUpdateResult> ApplyAsync(
+        GameUpdateRequest request,
+        IProgress<GameUpdateProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        progress?.Report(new GameUpdateProgress("fixture", Done: 1, Total: 1, Fraction: 1));
+        return Task.FromResult(new GameUpdateResult(
+            Id,
+            request.InstanceId,
+            Updated: false,
+            FromVersion: "1.0.0",
+            ToVersion: "1.0.0",
+            Summary: "The fixture has no install to update."));
+    }
+
+    public Task<GameVerifyResult> VerifyAsync(
+        string? instanceId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Result(instanceId));
+    }
+
+    public Task<GameVerifyResult> RepairAsync(
+        GameRepairRequest request,
+        IProgress<GameUpdateProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        progress?.Report(new GameUpdateProgress("fixture", Done: 1, Total: 1, Fraction: 1));
+        return Task.FromResult(Result(request.InstanceId));
+    }
+
+    private GameVerifyResult Result(string? instanceId) =>
+        new(
+            Id,
+            instanceId,
+            Complete: true,
+            Checked: 1,
+            Missing: 0,
+            Repaired: 0,
+            Summary: "The fixture declares no game files to verify.")
+        {
+            ChecksKind = "presence",
+            Warnings = ["The fixture is intentionally empty."],
+        };
 }
 
 
