@@ -5,9 +5,10 @@ document is the design contract for data-driven game support (“game packs”).
 dynamic command bridge and embedded official packs exist; loader/profile/mod/play writes and
 profile sharing are enabled per pack only when the signed embedded digest index admitted that
 pack's bytes. Each pack with local content publishes one `install` instance with loader
-diagnostics, file verification and bounded repair, and a mod
-search/update/enable/disable lifecycle. Separately shipped packs still
-need the trust-anchor work below. The pack schema and contracts may change between releases.
+diagnostics, file verification and bounded repair, a mod search/update/enable/disable lifecycle,
+platform content/update adapters, launcher-layout backup and Steam screenshot captures. Separately
+shipped packs still need the trust-anchor work below. The pack schema and contracts may change
+between releases.
 
 Audience: launcher platform, `rook-games`, `rook-modules`, security review, release engineering.
 
@@ -74,7 +75,8 @@ The first implementation slice is in this repository:
 - `libs/Re.GameFamilies.Loaders` — loader allowlist/digest, safe removal, profiles, package mapping.
 - `libs/Re.GameFamilies.Thunderstore` — verified downloads, identity and size checks, resolver.
 - `modules/Re.Module.Recipes` — strict embedded packs, live cards, `install` instances with
-  diagnostics/verify/share, and `rl recipe ...` commands.
+  diagnostics/verify/share, platform content/update/backup/capture adapters, and `rl recipe ...`
+  commands.
 - `rook-core`/`rook` — `IDynamicCommandSource` and the Respect command bridge.
 - `tools/Re.Tool.EcosystemSync` — the pinned-snapshot generator that turns the Thunderstore
   ecosystem schema into the pack supply, the game catalog and loader pins.
@@ -911,8 +913,18 @@ public sealed record DynamicCommandDiagnostic(
   refusals such as `RECIPE_LOADER_REQUIREMENT` are stable codes on the action result, not generic
   exceptions.
 - `mods search` and `mods outdated` are read-only apart from their declared network consent.
-- The platform has no `IContentUpdate`/`IContentGame` object for a pack yet; the private command
-  surface is the only mod lifecycle today (see §14 and the friction register).
+- The card implements `IContentGame`, `IContentEdit`, `IContentApply` and `IContentUpdate` over the
+  active profile. `rl content ...` and `rl updates ...` use the same shared Thunderstore resolver
+  and journaled profile writer as `rl recipe mods ...`; an update installs a newly required
+  dependency in the same transaction, and exact dependency versions and loader requirements are
+  checked before any write. Only enabled state is editable; Thunderstore has no active order, so
+  order/sort refuse with `content.edit-unsupported`. The platform sees one `install` content
+  instance per pack, so a multi-pack command must name `--game`.
+- `IBackupGame` describes the pack's local launcher layout (profiles, loader manifest and active
+  marker) as bundled local content; the Steam-owned game install is never claimed. `ICaptureSource`
+  declares Steam's `userdata/<account>/760/remote/<appid>/screenshots` roots when they exist.
+  `ISaveGame` and `INetplayGame` are deliberately absent: a data pack has no verified game save
+  root or game endpoint, and inventing either is forbidden.
 
 ### 12.4 Revocation
 
@@ -1020,10 +1032,10 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G15 | Loader removal trusts hash ledger; tampered record can list game files | High | Yes | family library | Allowlist-restricted removal + protected record |
 | G16 | Profile import file ownership not validated | Medium | No (import is local) | runtime/family | Validate paths/hashes/links/seals |
 | G17 | Pack runtime uses a different launcher data key/profile/loader document than the compiled module | High | Yes for migration/parity | runtime/family | Reuse `repo`/`valheim` keys and the same documents; add migration parity test |
-| G18 | A pack has no `IContentUpdate`/`IContentGame` object; platform content UI cannot see or apply it | Medium | No | `rook` / runtime | Add a pack-aware content contract or adapter; today the private `recipe mods` surface is the lifecycle |
+| G18 | A pack had no `IContentUpdate`/`IContentGame` object; platform content UI could not see or apply it | Closed | No | runtime | Closed: the card now maps the active profile onto `IContentGame`, `IContentEdit`, `IContentApply` and `IContentUpdate` with the shared resolver and profile writer |
 | G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | New compiled loader families/primitives; catalog-only until then |
 | G20 | No netplay typed primitive or server browser for packs | Feature | No | runtime/family | Add `INetplayGame` per pack only with a typed primitive and 3-game evidence |
-| G21 | Packs have no verified save/capture root | Medium | No | runtime | Add only a family-verified save/capture root; inventing one is forbidden |
+| G21 | Packs have no verified game save root; captures cover Steam screenshots only | Medium (saves) / closed (captures) | No | runtime | Captures read Steam's documented `userdata/.../screenshots`; add a save root only with a family-verified source |
 | G22 | Pack update/rollback has no platform lifecycle | Medium | No | `rook` | A pack-generation seam with pin, check, apply and rollback; a feed refresh is restart-scoped |
 
 “Blocks effectful v1” means the pack runtime MUST NOT install/launch/write until the gap is closed.
@@ -1048,10 +1060,12 @@ Thunderstore → download; shared profile → adapter; user → consent.
   archives validate paths, digests and package ownership before writing; the local library import
   refuses relative, traversing, missing or link launch paths), and **G17** (the migration fixture
   reads the old `repo`/`valheim` loader/profile documents at the same data key and profile paths).
-- Deferred by decision: **G18** (private pack mod lifecycle; no `IContentUpdate`/`IContentGame`),
-  **G19** (classic MelonLoader install rules and other loader families stay catalog-only), **G20**
-  (netplay), **G21** (saves/captures) and **G22** (pack update/rollback). Each needs a new typed
-  primitive or platform seam; none is a pack field.
+  **G18** is closed by the platform content/update adapters, and **G21** captures are closed by the
+  Steam screenshot roots.
+- Deferred by decision: **G19** (classic MelonLoader install rules and other loader families stay
+  catalog-only), **G20** (netplay), **G21** game save roots (there is no verified save path, so no
+  save adapter is invented) and **G22** (pack update/rollback). Each needs a new typed primitive or
+  platform seam; none is a pack field.
 - Closed by decision, not by a new code path: **G13** (data-only package kind). The runtime stays one
   signed `recipes` extension. A separately shipped feed is signed pack data under
   `<data>/recipe-packs/` with a detached `index.sig`; it is not a new module/package kind and cannot
@@ -1130,13 +1144,14 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 - Publish `recipes` extension in the registry with signed packs and pack index.
 - `rl recipe ...` is the official surface for the family; no per-game compiled fallback for `repo`/`valheim`.
 - Shared-profile parity with the compiled modules remains a later comparison.
-- No user effect packs, no data package kind, no netplay yet; profile sharing is shipped.
+- No user effect packs, no data package kind, no netplay yet; profile sharing and the platform
+  content/update/backup/capture surface are shipped.
 
 ### Phase 8 — Later
 
 - Netplay typed primitive + server browser (only with 3-game evidence).
-- A pack-aware platform content contract (`IContentUpdate`/`IContentGame`) and per-pack
-  update/rollback.
+- Per-pack content rollback and pack-generation update/rollback.
+- A verified save root for a family that publishes one; no save adapter is invented without it.
 - Data-only signed pack feed/kind, per-pack updates/rollback/revocation.
 - User packs as display/selection presets, or signed community packs under a separate trust policy.
 - v3 signature with full manifest coverage.

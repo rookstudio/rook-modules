@@ -2,6 +2,7 @@ using System.Text.Json;
 using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
+using Re.Product;
 using Re.Vocab.Core;
 
 namespace Re.Module.Recipes;
@@ -55,6 +56,12 @@ internal sealed record RecipeOutdatedRow(
     string Installed,
     string Latest,
     bool Enabled);
+
+/// <summary>One read-only resolution: the platform-shaped plan and the exact pins an apply would
+/// write. The pins are empty when the request only asks for the current profile.</summary>
+internal sealed record RecipeResolution(
+    ContentResolution Resolution,
+    IReadOnlyList<RecipePackagePin> Pins);
 
 /// <summary>The stable codes a recipe mod operation returns.</summary>
 internal static class RecipePackageCodes
@@ -121,16 +128,27 @@ internal sealed class RecipePackageService
             .ToArray();
     }
 
-    public async Task<IReadOnlyList<RecipeOutdatedRow>> OutdatedAsync(
+    public Task<IReadOnlyList<RecipeOutdatedRow>> OutdatedAsync(
         GamePack pack,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pack);
         var context = _runtime.InspectContext(pack, ct);
         var profileName = context.Profiles.ActiveName;
-        if (profileName is null)
-            return [];
-        var document = context.Profiles.Read(profileName);
+        return profileName is null
+            ? Task.FromResult<IReadOnlyList<RecipeOutdatedRow>>([])
+            : OutdatedAsync(pack, context.Profiles.Read(profileName), ct);
+    }
+
+    /// <summary>The same check over an already-read profile, so a read-only platform surface can
+    /// answer without inspecting the loader or touching the layout.</summary>
+    public async Task<IReadOnlyList<RecipeOutdatedRow>> OutdatedAsync(
+        GamePack pack,
+        ProfileDocument document,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(document);
         var client = _clients(pack);
         using var lease = client as IDisposable;
         var rows = new List<RecipeOutdatedRow>();
@@ -155,6 +173,294 @@ internal sealed class RecipePackageService
         return rows;
     }
 
+    /// <summary>Resolves platform selections into one exact closure without writing. It reuses the
+    /// shared Thunderstore resolver, so the plan and a later apply cannot disagree on versions or
+    /// dependencies.</summary>
+    public Task<RecipeResolution> ResolveAsync(
+        GamePack pack,
+        IReadOnlyList<ContentSelection> selections,
+        string policy,
+        CancellationToken ct) =>
+        ResolveCoreAsync(pack, selections, policy, client: null, ct);
+
+    private async Task<RecipeResolution> ResolveCoreAsync(
+        GamePack pack,
+        IReadOnlyList<ContentSelection> selections,
+        string policy,
+        IThunderstoreClient? client,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(selections);
+        var conflicts = new List<ContentConflict>();
+        var warnings = new List<string>();
+        if (!IsPolicy(policy))
+        {
+            conflicts.Add(new ContentConflict(
+                string.Empty,
+                "invalid-policy",
+                $"Unknown content policy '{policy}'. Use exact, latest or latest-compatible."));
+            return EmptyResolution(conflicts, warnings);
+        }
+
+        var tokens = new List<string>();
+        var enabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var selectedVersions = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var selection in selections)
+        {
+            if (!TrySelection(
+                    selection,
+                    policy,
+                    out var token,
+                    out var key,
+                    out var version,
+                    out var conflict))
+            {
+                conflicts.Add(conflict!);
+                continue;
+            }
+            if (selectedVersions.TryGetValue(key, out var existing)
+                && !string.Equals(existing, version, StringComparison.Ordinal))
+            {
+                conflicts.Add(new ContentConflict(
+                    $"thunderstore:{key}",
+                    "version",
+                    $"{key} is selected at both {existing ?? "latest"} and "
+                    + $"{version ?? "latest"}."));
+                continue;
+            }
+            selectedVersions[key] = version;
+            enabled[key] = selection.Enabled;
+            if (!tokens.Contains(token, StringComparer.OrdinalIgnoreCase))
+                tokens.Add(token);
+        }
+        if (conflicts.Count > 0)
+            return EmptyResolution(conflicts, warnings);
+        if (tokens.Count == 0)
+            return EmptyResolution([], warnings);
+
+        var ownedClient = client ?? _clients(pack);
+        using var lease = client is null ? ownedClient as IDisposable : null;
+        ThunderstoreResolution resolution;
+        try
+        {
+            resolution = await new ThunderstoreResolver(
+                    ownedClient,
+                    pack.Loader.Package.Owner,
+                    pack.Loader.Package.Name)
+                .ResolveAsync(tokens, ct)
+                .ConfigureAwait(false);
+        }
+        catch (ThunderstoreException exception)
+        {
+            conflicts.Add(new ContentConflict(
+                string.Join(", ", selections.Select(item => item.PackageId)),
+                "provider",
+                exception.Message));
+            return EmptyResolution(conflicts, warnings);
+        }
+
+        warnings.AddRange(resolution.Warnings);
+        foreach (var requirement in resolution.LoaderRequirements)
+        {
+            if (requirement.Version is { } required
+                && !string.Equals(
+                    required, pack.Loader.Package.Version, StringComparison.Ordinal))
+            {
+                conflicts.Add(new ContentConflict(
+                    $"thunderstore:{requirement.Namespace}/{requirement.Name}",
+                    "incompatible",
+                    $"{requirement.FullName}@{required} is required, but pack '{pack.Id}' "
+                    + $"pins {pack.Loader.Package.Owner}/{pack.Loader.Package.Name}"
+                    + $"@{pack.Loader.Package.Version}."));
+            }
+        }
+
+        var byKey = resolution.Versions.ToDictionary(
+            version => version.Key,
+            StringComparer.OrdinalIgnoreCase);
+        var references = resolution.Requested
+            .Concat(resolution.Dependencies)
+            .GroupBy(reference => reference.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .OrderBy(reference => reference.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var pins = new List<RecipePackagePin>();
+        foreach (var reference in references)
+        {
+            if (IsLoader(pack, reference.Namespace, reference.Name))
+                continue;
+            if (!byKey.TryGetValue(reference.Key, out var version))
+            {
+                warnings.Add($"{reference.Key} was requested but has no resolved version.");
+                continue;
+            }
+            pins.Add(new RecipePackagePin(
+                version.Namespace,
+                version.Name,
+                version.Version,
+                enabled.GetValueOrDefault(reference.Key, true)));
+        }
+
+        var packages = pins
+            .Select(pin => ToContentPackage(
+                byKey[$"{pin.Namespace}/{pin.Name}"],
+                warnings))
+            .ToArray();
+        var next = selections.Count == 0
+            ? null
+            : $"rl content install "
+                + string.Join(' ', selections.Select(SelectionToken))
+                + $" --game {pack.EcosystemId} --instance {ContentInstanceIds.Single} "
+                + "--allow-download --yes";
+        return new RecipeResolution(
+            new ContentResolution(conflicts.Count == 0, packages, next)
+            {
+                Conflicts = conflicts,
+                Warnings = warnings,
+            },
+            pins);
+    }
+
+    private static RecipeResolution EmptyResolution(
+        IReadOnlyList<ContentConflict> conflicts,
+        IReadOnlyList<string> warnings) =>
+        new(
+            new ContentResolution(false, [])
+            {
+                Conflicts = conflicts,
+                Warnings = warnings,
+            },
+            []);
+
+    private static bool IsPolicy(string policy) =>
+        string.Equals(policy, ContentVersionPolicies.Exact, StringComparison.Ordinal)
+        || string.Equals(policy, ContentVersionPolicies.Latest, StringComparison.Ordinal)
+        || string.Equals(policy, ContentVersionPolicies.LatestCompatible, StringComparison.Ordinal);
+
+    private static bool TrySelection(
+        ContentSelection? selection,
+        string policy,
+        out string token,
+        out string key,
+        out string? version,
+        out ContentConflict? conflict)
+    {
+        token = string.Empty;
+        key = string.Empty;
+        version = null;
+        conflict = null;
+        if (selection is null)
+        {
+            conflict = new ContentConflict(
+                string.Empty, "invalid-package", "A content selection is null.");
+            return false;
+        }
+
+        const string prefix = "thunderstore:";
+        if (!selection.PackageId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            conflict = new ContentConflict(
+                selection.PackageId,
+                "invalid-package",
+                $"'{selection.PackageId}' must start with '{prefix}' like "
+                + "'thunderstore:Author/Mod'.");
+            return false;
+        }
+
+        var raw = selection.PackageId[prefix.Length..].Trim();
+        if (!ThunderstorePackageSpec.TryParse(raw, out var spec))
+        {
+            conflict = new ContentConflict(
+                selection.PackageId,
+                "invalid-package",
+                $"'{selection.PackageId}' does not name a Thunderstore package.");
+            return false;
+        }
+        if (selection.Version is { Length: > 0 } explicitVersion
+            && spec.Version is { } specVersion
+            && !string.Equals(specVersion, explicitVersion, StringComparison.Ordinal))
+        {
+            conflict = new ContentConflict(
+                selection.PackageId,
+                "version",
+                $"'{selection.PackageId}' carries both @{specVersion} and @{explicitVersion}.");
+            return false;
+        }
+
+        version = selection.Version is { Length: > 0 } chosen ? chosen : spec.Version;
+        if (string.Equals(policy, ContentVersionPolicies.Exact, StringComparison.Ordinal)
+            && version is null)
+        {
+            conflict = new ContentConflict(
+                selection.PackageId,
+                "missing-version",
+                $"The exact policy needs a version for '{selection.PackageId}'.");
+            return false;
+        }
+
+        var candidate = spec.Key + (version is null ? string.Empty : "@" + version);
+        if (!ThunderstorePackageSpec.TryParse(candidate, out _))
+        {
+            conflict = new ContentConflict(
+                selection.PackageId,
+                "invalid-package",
+                $"'{selection.PackageId}' has an invalid version '{version}'.");
+            return false;
+        }
+        key = spec.Key;
+        token = candidate;
+        return true;
+    }
+
+    private static string SelectionToken(ContentSelection selection) =>
+        selection.Version is { Length: > 0 } version
+        && !selection.PackageId.Contains('@', StringComparison.Ordinal)
+            ? $"{selection.PackageId}@{version}"
+            : selection.PackageId;
+
+    internal static ContentPackage ToContentPackage(
+        ThunderstorePackageVersion version,
+        ICollection<string>? warnings = null)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        var dependencies = new List<ContentPackageDependency>();
+        foreach (var text in version.Dependencies)
+        {
+            if (!ThunderstorePackageSpec.TryParse(text, out var dependency))
+            {
+                warnings?.Add(
+                    $"{version.Key} names a dependency this launcher cannot parse: {text}");
+                continue;
+            }
+            dependencies.Add(new ContentPackageDependency(
+                $"thunderstore:{dependency.Namespace}/{dependency.Name}",
+                dependency.Version,
+                Required: true)
+            {
+                Kind = "required",
+                VersionRange = dependency.Version,
+            });
+        }
+
+        return new ContentPackage(
+            $"thunderstore:{version.Namespace}/{version.Name}",
+            version.FullName,
+            ContentKinds.Mod,
+            version.Version,
+            "thunderstore",
+            version.Description)
+        {
+            Dependencies = dependencies,
+            Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["namespace"] = version.Namespace,
+                ["name"] = version.Name,
+                ["fullName"] = version.FullName,
+            },
+        };
+    }
+
     public Task<RecipePackageChange> UpdateAsync(
         GamePack pack,
         IReadOnlyList<string> tokens,
@@ -176,7 +482,8 @@ internal sealed class RecipePackageService
         IReadOnlyList<RecipePackagePin> packages,
         bool replace,
         CancellationToken ct) =>
-        GuardAsync(() => ApplyExactCoreAsync(pack, profileName, packages, replace, ct));
+        GuardAsync(() => ApplyExactCoreAsync(
+            pack, profileName, packages, replace, providedClient: null, ct));
 
     private async Task<RecipePackageChange> UpdateCoreAsync(
         GamePack pack,
@@ -244,24 +551,8 @@ internal sealed class RecipePackageService
 
         var client = _clients(pack);
         using var lease = client as IDisposable;
-        var family = LoaderFamilies.Require(pack.Loader.Primitive);
         var warnings = new List<string>();
-        var packages = document.Packages.ToDictionary(
-            package => package.Key, StringComparer.OrdinalIgnoreCase);
-        var selectedKeys = selected
-            .Select(package => package.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var package in document.Packages.Where(
-            package => !selectedKeys.Contains(package.Key)))
-        {
-            foreach (var file in package.Files)
-                owners[file.Path] = package.Key;
-        }
-
-        var writes = new List<ProfileFileWrite>();
-        var deletes = new Dictionary<string, ManagedFile>(StringComparer.Ordinal);
-        var changed = new List<string>();
+        var latestPins = new List<RecipePackagePin>();
         foreach (var current in selected.OrderBy(
             package => package.Key,
             StringComparer.OrdinalIgnoreCase))
@@ -279,129 +570,70 @@ internal sealed class RecipePackageService
             }
             if (order == 0)
                 continue;
-            var download = await client.DownloadAsync(latest, ct).ConfigureAwait(false);
-            var files = family.Map(
-                download.Bytes,
-                latest.Namespace,
-                latest.Name,
-                pack.Profile.Variant,
-                warnings);
-            if (files.Count == 0)
-            {
-                warnings.Add($"{latest.Key} {latest.Version} contained no installable files.");
-                continue;
-            }
-            var paths = files
-                .Select(file => file.Path)
-                .ToHashSet(StringComparer.Ordinal);
-            foreach (var file in files)
-            {
-                if (owners.TryGetValue(file.Path, out var owner)
-                    && !string.Equals(owner, current.Key, StringComparison.OrdinalIgnoreCase))
-                {
-                    return RecipePackageChange.Failed(
-                        RecipePackageCodes.PackageCollision,
-                        $"{current.Key} and {owner} both write '{file.Path}' into "
-                        + $"'{profileName}'.");
-                }
-                owners[file.Path] = current.Key;
-            }
-            foreach (var previous in current.Files)
-            {
-                if (paths.Contains(previous.Path)
-                    || !FileMatches(context.Layout, profileName, previous))
-                {
-                    continue;
-                }
-                deletes[$"profiles/{profileName}/{previous.Path}"] = new ManagedFile(
-                    $"profiles/{profileName}/{previous.Path}", previous.Sha256);
-            }
-            var owned = new List<ManagedFile>();
-            foreach (var file in files)
-            {
-                var target = Path.Combine(
-                    context.Layout.ProfileRoot(profileName), file.Path);
-                if (!(IsConfig(family.ConfigRoots, file.Path) && File.Exists(target)))
-                {
-                    writes.Add(new ProfileFileWrite(
-                        $"profiles/{profileName}/{file.Path}", file.Content));
-                }
-                owned.Add(new ManagedFile(file.Path, AtomicFile.Sha256(file.Content)));
-            }
-            packages[current.Key] = new InstalledPackage(
+            latestPins.Add(new RecipePackagePin(
                 latest.Namespace,
                 latest.Name,
                 latest.Version,
-                latest.Dependencies,
-                current.Enabled,
-                owned);
-            changed.Add(current.Key);
+                current.Enabled));
         }
-
-        if (changed.Count == 0)
+        if (latestPins.Count == 0)
         {
             return new RecipePackageChange(
                 true, null, "Everything is up to date.", [], warnings);
         }
-        var available = packages.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var key in changed)
-        {
-            var updatedPackage = packages[key];
-            foreach (var dependencyText in updatedPackage.Dependencies)
-            {
-                if (!ThunderstorePackageSpec.TryParse(dependencyText, out var dependency))
-                {
-                    warnings.Add(
-                        $"{updatedPackage.Key} names a dependency this launcher cannot parse: "
-                        + dependencyText);
-                    continue;
-                }
-                if (IsLoader(pack, dependency.Namespace, dependency.Name))
-                {
-                    if (dependency.Version is { } requiredVersion
-                        && !string.Equals(
-                            requiredVersion,
-                            pack.Loader.Package.Version,
-                            StringComparison.Ordinal))
-                    {
-                        return RecipePackageChange.Failed(
-                            RecipePackageCodes.LoaderRequirement,
-                            $"{updatedPackage.Key} requires loader {dependency.Key}"
-                            + $"@{requiredVersion}, but pack '{pack.Id}' pins "
-                            + $"{pack.Loader.Package.Owner}/{pack.Loader.Package.Name}"
-                            + $"@{pack.Loader.Package.Version}.");
-                    }
-                    continue;
-                }
-                if (!available.Contains(dependency.Key))
-                {
-                    return RecipePackageChange.Failed(
-                        RecipePackageCodes.PackageMissing,
-                        $"{updatedPackage.Key} {updatedPackage.Version} now requires "
-                        + $"{dependency.Key}"
-                        + (dependency.Version is null ? string.Empty : "@" + dependency.Version)
-                        + ", which is not installed. Install that package, then update again.");
-                }
-            }
-        }
-        var updated = document with
-        {
-            Packages = packages.Values
-                .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
-                .ToArray(),
-        };
-        writes.Add(new ProfileFileWrite(
-            $"profiles/{profileName}/profile.json",
-            JsonSerializer.SerializeToUtf8Bytes(updated, AtomicFile.JsonOptions)));
-        await profiles.ApplyAsync(
-            new ProfileChange(profileName, writes, deletes.Values.ToArray()), ct)
+
+        var resolution = await ResolveCoreAsync(
+                pack,
+                latestPins.Select(pin => new ContentSelection(
+                    $"thunderstore:{pin.Namespace}/{pin.Name}",
+                    pin.Version,
+                    pin.Enabled)).ToArray(),
+                ContentVersionPolicies.Exact,
+                client,
+                ct)
             .ConfigureAwait(false);
+        warnings.AddRange(resolution.Resolution.Warnings);
+        if (!resolution.Resolution.CanApply)
+        {
+            var conflict = resolution.Resolution.Conflicts.FirstOrDefault();
+            var code = conflict?.Kind switch
+            {
+                "incompatible" => RecipePackageCodes.LoaderRequirement,
+                "provider" => RecipePackageCodes.Thunderstore,
+                "missing" => RecipePackageCodes.PackageMissing,
+                _ => RecipePackageCodes.PackageConflict,
+            };
+            return RecipePackageChange.Failed(
+                code,
+                conflict?.Message ?? "The update closure has a conflict.");
+        }
+
+        // Keep a dependency the person deliberately disabled disabled; a new dependency starts
+        // enabled because the package that requires it starts enabled.
+        var existing = document.Packages.ToDictionary(
+            package => package.Key, StringComparer.OrdinalIgnoreCase);
+        var pins = resolution.Pins
+            .Select(pin => existing.TryGetValue(
+                    $"{pin.Namespace}/{pin.Name}", out var current)
+                ? pin with { Enabled = current.Enabled }
+                : pin)
+            .ToArray();
+        var applied = await ApplyExactCoreAsync(
+                pack, profileName, pins, replace: false, client, ct)
+            .ConfigureAwait(false);
+        if (!applied.Succeeded)
+        {
+            return applied with
+            {
+                Warnings = applied.Warnings.Concat(warnings).ToArray(),
+            };
+        }
         return new RecipePackageChange(
             true,
             null,
-            $"Updated {changed.Count} package(s) in '{profileName}'.",
-            changed,
-            warnings);
+            $"Updated {applied.Packages.Count} package(s) in '{profileName}'.",
+            applied.Packages,
+            applied.Warnings.Concat(warnings).ToArray());
     }
 
     private Task<RecipePackageChange> SetEnabledCoreAsync(
@@ -453,6 +685,7 @@ internal sealed class RecipePackageService
         string profileName,
         IReadOnlyList<RecipePackagePin> packages,
         bool replace,
+        IThunderstoreClient? providedClient,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(profileName))
@@ -494,8 +727,8 @@ internal sealed class RecipePackageService
             pins[key] = pin;
         }
 
-        var client = _clients(pack);
-        using var lease = client as IDisposable;
+        var client = providedClient ?? _clients(pack);
+        using var lease = providedClient is null ? client as IDisposable : null;
         var family = LoaderFamilies.Require(pack.Loader.Primitive);
         var warnings = new List<string>();
         var prepared = new List<(InstalledPackage Package, IReadOnlyList<PackageFile> Files)>();
@@ -551,10 +784,11 @@ internal sealed class RecipePackageService
             : document.Packages
                 .Where(package => !pinnedKeys.Contains(package.Key))
                 .ToArray();
-        var available = prepared
-            .Select(item => item.Package.Key)
-            .Concat(retained.Select(package => package.Key))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var available = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in prepared)
+            available[item.Package.Key] = item.Package.Version;
+        foreach (var package in retained)
+            available[package.Key] = package.Version;
         foreach (var (package, _) in prepared)
         {
             foreach (var dependencyText in package.Dependencies)
@@ -583,7 +817,7 @@ internal sealed class RecipePackageService
                     }
                     continue;
                 }
-                if (!available.Contains(dependency.Key))
+                if (!available.TryGetValue(dependency.Key, out var actualVersion))
                 {
                     return RecipePackageChange.Failed(
                         RecipePackageCodes.PackageMissing,
@@ -591,6 +825,15 @@ internal sealed class RecipePackageService
                         + (dependency.Version is null ? string.Empty : "@" + dependency.Version)
                         + $", which is not in '{profileName}'. Add that exact package to the "
                         + "profile first.");
+                }
+                if (dependency.Version is { } required
+                    && !string.Equals(actualVersion, required, StringComparison.Ordinal))
+                {
+                    return RecipePackageChange.Failed(
+                        RecipePackageCodes.PackageConflict,
+                        $"{package.Key} requires {dependency.Key}@{required}, but "
+                        + $"'{profileName}' has {actualVersion}. Resolve the version conflict "
+                        + "before applying.");
                 }
             }
         }
@@ -716,7 +959,7 @@ internal sealed class RecipePackageService
     private static bool IsConfig(IReadOnlyList<string> roots, string path) =>
         roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal));
 
-    private static bool IsLoader(GamePack pack, string @namespace, string name) =>
+    internal static bool IsLoader(GamePack pack, string @namespace, string name) =>
         string.Equals(
             @namespace, pack.Loader.Package.Owner, StringComparison.OrdinalIgnoreCase)
         && string.Equals(name, pack.Loader.Package.Name, StringComparison.OrdinalIgnoreCase);

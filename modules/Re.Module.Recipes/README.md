@@ -33,20 +33,31 @@ rl recipe play PACK --allow-launch [--args "..."]
 Every installed pack publishes one platform instance, `install`, whose game id is `eco:<pack.Id>`
 and whose facts carry the loader, loader version, pack version, active profile, enabled mod count,
 Steam app id, launch modes and loader integrity. The status object is also discovered as
-`IDiagnostics` and `IGameVerify`: diagnostics read only the family loader log (`BepInEx/LogOutput.log`
-for BepInEx, `MelonLoader/Latest.log` and historical `MelonLoader/Logs/*.log` for MelonLoader),
-redact it and return bounded findings with a next command. `rl recipe loader verify` checks the
-Steam install, loader
-integrity, active profile and every recorded package hash; a consented repair re-installs a
+`IDiagnostics` and `IGameVerify`: diagnostics read only the family loader log
+(`BepInEx/LogOutput.log` for BepInEx, `MelonLoader/Latest.log` for MelonLoader), redact it and
+return bounded findings with a next command. `rl recipe loader verify` checks the Steam install,
+loader integrity, active profile and every recorded package hash; a consented repair re-installs a
 missing or tampered loader and rewrites only the affected exact package versions through the
 confined profile writer. `IShareGame` exposes one target per profile as `<pack>/<profile>`, plus the
 bare pack id for the active profile, with payload kind `recipes/profile-v1`; captured user files
 are bounded, hash-verified config attachments under the family config root, never mod or loader
-bytes. The module advertises `recipe:diagnostics`, `recipe:verify`, `recipe:share` and
-`recipe:mods.update` beside packs, status, loader, profiles, mods and play. Mod search,
-outdated, update, enable and disable use the same consent model, preserve the enabled set, never
-replace an installed version with a downgrade, and remove only hash-matching files the profile
-owns.
+bytes.
+
+The same card is the platform content target: `IContentGame`, `IContentEdit`, `IContentApply`,
+`IContentUpdate`, `IBackupGame` and `ICaptureSource` expose the active profile as one `install`
+instance with stable `thunderstore:Namespace/Name` entry ids. `rl content list/search/plan/install/
+show/enable/disable` and `rl updates ...` therefore use the same resolver and journaled profile
+writer as the `recipe mods` commands; an update installs a newly required dependency in the same
+transaction. Only enabled state is editable — Thunderstore has no active order, so order/sort are
+refused. Backup describes the pack's local launcher layout (profiles, loader manifest and active
+marker), never Steam-owned game files. Captures index Steam's
+`userdata/<account>/760/remote/<appid>/screenshots` folder when it exists. `ISaveGame` and
+`INetplayGame` are not claimed: a data pack has no verified game save root or game endpoint.
+The module advertises `recipe:diagnostics`, `recipe:verify`, `recipe:share`, `recipe:mods.update`,
+`recipe:content`, `recipe:update`, `recipe:backup` and `recipe:captures` beside packs, status,
+loader, profiles, mods and play. Mod search, outdated, update, enable and disable use the same
+consent model, preserve the enabled set, never replace an installed version with a downgrade, and
+remove only hash-matching files the profile owns.
 
 The default is effectful only when the embedded digest index matches every pack. The index and
 the packs are covered by the signed module manifest, so an effectful pack is admitted only from a

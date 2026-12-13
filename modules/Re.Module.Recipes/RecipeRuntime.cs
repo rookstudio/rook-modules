@@ -712,7 +712,8 @@ internal sealed class RecipeGameStatusProvider(RecipeRuntime runtime) : IGameSta
 /// <summary>One pack's card. It composes the same status read the commands use, so the GUI and
 /// terminal cannot disagree about what is installed.</summary>
 internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
-    : IGameStatus, IDiagnostics, IGameVerify
+    : IGameStatus, IDiagnostics, IGameVerify, IContentGame, IContentEdit, IContentApply,
+      IContentUpdate, IBackupGame, ICaptureSource
 {
     public string Id => pack.EcosystemId;
 
@@ -817,6 +818,91 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
         if (_failure is { } failure)
             return Task.FromResult(UnreadableResult(request.InstanceId, failure));
         return RecipeVerify.RepairAsync(runtime, pack, request, progress, ct);
+    }
+
+    /// <inheritdoc />
+    public ContentEditView Edits => new(Enabled: true);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ContentProfile>> ListProfilesAsync(
+        CancellationToken ct = default) =>
+        RecipeContent.ListProfilesAsync(runtime, pack, _failure, ct);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ContentPackage>> SearchAsync(
+        ContentQuery query,
+        CancellationToken ct = default) =>
+        RecipeContent.SearchAsync(runtime, pack, query, _failure, ct);
+
+    /// <inheritdoc />
+    public Task<ContentResolution> ResolveAsync(
+        ContentPlanRequest request,
+        CancellationToken ct = default) =>
+        RecipeContent.ResolveAsync(runtime, pack, request, _failure, ct);
+
+    /// <inheritdoc />
+    public Task<ContentApplyResult> ApplyAsync(
+        ContentApplyRequest request,
+        IProgress<ContentApplyProgress>? progress,
+        CancellationToken ct = default) =>
+        RecipeContent.ApplyAsync(runtime, pack, request, progress, _failure, ct);
+
+    /// <inheritdoc />
+    public Task<ContentProfile> SetEnabledAsync(
+        ContentToggleRequest request,
+        CancellationToken ct = default) =>
+        RecipeContent.SetEnabledAsync(runtime, pack, request, _failure, ct);
+
+    /// <inheritdoc />
+    public Task<ContentProfile> ReorderAsync(
+        ContentOrderRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Task.FromException<ContentProfile>(RecipeContent.UnsupportedEdit("order"));
+    }
+
+    /// <inheritdoc />
+    public Task<ContentProfile> SortAsync(
+        ContentSortRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Task.FromException<ContentProfile>(RecipeContent.UnsupportedEdit("sort"));
+    }
+
+    /// <inheritdoc />
+    public Task<ContentUpdateCheck> CheckAsync(
+        string? instanceId,
+        CancellationToken ct = default) =>
+        RecipeContent.CheckUpdateAsync(runtime, pack, instanceId, _failure, ct);
+
+    /// <inheritdoc />
+    public Task<ContentUpdateResult> ApplyAsync(
+        ContentUpdateApplyRequest request,
+        IProgress<ContentUpdateProgress>? progress = null,
+        CancellationToken ct = default) =>
+        RecipeContent.ApplyUpdateAsync(runtime, pack, request, progress, _failure, ct);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<BackupSet>> DescribeBackupAsync(
+        CancellationToken ct = default) =>
+        Task.FromResult(RecipeContent.BackupSets(runtime, pack, _failure, ct));
+
+    /// <inheritdoc />
+    public Task<BackupRestoreResult> RestoreAsync(
+        BackupRestoreContext context,
+        CancellationToken ct = default) =>
+        Task.FromResult(RecipeContent.Restore(context));
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CaptureRoot>> ListRootsAsync(
+        CaptureSourceRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Task.FromResult(
+            RecipeContent.CaptureRoots(runtime, pack, request.InstanceId, _failure, ct));
     }
 
     private GameVerifyResult UnreadableResult(string? instanceId, string message) =>
@@ -927,7 +1013,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             SelectedInstanceId = ContentInstanceIds.Single,
             Capabilities = new GameCapabilities
             {
-                HasMods = true,
+                HasMods = status.ActiveProfile is not null,
                 ManagesInstall = false,
                 ManagesLaunch = pack.Launch.Default is "direct" or "direct-script",
                 ExternalStore = "steam",

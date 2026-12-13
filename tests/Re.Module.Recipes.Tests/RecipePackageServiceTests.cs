@@ -125,7 +125,10 @@ internal sealed class FakeThunderstoreClient : IThunderstoreClient
 
 internal static class RecipeTestRuntime
 {
-    public static RecipeRuntime Create(string root, HttpClient http)
+    public static RecipeRuntime Create(
+        string root,
+        HttpClient http,
+        Func<GamePack, IThunderstoreClient>? clientFactory = null)
     {
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
         return new RecipeRuntime(
@@ -138,7 +141,8 @@ internal static class RecipeTestRuntime
             CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
             http,
             processes: null,
-            allowEffects: catalog.IsTrusted);
+            allowEffects: catalog.IsTrusted,
+            clientFactory: clientFactory);
     }
 
     public static GamePack Pack(RecipeRuntime runtime) =>
