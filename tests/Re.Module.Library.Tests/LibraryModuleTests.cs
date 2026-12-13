@@ -87,6 +87,7 @@ public sealed class LibraryModuleTests
                 "re.product/library.profile.use",
                 "re.product/library.export",
                 "re.product/library.remove",
+                "re.product/library.scan",
             ]);
         new LocalLibraryModule().Groups.Should().ContainSingle().Which.Rank.Should().Be(35);
     }

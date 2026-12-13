@@ -10,6 +10,7 @@
   "capabilities": [
     "library:local",
     "library:profiles",
+    "library:scan",
     "library:export",
     "library:doctor"
   ],

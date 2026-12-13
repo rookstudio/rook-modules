@@ -321,13 +321,43 @@ public sealed record LibraryRemoveInput(
         Effect = ParamEffect.Delete)]
     bool Yes = false);
 
+/// <summary>Discovers installed games from freedesktop application entries.</summary>
+[Payload(typeof(LibraryScanResult))]
+[Command("re.product/library.scan", Summary = "Discover installed games", Execution = CommandExecution.Standard,
+    Description =
+        "Reads Type=Application desktop entries whose Categories contain Game and previews a "
+        + "direct native recipe for each one. No process is started and nothing is written until "
+        + "the command is re-run with --yes. An id that already exists is skipped. Executable "
+        + "scanning is not offered because importing arbitrary binaries is too ambiguous.",
+    Examples = new[]
+    {
+        "rl library scan --from desktop",
+        "rl library scan --from desktop --yes",
+        "rl library scan --from desktop --root /usr/share/applications --yes",
+    })]
+public sealed class LibraryScanCommand(ILocalLibraryOperations service)
+    : ProductCommand<ILocalLibraryOperations, LibraryScanInput>(service, "library.scan");
+
+/// <summary>Input for one read-only-by-default discovery pass.</summary>
+public sealed record LibraryScanInput(
+    [property: Option("--from", help:
+        "Discovery source. Only 'desktop' is supported; executable scanning is not offered.")]
+    string From = "desktop",
+    [property: Option("--root", help:
+        "Comma-separated application directories to scan instead of the XDG defaults.")]
+    string? Root = null,
+    [property: Flag("--yes", help: "Write the discovered recipes; without it only preview.",
+        Effect = ParamEffect.Write)]
+    bool Yes = false);
+
 /// <summary>Adds the local-recipe commands to a plugin.</summary>
 public static class LocalLibraryCommandRegistration
 {
-    /// <summary>Registers the game, profile and export surface.</summary>
+    /// <summary>Registers the discovery, game, profile and export surface.</summary>
     public static void AddLocalLibraryCommands(this IPluginBuilder builder)
     {
         builder.AddCommand<LibraryAddCommand, LibraryAddInput, ProductCommandResult>();
+        builder.AddCommand<LibraryScanCommand, LibraryScanInput, ProductCommandResult>();
         builder.AddCommand<LibraryStatusCommand, LibraryStatusInput, ProductCommandResult>();
         builder.AddCommand<LibrarySetCommand, LibrarySetInput, ProductCommandResult>();
         builder.AddCommand<LibraryProfileAddCommand, LibraryProfileAddInput, ProductCommandResult>();

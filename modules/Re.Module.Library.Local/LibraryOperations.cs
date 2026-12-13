@@ -62,6 +62,8 @@ internal sealed partial class LibraryOperations(
                     .ConfigureAwait(false),
                 ("library.remove", LibraryRemoveInput value) => await RemoveAsync(value, ct)
                     .ConfigureAwait(false),
+                ("library.scan", LibraryScanInput value) => await ScanAsync(value, ct)
+                    .ConfigureAwait(false),
                 _ => ProductCommandResult.Failure(
                     $"Local library operation '{operation}' is not available in this build."),
             };
