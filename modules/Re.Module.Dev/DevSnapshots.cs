@@ -7,12 +7,14 @@ namespace Re.Module.Dev;
 internal sealed record DevManifestFacts(
     string? Module,
     string? Version,
+    int SchemaVersion,
     string? Kind,
     string? Distribution,
     string? Execution,
     string? Assembly,
     string? Entry,
     int? MinHostApi,
+    int? ContractVersion,
     IReadOnlyList<string> Capabilities,
     IReadOnlyList<string> Dependencies,
     IReadOnlyList<string> Permissions,
@@ -98,12 +100,14 @@ internal static class DevSnapshots
 
         var id = ReadText(manifest, "id");
         var version = ReadText(manifest, "version");
+        var schema = ReadInteger(manifest, "schemaVersion") ?? 1;
         var kind = ReadText(manifest, "kind");
         var distribution = ReadText(manifest, "distribution");
         var execution = ReadText(manifest, "execution");
         var assembly = ReadText(manifest, "assembly");
         var entry = ReadText(manifest, "entry");
         var minimum = ReadInteger(manifest, "minHostApi");
+        var contract = ReadInteger(manifest, "contractVersion");
         var capabilities = ReadStrings(manifest, "capabilities");
         var dependencies = ReadStrings(manifest, "after");
         var permissions = ReadStrings(manifest, "permissions");
@@ -119,6 +123,8 @@ internal static class DevSnapshots
             issues.Add("id is missing");
         if (version is null)
             issues.Add("version is missing");
+        if (schema is < 1 or > 3)
+            issues.Add("schemaVersion must be 1, 2 or 3");
         if (kind is not ("game" or "extension"))
             issues.Add("kind must be game or extension");
         if (assembly is null)
@@ -135,12 +141,14 @@ internal static class DevSnapshots
         return new DevManifestFacts(
             id,
             version,
+            schema,
             kind,
             distribution,
             execution,
             assembly,
             entry,
             minimum,
+            contract,
             capabilities,
             dependencies,
             permissions,

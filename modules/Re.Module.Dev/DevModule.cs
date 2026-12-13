@@ -64,7 +64,9 @@ internal sealed partial class DevOperations(
             "dev.profile" => Task.FromResult(Profile()),
             "dev.environment" => Task.FromResult(Environment()),
             "dev.doctor" => DoctorAsync(ct),
+            "dev.logs" => Task.FromResult(Logs((DevLogsInput)input)),
             "dev.inspect" => Task.FromResult(Inspect((DevInspectInput)input)),
+            "dev.compat" => Task.FromResult(Compat((DevCompatInput)input)),
             "dev.diff" => Task.FromResult(Diff((DevDiffInput)input)),
             "dev.verify" => VerifyAsync((DevVerifyInput)input, ct),
             "dev.run" => RunAsync((DevRunInput)input, ct),
@@ -124,7 +126,9 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevProfileCommand, DevProfileInput, ProductCommandResult>();
         builder.AddCommand<DevEnvironmentCommand, DevEnvironmentInput, ProductCommandResult>();
         builder.AddCommand<DevDoctorCommand, DevDoctorInput, ProductCommandResult>();
+        builder.AddCommand<DevLogsCommand, DevLogsInput, ProductCommandResult>();
         builder.AddCommand<DevInspectCommand, DevInspectInput, ProductCommandResult>();
+        builder.AddCommand<DevCompatCommand, DevCompatInput, ProductCommandResult>();
         builder.AddCommand<DevDiffCommand, DevDiffInput, ProductCommandResult>();
         builder.AddCommand<DevVerifyCommand, DevVerifyInput, ProductCommandResult>();
         builder.AddCommand<DevRunCommand, DevRunInput, ProductCommandResult>();
@@ -182,6 +186,33 @@ internal sealed class DevDoctorCommand(IDevOperations service)
 /// <summary>Input for the doctor view.</summary>
 internal sealed record DevDoctorInput();
 
+/// <summary>Reads the profile daemon and process session logs without following them.</summary>
+[Command("re.dev/dev.logs", Summary = "Show the profile daemon and session logs",
+    Execution = CommandExecution.ReadOnly,
+    Description =
+        "Print the last 100 lines of the active profile's daemon log, or list the process session "
+        + "logs. --tail bounds the daemon lines to 1..2000, --daemon selects the daemon log and "
+        + "--sessions lists session id, size and last write. A missing log is a normal result, not "
+        + "an error; paths outside the profile runtime root are never read.",
+    Examples = new[]
+    {
+        "rl --profile /tmp/rook-dev dev logs",
+        "rl --profile /tmp/rook-dev dev logs --tail 200",
+        "rl --profile /tmp/rook-dev dev logs --sessions",
+        "rl --profile /tmp/rook-dev dev logs --daemon",
+    })]
+internal sealed class DevLogsCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevLogsInput>(service, "dev.logs");
+
+/// <summary>Input for the read-only profile log view.</summary>
+internal sealed record DevLogsInput(
+    [property: Option("--tail", help: "Daemon log lines to show, 1..2000 (default 100).")]
+    string? Tail = null,
+    [property: Flag("--daemon", help: "Show the daemon log.")]
+    bool Daemon = false,
+    [property: Flag("--sessions", help: "List process session logs.")]
+    bool Sessions = false);
+
 /// <summary>Reads a module source tree or package manifest without executing it.</summary>
 [Command("re.dev/dev.inspect", Summary = "Inspect a module source tree or package",
     Execution = CommandExecution.ReadOnly,
@@ -198,6 +229,28 @@ internal sealed class DevInspectCommand(IDevOperations service)
 
 /// <summary>Input for the static module inspection.</summary>
 internal sealed record DevInspectInput(
+    [property: Argument("project", help: "Module directory or .tar.gz package.")]
+    string Project);
+
+/// <summary>Checks a module manifest against this host without loading or executing it.</summary>
+[Command("re.dev/dev.compat", Summary = "Check a module against this host",
+    Execution = CommandExecution.ReadOnly,
+    Description =
+        "Compare a module directory or .tar.gz manifest with the running host: module contract, "
+        + "manifest schema, minHostApi, execution mode and current platform. It is static and never "
+        + "loads the assembly. A manifest contractVersion mismatch only warns because the assembly "
+        + "reference is authoritative; an unsupported host API, schema, execution mode or platform "
+        + "fails the command.",
+    Examples = new[]
+    {
+        "rl dev compat ~/src/Acme.Game",
+        "rl dev compat ./artifacts/modules/acme-game-1.0.0.tar.gz",
+    })]
+internal sealed class DevCompatCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevCompatInput>(service, "dev.compat");
+
+/// <summary>Input for the static module/host compatibility check.</summary>
+internal sealed record DevCompatInput(
     [property: Argument("project", help: "Module directory or .tar.gz package.")]
     string Project);
 

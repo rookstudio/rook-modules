@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.17.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.18.0-pre.tar.gz
 ```
 
 Every typed `--json` payload carries `payloadSchemaVersion` (`1`); additive fields keep that
@@ -25,10 +25,12 @@ rl --profile /tmp/rook-dev-profile dev doctor
 | `dev profile` | launcher, bundle, product data, active root, daemon socket |
 | `dev environment` | `ROOK_RL`, `RL_PROFILE`, `ROOKD_PORT`, `ROOKD_TOKEN_FILE`, daemon socket |
 | `dev doctor` | isolation, launcher/bundle/modules, port wiring, dotnet/tar/git and signing key presence |
+| `dev logs` | daemon tail and process session logs from the profile runtime root |
 
 `dev doctor` runs bounded `dotnet --version`, `tar --version` and `git --version` checks. It reports
 the signing key as only `set` or `not set`; the value is never printed.
 | `dev inspect` | manifest, package digest, size, file count and source/package shape |
+| `dev compat` | contract, schema, host API, execution and platform against this host |
 | `dev diff` | manifest fields and relative file hashes between two snapshots |
 
 `dev inspect` is static. It accepts a module directory or `.tar.gz`, reads `module.json` and never
@@ -43,6 +45,38 @@ default; `--fail-on-change` turns them into a failure for CI or a release review
 rl dev diff ./old ./new
 rl dev diff ./old.tar.gz ./new.tar.gz --fail-on-change
 ```
+
+## Compatibility
+
+```bash
+rl dev compat ~/src/Acme.Game
+rl dev compat ./artifacts/modules/acme-game-1.0.0.tar.gz
+```
+
+`dev compat` is static: it reads the manifest and compares it with the running host. It reports the
+module id/version, host API, module minimum API, schema, declared contract, current platform and a
+status of `compatible`, `warning` or `incompatible`, plus one check per fact. `--json` returns the
+same checks under `payload.checks`.
+
+Only a hard incompatibility exits nonzero: `minHostApi` above the host API, a manifest schema above
+3, an unknown execution mode, or a platform list that excludes the current platform. A declared
+`contractVersion` mismatch is a warning because the assembly reference is authoritative.
+
+## Logs
+
+```bash
+rl --profile /tmp/rook-dev-profile dev logs
+rl --profile /tmp/rook-dev-profile dev logs --tail 200
+rl --profile /tmp/rook-dev-profile dev logs --sessions
+rl --profile /tmp/rook-dev-profile dev logs --daemon --sessions
+```
+
+`dev logs` reads the active profile runtime root (the directory holding the daemon socket). The
+default shows the last 100 lines of `daemon.log`; `--tail` bounds that to 1..2000. `--sessions` lists
+each `processes/*.log` with its id, byte size and last write; `--daemon` selects the daemon log
+explicitly, and the flags may be combined. Missing logs are a successful `no log at <path>` result,
+not an error. Paths that resolve outside the runtime root, symlinks included, are never read, and
+there is no follow mode.
 
 ## Run
 

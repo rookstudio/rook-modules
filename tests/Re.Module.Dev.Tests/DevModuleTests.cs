@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Re.Module.Dev.Fixtures;
+using Re.Module.Sdk;
 using Re.Module.Testing;
+using Re.Platform.Local;
 
 namespace Re.Module.Dev.Tests;
 
@@ -15,7 +17,9 @@ public sealed class DevModuleTests
             "re.dev/dev.profile",
             "re.dev/dev.environment",
             "re.dev/dev.doctor",
+            "re.dev/dev.logs",
             "re.dev/dev.inspect",
+            "re.dev/dev.compat",
             "re.dev/dev.diff",
             "re.dev/dev.verify",
             "re.dev/dev.run",
@@ -211,4 +215,176 @@ public sealed class DevModuleTests
         doctor.StandardOutput.Should().Contain("warning");
         doctor.StandardOutput.Should().Contain("rl --profile");
     }
+
+    [Fact]
+    public async Task CompatAcceptsAModuleBuiltForThisHost()
+    {
+        var root = TempRoot("dev-compat-ok-");
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(root, "module.json"),
+                CompatManifest(minHostApi: 3, schema: 3, contractVersion: 3));
+            await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+            var compat = await host.RunAsync("dev", "compat", root);
+
+            compat.Succeeded.Should().BeTrue(compat.StandardError);
+            compat.StandardOutput.Should().Contain("acme.compat");
+            compat.StandardOutput.Should().Contain("compatible");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompatFailsWhenTheModuleNeedsANewerHostApi()
+    {
+        var root = TempRoot("dev-compat-api-");
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(root, "module.json"),
+                CompatManifest(minHostApi: 99, schema: 3, contractVersion: 3));
+            await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+            var compat = await host.RunAsync("dev", "compat", root);
+
+            compat.Succeeded.Should().BeFalse();
+            compat.StandardOutput.Should().Contain("incompatible");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompatWarnsOnADeclaredContractMismatch()
+    {
+        var root = TempRoot("dev-compat-contract-");
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(root, "module.json"),
+                CompatManifest(minHostApi: 3, schema: 3, contractVersion: 1));
+            await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+            var compat = await host.RunAsync("dev", "compat", root);
+
+            compat.Succeeded.Should().BeTrue(compat.StandardError);
+            compat.StandardOutput.Should().Contain("warning");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LogsReportAMissingDaemonLogWithoutFailing()
+    {
+        var root = TempRoot("dev-logs-missing-");
+        try
+        {
+            await using var host = await ModuleTestHost.StartAsync(new DevModule(), LogOptions(root));
+
+            var logs = await host.RunAsync("dev", "logs");
+
+            logs.Succeeded.Should().BeTrue(logs.StandardError);
+            logs.StandardOutput.Should().Contain("no log at");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LogsTailOnlyTheRequestedDaemonLines()
+    {
+        var root = TempRoot("dev-logs-tail-");
+        try
+        {
+            var runtime = RuntimeRoot(root);
+            Directory.CreateDirectory(runtime);
+            await File.WriteAllLinesAsync(
+                Path.Combine(runtime, "daemon.log"),
+                ["alpha-line", "bravo-line", "charlie-line", "delta-line"]);
+            await using var host = await ModuleTestHost.StartAsync(new DevModule(), LogOptions(root));
+
+            var logs = await host.RunAsync("dev", "logs", "--tail", "2");
+
+            logs.Succeeded.Should().BeTrue(logs.StandardError);
+            logs.StandardOutput.Should().Contain("charlie-line");
+            logs.StandardOutput.Should().Contain("delta-line");
+            logs.StandardOutput.Should().NotContain("alpha-line");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LogsListProcessSessionLogs()
+    {
+        var root = TempRoot("dev-logs-sessions-");
+        try
+        {
+            var processes = Path.Combine(RuntimeRoot(root), "processes");
+            Directory.CreateDirectory(processes);
+            await File.WriteAllTextAsync(Path.Combine(processes, "session-one.log"), "one");
+            await File.WriteAllTextAsync(Path.Combine(processes, "session-two.log"), "two");
+            await using var host = await ModuleTestHost.StartAsync(new DevModule(), LogOptions(root));
+
+            var logs = await host.RunAsync("dev", "logs", "--sessions");
+
+            logs.Succeeded.Should().BeTrue(logs.StandardError);
+            logs.StandardOutput.Should().Contain("session-one");
+            logs.StandardOutput.Should().Contain("session-two");
+            logs.StandardOutput.Should().Contain("bytes");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string TempRoot(string prefix)
+    {
+        var root = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
+    private static string RuntimeRoot(string root) => Path.Combine(root, "run", "rook");
+
+    private static ModuleTestHostOptions LogOptions(string root)
+    {
+        var services = new ModuleServices();
+        services.Provide(new ProductPaths(
+            Path.Combine(root, "data"),
+            Path.Combine(root, "config"),
+            Path.Combine(root, "cache"),
+            Path.Combine(root, "run")));
+        return new ModuleTestHostOptions { Services = services };
+    }
+
+    private static string CompatManifest(int minHostApi, int schema, int contractVersion) =>
+        $$"""
+        {
+          "schemaVersion": {{schema}},
+          "kind": "extension",
+          "distribution": "registry",
+          "version": "1.0.0",
+          "id": "acme.compat",
+          "assembly": "Acme.Compat.dll",
+          "entry": "Acme.Compat.Module",
+          "minHostApi": {{minHostApi}},
+          "contractVersion": {{contractVersion}}
+        }
+        """;
 }

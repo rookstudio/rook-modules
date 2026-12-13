@@ -18,6 +18,8 @@ public sealed class DevPayloadTests
     [Theory]
     [InlineData("audit")]
     [InlineData("inspect")]
+    [InlineData("compat")]
+    [InlineData("logs")]
     [InlineData("diff")]
     [InlineData("verify")]
     [InlineData("run")]
@@ -111,6 +113,27 @@ public sealed class DevPayloadTests
             false,
             [],
             string.Empty),
+        "compat" => new DevCompatView(
+            "acme.test",
+            "1.0.0",
+            3,
+            3,
+            3,
+            3,
+            3,
+            "in-process",
+            "linux",
+            "compatible",
+            string.Empty,
+            []),
+        "logs" => new DevLogsView(
+            "/run",
+            "/run/daemon.log",
+            false,
+            [],
+            "/run/processes",
+            [],
+            100),
         "diff" => new DevDiffView(
             new DevDiffSide(null, null, "directory", null, null, 0, 0, false),
             new DevDiffSide(null, null, "directory", null, null, 0, 0, false),
