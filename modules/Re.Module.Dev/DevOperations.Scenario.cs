@@ -27,7 +27,7 @@ internal sealed partial class DevOperations
                 "dev scenario accepts a module directory or a .tar.gz package.");
         }
 
-        IReadOnlyList<IReadOnlyList<string>> steps;
+        IReadOnlyList<DevScenarioSpec> steps;
         try
         {
             steps = ReadScript(Path.GetFullPath(input.Script));
@@ -107,12 +107,12 @@ internal sealed partial class DevOperations
             : Path.GetDirectoryName(source) ?? info.BaseDirectory;
         var results = new List<DevScenarioStep>();
         var failed = false;
-        foreach (var arguments in steps)
+        foreach (var step in steps)
         {
             if (failed && !input.ContinueOnFailure)
                 break;
             var command = new List<string> { "--profile", workspace.Profile, "--no-color" };
-            command.AddRange(arguments);
+            command.AddRange(step.Arguments);
             var run = await DevProcess.RunAsync(
                 info.Executable,
                 command,
@@ -120,13 +120,39 @@ internal sealed partial class DevOperations
                 input.Install ? ChildEnvironment(null) : environment,
                 TimeSpan.FromMinutes(10),
                 ct).ConfigureAwait(false);
-            var succeeded = run.Succeeded && !ContainsModuleFailure(run.Output);
+            var failures = new List<string>();
+            if (run.TimedOut)
+                failures.Add("command timed out");
+            if (step.ExitCode is { } expectedExit)
+            {
+                if (run.ExitCode != expectedExit)
+                    failures.Add($"expected exit {expectedExit}, got {run.ExitCode}");
+            }
+            else if (!run.Succeeded)
+            {
+                failures.Add($"exit {run.ExitCode}");
+            }
+            if (ContainsModuleFailure(run.Output))
+                failures.Add("module load failure");
+            foreach (var expectedText in step.Contains)
+            {
+                if (!run.Output.Contains(expectedText, StringComparison.Ordinal))
+                    failures.Add($"missing '{expectedText}'");
+            }
+            foreach (var forbidden in step.NotContains)
+            {
+                if (run.Output.Contains(forbidden, StringComparison.Ordinal))
+                    failures.Add($"unexpected '{forbidden}'");
+            }
+            var succeeded = failures.Count == 0;
             failed |= !succeeded;
             results.Add(new DevScenarioStep(
                 results.Count + 1,
-                string.Join(' ', arguments),
+                step.Name,
+                string.Join(' ', step.Arguments),
                 run.ExitCode,
                 succeeded,
+                failures,
                 Tail(run.Output, ScenarioOutputLimit)));
         }
 
@@ -150,7 +176,9 @@ internal sealed partial class DevOperations
         {
             fields.Add(new ResultField(
                 $"Step {step.Index}",
-                $"{step.Command} -> exit {step.ExitCode.ToString(CultureInfo.InvariantCulture)}"));
+                $"{step.Name} -> exit {step.ExitCode.ToString(CultureInfo.InvariantCulture)}"));
+            foreach (var failure in step.Failures)
+                fields.Add(new ResultField("Reason", failure));
             if (!step.Succeeded && step.Output.Length > 0)
                 fields.Add(new ResultField("Output", step.Output));
         }
@@ -171,50 +199,120 @@ internal sealed partial class DevOperations
                 input.Keep));
     }
 
-    private static IReadOnlyList<IReadOnlyList<string>> ReadScript(string path)
+    private static IReadOnlyList<DevScenarioSpec> ReadScript(string path)
     {
         if (!File.Exists(path))
             throw new InvalidDataException($"'{path}' does not exist.");
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         if (document.RootElement.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("The scenario root must be an array of argument arrays.");
-        var steps = new List<IReadOnlyList<string>>();
+            throw new InvalidDataException("The scenario root must be an array of steps.");
+        var steps = new List<DevScenarioSpec>();
         foreach (var step in document.RootElement.EnumerateArray())
         {
-            if (step.ValueKind != JsonValueKind.Array)
-                throw new InvalidDataException("Each scenario step must be an array of strings.");
-            var arguments = new List<string>();
-            foreach (var argument in step.EnumerateArray())
+            if (step.ValueKind == JsonValueKind.Array)
             {
-                if (argument.ValueKind != JsonValueKind.String
-                    || argument.GetString() is not { Length: > 0 } value)
-                {
-                    throw new InvalidDataException("Each scenario argument must be a non-empty string.");
-                }
-                if (value == "--profile" || value.StartsWith("--profile=", StringComparison.Ordinal))
-                {
-                    throw new InvalidDataException(
-                        "A scenario step cannot override --profile; the run owns its isolated profile.");
-                }
-                arguments.Add(value);
+                var arguments = ReadArguments(step);
+                steps.Add(new DevScenarioSpec(
+                    string.Join(' ', arguments), arguments, null, [], []));
+                continue;
             }
-            if (arguments.Count == 0)
-                throw new InvalidDataException("A scenario step cannot be empty.");
-            steps.Add(arguments);
+            if (step.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Each scenario step must be an argument array or an object.");
+
+            if (!step.TryGetProperty("args", out var argsNode) || argsNode.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("An object scenario step needs an args array.");
+            var args = ReadArguments(argsNode);
+            var name = ReadText(step, "name") ?? string.Join(' ', args);
+            var expectedExit = ReadInteger(step, "exit");
+            var contains = ReadStrings(step, "contains");
+            var notContains = ReadStrings(step, "notContains");
+            steps.Add(new DevScenarioSpec(name, args, expectedExit, contains, notContains));
         }
         return steps;
+    }
+
+    private static IReadOnlyList<string> ReadArguments(JsonElement element)
+    {
+        var arguments = new List<string>();
+        foreach (var argument in element.EnumerateArray())
+        {
+            if (argument.ValueKind != JsonValueKind.String
+                || argument.GetString() is not { Length: > 0 } value)
+            {
+                throw new InvalidDataException("Each scenario argument must be a non-empty string.");
+            }
+            if (value == "--profile" || value.StartsWith("--profile=", StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    "A scenario step cannot override --profile; the run owns its isolated profile.");
+            }
+            arguments.Add(value);
+        }
+        if (arguments.Count == 0)
+            throw new InvalidDataException("A scenario step cannot be empty.");
+        return arguments;
+    }
+
+    private static string? ReadText(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static int? ReadInteger(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value))
+            return null;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
+            throw new InvalidDataException($"Scenario '{name}' must be an integer.");
+        return number;
+    }
+
+    private static IReadOnlyList<string> ReadStrings(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value))
+            return [];
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString();
+            if (string.IsNullOrEmpty(text))
+                throw new InvalidDataException($"Scenario '{name}' cannot contain an empty string.");
+            return [text];
+        }
+        if (value.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException($"Scenario '{name}' must be a string or an array of strings.");
+        var values = new List<string>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String
+                || item.GetString() is not { Length: > 0 } text)
+            {
+                throw new InvalidDataException($"Scenario '{name}' must contain non-empty strings.");
+            }
+            values.Add(text);
+        }
+        return values;
     }
 
     private static string Tail(string value, int limit) =>
         value.Length <= limit ? value : value[^limit..];
 }
 
+/// <summary>One scenario step and the assertions applied to its result.</summary>
+internal sealed record DevScenarioSpec(
+    string Name,
+    IReadOnlyList<string> Arguments,
+    int? ExitCode,
+    IReadOnlyList<string> Contains,
+    IReadOnlyList<string> NotContains);
+
 /// <summary>One nested command in a scenario run.</summary>
 internal sealed record DevScenarioStep(
     int Index,
+    string Name,
     string Command,
     int ExitCode,
     bool Succeeded,
+    IReadOnlyList<string> Failures,
     string Output);
 
 /// <summary>The typed result of a multi-command scenario run.</summary>

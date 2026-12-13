@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.13.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.14.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -60,11 +60,22 @@ temporary root instead of deleting it.
 
 ```json
 [
-  ["--json", "status"],
-  ["--json", "commands"],
-  ["--json", "game", "versions", "list", "--game", "fixture:fake-game"]
+  {
+    "name": "status",
+    "args": ["--json", "status"],
+    "exit": 0,
+    "contains": ["fixture:fake-game"]
+  },
+  {
+    "name": "commands",
+    "args": ["--json", "commands"],
+    "notContains": ["failed to load"]
+  }
 ]
 ```
+
+A step may be a plain argument array for exit-0 checks, or an object with `args`, optional
+`name`, `exit`, `contains` and `notContains`.
 
 ```bash
 rl dev scenario ~/src/Acme.Game ./scenario.json
@@ -74,8 +85,8 @@ rl dev scenario ~/src/Acme.Game ./scenario.json --install --continue
 `dev scenario` packs or accepts one module, stages it with bundled modules and the installed
 fixture, then runs every argument array in the JSON script as a nested launcher command against the
 same temporary profile. It always uses a temporary profile. `--install` proves the native install
-path; `--continue` keeps running after a failed command. A module-load failure fails the step even
-when the child exits zero.
+path; `--continue` keeps running after a failed command. Assertions fail a step on the wrong exit
+code, missing `contains` text, forbidden `notContains` text or a module-load failure.
 
 ## Verify
 
