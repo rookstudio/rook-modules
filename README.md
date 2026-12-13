@@ -480,20 +480,28 @@ rl library set factorio --clear args,env
 rl library remove factorio --yes
 ```
 
-`scan --from desktop` reads freedesktop `Type=Application` entries whose `Categories` contain
-`Game`, strips `%f`/`%u` field codes, and previews a direct native recipe for each installed game.
-It never starts a process or writes until `--yes`; existing ids and the same desktop entry are
-skipped, and colliding slugs get a stable numeric suffix. `--root` replaces the XDG application
-directories.
+`rl library scan` with no arguments uses the host's native source: freedesktop entries on Linux,
+Start Menu shortcuts on Windows and `/Applications` bundles on macOS. Every source previews a
+direct native recipe and never starts a process or writes until `--yes`; existing source ids and
+ids already in the library are skipped, and colliding slugs get a stable numeric suffix.
 
-On Windows, macOS and Linux, `scan --from executables --root DIR[,DIR]` walks explicit game
-directories (default `--depth 2`, maximum 8). Windows `.exe` files, Linux executable files and
-macOS `.app` bundles become one direct native recipe each; installer, updater and crash-helper
-names are reported as skipped. The scan never walks a whole disk, follows a reparse point or starts
-a process. macOS bundles read the XML `Info.plist` for the name, executable and icon; a binary
-plist falls back to the bundle name and the first `Contents/MacOS` executable. `auto` uses desktop
-entries on Linux and requires `--root` with executable scanning on Windows/macOS. Use `library add`
-for a single game or a non-standard runner.
+- `desktop` reads freedesktop `Type=Application` entries whose `Categories` contain `Game` and
+  strips `%f`/`%u` field codes. `--root` replaces the XDG application directories.
+- `start-menu` parses Windows `.lnk` files from the user and all-users Start Menu without invoking
+  the shell. It reads the local target, arguments, working directory and icon, skips installer and
+  crash-helper targets, and keeps only shortcuts whose target path looks like a game folder.
+  Explicit `--root` disables that target filter and previews every valid `.exe` shortcut.
+- `applications` scans `/Applications` and `~/Applications` as one candidate per `.app` bundle.
+  Automatic scanning keeps bundles whose `LSApplicationCategoryType` contains `games`; a bundle
+  without a category is ignored. Explicit `--root` previews unclassified bundles too.
+- `executables --root DIR[,DIR]` walks explicit game directories on any host and picks Windows
+  `.exe` files, Linux executable files and macOS `.app` bundles.
+
+The recursive sources use `--depth` (default 2, maximum 8). The scan never walks a whole disk,
+follows a reparse point or starts a process. macOS bundles read `Info.plist` in XML or binary form
+for the name, executable, icon and application category; if the plist cannot be decoded, the bundle
+name and first `Contents/MacOS` executable remain the fallback. Use `library add` for a single game
+or a non-standard runner.
 
 Each game can carry year, developer, publisher, platform, genres, description, categories, tags,
 notes, favorite/hidden flags and local logo/cover/banner/hero/icon paths. `--runner` accepts any
