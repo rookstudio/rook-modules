@@ -79,6 +79,7 @@ public sealed class LibraryPathsTests
 
         LibraryImportSources.IsSupportedOnCurrentHost(SteamAppImport.Source).Should().BeTrue();
         LibraryImportSources.IsSupportedOnCurrentHost(GogImport.Source).Should().BeTrue();
+        LibraryImportSources.IsSupportedOnCurrentHost(EpicImport.Source).Should().BeTrue();
         LibraryImportSources.IsSupportedOnCurrentHost("rook").Should().BeTrue();
     }
 
