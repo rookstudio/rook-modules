@@ -30,27 +30,19 @@ public sealed class SteamModule : ILauncherModule
             ?? options.Setting("RELIB_STEAM_ROOT");
         var home = options.Setting("RL_STEAM_HOME");
         var discoveryOptions = new SteamDiscoveryOptions(Root: root, Home: home);
-        var environment = SteamEnvironment.DiscoverAll(discoveryOptions);
-        var discovery = environment is null
-            ? SteamEnvironment.Describe(discoveryOptions)
-            : new SteamDiscoveryReport(
-                environment.Root,
-                environment.SearchedRoots,
-                environment.Libraries.Select(library => library.Root).ToArray(),
-                environment.DiscoveryDetail);
-        var client = environment is null ? null : new SteamClient(environment);
-        var catalog = new SteamCatalog(environment, client, discovery);
 
-        // Each installed game is a home-screen card, not a second ecosystem. Steam owns the
-        // library, so the cards come from a provider that re-discovers it on a short TTL: an app
-        // installed or removed while the launcher runs appears on the next surface read. An older
-        // host that does not seed IGameStatusRegistry keeps the registration-time cards.
+        // One live source behind commands, cards and doctor. Every surface reads the same
+        // snapshot and re-discovers together on the same short TTL, so an app installed while the
+        // launcher runs appears everywhere on the next read. An older host that does not seed
+        // IGameStatusRegistry keeps the registration-time cards.
+        var source = new SteamCatalogSource(
+            discoveryOptions,
+            time: builder.Services.Find<TimeProvider>());
+        var catalog = source.Catalog;
         var registry = builder.Services.Find<IGameStatusRegistry>();
         if (registry is not null)
         {
-            registry.AddProvider(new SteamGameStatusProvider(
-                discoveryOptions,
-                time: builder.Services.Find<TimeProvider>()));
+            registry.AddProvider(new SteamGameStatusProvider(source));
         }
         else
         {

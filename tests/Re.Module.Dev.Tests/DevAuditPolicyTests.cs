@@ -62,13 +62,48 @@ public sealed class DevAuditPolicyTests
     }
 
     [Fact]
-    public void InvalidSchemaVersionIsAHardFailure()
+    public void SchemaFourIsValid()
     {
         using var fixture = new ModuleFixture(schemaVersion: 4);
 
         var result = DevAuditPolicy.Evaluate(fixture.Root, publish: false);
 
-        result.Hard.Should().Contain(problem => problem.Contains("schemaVersion must be 1, 2 or 3"));
+        result.Hard.Should().NotContain(problem => problem.Contains("schemaVersion"));
+    }
+
+    [Fact]
+    public void InvalidSchemaVersionIsAHardFailure()
+    {
+        using var fixture = new ModuleFixture(schemaVersion: 5);
+
+        var result = DevAuditPolicy.Evaluate(fixture.Root, publish: false);
+
+        result.Hard.Should().Contain(problem => problem.Contains("schemaVersion must be 1, 2, 3 or 4"));
+    }
+
+    [Fact]
+    public void SchemaFourRequiresKeepRangesAndDropOptionalFromTheRegistry()
+    {
+        using var fixture = new ModuleFixture(
+            requires:
+            """
+            [
+              { "id": "acme.core", "range": "^1.2.0" },
+              { "id": "acme.optional", "range": "2.0.0", "optional": true }
+            ]
+            """);
+
+        var snapshot = DevSnapshots.Read(fixture.Root, hashFiles: false);
+
+        snapshot.Manifest.Issues.Should().BeEmpty();
+        snapshot.Manifest.Requirements
+            .Select(requirement => requirement.Display)
+            .Should()
+            .Equal("acme.core ^1.2.0", "acme.optional 2.0.0 (optional)");
+        DevSnapshots.RegistryRequirements(snapshot.Manifest.Requirements)
+            .Select(requirement => requirement.Display)
+            .Should()
+            .Equal("acme.core ^1.2.0");
     }
 
     [Fact]
@@ -362,7 +397,7 @@ public sealed class DevAuditPolicyTests
     private sealed class ModuleFixture : IDisposable
     {
         public ModuleFixture(
-            int schemaVersion = 3,
+            int schemaVersion = 4,
             string id = "acme.test",
             string version = "1.0.0",
             string kind = "extension",
@@ -370,7 +405,8 @@ public sealed class DevAuditPolicyTests
             string? assembly = "Acme.Test.dll",
             string? entry = "Acme.Test.Module",
             int? minHostApi = 3,
-            string? contributes = null)
+            string? contributes = null,
+            string? requires = null)
         {
             Root = Path.Combine(Path.GetTempPath(), "rook-dev-test", Guid.NewGuid().ToString("n"));
             Directory.CreateDirectory(Root);
@@ -390,6 +426,8 @@ public sealed class DevAuditPolicyTests
                 manifest["minHostApi"] = minHostApi.Value;
             if (contributes is not null)
                 manifest["contributes"] = JsonNode.Parse(contributes);
+            if (requires is not null)
+                manifest["requires"] = JsonNode.Parse(requires);
             Write("module.json", manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             Write("README.md", "# Acme\n");
             Write("LICENSE", "MPL-2.0\n");

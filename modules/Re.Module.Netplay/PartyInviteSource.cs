@@ -39,7 +39,7 @@ internal sealed class NetplayPartyInviteSource(
 /// <summary>Adapts the existing party join command to the shared joiner seam. The Discord surface
 /// only calls this after explicit consent; the underlying command still validates the invite,
 /// starts the sidecar and honours its own --yes gate.</summary>
-internal sealed class NetplayPartyJoinService(NetplayOperations operations) : IPartyJoinService
+internal sealed class NetplayPartyJoinService(IPartyOperations operations) : IPartyJoinService
 {
     /// <inheritdoc />
     public string SourceId => "netplay";

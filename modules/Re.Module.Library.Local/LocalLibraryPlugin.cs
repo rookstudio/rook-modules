@@ -14,10 +14,19 @@ internal sealed class LocalLibraryPlugin(
 {
     internal static readonly PluginId Id = new("re.product.library.local");
 
+    private readonly ExtensionPointSlot<ICompatibilityRuntime> _compatibility = new();
+
     public void Configure(IPluginBuilder builder)
     {
-        var compatibility = builder.Import<ICompatibilityRuntime>(ImportPolicy.Optional);
-        var operations = new LibraryOperations(repository, overlay, compatibility, playStats);
+        builder.DefineExtensionPoint<ICompatibilityRuntime>(
+            LibraryExtensionPoints.Compatibility,
+            new ExtensionPointPolicy(
+                Cardinality.One,
+                Ordering.Priority,
+                OnConflict.Fail,
+                MinimumTrust: TrustLevel.Unsigned,
+                Wire: WireMode.InProcessOnly));
+        var operations = new LibraryOperations(repository, overlay, _compatibility, playStats);
         var launch = new LocalRecipeLaunch(repository);
         var storage = new LocalRecipeStorage(repository);
 
@@ -33,8 +42,18 @@ internal sealed class LocalLibraryPlugin(
         builder.AddLocalLibraryCommands();
     }
 
-    public Task ActivateAsync(IActivationContext context, CancellationToken ct) =>
-        Task.CompletedTask;
+    public Task ActivateAsync(IActivationContext context, CancellationToken ct)
+    {
+        _compatibility.Bind(context.TryExtensionPoint<ICompatibilityRuntime>(
+            LibraryExtensionPoints.Compatibility, out var point)
+            ? point
+            : null);
+        return Task.CompletedTask;
+    }
 
-    public Task DeactivateAsync(CancellationToken ct) => Task.CompletedTask;
+    public Task DeactivateAsync(CancellationToken ct)
+    {
+        _compatibility.Unbind();
+        return Task.CompletedTask;
+    }
 }

@@ -103,19 +103,14 @@ internal sealed class DevWorkspace : IDisposable
         var minHostApi = manifest["minHostApi"]?.GetValue<int>()
             ?? throw new InvalidDataException("module.json has no integer minHostApi.");
         var dependencies = new JsonArray();
-        if (manifest["after"] is JsonArray after)
+        foreach (var requirement in DevSnapshots.RegistryRequirements(
+                     DevSnapshots.ReadManifest(manifestPath).Requirements))
         {
-            foreach (var dependency in after)
+            dependencies.Add(new JsonObject
             {
-                var id = Text(dependency);
-                if (string.IsNullOrWhiteSpace(id))
-                    continue;
-                dependencies.Add(new JsonObject
-                {
-                    ["id"] = id,
-                    ["range"] = "*",
-                });
-            }
+                ["id"] = requirement.Id,
+                ["range"] = requirement.Range,
+            });
         }
 
         var packages = Path.Combine(Registry, "packages");

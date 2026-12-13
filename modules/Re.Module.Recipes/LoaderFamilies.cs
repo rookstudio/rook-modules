@@ -16,7 +16,13 @@ internal sealed record LoaderFamily(
     IReadOnlyList<string> BaseRoots,
     IReadOnlyList<string> LogPaths,
     IReadOnlyList<string> ConfigRoots,
-    Func<byte[], string, string, string, ICollection<string>, IReadOnlyList<PackageFile>> Map);
+    Func<byte[], string, string, string, ICollection<string>, IReadOnlyList<PackageFile>> Map)
+{
+    /// <summary>The profile layout this family installs: recursive (0.7+) or classic. The runtime
+    /// reads this instead of matching the variant text itself.</summary>
+    public bool RecursiveProfile =>
+        string.Equals(ProfileVariant, "recursive", StringComparison.Ordinal);
+}
 
 internal static class LoaderFamilies
 {

@@ -3,65 +3,57 @@ using Re.Steam;
 
 namespace Re.Module.Steam;
 
-/// <summary>A dynamic Steam card source. Steam owns the library, so the launcher must not freeze
-/// one discovery at module-load time: an app installed or removed while the daemon runs becomes
-/// visible within one short refresh instead of waiting for a module reload. Discovery is local
-/// file I/O only and never fetches metadata or starts Steam.</summary>
+/// <summary>A dynamic Steam card source over the shared <see cref="SteamCatalogSource"/>. Steam
+/// owns the library, so the launcher must not freeze one discovery at module-load time: an app
+/// installed or removed while the daemon runs becomes visible within one short refresh instead of
+/// waiting for a module reload. The provider reads the same snapshot as commands and doctor, so
+/// one refresh updates every surface together. Discovery is local file I/O only and never fetches
+/// metadata or starts Steam.</summary>
 internal sealed class SteamGameStatusProvider : IGameStatusProvider
 {
-    /// <summary>How stale a discovered library may be before the next read re-reads it. Five
-    /// seconds is long enough to collapse a burst of cards in one surface read and short enough
-    /// that a Steam install appears without a restart.</summary>
-    internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
-
-    private readonly SteamDiscoveryOptions _options;
-    private readonly Func<SteamDiscoveryOptions, SteamEnvironment?> _discover;
-    private readonly TimeProvider _time;
+    private readonly SteamCatalogSource _source;
     private readonly Lock _gate = new();
-    private IReadOnlyList<IGameStatus> _cached = [];
-    private DateTimeOffset? _refreshedAt;
+    private SteamCatalogSnapshot? _snapshot;
+    private IReadOnlyList<IGameStatus> _cards = [];
 
+    /// <summary>Builds a live source from discovery options. This keeps the existing constructor
+    /// seam for callers that configure discovery directly.</summary>
     internal SteamGameStatusProvider(
         SteamDiscoveryOptions options,
         Func<SteamDiscoveryOptions, SteamEnvironment?>? discover = null,
         TimeProvider? time = null)
+        : this(new SteamCatalogSource(options, discover, time))
     {
-        _options = options;
-        _discover = discover ?? (static options => SteamEnvironment.DiscoverAll(options));
-        _time = time ?? TimeProvider.System;
     }
+
+    internal SteamGameStatusProvider(SteamCatalogSource source)
+    {
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+    }
+
+    /// <summary>How stale a discovered library may be before the next read re-reads it. The TTL
+    /// lives on the shared source; this alias keeps the existing provider seam readable.</summary>
+    internal static TimeSpan RefreshInterval => SteamCatalogSource.RefreshInterval;
 
     /// <inheritdoc />
     public Task<IReadOnlyList<IGameStatus>> ListAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        var catalog = _source.Catalog;
+        var snapshot = _source.Current();
         lock (_gate)
         {
-            var now = _time.GetUtcNow();
-            if (_refreshedAt is null || now - _refreshedAt.Value >= RefreshInterval)
+            if (!ReferenceEquals(snapshot, _snapshot))
             {
-                _cached = Discover();
-                _refreshedAt = now;
+                var games = snapshot.Games;
+                var cards = new IGameStatus[games.Count];
+                for (var index = 0; index < games.Count; index++)
+                    cards[index] = new SteamGameStatus(catalog, games[index].AppId);
+                _cards = cards;
+                _snapshot = snapshot;
             }
 
-            return Task.FromResult(_cached);
+            return Task.FromResult(_cards);
         }
-    }
-
-    private IReadOnlyList<IGameStatus> Discover()
-    {
-        var environment = _discover(_options);
-        var client = environment is null ? null : new SteamClient(environment);
-        var discovery = environment is null
-            ? SteamEnvironment.Describe(_options)
-            : new SteamDiscoveryReport(
-                environment.Root,
-                environment.SearchedRoots,
-                environment.Libraries.Select(library => library.Root).ToArray(),
-                environment.DiscoveryDetail);
-        var catalog = new SteamCatalog(environment, client, discovery);
-        return catalog.Games
-            .Select(app => (IGameStatus)new SteamGameStatus(catalog, app.AppId))
-            .ToArray();
     }
 }

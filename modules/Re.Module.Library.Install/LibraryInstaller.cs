@@ -122,6 +122,7 @@ internal sealed class LibraryInstaller(
                 + $"{existing.Status} state. Run 'rl library install repair {loaded.Recipe.Id}'.");
         }
 
+        await EnsureGameEntryAvailableAsync(loaded.Recipe, ct).ConfigureAwait(false);
         var root = Path.GetFullPath(installDir);
         EnsureRootOwned(root, null);
         return await ExecuteAsync(
@@ -147,6 +148,7 @@ internal sealed class LibraryInstaller(
                 $"Recipe '{state.RecipeId}' already completed.");
         }
 
+        await EnsureGameEntryAvailableAsync(loaded.Recipe, ct).ConfigureAwait(false);
         EnsureRootOwned(state.InstallRoot, state);
         return await ExecuteAsync(
             loaded,
@@ -177,9 +179,19 @@ internal sealed class LibraryInstaller(
         }
 
         var root = Path.GetFullPath(state.InstallRoot);
-        var next = state.GameId is { Length: > 0 } gameId
-            ? $"rl library remove {gameId} --yes"
-            : "rl library list";
+        var next = "rl library list";
+        var messagingState = state;
+        if (state.GameId is { Length: > 0 } gameId)
+        {
+            // A record written before this check could name a card that another recipe or the
+            // person owns. Never suggest removing a library entry the install does not own.
+            var game = await games.GetAsync(gameId, ct).ConfigureAwait(false);
+            if (game is not null && IsRecipeOwned(game, state.RecipeId))
+                next = $"rl library remove {gameId} --yes";
+            else
+                messagingState = state with { GameId = null };
+        }
+
         using var lease = LibraryInstallLease.Acquire(root, ct);
         if (!Directory.Exists(root))
         {
@@ -210,7 +222,7 @@ internal sealed class LibraryInstaller(
                 $"The ownership manifest does not belong to '{state.RecipeId}' at {root}.");
         }
 
-        var result = LibraryInstallerMaintenance.Uninstall(state, manifest, apply);
+        var result = LibraryInstallerMaintenance.Uninstall(messagingState, manifest, apply);
         if (apply && result.Status == "removed")
             await installs.DeleteAsync(state.RecipeId, ct).ConfigureAwait(false);
         return result;
@@ -581,6 +593,38 @@ internal sealed class LibraryInstaller(
                 $"{program} {step.Command} exited with code {result.ExitCode}.");
     }
 
+    /// <summary>Refuses a recipe whose game id is already a library entry this recipe did not
+    /// create. The check runs before any stage, download or journal write, so a collision costs
+    /// nothing; reinstall and repair of the recipe's own entry still pass.</summary>
+    private async Task EnsureGameEntryAvailableAsync(InstallRecipe recipe, CancellationToken ct)
+    {
+        if (recipe.Game is not { Executable: { Length: > 0 } } spec)
+            return;
+
+        var gameId = string.IsNullOrWhiteSpace(spec.Id) ? recipe.Id : spec.Id;
+        var existing = await games.GetAsync(gameId, ct).ConfigureAwait(false);
+        if (existing is null || IsRecipeOwned(existing, recipe.Id))
+            return;
+
+        throw new InstallerException(
+            InstallerErrors.GameConflict,
+            GameConflictMessage(gameId, recipe.Id, existing)
+            + " No install step ran. Rename the recipe's game.id, or remove that library entry "
+            + "first.");
+    }
+
+    /// <summary>The convention <see cref="AddGameAsync"/> writes: a card it created records the
+    /// installer as its source and the recipe id as the source identity.</summary>
+    private static bool IsRecipeOwned(LocalGame game, string recipeId) =>
+        string.Equals(game.Metadata?.Source, "installer", StringComparison.Ordinal)
+        && string.Equals(game.Metadata?.SourceId, recipeId, StringComparison.Ordinal);
+
+    private static string GameConflictMessage(string gameId, string recipeId, LocalGame? existing) =>
+        $"The game entry '{gameId}'"
+        + (existing is null ? " already exists." : $" already exists as '{existing.Name}'.")
+        + $" It was not created by recipe '{recipeId}', so the installer refuses to bind or "
+        + "replace it.";
+
     private async Task<string?> AddGameAsync(
         InstallRecipe recipe,
         string root,
@@ -592,7 +636,14 @@ internal sealed class LibraryInstaller(
         var gameId = string.IsNullOrWhiteSpace(spec.Id) ? recipe.Id : spec.Id;
         var existing = await games.GetAsync(gameId, ct).ConfigureAwait(false);
         if (existing is not null)
-            return gameId;
+        {
+            if (IsRecipeOwned(existing, recipe.Id))
+                return gameId;
+            throw new InstallerException(
+                InstallerErrors.GameConflict,
+                GameConflictMessage(gameId, recipe.Id, existing)
+                + " Install files were written; the existing entry was left untouched.");
+        }
 
         var profile = new LocalLaunchProfile(
             "default",
@@ -621,7 +672,16 @@ internal sealed class LibraryInstaller(
             if (!added.Added)
             {
                 if (added.Code == LocalGameErrors.Duplicate)
-                    return gameId;
+                {
+                    var raced = await games.GetAsync(gameId, ct).ConfigureAwait(false);
+                    if (raced is not null && IsRecipeOwned(raced, recipe.Id))
+                        return gameId;
+                    throw new InstallerException(
+                        InstallerErrors.GameConflict,
+                        GameConflictMessage(gameId, recipe.Id, raced)
+                        + " Install files were written; the existing entry was left untouched.");
+                }
+
                 throw new InstallerException(
                     InstallerErrors.GameConflict,
                     added.Message ?? $"The game entry '{gameId}' could not be added.");

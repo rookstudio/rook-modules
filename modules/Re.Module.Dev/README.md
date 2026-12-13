@@ -59,7 +59,7 @@ status of `compatible`, `warning` or `incompatible`, plus one check per fact. `-
 same checks under `payload.checks`.
 
 Only a hard incompatibility exits nonzero: `minHostApi` above the host API, a manifest schema above
-3, an unknown execution mode, or a platform list that excludes the current platform. A declared
+4, an unknown execution mode, or a platform list that excludes the current platform. A declared
 `contractVersion` mismatch is a warning because the assembly reference is authoritative.
 
 ## Logs
@@ -172,7 +172,7 @@ The audit runs the static source policy, `rl module check` (tests by default), `
 |---|---|
 | `draft` | policy, source check, tests, package shape |
 | `preview` | draft plus native load, verify and registry shape; zero hard findings |
-| `publish` | preview plus signed package, trust key, schema 3, license, host journey and zero warnings |
+| `publish` | preview plus signed package, trust key, schema 3 or newer, license, host journey and zero warnings |
 
 `--load` executes the packed module in the native host. `--publish` remains a compatibility alias
 for `--tier publish`. The source policy is static: it reads files, never executes module code.
@@ -262,8 +262,10 @@ rl dev registry remove ./registry acme.game --keep-package
 ```
 
 `dev registry add` copies the packed archive into `<registry>/packages` and writes
-`<registry>/modules/<id>.json` with the digest, manifest dependencies, host API and optional display
-metadata. `--replace` is required to overwrite an existing entry or a package with a different
+`<registry>/modules/<id>.json` with the digest, manifest requirements and their ranges, host API and
+optional display metadata. Required `requires` ranges are written as declared; legacy `after` ids
+become `*`, and optional ordering hints stay out of the registry dependency list. `--replace` is
+required to overwrite an existing entry or a package with a different
 digest. `dev registry remove` deletes the entry and its package, unless another entry references the
 package or `--keep-package` is passed. The commands do not sign the registry.
 

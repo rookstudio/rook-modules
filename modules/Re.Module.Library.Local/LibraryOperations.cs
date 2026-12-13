@@ -21,7 +21,7 @@ public interface ILocalLibraryOperations : IProductOperations;
 internal sealed partial class LibraryOperations(
     LibraryRecipeStore repository,
     LibraryOverlayRepository overlay,
-    IImport<ICompatibilityRuntime>? compatibility,
+    ExtensionPointSlot<ICompatibilityRuntime>? compatibility,
     IPlayStats? playStats)
     : ILocalLibraryOperations
 {
@@ -898,7 +898,7 @@ internal sealed partial class LibraryOperations(
     {
         if (string.IsNullOrWhiteSpace(runnerId))
             return (null, null);
-        if (compatibility is null || !compatibility.TryGet(out var runtime) || runtime is null)
+        if (compatibility is null)
         {
             return (null, ProductCommandResult.Refusal(
                 ManagedRunnerErrors.NotFound,
@@ -906,7 +906,49 @@ internal sealed partial class LibraryOperations(
                 + "install it or name a system runner with --runner."));
         }
 
-        var managed = await runtime.FindRunnerAsync(runnerId.Trim(), ct).ConfigureAwait(false);
+        var status = compatibility.Status;
+        if (status != ExtensionPointStatus.Ready)
+        {
+            var (code, message) = status switch
+            {
+                ExtensionPointStatus.Conflicted =>
+                    (ManagedRunnerErrors.ProviderConflict,
+                        "Several compatibility providers compete for the managed-runner slot; "
+                        + "no runner can be selected. Remove one provider and retry."),
+                ExtensionPointStatus.DeniedByTrust =>
+                    (ManagedRunnerErrors.ProviderDenied,
+                        "The compatibility provider is below the managed-runner point's trust "
+                        + "minimum; no runner can be selected."),
+                ExtensionPointStatus.Misconfigured =>
+                    (ManagedRunnerErrors.ProviderMisconfigured,
+                        "The compatibility provider is misconfigured; no runner can be selected."),
+                _ => (ManagedRunnerErrors.ProviderFailed,
+                    "The compatibility point is unavailable; no runner can be selected."),
+            };
+            return (null, ProductCommandResult.Refusal(code, message));
+        }
+
+        if (!compatibility.TryGetSingle(out Contribution<ICompatibilityRuntime>? contribution))
+        {
+            return (null, ProductCommandResult.Refusal(
+                ManagedRunnerErrors.NotFound,
+                "The optional proton module is not installed; "
+                + "install it or name a system runner with --runner."));
+        }
+
+        CompatibilityRunner? managed;
+        try
+        {
+            managed = await contribution.Value.FindRunnerAsync(runnerId.Trim(), ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return (null, ProductCommandResult.Refusal(
+                ManagedRunnerErrors.ProviderFailed,
+                "The compatibility provider failed while resolving a managed runner: "
+                + exception.Message));
+        }
         return managed is null
             ? (null, ProductCommandResult.Refusal(
                 ManagedRunnerErrors.NotFound,

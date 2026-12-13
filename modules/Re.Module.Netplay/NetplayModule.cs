@@ -60,16 +60,15 @@ public sealed class NetplayModule : ILauncherModule
             sessions,
             environment,
             new NetplayControlClient());
-        builder.AddPlugin(NetplayProductPlugin.Id, new NetplayProductPlugin(operations));
-        if (services.Find<PartyInviteRegistry>() is { } parties)
-        {
-            parties.AddJoiner(new NetplayPartyJoinService(operations));
-            if (sessionStore is not null)
-            {
-                parties.AddSource(new NetplayPartyInviteSource(
-                    sessionStore,
-                    services.Find<TimeProvider>() ?? TimeProvider.System));
-            }
-        }
+        // Party providers are live runtime contributions, not registration-time ones: the plugin
+        // owns them so a validation registration (Register only) never mutates the live registry
+        // and deactivation can withdraw them.
+        builder.AddPlugin(
+            NetplayProductPlugin.Id,
+            new NetplayProductPlugin(
+                operations,
+                services.Find<PartyInviteRegistry>(),
+                sessionStore,
+                services.Find<TimeProvider>() ?? TimeProvider.System));
     }
 }

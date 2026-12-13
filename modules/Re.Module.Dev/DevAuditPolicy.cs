@@ -67,8 +67,8 @@ internal static partial class DevAuditPolicy
             }
 
             var schema = Integer(manifest, "schemaVersion");
-            if (schema is null or < 1 or > 3)
-                hard.Add("manifest: schemaVersion must be 1, 2 or 3");
+            if (schema is null or < 1 or > 4)
+                hard.Add("manifest: schemaVersion must be 1, 2, 3 or 4");
             else if (publish && schema < 3)
                 hard.Add("manifest: schemaVersion 3 is required for a publish package");
 

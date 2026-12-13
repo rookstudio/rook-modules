@@ -145,12 +145,12 @@ internal sealed partial class DevOperations
         string sha256)
     {
         var dependencies = new JsonArray();
-        foreach (var id in manifest.Dependencies)
+        foreach (var requirement in DevSnapshots.RegistryRequirements(manifest.Requirements))
         {
             dependencies.Add(new JsonObject
             {
-                ["id"] = id,
-                ["range"] = "*",
+                ["id"] = requirement.Id,
+                ["range"] = requirement.Range,
             });
         }
 

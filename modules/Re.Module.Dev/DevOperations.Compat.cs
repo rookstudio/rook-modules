@@ -7,7 +7,7 @@ namespace Re.Module.Dev;
 
 internal sealed partial class DevOperations
 {
-    private const int MaximumSchemaVersion = 3;
+    private const int MaximumSchemaVersion = 4;
     private const string InProcessExecution = "in-process";
     private const string IsolatedExecution = "isolated";
 

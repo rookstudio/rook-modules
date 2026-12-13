@@ -11,11 +11,11 @@ internal sealed record OnlineMetadataPatch(
     IReadOnlyDictionary<string, string> ArtworkUrls,
     IReadOnlyList<string> Fields);
 
-/// <summary>A provider or network failure with a stable command code.</summary>
-internal sealed class LibraryMetadataException(string code, string message) : Exception(message)
-{
-    internal string Code { get; } = code;
-}
+/// <summary>A provider or network failure with a stable command code. It shares the extension
+/// contract's exception type so the operation maps built-in and contributed provider refusals the
+/// same way.</summary>
+internal sealed class LibraryMetadataException(string code, string message)
+    : LibraryExtensionException(code, message);
 
 /// <summary>Opt-in Steam store metadata. It is used only for games with a verified Steam app id;
 /// this provider never guesses by name. The wider provider chain lives in

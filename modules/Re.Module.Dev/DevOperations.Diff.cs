@@ -61,7 +61,10 @@ internal sealed partial class DevOperations
                 left.Manifest.MinHostApi?.ToString(CultureInfo.InvariantCulture),
                 right.Manifest.MinHostApi?.ToString(CultureInfo.InvariantCulture));
             CompareList("capability", left.Manifest.Capabilities, right.Manifest.Capabilities);
-            CompareList("dependency", left.Manifest.Dependencies, right.Manifest.Dependencies);
+            CompareList(
+                "dependency",
+                left.Manifest.Requirements.Select(requirement => requirement.Display).ToArray(),
+                right.Manifest.Requirements.Select(requirement => requirement.Display).ToArray());
             CompareList("permission", left.Manifest.Permissions, right.Manifest.Permissions);
             CompareList("game", left.Manifest.Games, right.Manifest.Games);
             CompareList("platform", left.Manifest.Platforms, right.Manifest.Platforms);

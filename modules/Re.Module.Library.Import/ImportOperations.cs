@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Re.Abi;
 using Re.Application;
 using Re.Application.Operations;
@@ -18,17 +16,9 @@ public interface IImportOperations : IProductOperations;
 /// overwrites an existing id.</summary>
 internal sealed class ImportOperations(
     ILibraryRecipeAuthority repository,
-    ModuleOptions options) : IImportOperations
+    ModuleOptions options,
+    ExtensionPointSlot<ILibraryImportSource> sources) : IImportOperations
 {
-    private const string RookSource = "rook";
-    private const int ExportSchemaVersion = 2;
-
-    private static readonly JsonSerializerOptions ExportJson = new(JsonSerializerDefaults.Web)
-    {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     public async Task<ProductCommandResult> ExecuteAsync(
         string operation,
         object input,
@@ -59,14 +49,15 @@ internal sealed class ImportOperations(
         CancellationToken ct)
     {
         var source = input.From.Trim().ToLowerInvariant();
-        if (!LibraryImportSources.IsKnown(source))
+        var provider = ResolveSource(source);
+        if (provider is null)
         {
             return ProductCommandResult.Refusal(
                 LocalGameErrors.ImportSourceInvalid,
-                "Use --from " + LibraryImportSources.List().Replace(", rook", " or rook") + ".");
+                "Use --from " + AvailableSources() + ".");
         }
 
-        if (!LibraryImportSources.IsSupportedOnCurrentHost(source))
+        if (!provider.IsSupportedOnCurrentHost)
         {
             return ProductCommandResult.Refusal(
                 LocalGameErrors.ImportSourceMissing,
@@ -78,23 +69,9 @@ internal sealed class ImportOperations(
         string? detail = null;
         try
         {
-            if (source == RookSource)
-            {
-                if (string.IsNullOrWhiteSpace(input.File))
-                {
-                    return ProductCommandResult.Refusal(
-                        LocalGameErrors.ImportSourceMissing,
-                        "--from rook needs --file with a document written by 'rl library export'.");
-                }
-
-                candidates = ReadRookExport(input.File);
-            }
-            else
-            {
-                candidates = LibraryImportSources.Discover(source, options);
-            }
+            candidates = provider.Discover(new LibraryImportRequest(source, options, input.File));
         }
-        catch (LibraryImportException exception)
+        catch (LibraryExtensionException exception)
         {
             return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
@@ -204,28 +181,13 @@ internal sealed class ImportOperations(
             fields.Add(new ResultField("Skipped", skipped.ToString(CultureInfo.InvariantCulture)));
             fields.Add(new ResultField(
                 "Consent", "Re-run with --yes to write these recipes. The source is not modified."));
-            fields.Add(new ResultField("Next", source == RookSource
-                ? $"rl library import --from rook --file {LibraryText.Quote(input.File!)} --yes"
-                : $"rl library import --from {source} --yes"));
+            fields.Add(new ResultField("Next", string.IsNullOrWhiteSpace(input.File)
+                ? $"rl library import --from {source} --yes"
+                : $"rl library import --from {source} --file {LibraryText.Quote(input.File!)} --yes"));
         }
 
-        detail ??= source == SteamShortcutImport.Source && candidates.Count == 0
-            ? "No non-Steam shortcuts were found. Use --from steam-apps for installed Steam apps."
-            : source == SteamAppImport.Source && candidates.Count == 0
-                ? "Steam has no installed apps to import."
-                : source == HeroicImport.Source && candidates.Count == 0
-                    ? "Heroic has no installed games in its store caches."
-                    : source == GogImport.Source && candidates.Count == 0
-                        ? "No installed GOG manifests were found."
-                        : source == EpicImport.Source && candidates.Count == 0
-                            ? "Epic has no complete installed-game manifests."
-                            : source == BottlesImport.Source && candidates.Count == 0
-                            ? "No Bottles external programs were found."
-                            : source == RetroArchImport.Source && candidates.Count == 0
-                                ? "No RetroArch playlists were found."
-                                : source == RookSource && candidates.Count == 0
-                                    ? "The export contains no games."
-                                    : null;
+        if (detail is null && candidates.Count == 0)
+            detail = provider.EmptyResultDetail;
         if (detail is not null)
             fields.Add(new ResultField("Detail", detail));
         return new RichProductResult(
@@ -244,42 +206,32 @@ internal sealed class ImportOperations(
             new LibraryImportResult(source, candidates.Count, imported, skipped, entries, detail));
     }
 
-    private static IReadOnlyList<LibraryImportCandidate> ReadRookExport(string file)
+    /// <summary>The requested source from the live point. Direct construction without a bound
+    /// point falls back to the built-in scanners so the operations stay usable on their own.</summary>
+    private ILibraryImportSource? ResolveSource(string source)
     {
-        var path = Path.GetFullPath(LibraryText.ExpandPath(file));
-        if (!File.Exists(path))
+        foreach (var contribution in sources.Contributions)
         {
-            throw new LibraryImportException(
-                LocalGameErrors.ImportSourceMissing,
-                $"Rook library export not found at {path}.");
+            if (string.Equals(contribution.Value.Id, source, StringComparison.Ordinal))
+                return contribution.Value;
         }
 
-        try
-        {
-            var document = JsonSerializer.Deserialize<LibraryExport>(
-                File.ReadAllText(path), ExportJson);
-            if (document is null || document.SchemaVersion != ExportSchemaVersion)
-            {
-                throw new LibraryImportException(
-                    LocalGameErrors.ExportInvalid,
-                    $"'{path}' is not a schema-{ExportSchemaVersion} Rook library export.");
-            }
+        if (sources.Contributions.Count == 0 && sources.Verdicts.Count == 0)
+            return LibraryImportSources.Find(source);
+        return null;
+    }
 
-            return document.Games
-                .Select(game => new LibraryImportCandidate(game, "Rook library export"))
-                .ToArray();
-        }
-        catch (LibraryImportException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException or JsonException)
-        {
-            throw new LibraryImportException(
-                LocalGameErrors.ExportInvalid,
-                $"Could not read '{path}': {exception.Message}");
-        }
+    private string AvailableSources()
+    {
+        var ids = sources.Contributions
+            .Select(contribution => contribution.Value.Id)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (ids.Count == 0)
+            ids = LibraryImportSources.Names.ToList();
+        if (ids.Count <= 1)
+            return ids.Count == 0 ? "(none)" : ids[0];
+        return string.Join(", ", ids.Take(ids.Count - 1)) + " or " + ids[^1];
     }
 
     private static bool IsImportable(LocalGame game) =>

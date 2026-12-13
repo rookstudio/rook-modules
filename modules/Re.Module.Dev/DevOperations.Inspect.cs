@@ -28,7 +28,7 @@ internal sealed partial class DevOperations
                 new("Entry", manifest.Entry ?? "(missing)"),
                 new("Host API", manifest.MinHostApi?.ToString(CultureInfo.InvariantCulture) ?? "(missing)"),
                 new("Capabilities", Join(manifest.Capabilities)),
-                new("Dependencies", Join(manifest.Dependencies)),
+                new("Dependencies", JoinRequirements(manifest.Requirements)),
                 new("Permissions", Join(manifest.Permissions)),
                 new("Games", Join(manifest.Games)),
                 new("Platforms", Join(manifest.Platforms)),
@@ -56,7 +56,7 @@ internal sealed partial class DevOperations
                     manifest.Entry,
                     manifest.MinHostApi,
                     manifest.Capabilities,
-                    manifest.Dependencies,
+                    manifest.Requirements.Select(requirement => requirement.Display).ToArray(),
                     manifest.Permissions,
                     manifest.Games,
                     manifest.Platforms,
@@ -80,6 +80,11 @@ internal sealed partial class DevOperations
 
     private static string Join(IReadOnlyList<string> values) =>
         values.Count == 0 ? "(none)" : string.Join(", ", values);
+
+    private static string JoinRequirements(IReadOnlyList<DevRequirement> values) =>
+        values.Count == 0
+            ? "(none)"
+            : string.Join(", ", values.Select(requirement => requirement.Display));
 }
 
 /// <summary>The static facts one source tree or package declares.</summary>

@@ -8,9 +8,10 @@ namespace Re.Module.Proton.Compatibility;
 
 /// <summary>The compatibility part of the Proton module. It owns managed Wine/Proton runners,
 /// DXVK/VKD3D components and prefix tools; it requires <c>library.local</c> for the
-/// <see cref="ILibraryRecipeAuthority"/> and exports the narrow <see cref="ICompatibilityRuntime"/>
-/// seam that the recipe module imports. The host entry point is <c>ProtonModule</c>; this class
-/// stays public so tests can inspect the merged surface in isolation.</summary>
+/// <see cref="ILibraryRecipeAuthority"/> and contributes the narrow
+/// <see cref="ICompatibilityRuntime"/> runtime to the point that module owns. The host entry point
+/// is <c>ProtonModule</c>; this class stays public so tests can inspect the merged surface in
+/// isolation.</summary>
 public sealed class ProtonCompatibilityModule : ILauncherModule
 {
     /// <inheritdoc />

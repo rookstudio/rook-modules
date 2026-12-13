@@ -343,7 +343,7 @@ internal sealed partial class RecipeRuntime
         ArgumentNullException.ThrowIfNull(loader);
         var family = LoaderFamilies.Require(pack.Loader.Primitive);
         var writer = new DirectProfileWriter(layout, SealedRoots(pack));
-        if (family.ProfileVariant == "recursive")
+        if (family.RecursiveProfile)
         {
             return new ContentProfiles(
                 layout,

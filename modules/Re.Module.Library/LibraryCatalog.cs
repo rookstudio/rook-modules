@@ -94,7 +94,8 @@ internal sealed class LibraryCatalog(
     private readonly LibrarySnapshotRepository? _snapshots =
         store is null ? null : new LibrarySnapshotRepository(store);
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private (DateTimeOffset At, long Version, IReadOnlyList<LibraryEntryView> Entries)? _cache;
+    private (DateTimeOffset At, long OverlayVersion, long RegistryRevision,
+        IReadOnlyList<LibraryEntryView> Entries)? _cache;
 
     /// <summary>How long a snapshot for an id missing from a successful registry read stays
     /// visible as stale before it is pruned. A single successful read is not proof of deletion:
@@ -126,9 +127,12 @@ internal sealed class LibraryCatalog(
                 return raced.Entries;
             }
 
-            var version = await overlay.GetVersionAsync(ct).ConfigureAwait(false);
+            // Read both versions before the build: a registration or overlay edit that lands
+            // while the build runs then leaves the cache stale instead of masking the change.
+            var overlayVersion = await overlay.GetVersionAsync(ct).ConfigureAwait(false);
+            var registryRevision = RegistryRevision;
             var entries = await BuildAsync(ct).ConfigureAwait(false);
-            _cache = (DateTimeOffset.UtcNow, version, entries);
+            _cache = (DateTimeOffset.UtcNow, overlayVersion, registryRevision, entries);
             return entries;
         }
         finally
@@ -138,13 +142,22 @@ internal sealed class LibraryCatalog(
     }
 
     private async Task<bool> CacheValidAsync(
-        (DateTimeOffset At, long Version, IReadOnlyList<LibraryEntryView> Entries) cache,
+        (DateTimeOffset At, long OverlayVersion, long RegistryRevision,
+            IReadOnlyList<LibraryEntryView> Entries) cache,
         CancellationToken ct)
     {
         if (DateTimeOffset.UtcNow - cache.At >= CacheLifetime)
             return false;
-        return cache.Version == await overlay.GetVersionAsync(ct).ConfigureAwait(false);
+        // A registration change can add or remove a game, so it must not wait for the TTL. A
+        // provider's own contents still change without a revision bump, which the TTL covers.
+        if (cache.RegistryRevision != RegistryRevision)
+            return false;
+        return cache.OverlayVersion == await overlay.GetVersionAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>The registry revision, or 0 when an older host did not provide a registry; a
+    /// missing registry cannot change, so its cache entry stays valid for the whole TTL.</summary>
+    private long RegistryRevision => registry?.Revision ?? 0;
 
     /// <summary>Finds one entry by full id, then by the local short id when the full id misses.</summary>
     public async Task<LibraryEntryView?> FindAsync(

@@ -568,7 +568,7 @@ internal sealed record DevRegistryCheckInput(
     Execution = CommandExecution.LongRunning,
     Description =
         "Copy a packed .tar.gz into <registry>/packages and write <registry>/modules/<id>.json "
-        + "with the package digest, manifest dependencies and optional display metadata. "
+        + "with the package digest, manifest requirement ranges and optional display metadata. "
         + "--replace overwrites an existing entry or a package with a different digest. It does "
         + "not sign the registry; run dev registry check before publishing.",
     Examples = new[]

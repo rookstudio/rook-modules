@@ -16,6 +16,17 @@ internal sealed record GamePack
     internal const int SupportedSchema = 1;
     internal const int SupportedRuntime = 1;
 
+    private static readonly string[] SharedPrimitives =
+    [
+        "steam.discover",
+        "steam.handoff",
+        "thunderstore.source",
+        "unity.local-low",
+        "launch.direct",
+        "launch.direct-script",
+        "netplay.direct-endpoint",
+    ];
+
     public int Schema { get; init; }
     public string Kind { get; init; } = string.Empty;
     public string Family { get; init; } = string.Empty;
@@ -96,7 +107,7 @@ internal sealed record GamePack
             errors.Add($"schema {Schema} is not {SupportedSchema}");
         if (Kind != KindName)
             errors.Add($"kind '{Kind}' is not '{KindName}'");
-        if (Family is not (FamilyName or MelonLoaderFamilyName))
+        if (!IsSupportedFamily(Family))
             errors.Add($"family '{Family}' is not a supported family");
         if (!Regex.IsMatch(Id, "^[a-z0-9][a-z0-9-]{0,63}$"))
             errors.Add($"id '{Id}' is not a lowercase pack id");
@@ -120,21 +131,7 @@ internal sealed record GamePack
             errors.Add("upstream source/revision/label is incomplete");
         if (Requires.MinRuntime > SupportedRuntime)
             errors.Add($"minRuntime {Requires.MinRuntime} is newer than this runtime");
-        var knownPrimitives = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "steam.discover",
-            "steam.handoff",
-            "bepinex5.loader",
-            "bepinex6.loader",
-            "melonloader.loader",
-            "thunderstore.source",
-            "bepinex.content-profile",
-            "melonloader.content-profile",
-            "unity.local-low",
-            "launch.direct",
-            "launch.direct-script",
-            "netplay.direct-endpoint",
-        };
+        var knownPrimitives = KnownPrimitives();
         if (Requires.Primitives is null || Requires.Primitives.Count == 0)
         {
             errors.Add("requires.primitives is empty");
@@ -290,6 +287,27 @@ internal sealed record GamePack
 
     internal static bool IsVersion(string value) =>
         Regex.IsMatch(value, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$");
+
+    /// <summary>The closed pack primitive vocabulary: the loader facts of every descriptor plus
+    /// the pack-wide primitives that no family owns.</summary>
+    internal static IReadOnlySet<string> KnownPrimitives(
+        IEnumerable<LoaderFamily>? families = null)
+    {
+        var primitives = new HashSet<string>(SharedPrimitives, StringComparer.Ordinal);
+        foreach (var family in families ?? LoaderFamilies.All)
+        {
+            primitives.Add(family.Primitive);
+            primitives.Add(family.ProfilePrimitive);
+        }
+        return primitives;
+    }
+
+    /// <summary>A pack family is supported exactly when a loader descriptor names it.</summary>
+    internal static bool IsSupportedFamily(
+        string family,
+        IEnumerable<LoaderFamily>? families = null) =>
+        (families ?? LoaderFamilies.All).Any(candidate =>
+            string.Equals(candidate.Family, family, StringComparison.Ordinal));
 }
 
 internal sealed record PackUpstream

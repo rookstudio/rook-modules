@@ -12,15 +12,51 @@ namespace Re.Module.Library.Metadata;
 internal sealed record LibraryMetadataSettings(
     string? IgdbClientId,
     string? IgdbClientSecret,
-    string? SteamGridDbApiKey)
+    string? SteamGridDbApiKey,
+    IReadOnlyDictionary<string, string>? Values = null)
 {
     internal static LibraryMetadataSettings From(ModuleOptions options) => new(
         Optional(options, "RL_IGDB_CLIENT_ID"),
         Optional(options, "RL_IGDB_CLIENT_SECRET"),
-        Optional(options, "RL_STEAMGRIDDB_API_KEY"));
+        Optional(options, "RL_STEAMGRIDDB_API_KEY"),
+        options.Configuration);
+
+    internal static LibraryMetadataSettings From(IReadOnlyDictionary<string, string> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return new(
+            Optional(values, "RL_IGDB_CLIENT_ID"),
+            Optional(values, "RL_IGDB_CLIENT_SECRET"),
+            Optional(values, "RL_STEAMGRIDDB_API_KEY"),
+            values);
+    }
+
+    /// <summary>The settings a provider sees. A chain built from a live module passes every
+    /// declared setting; a unit-only chain passes the credential keys it was given.</summary>
+    internal IReadOnlyDictionary<string, string> AsSettings()
+    {
+        if (Values is not null)
+            return Values;
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        Add(values, "RL_IGDB_CLIENT_ID", IgdbClientId);
+        Add(values, "RL_IGDB_CLIENT_SECRET", IgdbClientSecret);
+        Add(values, "RL_STEAMGRIDDB_API_KEY", SteamGridDbApiKey);
+        return values;
+    }
 
     private static string? Optional(ModuleOptions options, string name) =>
         options.DeclaredSettings.Contains(name) ? options.Setting(name) : null;
+
+    private static string? Optional(IReadOnlyDictionary<string, string> values, string name) =>
+        values.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value)
+            ? value
+            : null;
+
+    private static void Add(IDictionary<string, string> values, string name, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            values[name] = value;
+    }
 }
 
 /// <summary>The merged result of one or more providers plus the provider order that produced it.</summary>
@@ -35,29 +71,37 @@ internal static class LibraryMetadataChain
 {
     internal const string Auto = "auto";
 
+    private static readonly IReadOnlyDictionary<string, string> EmptyArtwork =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
     internal static IReadOnlyList<string> ResolveProviders(
         LocalGame game,
         string requested,
-        LibraryMetadataSettings settings)
+        LibraryMetadataSettings settings) =>
+        ResolveProviders(game, requested, settings, LibraryMetadataBuiltIns.Create());
+
+    internal static IReadOnlyList<string> ResolveProviders(
+        LocalGame game,
+        string requested,
+        LibraryMetadataSettings settings,
+        IReadOnlyList<ILibraryMetadataProvider> providers)
     {
         ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(providers);
+        var values = settings.AsSettings();
         var text = requested.Trim();
         if (text.Equals(Auto, StringComparison.OrdinalIgnoreCase))
         {
             var automatic = new List<string>();
-            var source = game.MetadataOrEmpty;
-            if (string.Equals(source.Source, "steam-apps", StringComparison.Ordinal)
-                && uint.TryParse(source.SourceId, out _))
+            foreach (var provider in providers)
             {
-                automatic.Add("steam");
+                if (!provider.AppliesTo(game) || !provider.IsConfigured(values))
+                    continue;
+                if (automatic.Contains(provider.Id, StringComparer.Ordinal))
+                    continue;
+                automatic.Add(provider.Id);
             }
-            if (!string.IsNullOrWhiteSpace(settings.IgdbClientId)
-                && !string.IsNullOrWhiteSpace(settings.IgdbClientSecret))
-            {
-                automatic.Add("igdb");
-            }
-            if (!string.IsNullOrWhiteSpace(settings.SteamGridDbApiKey))
-                automatic.Add("steamgriddb");
             if (automatic.Count == 0)
             {
                 throw new LibraryMetadataException(
@@ -68,72 +112,94 @@ internal static class LibraryMetadataChain
             return automatic;
         }
 
-        var providers = new List<string>();
+        var selected = new List<string>();
         foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries
                                            | StringSplitOptions.TrimEntries))
         {
-            var provider = part.ToLowerInvariant();
-            if (provider is not ("steam" or "igdb" or "steamgriddb"))
+            var provider = providers.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, part, StringComparison.OrdinalIgnoreCase));
+            if (provider is null)
             {
+                var known = providers.Count == 0
+                    ? "none"
+                    : string.Join(", ", providers.Select(candidate => candidate.Id));
                 throw new LibraryMetadataException(
                     LocalGameErrors.MetadataProviderInvalid,
-                    $"Unknown metadata provider '{part}'. Use auto, steam, igdb or steamgriddb.");
+                    $"Unknown metadata provider '{part}'. Use auto or one of: {known}.");
             }
-            if (providers.Contains(provider, StringComparer.Ordinal))
+            if (selected.Contains(provider.Id, StringComparer.Ordinal))
                 continue;
-            if (provider == "igdb"
-                && (string.IsNullOrWhiteSpace(settings.IgdbClientId)
-                    || string.IsNullOrWhiteSpace(settings.IgdbClientSecret)))
+            if (!provider.IsConfigured(values))
             {
                 throw new LibraryMetadataException(
-                    LocalGameErrors.MetadataUnavailable,
-                    "IGDB metadata needs RL_IGDB_CLIENT_ID and RL_IGDB_CLIENT_SECRET.");
+                    LocalGameErrors.MetadataUnavailable, MissingConfiguration(provider));
             }
-            if (provider == "steamgriddb"
-                && string.IsNullOrWhiteSpace(settings.SteamGridDbApiKey))
-            {
-                throw new LibraryMetadataException(
-                    LocalGameErrors.MetadataUnavailable,
-                    "SteamGridDB artwork needs RL_STEAMGRIDDB_API_KEY.");
-            }
-            providers.Add(provider);
+            selected.Add(provider.Id);
         }
 
-        if (providers.Count == 0)
+        if (selected.Count == 0)
         {
             throw new LibraryMetadataException(
                 LocalGameErrors.MetadataProviderInvalid, "At least one metadata provider is required.");
         }
-        return providers;
+        return selected;
     }
+
+    internal static Task<LibraryMetadataChainResult> FetchAsync(
+        LocalGame game,
+        string requested,
+        LibraryMetadataSettings settings,
+        HttpClient? client,
+        CancellationToken ct) =>
+        FetchAsync(game, requested, settings, LibraryMetadataBuiltIns.Create(), client, ct);
 
     internal static async Task<LibraryMetadataChainResult> FetchAsync(
         LocalGame game,
         string requested,
         LibraryMetadataSettings settings,
+        IReadOnlyList<ILibraryMetadataProvider> providers,
         HttpClient? client,
         CancellationToken ct)
     {
-        var providers = ResolveProviders(game, requested, settings);
-        var patches = new List<OnlineMetadataPatch>();
-        foreach (var provider in providers)
+        var providerIds = ResolveProviders(game, requested, settings, providers);
+        var values = settings.AsSettings();
+        var patches = new List<OnlineMetadataPatch>(providerIds.Count);
+        foreach (var providerId in providerIds)
         {
             ct.ThrowIfCancellationRequested();
-            patches.Add(provider switch
-            {
-                "steam" => await LibraryOnlineMetadata.FetchAsync(
-                    game, "steam", client ?? LibraryOnlineMetadata.Client, ct).ConfigureAwait(false),
-                "igdb" => await LibraryIgdbMetadata.FetchAsync(
-                    game, settings, client ?? LibraryOnlineMetadata.Client, ct).ConfigureAwait(false),
-                "steamgriddb" => await LibrarySteamGridDb.FetchAsync(
-                    game, settings, client ?? LibraryOnlineMetadata.Client, ct).ConfigureAwait(false),
-                _ => throw new LibraryMetadataException(
-                    LocalGameErrors.MetadataProviderInvalid,
-                    $"Unknown metadata provider '{provider}'."),
-            });
+            var provider = providers.First(candidate =>
+                string.Equals(candidate.Id, providerId, StringComparison.Ordinal));
+            var result = await provider.FetchAsync(
+                new LibraryMetadataRequest(game, values, client), ct).ConfigureAwait(false);
+            patches.Add(ToPatch(game, result));
         }
 
-        return new LibraryMetadataChainResult(Merge(game, patches), providers);
+        return new LibraryMetadataChainResult(Merge(game, patches), providerIds);
+    }
+
+    private static string MissingConfiguration(ILibraryMetadataProvider provider) => provider switch
+    {
+        IgdbMetadataProvider => "IGDB metadata needs RL_IGDB_CLIENT_ID and RL_IGDB_CLIENT_SECRET.",
+        SteamGridDbMetadataProvider => "SteamGridDB artwork needs RL_STEAMGRIDDB_API_KEY.",
+        _ => $"Metadata provider '{provider.Id}' is not configured.",
+    };
+
+    private static OnlineMetadataPatch ToPatch(
+        LocalGame game, LibraryMetadataProviderResult result)
+    {
+        var source = game.MetadataOrEmpty;
+        return new OnlineMetadataPatch(
+            new LocalGameMetadata(
+                result.Metadata.Year,
+                result.Metadata.Developer,
+                result.Metadata.Publisher,
+                result.Metadata.Platform,
+                result.Metadata.Description,
+                result.Metadata.Genres,
+                source.Source,
+                source.SourceId),
+            result.ArtworkUrls ?? EmptyArtwork,
+            result.Fields ?? []);
     }
 
     private static OnlineMetadataPatch Merge(

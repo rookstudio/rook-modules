@@ -26,13 +26,15 @@ public sealed class MetadataLibraryModule : ILauncherModule
         ArgumentNullException.ThrowIfNull(builder);
         var authority = builder.Services.Require<ILibraryRecipeAuthority>();
         var options = builder.Services.Require<ModuleOptions>();
+        var providerSlot = new ExtensionPointSlot<ILibraryMetadataProvider>();
         var operations = new MetadataOperations(
             authority,
             options,
             new LibraryArtworkCache(options),
-            builder.Services.Find<HttpClient>());
+            builder.Services.Find<HttpClient>(),
+            providerSlot);
         builder.AddPlugin(
             MetadataLibraryPlugin.Id,
-            new MetadataLibraryPlugin(operations));
+            new MetadataLibraryPlugin(operations, providerSlot));
     }
 }

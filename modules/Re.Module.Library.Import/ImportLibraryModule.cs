@@ -26,7 +26,9 @@ public sealed class ImportLibraryModule : ILauncherModule
         ArgumentNullException.ThrowIfNull(builder);
         var authority = builder.Services.Require<ILibraryRecipeAuthority>();
         var options = builder.Services.Require<ModuleOptions>();
-        var operations = new ImportOperations(authority, options);
-        builder.AddPlugin(ImportLibraryPlugin.Id, new ImportLibraryPlugin(operations));
+        var sources = new ExtensionPointSlot<ILibraryImportSource>();
+        var operations = new ImportOperations(authority, options, sources);
+        builder.AddPlugin(
+            ImportLibraryPlugin.Id, new ImportLibraryPlugin(operations, sources));
     }
 }

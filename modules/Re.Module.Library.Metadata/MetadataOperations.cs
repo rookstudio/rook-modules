@@ -19,7 +19,8 @@ internal sealed class MetadataOperations(
     ILibraryRecipeAuthority repository,
     ModuleOptions options,
     LibraryArtworkCache artworkCache,
-    HttpClient? http = null) : IMetadataOperations
+    HttpClient? http = null,
+    ExtensionPointSlot<ILibraryMetadataProvider>? providerSlot = null) : IMetadataOperations
 {
     public async Task<ProductCommandResult> ExecuteAsync(
         string operation,
@@ -43,7 +44,7 @@ internal sealed class MetadataOperations(
         {
             return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
-        catch (LibraryMetadataException exception)
+        catch (LibraryExtensionException exception)
         {
             return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
@@ -177,12 +178,14 @@ internal sealed class MetadataOperations(
             return NotFound(id);
         var metadata = game.MetadataOrEmpty;
         var settings = LibraryMetadataSettings.From(options);
+        IReadOnlyList<ILibraryMetadataProvider> chain;
         IReadOnlyList<string> providers;
         try
         {
-            providers = LibraryMetadataChain.ResolveProviders(game, input.Provider, settings);
+            chain = MetadataProviders();
+            providers = LibraryMetadataChain.ResolveProviders(game, input.Provider, settings, chain);
         }
-        catch (LibraryMetadataException exception)
+        catch (LibraryExtensionException exception)
         {
             return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
@@ -217,12 +220,12 @@ internal sealed class MetadataOperations(
         OnlineMetadataPatch patch;
         try
         {
-            var chain = await LibraryMetadataChain.FetchAsync(
-                game, input.Provider, settings, http, ct).ConfigureAwait(false);
-            patch = chain.Patch;
-            providers = chain.Providers;
+            var fetched = await LibraryMetadataChain.FetchAsync(
+                game, input.Provider, settings, chain, http, ct).ConfigureAwait(false);
+            patch = fetched.Patch;
+            providers = fetched.Providers;
         }
-        catch (LibraryMetadataException exception)
+        catch (LibraryExtensionException exception)
         {
             return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
@@ -306,6 +309,35 @@ internal sealed class MetadataOperations(
             ]),
             result);
     }
+
+    private IReadOnlyList<ILibraryMetadataProvider> MetadataProviders()
+    {
+        if (providerSlot is null)
+            return LibraryMetadataBuiltIns.Create();
+        var contributions = providerSlot.Contributions;
+        var verdicts = providerSlot.Verdicts;
+        if (contributions.Count == 0 && verdicts.Count == 0)
+            return LibraryMetadataBuiltIns.Create();
+        // A denied or misconfigured third-party candidate must not hide the honored built-ins.
+        // The per-contribution verdicts are diagnostics; the chain runs every honored provider.
+        if (contributions.Count == 0)
+        {
+            throw new LibraryMetadataException(
+                LocalGameErrors.MetadataUnavailable, ProviderRefusal(providerSlot.Status));
+        }
+        return contributions.Select(contribution => contribution.Value).ToArray();
+    }
+
+    private static string ProviderRefusal(ExtensionPointStatus status) => status switch
+    {
+        ExtensionPointStatus.Conflicted =>
+            "The library/metadata@1 provider point is conflicted; no metadata was fetched.",
+        ExtensionPointStatus.DeniedByTrust =>
+            "A metadata provider is below the point's trust minimum; no metadata was fetched.",
+        ExtensionPointStatus.Misconfigured =>
+            "The library/metadata@1 provider point is misconfigured; no metadata was fetched.",
+        _ => "The library/metadata@1 provider point is unavailable.",
+    };
 
     private static LibraryArtworkPatch ArtworkPatch(IReadOnlyList<LibraryArtworkEntry> entries)
     {

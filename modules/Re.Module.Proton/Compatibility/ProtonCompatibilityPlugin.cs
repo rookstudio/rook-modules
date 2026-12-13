@@ -4,8 +4,8 @@ using Re.Vocab.Core;
 
 namespace Re.Module.Proton.Compatibility;
 
-/// <summary>Exports the compatibility surface and the narrow runtime seam the local recipe module
-/// imports when it is present.</summary>
+/// <summary>Exports the compatibility command surface and contributes the managed-runner runtime
+/// to the compatibility point owned by the local recipe module.</summary>
 internal sealed class ProtonCompatibilityPlugin(CompatibilityOperations operations) : IPlugin
 {
     internal static readonly PluginId Id = new("re.product.proton.compat");
@@ -13,7 +13,10 @@ internal sealed class ProtonCompatibilityPlugin(CompatibilityOperations operatio
     public void Configure(IPluginBuilder builder)
     {
         builder.Export<ICompatibilityOperations>(_ => operations);
-        builder.Export<ICompatibilityRuntime>(_ => operations);
+        builder.Contribute<ICompatibilityRuntime>(
+            LibraryExtensionPoints.Compatibility,
+            operations,
+            new ContributionMeta(Description: "Managed Wine/Proton runners"));
         builder.AddCompatibilityLibraryCommands();
     }
 

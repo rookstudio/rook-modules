@@ -17,40 +17,48 @@ internal sealed record SteamResolution(
 
 /// <summary>The generic Steam library and launch surface. It reads local state only and hands
 /// install, verification and launch to Steam's own client through its browser-protocol deep
-/// links.</summary>
-internal sealed class SteamCatalog(
-    SteamEnvironment? environment,
-    SteamClient? client,
-    SteamDiscoveryReport discovery)
+/// links. Every member reads the shared <see cref="SteamCatalogSource"/>, so a refresh updates
+/// commands, cards and doctor from the same snapshot.</summary>
+internal sealed class SteamCatalog
 {
-    private readonly SteamApp[] _apps = environment is null
-        ? []
-        : environment.Apps
-            .OrderBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(app => app.AppId)
-            .ToArray();
-    private readonly SteamApp[] _games = environment is null
-        ? []
-        : environment.Apps
-            .Where(app => !IsSteamTool(app) && SteamInstallState.IsPresent(app.InstallState))
-            .OrderBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(app => app.AppId)
-            .ToArray();
+    private readonly SteamCatalogSource _source;
     private readonly Dictionary<uint, SteamArtwork?> _artwork = [];
-    private readonly object _artworkGate = new();
+    private readonly Lock _artworkGate = new();
 
-    public SteamDiscoveryReport Discovery { get; } = discovery;
+    /// <summary>A frozen catalog seam: callers that already discovered once keep that snapshot and
+    /// never re-read the disk. Production surfaces use the live source below.</summary>
+    public SteamCatalog(
+        SteamEnvironment? environment,
+        SteamClient? client,
+        SteamDiscoveryReport discovery)
+        : this(new SteamCatalogSource(
+            new SteamCatalogSnapshot(environment, client, discovery)))
+    {
+    }
 
-    public bool SteamFound => environment is not null;
+    public SteamCatalog(SteamCatalogSource source)
+    {
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+    }
 
-    public string? Root => environment?.Root;
+    private SteamCatalogSnapshot Current => _source.Current();
+
+    public SteamDiscoveryReport Discovery => Current.Discovery;
+
+    public bool SteamFound => Current.Environment is not null;
+
+    public string? Root => Current.Environment?.Root;
 
     /// <summary>Whether a Steam executable is available to open the client or hand a launch to.</summary>
-    public bool ClientAvailable => client?.Available == true;
+    public bool ClientAvailable => Current.Client?.Available == true;
 
-    /// <summary>The local Steam client state, or a safe not-found state when discovery failed.</summary>
     /// <summary>The Steam-side launch configuration for one app, read without starting Steam.</summary>
     public SteamLaunchConfiguration LaunchConfiguration(uint appId) =>
+        LaunchConfiguration(Current.Environment, appId);
+
+    private static SteamLaunchConfiguration LaunchConfiguration(
+        SteamEnvironment? environment,
+        uint appId) =>
         environment?.LaunchConfiguration(appId)
         ?? new SteamLaunchConfiguration(appId, null, null, null, null, null, null, null)
         {
@@ -58,19 +66,21 @@ internal sealed class SteamCatalog(
         };
 
     public SteamClientState ClientState =>
-        environment?.ClientState ?? SteamClientState.NotRunning("Steam is not installed.");
+        Current.Environment?.ClientState
+        ?? SteamClientState.NotRunning("Steam is not installed.");
 
     /// <summary>The last remembered local login, or an unknown state when Steam is absent.</summary>
     public SteamSessionState Session =>
-        environment?.Session ?? SteamSessionState.Unknown("Steam is not installed.");
+        Current.Environment?.Session
+        ?? SteamSessionState.Unknown("Steam is not installed.");
 
     /// <summary>The Workshop items Steam records for one app. A missing Steam root is empty.</summary>
     public SteamWorkshopState WorkshopState(uint appId) =>
-        environment?.WorkshopState(appId) ?? SteamWorkshopState.Empty(appId);
+        Current.Environment?.WorkshopState(appId) ?? SteamWorkshopState.Empty(appId);
 
     /// <summary>One recorded Workshop item's directory, or null when the content is absent.</summary>
     public string? WorkshopItem(uint appId, ulong itemId) =>
-        environment?.WorkshopItem(appId, itemId);
+        Current.Environment?.WorkshopItem(appId, itemId);
 
     /// <summary>Measures one recorded Workshop item. The caller must ask explicitly: this walks
     /// the item directory and is more expensive than a manifest read.</summary>
@@ -78,7 +88,7 @@ internal sealed class SteamCatalog(
         uint appId,
         ulong itemId,
         CancellationToken ct) =>
-        environment?.WorkshopIntegrity(appId, itemId, ct)
+        Current.Environment?.WorkshopIntegrity(appId, itemId, ct)
         ?? new SteamWorkshopIntegrity(
             itemId,
             SteamWorkshopIntegrityState.Unknown,
@@ -104,6 +114,12 @@ internal sealed class SteamCatalog(
             throw new InvalidOperationException("No Workshop item id was provided.");
         if (timeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(timeout));
+
+        // One snapshot for the whole request: a refresh while the download settles must not swap
+        // the environment the verification reads.
+        var snapshot = Current;
+        var environment = snapshot.Environment;
+        var client = snapshot.Client;
         if (environment is null || client is null || !client.Available)
         {
             throw new InvalidOperationException(
@@ -113,7 +129,7 @@ internal sealed class SteamCatalog(
         var wanted = itemIds.Distinct().ToArray();
         var present = force
             ? new HashSet<ulong>()
-            : wanted.Where(id => Sample(appId, id) is not null).ToHashSet();
+            : wanted.Where(id => Sample(environment, appId, id) is not null).ToHashSet();
         var request = wanted.Where(id => !present.Contains(id)).ToArray();
         if (request.Length > 0)
         {
@@ -129,7 +145,7 @@ internal sealed class SteamCatalog(
             foreach (var id in request)
             {
                 await SteamWorkshopSettle.WaitForStableAsync(
-                        () => Sample(appId, id),
+                        () => Sample(environment, appId, id),
                         timeout,
                         $"Steam did not finish downloading Workshop item {id} in time. "
                         + "Check the Steam Downloads page, then run the command again.",
@@ -138,7 +154,7 @@ internal sealed class SteamCatalog(
             }
         }
 
-        var state = WorkshopState(appId);
+        var state = environment.WorkshopState(appId);
         var items = new List<SteamWorkshopDownloadItemView>(wanted.Length);
         foreach (var id in wanted)
         {
@@ -164,9 +180,12 @@ internal sealed class SteamCatalog(
             items);
     }
 
-    private (int Files, long Bytes, long Ticks)? Sample(uint appId, ulong itemId)
+    private static (int Files, long Bytes, long Ticks)? Sample(
+        SteamEnvironment environment,
+        uint appId,
+        ulong itemId)
     {
-        var path = environment?.WorkshopItem(appId, itemId);
+        var path = environment.WorkshopItem(appId, itemId);
         if (path is null)
             return null;
         try
@@ -195,33 +214,26 @@ internal sealed class SteamCatalog(
         Path.GetExtension(file).ToLowerInvariant() is
             ".tmp" or ".part" or ".partial" or ".crdownload";
 
-    public IReadOnlyList<SteamApp> Apps => _apps;
+    public IReadOnlyList<SteamApp> Apps => Current.Apps;
 
     /// <summary>The installed apps a home-screen card should show: content Steam has on disk,
     /// excluding runtimes and tools. A manifest Steam marks uninstalled or unavailable is not a
     /// home-screen game; numeric status and install still work by app id.</summary>
-    public IReadOnlyList<SteamApp> Games => _games;
+    public IReadOnlyList<SteamApp> Games => Current.Games;
 
     /// <summary>Every manifest Steam can see, including tools and uninstalled apps. This is the
     /// diagnostic listing behind <c>--all</c>.</summary>
-    public IReadOnlyList<SteamApp> AllApps => _apps;
+    public IReadOnlyList<SteamApp> AllApps => Current.Apps;
 
     /// <summary>Finds one app by id, or null when Steam has no manifest for it.</summary>
-    public SteamApp? FindApp(uint appId)
-    {
-        foreach (var app in _apps)
-        {
-            if (app.AppId == appId)
-                return app;
-        }
-
-        return null;
-    }
+    public SteamApp? FindApp(uint appId) => Current.Environment?.FindApp(appId);
 
     /// <summary>The best locally cached artwork for an app, or null when Steam has none. The
-    /// result is cached because a home-screen snapshot inspects many cards and the cache does not
-    /// change while the client is running.</summary>
-    public SteamArtwork? Artwork(uint appId)
+    /// result is cached because a home-screen snapshot inspects many cards and cached artwork does
+    /// not change while the client is running.</summary>
+    public SteamArtwork? Artwork(uint appId) => Artwork(Current.Environment, appId);
+
+    private SteamArtwork? Artwork(SteamEnvironment? environment, uint appId)
     {
         lock (_artworkGate)
         {
@@ -235,7 +247,7 @@ internal sealed class SteamCatalog(
 
     /// <summary>App manifests that could not be read or safely resolved.</summary>
     public IReadOnlyList<SteamManifestIssue> ManifestIssues =>
-        environment?.ManifestIssues ?? [];
+        Current.Environment?.ManifestIssues ?? [];
 
     /// <summary>Steam installs runtimes and Proton beside games; the default listing hides the
     /// obvious tools while <c>--all</c> keeps them for diagnostics.</summary>
@@ -273,17 +285,20 @@ internal sealed class SteamCatalog(
                 "Give a Steam app id or an installed game name, for example 'rl steam status 105600'.");
         }
 
+        var snapshot = Current;
+        var apps = snapshot.Apps;
+        var games = snapshot.Games;
         var value = selector.Trim();
         if (uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var appId))
-            return new SteamResolution(appId, environment?.FindApp(appId));
+            return new SteamResolution(appId, snapshot.Environment?.FindApp(appId));
 
         // Prefer installed games over tools/uninstalled manifests for a name selector. Numeric ids
         // remain exact, so a diagnostic can still address a tool by id.
-        var exact = _games
+        var exact = games
             .Where(app => app.Name.Equals(value, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         if (exact.Length == 0)
-            exact = _apps
+            exact = apps
                 .Where(app => app.Name.Equals(value, StringComparison.OrdinalIgnoreCase))
                 .ToArray();
         if (exact.Length == 1)
@@ -291,11 +306,11 @@ internal sealed class SteamCatalog(
         if (exact.Length > 1)
             return Ambiguous(value, exact);
 
-        var matches = _games
+        var matches = games
             .Where(app => app.Name.Contains(value, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         if (matches.Length == 0)
-            matches = _apps
+            matches = apps
                 .Where(app => app.Name.Contains(value, StringComparison.OrdinalIgnoreCase))
                 .ToArray();
         if (matches.Length == 1)
@@ -312,14 +327,16 @@ internal sealed class SteamCatalog(
     /// apply and the compatibility prefix it would create.</summary>
     public SteamAppStatus Status(uint appId, SteamApp? app)
     {
-        var launch = LaunchConfiguration(appId);
-        var (prefixExists, prefixVersion) = Prefix(appId);
+        var environment = Current.Environment;
+        var steamFound = environment is not null;
+        var launch = LaunchConfiguration(environment, appId);
+        var (prefixExists, prefixVersion) = Prefix(environment, appId);
         var installState = app?.InstallState
-            ?? (SteamFound ? SteamInstallState.NotInstalled : SteamInstallState.Unavailable);
-        var artwork = Artwork(appId);
+            ?? (steamFound ? SteamInstallState.NotInstalled : SteamInstallState.Unavailable);
+        var artwork = Artwork(environment, appId);
         return new SteamAppStatus(
-            SteamFound,
-            Root,
+            steamFound,
+            environment?.Root,
             environment?.ClientState
                 ?? SteamClientState.NotRunning("Steam is not installed."),
             environment?.Session
@@ -353,6 +370,9 @@ internal sealed class SteamCatalog(
         bool allowLaunch,
         CancellationToken ct)
     {
+        var snapshot = Current;
+        var environment = snapshot.Environment;
+        var client = snapshot.Client;
         var app = environment?.FindApp(appId);
         if (app is not null
             && app.InstallState is SteamInstallState.Installed
@@ -411,6 +431,9 @@ internal sealed class SteamCatalog(
         IReadOnlyList<string>? arguments,
         CancellationToken ct)
     {
+        var snapshot = Current;
+        var environment = snapshot.Environment;
+        var client = snapshot.Client;
         if (environment is null || client is null || !client.Available)
         {
             return Refuse(
@@ -529,7 +552,9 @@ internal sealed class SteamCatalog(
         return $"rl steam play {appId} --allow-launch";
     }
 
-    private (bool Exists, string? Version) Prefix(uint appId)
+    private static (bool Exists, string? Version) Prefix(
+        SteamEnvironment? environment,
+        uint appId)
     {
         if (environment is null)
             return (false, null);

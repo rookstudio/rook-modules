@@ -3,6 +3,14 @@ using System.Text.Json;
 
 namespace Re.Module.Dev;
 
+/// <summary>One dependency in the host's normalized form. A schema-4 <c>requires</c> entry keeps
+/// its range and optionality; legacy <c>after</c> and <c>afterOptional</c> ids become <c>*</c>
+/// requirements, just as the loader normalizes them.</summary>
+internal sealed record DevRequirement(string Id, string Range, bool Optional)
+{
+    public string Display => Optional ? $"{Id} {Range} (optional)" : $"{Id} {Range}";
+}
+
 /// <summary>The manifest facts one module source tree or package declares.</summary>
 internal sealed record DevManifestFacts(
     string? Module,
@@ -16,7 +24,7 @@ internal sealed record DevManifestFacts(
     int? MinHostApi,
     int? ContractVersion,
     IReadOnlyList<string> Capabilities,
-    IReadOnlyList<string> Dependencies,
+    IReadOnlyList<DevRequirement> Requirements,
     IReadOnlyList<string> Permissions,
     IReadOnlyList<string> Games,
     IReadOnlyList<string> Platforms,
@@ -88,7 +96,7 @@ internal static class DevSnapshots
             moduleDigests);
     }
 
-    private static DevManifestFacts ReadManifest(string manifestPath)
+    internal static DevManifestFacts ReadManifest(string manifestPath)
     {
         if (!File.Exists(manifestPath))
             throw new InvalidDataException($"'{manifestPath}' is missing module.json.");
@@ -109,7 +117,6 @@ internal static class DevSnapshots
         var minimum = ReadInteger(manifest, "minHostApi");
         var contract = ReadInteger(manifest, "contractVersion");
         var capabilities = ReadStrings(manifest, "capabilities");
-        var dependencies = ReadStrings(manifest, "after");
         var permissions = ReadStrings(manifest, "permissions");
         var games = ReadGames(manifest);
         var platforms = ReadStrings(manifest, "platforms");
@@ -123,8 +130,8 @@ internal static class DevSnapshots
             issues.Add("id is missing");
         if (version is null)
             issues.Add("version is missing");
-        if (schema is < 1 or > 3)
-            issues.Add("schemaVersion must be 1, 2 or 3");
+        if (schema is < 1 or > 4)
+            issues.Add("schemaVersion must be 1, 2, 3 or 4");
         if (kind is not ("game" or "extension"))
             issues.Add("kind must be game or extension");
         if (assembly is null)
@@ -137,6 +144,7 @@ internal static class DevSnapshots
             issues.Add("a game must declare contributes.games");
         if (kind == "extension" && games.Count > 0)
             issues.Add("an extension must not declare contributes.games");
+        var requirements = ReadRequirements(manifest, schema, issues);
 
         return new DevManifestFacts(
             id,
@@ -150,13 +158,86 @@ internal static class DevSnapshots
             minimum,
             contract,
             capabilities,
-            dependencies,
+            requirements,
             permissions,
             games,
             platforms,
             settings,
             signed,
             issues);
+    }
+
+    /// <summary>Legacy <c>after</c> and <c>afterOptional</c> ids fold into the same sorted list as
+    /// schema-4 <c>requires</c> entries, matching the loader's normalization.</summary>
+    private static IReadOnlyList<DevRequirement> ReadRequirements(
+        JsonElement manifest,
+        int schema,
+        ICollection<string> issues)
+    {
+        var requirements = new List<DevRequirement>();
+        if (manifest.TryGetProperty("requires", out var requires))
+        {
+            if (requires.ValueKind != JsonValueKind.Array)
+            {
+                issues.Add("requires must be an array of { id, range, optional }");
+            }
+            else
+            {
+                foreach (var entry in requires.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object)
+                    {
+                        issues.Add("requires entries must be objects with id, range, optional");
+                        continue;
+                    }
+                    var id = ReadText(entry, "id");
+                    if (string.IsNullOrWhiteSpace(id))
+                    {
+                        issues.Add("requires entry is missing id");
+                        continue;
+                    }
+                    var range = ReadText(entry, "range");
+                    var optional = entry.TryGetProperty("optional", out var optionalValue)
+                        && optionalValue.ValueKind == JsonValueKind.True;
+                    requirements.Add(new DevRequirement(
+                        id.Trim(),
+                        string.IsNullOrWhiteSpace(range) ? "*" : range.Trim(),
+                        optional));
+                }
+            }
+            if (schema < 4)
+                issues.Add("requires requires schemaVersion 4");
+        }
+
+        foreach (var id in ReadStrings(manifest, "after"))
+            requirements.Add(new DevRequirement(id, "*", false));
+        if (schema >= 2)
+        {
+            foreach (var id in ReadStrings(manifest, "afterOptional"))
+                requirements.Add(new DevRequirement(id, "*", true));
+        }
+        return requirements.OrderBy(requirement => requirement.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>The non-optional requirements a registry entry must offer. The registry dependency
+    /// model carries a range but no optionality, and its dependencies are installed eagerly, so
+    /// optional ordering hints stay out. One id appears once, preferring a declared range.</summary>
+    public static IReadOnlyList<DevRequirement> RegistryRequirements(
+        IReadOnlyList<DevRequirement> requirements)
+    {
+        var byId = new Dictionary<string, DevRequirement>(StringComparer.Ordinal);
+        foreach (var requirement in requirements)
+        {
+            if (requirement.Optional)
+                continue;
+            if (byId.TryGetValue(requirement.Id, out var existing)
+                && !string.Equals(existing.Range, "*", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            byId[requirement.Id] = requirement;
+        }
+        return byId.Values.OrderBy(requirement => requirement.Id, StringComparer.Ordinal).ToArray();
     }
 
     private static (int Files, long Bytes, IReadOnlyDictionary<string, string> Digests) Scan(

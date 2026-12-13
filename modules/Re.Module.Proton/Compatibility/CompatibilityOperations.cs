@@ -13,7 +13,8 @@ namespace Re.Module.Proton.Compatibility;
 public interface ICompatibilityOperations : IProductOperations;
 
 /// <summary>Managed runners, DXVK/VKD3D components and Wine prefix tools. The class also
-/// implements the narrow <see cref="ICompatibilityRuntime"/> seam the recipe module imports.</summary>
+/// implements the narrow <see cref="ICompatibilityRuntime"/> seam that the local recipe module's
+/// compatibility point consumes.</summary>
 internal sealed partial class CompatibilityOperations(
     ILibraryRecipeAuthority repository,
     ManagedRunnerRepository managedRunners,
