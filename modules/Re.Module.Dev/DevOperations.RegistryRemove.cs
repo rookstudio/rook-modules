@@ -176,4 +176,7 @@ internal sealed record DevRegistryRemoveView(
     string Entry,
     string? Package,
     string PackageStatus,
-    IReadOnlyList<string> References);
+    IReadOnlyList<string> References)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

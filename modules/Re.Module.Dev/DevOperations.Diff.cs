@@ -197,4 +197,7 @@ internal sealed record DevDiffView(
     int ModifiedCount,
     bool Changed,
     bool FailedOnChange,
-    bool Truncated);
+    bool Truncated)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

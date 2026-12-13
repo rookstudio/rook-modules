@@ -9,6 +9,13 @@ using Re.Vocab.Core;
 
 namespace Re.Module.Dev;
 
+/// <summary>Version of the typed <see cref="ProductCommandResult.Payload"/> contract declared by
+/// every developer view. Additive fields keep the version; incompatible shape changes bump it.</summary>
+internal static class DevPayload
+{
+    public const int SchemaVersion = 1;
+}
+
 /// <summary>Optional developer tooling. It inspects host/profile facts, packs and stages an exact
 /// module package in a temporary root, audits that package, and starts the real desktop launcher
 /// against the active isolated profile. It never edits the user module root or acts as a second

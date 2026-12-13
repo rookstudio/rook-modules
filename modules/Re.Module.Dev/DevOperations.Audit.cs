@@ -374,4 +374,7 @@ internal sealed record DevAuditView(
     IReadOnlyList<string> Warnings,
     string Output,
     string? Root,
-    string? Report);
+    string? Report)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

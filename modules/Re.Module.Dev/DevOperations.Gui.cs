@@ -133,4 +133,7 @@ internal sealed record DevGuiView(
     int Port,
     string Mode,
     int ExitCode,
-    string Output);
+    string Output)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

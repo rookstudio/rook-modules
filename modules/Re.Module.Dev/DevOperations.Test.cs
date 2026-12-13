@@ -177,4 +177,7 @@ internal sealed record DevTestView(
     bool Fixtures,
     string Root,
     bool Kept,
-    string Output);
+    string Output)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

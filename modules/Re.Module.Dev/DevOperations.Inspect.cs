@@ -105,4 +105,7 @@ internal sealed record DevInspectView(
     int Files,
     bool Signed,
     IReadOnlyList<string> Issues,
-    string Next);
+    string Next)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

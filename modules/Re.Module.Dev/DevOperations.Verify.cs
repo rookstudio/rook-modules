@@ -84,4 +84,7 @@ internal sealed record DevVerifyView(
     int ExitCode,
     string Output,
     string Root,
-    bool Kept);
+    bool Kept)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

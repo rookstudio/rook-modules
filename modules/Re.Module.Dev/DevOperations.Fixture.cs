@@ -166,9 +166,15 @@ internal sealed record DevFixtureView(
     string Fixture,
     string Module,
     string Path,
-    bool Installed);
+    bool Installed)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}
 
 internal sealed record DevFixtureListView(
     string? Installed,
     string[] Available,
-    string? Path);
+    string? Path)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

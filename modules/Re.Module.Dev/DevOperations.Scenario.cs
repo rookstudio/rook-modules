@@ -327,4 +327,7 @@ internal sealed record DevScenarioView(
     int Passed,
     int Failed,
     bool Succeeded,
-    bool Kept);
+    bool Kept)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

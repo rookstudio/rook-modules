@@ -238,4 +238,7 @@ internal sealed record DevRegistryAddView(
     string Package,
     string Sha256,
     string Entry,
-    bool Replaced);
+    bool Replaced)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

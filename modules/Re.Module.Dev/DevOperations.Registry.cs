@@ -67,4 +67,7 @@ internal sealed record DevRegistryView(
     string? TrustKey,
     bool AllowUnsigned,
     int ExitCode,
-    string Output);
+    string Output)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}

@@ -102,4 +102,7 @@ internal sealed record DevDoctorView(
     string Tar,
     string Git,
     string SigningKey,
-    string Next);
+    string Next)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}
