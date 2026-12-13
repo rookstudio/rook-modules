@@ -11,29 +11,53 @@ namespace Re.Module.Library;
 /// for depth.</summary>
 internal static class LibraryPresentation
 {
-    internal static PresentationView EntryListView(IReadOnlyList<LibraryEntryView> entries)
+    internal static PresentationView EntryListView(IReadOnlyList<LibraryEntryView> entries,
+        int matches, int available)
     {
-        var rows = entries.Select(entry => new[]
+        if (entries.Count == 0)
+            return PresentationView.Detail("Library", [
+                PresentedField.Of("", available == 0 ? "No games in the library yet." : "No games match these filters."),
+                PresentedField.Of("Next", available == 0 ? "rl library --help" : "rl library list --include-hidden"),
+            ]);
+
+        var rows = entries.Select(entry =>
         {
-            ProductPresentation.Cell(entry.Id, Emphasis.Muted),
-            ProductPresentation.Cell(entry.Name),
-            ProductPresentation.Cell(entry.Source, Emphasis.Info),
-            ProductPresentation.Cell(
-                entry.Year?.ToString(CultureInfo.InvariantCulture) ?? "—", Emphasis.Muted),
-            ProductPresentation.Cell(
-                entry.RunnerKind.Length == 0 ? "—" : entry.RunnerKind, Emphasis.Info),
-            ProductPresentation.Cell(Playtime(entry.PlaytimeSeconds), Emphasis.Muted),
-            ProductPresentation.Cell(
-                EntryFlags(entry),
-                entry.Favorite ? Emphasis.Positive : Emphasis.Muted),
-            ProductPresentation.Cell(
-                entry.Ready ? "ready" : entry.Summary,
-                entry.Ready ? Emphasis.Positive : Emphasis.Warning),
+            var year = entry.Year is { } value ? $" ({value})" : "";
+            var flags = EntryFlags(entry);
+            var name = (flags.Length == 0 ? "" : flags + " ") + entry.Name + year;
+            var source = string.IsNullOrEmpty(entry.RunnerKind) || entry.RunnerKind == entry.Source
+                ? entry.Source : $"{entry.Source} · {entry.RunnerKind}";
+            return (IReadOnlyList<PresentedValue>)[
+                new(name, entry.Favorite ? Emphasis.Accent : Emphasis.Neutral),
+                new(entry.Id, Emphasis.Info),
+                new(source, Emphasis.Muted),
+                new(Playtime(entry.PlaytimeSeconds)),
+                new(entry.Stale ? "stale" : entry.Ready ? "ready" : "setup",
+                    entry.Ready && !entry.Stale ? Emphasis.Positive : Emphasis.Warning),
+            ];
         }).ToArray();
-        return ProductPresentation.Table(
-            "Library",
-            ["Id", "Game", "Source", "Year", "Kind", "Playtime", "Flags", "State"],
-            rows);
+        var count = entries.Count == matches ? $"{matches}" : $"{entries.Count} of {matches}";
+        var ready = entries.Count(entry => entry.Ready && !entry.Stale);
+        var sections = new List<PresentationSection>
+        {
+            new TableSection(["Game", "ID", "Source", "Playtime", "State"], rows)
+            {
+                Title = $"Library ({count}) · {ready} ready",
+            },
+        };
+        var actions = entries.Where(entry => !entry.Ready || entry.Stale).Select(entry =>
+        {
+            var fields = new List<PresentedField>();
+            if (!string.IsNullOrWhiteSpace(entry.Summary))
+                fields.Add(PresentedField.Of("", entry.Summary));
+            var next = entry.Stale ? "rl library list --refresh" : entry.Next;
+            if (!string.IsNullOrWhiteSpace(next) && next != entry.Summary)
+                fields.Add(PresentedField.Of("Next", next));
+            return new PresentedCard(entry.Name, null, fields) { TitleEmphasis = Emphasis.Warning };
+        }).Where(card => card.Fields.Count > 0).ToArray();
+        if (actions.Length > 0)
+            sections.Add(new CardsSection(actions) { Title = "Needs attention" });
+        return new PresentationView(sections);
     }
 
     internal static IReadOnlyList<ResultField> EntryListFields(
@@ -143,7 +167,7 @@ internal static class LibraryPresentation
     private static string EntryFlags(LibraryEntryView entry)
     {
         if (!entry.Favorite && !entry.Hidden)
-            return "—";
+            return string.Empty;
         return string.Join(" ", new[]
         {
             entry.Favorite ? "★" : null,

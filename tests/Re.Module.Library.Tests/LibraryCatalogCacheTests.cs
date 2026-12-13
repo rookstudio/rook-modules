@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Re.Product;
 using Re.Testing;
+using Re.Vocab.Core;
 
 namespace Re.Module.Library.Tests;
 
@@ -72,6 +73,21 @@ public sealed class LibraryCatalogCacheTests
 
         var second = await catalog.ListAsync(refresh: false);
         second.Should().BeSameAs(first);
+    }
+
+    [Fact]
+    public async Task LimitedLibraryKeepsTheIdAndDoesNotCountStaleRowsAsReady()
+    {
+        var registry = new GameStatusRegistry();
+        registry.Add(new TestGame("eco:one", "First"));
+        var catalog = new LibraryCatalog(registry, new LibraryOverlayRepository(new InMemoryStore()), null);
+        var entry = (await catalog.ListAsync(refresh: false)).Single() with { Stale = true, Ready = true };
+        var view = LibraryPresentation.EntryListView([entry], 3, 5);
+        var table = view.Sections.OfType<TableSection>().Single();
+        table.Title.Should().Contain("1 of 3").And.Contain("0 ready");
+        table.Rows.Single().Select(cell => cell.Text).Should().Contain(entry.Id).And.Contain("stale");
+        view.Sections.OfType<CardsSection>().Single().Cards.Single().Fields
+            .Should().Contain(field => field.Value.Text == "rl library list --refresh");
     }
 
     private sealed class TestGame(string id, string name) : IGameStatus

@@ -75,7 +75,7 @@ internal sealed partial class LibraryOperations(
         return new RichProductResult(
             true,
             fields,
-            LibraryPresentation.EntryListView(limited),
+            LibraryPresentation.EntryListView(limited, filtered.Length, all.Count),
             new LibraryEntryList(limited, filtered.Length));
     }
 
