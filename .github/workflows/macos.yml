@@ -70,5 +70,11 @@ jobs:
           dotnet test tests/Re.GameFamilies.Loaders.Tests/Re.GameFamilies.Loaders.Tests.csproj --configuration Release --nologo
           dotnet test tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj --configuration Release --nologo
 
+      - name: Run native library discovery and path tests
+        run: >-
+          dotnet test tests/Re.Module.Library.Tests/Re.Module.Library.Tests.csproj
+          --configuration Release --nologo
+          --filter "FullyQualifiedName~LibraryScanTests|FullyQualifiedName~LibraryPathsTests"
+
       - name: Build the netplay sidecar
         run: cargo build --release --locked --manifest-path net/Cargo.toml

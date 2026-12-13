@@ -58,6 +58,12 @@ jobs:
       - name: Run module tests
         run: dotnet test tests/Re.Module.Netplay.Tests/Re.Module.Netplay.Tests.csproj --configuration Release --nologo
 
+      - name: Run native library discovery and path tests
+        run: >-
+          dotnet test tests/Re.Module.Library.Tests/Re.Module.Library.Tests.csproj
+          --configuration Release --nologo
+          --filter "FullyQualifiedName~LibraryScanTests|FullyQualifiedName~LibraryPathsTests"
+
       - name: Publish the module with its .exe
         shell: pwsh
         run: |
