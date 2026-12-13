@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Re.Contracts.Commands;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Thunderstore;
 using Re.Vocab.Core;
 
@@ -16,7 +17,7 @@ public sealed class RecipeModCommandTests
         var pack = RecipeTestRuntime.Pack(runtime);
         var client = new FakeThunderstoreClient().WithSearch(
             new ThunderstorePackageSummary("Author", "Mod", null, 7, null, false, null));
-        var source = new RecipeCommandSource(runtime, _ => client);
+        var source = new RecipeCommandSource(runtime, _ => RecipeTestProviders.Source(client));
 
         var result = await source.ExecuteAsync(new DynamicCommandInvocation(
             "recipe/recipe.mods.search",
@@ -48,7 +49,7 @@ public sealed class RecipeModCommandTests
         {
             Failure = new ThunderstoreNetworkException("offline"),
         };
-        var source = new RecipeCommandSource(runtime, _ => client);
+        var source = new RecipeCommandSource(runtime, _ => RecipeTestProviders.Source(client));
 
         var result = await source.ExecuteAsync(new DynamicCommandInvocation(
             "recipe/recipe.mods.search",
@@ -63,7 +64,7 @@ public sealed class RecipeModCommandTests
 
         var failure = result.Should().BeAssignableTo<RecipeActionResult>().Subject;
         failure.Succeeded.Should().BeFalse();
-        failure.Code.Should().Be(RecipePackageCodes.ThunderstoreNetwork);
+        failure.Code.Should().Be(RecipePackageCodes.SourceNetwork);
     }
 
     [Fact]
@@ -73,7 +74,7 @@ public sealed class RecipeModCommandTests
         using var http = new HttpClient();
         var runtime = RecipeTestRuntime.Create(root.Path, http);
         var pack = RecipeTestRuntime.Pack(runtime);
-        var source = new RecipeCommandSource(runtime, _ => new FakeThunderstoreClient());
+        var source = new RecipeCommandSource(runtime, _ => RecipeTestProviders.Source(new FakeThunderstoreClient()));
 
         var result = await source.ExecuteAsync(new DynamicCommandInvocation(
             "recipe/recipe.mods.search",
@@ -103,7 +104,7 @@ public sealed class RecipeModCommandTests
                 RecipeTestRuntime.Archive(("plugins/mod.dll", "one")))
             .Add("Author", "Mod", "2.0.0",
                 RecipeTestRuntime.Archive(("plugins/mod.dll", "two")));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
         var apply = await service.ApplyExactAsync(
             pack,
             "shared",
@@ -112,7 +113,7 @@ public sealed class RecipeModCommandTests
             CancellationToken.None);
         apply.Succeeded.Should().BeTrue(apply.Detail);
         RecipeTestRuntime.Activate(runtime, pack, "shared");
-        var source = new RecipeCommandSource(runtime, _ => client);
+        var source = new RecipeCommandSource(runtime, _ => RecipeTestProviders.Source(client));
 
         var result = await source.ExecuteAsync(new DynamicCommandInvocation(
             "recipe/recipe.mods.update",
@@ -143,7 +144,7 @@ public sealed class RecipeModCommandTests
         var client = new FakeThunderstoreClient().Add(
             "Author", "Mod", "1.0.0",
             RecipeTestRuntime.Archive(("plugins/mod.dll", "one")));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
         var apply = await service.ApplyExactAsync(
             pack,
             "shared",
@@ -151,7 +152,7 @@ public sealed class RecipeModCommandTests
             replace: true,
             CancellationToken.None);
         apply.Succeeded.Should().BeTrue(apply.Detail);
-        var source = new RecipeCommandSource(runtime, _ => client);
+        var source = new RecipeCommandSource(runtime, _ => RecipeTestProviders.Source(client));
 
         var result = await source.ExecuteAsync(new DynamicCommandInvocation(
             "recipe/recipe.mods.disable",
@@ -200,18 +201,21 @@ public sealed class RecipeModCommandTests
         using var http = new HttpClient();
         var runtime = RecipeTestRuntime.Create(root.Path, http);
         var pack = RecipeTestRuntime.Pack(runtime);
-        var pinned = new ThunderstorePackageSpec(
+        var pinned = new PackageDependency(
+            $"{pack.Loader.Package.Owner}/{pack.Loader.Package.Name}@{pack.Loader.Package.Version}",
             pack.Loader.Package.Owner,
             pack.Loader.Package.Name,
-            pack.Loader.Package.Version,
-            "pinned");
+            pack.Loader.Package.Version);
         var loose = pinned with { Version = null };
 
         RecipeCommandSource.ValidateLoaderRequirements(pack, [pinned, loose, pinned])
             .Should().BeNull();
 
-        var other = new ThunderstorePackageSpec(
-            "Another", "Loader", pack.Loader.Package.Version, "other");
+        var other = new PackageDependency(
+            $"Another/Loader@{pack.Loader.Package.Version}",
+            "Another",
+            "Loader",
+            pack.Loader.Package.Version);
         var refusal = RecipeCommandSource.ValidateLoaderRequirements(pack, [other]);
         refusal.Should().NotBeNull();
         refusal!.Code.Should().Be(RecipePackageCodes.LoaderRequirement);

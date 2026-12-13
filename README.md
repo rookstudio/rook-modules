@@ -29,8 +29,12 @@ library, netplay and optional Discord Rich Presence:
   invite, optional per-guest admission, guest reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
-- `recipes` — data-driven game packs for closed families of similar games (BepInEx +
-  Thunderstore first). One extension loads signed packs and contributes live cards and
+- `loaders` — first-party loader-family providers (BepInEx 5/6 and recursive MelonLoader) that
+  publish the `LoaderFamilyRegistry` recipes resolves primitives through.
+- `thunderstore` — the Thunderstore package-source provider: catalog, search, exact resolution and
+  verified archives behind the neutral `PackageSourceRegistry`.
+- `recipes` — data-driven game packs for closed families of similar games; pack data names a
+  registered loader family and package source instead of compiling either in. One extension loads signed packs and contributes live cards and
   `rl recipe ...` commands. The generated supply covers every Thunderstore game the family can
   install (314 generated packs plus curated R.E.P.O. and Valheim, 316 total) and lists all 412
   games with their support reason; `scripts/ecosystem-refresh.sh` refreshes it from the pinned
@@ -79,8 +83,8 @@ local commands. Each package carries its own copy for standalone resolution, whi
 shares one module-owned copy per generation; the host does not reference it, so it never becomes
 a second cross-module contract.
 
-The account providers, Steam, netplay, Discord, recipes and the four `library.*` providers are
-`optional` registry entries; the base launcher does not bundle them. Ely.by is an
+The account providers, Steam, netplay, Discord, loaders, thunderstore, recipes and the four
+`library.*` providers are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
 the official account-provider set. The Steam and local-library modules are generic: they take an
 app id or a local recipe and never name a game in the launcher. The module architecture is public,

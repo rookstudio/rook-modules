@@ -1,3 +1,4 @@
+using Re.Module.Thunderstore;
 using System.IO.Compression;
 using FluentAssertions;
 using Re.GameFamilies.Loaders;
@@ -44,7 +45,7 @@ public sealed class MelonLoaderTests
     [Fact]
     public void TheEmbeddedMelonLoaderPackSelectsItsOwnLoaderAndProfile()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         var pack = catalog.Find("gorilla-tag");
         pack.Should().NotBeNull();
         using var http = new HttpClient();
@@ -52,7 +53,8 @@ public sealed class MelonLoaderTests
             new ProductPaths("data", "config", "cache"),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.WithCatalog(
+                ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
             allowEffects: true);

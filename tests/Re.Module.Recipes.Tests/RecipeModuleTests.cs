@@ -26,6 +26,8 @@ public sealed class RecipeModuleTests
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
+            services.Provide(RecipeTestProviders.Families);
+            services.Provide(RecipeTestProviders.SourcesWithEmbeddedCatalog);
             await using var host = await ModuleTestHost.StartAsync(
                 new RecipesModule(),
                 new ModuleTestHostOptions
@@ -57,6 +59,106 @@ public sealed class RecipeModuleTests
     }
 
     [Fact]
+    public async Task ProviderModulesComposeThroughModuleServices()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new HttpClient());
+            services.Provide<IProcessQuery>(new TestProcessQuery());
+            await using var host = await ModuleTestHost.StartAsync(
+                new ILauncherModule[]
+                {
+                    new Re.Module.Loaders.LoadersModule(),
+                    new Re.Module.Thunderstore.ThunderstoreModule(),
+                    new RecipesModule(),
+                },
+                new ModuleTestHostOptions
+                {
+                    Services = services,
+                    Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["RL_RECIPE_EFFECTS"] = "0",
+                        ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
+                    },
+                    Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                });
+
+            var catalog = await host.RunAsync("recipe", "catalog", "valheim");
+            catalog.ExitCode.Should().Be(0, catalog.StandardError + catalog.StandardOutput);
+            catalog.StandardOutput.Should().Contain("Valheim");
+
+            var validate = await host.RunAsync("recipe", "packs", "validate");
+            validate.ExitCode.Should().Be(0, validate.StandardError + validate.StandardOutput);
+            validate.StandardOutput.Should().Contain("valid");
+            validate.StandardOutput.Should().NotContain("No loader-family provider");
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MissingProviderModulesStayVisibleAsDiagnostics()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new HttpClient());
+            services.Provide<IProcessQuery>(new TestProcessQuery());
+            await using var host = await ModuleTestHost.StartAsync(
+                new RecipesModule(),
+                new ModuleTestHostOptions
+                {
+                    Services = services,
+                    Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["RL_RECIPE_EFFECTS"] = "0",
+                        ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
+                    },
+                    Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                });
+
+            var list = await host.RunAsync("recipe", "packs", "list");
+            list.ExitCode.Should().Be(0, list.StandardError + list.StandardOutput);
+            list.StandardOutput.Should().Contain("R.E.P.O.");
+
+            var validate = await host.RunAsync("recipe", "packs", "validate");
+            validate.ExitCode.Should().Be(0, validate.StandardError + validate.StandardOutput);
+            validate.StandardOutput.Should().Contain("No loader-family provider is registered");
+            validate.StandardOutput.Should().Contain("No package-source provider is registered");
+
+            var status = await host.RunAsync("recipe", "status", "gorilla-tag");
+            status.ExitCode.Should().Be(0, status.StandardError + status.StandardOutput);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CatalogCommandListsEveryGameWithSupport()
     {
         var root = Path.Combine(
@@ -73,6 +175,8 @@ public sealed class RecipeModuleTests
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
+            services.Provide(RecipeTestProviders.Families);
+            services.Provide(RecipeTestProviders.SourcesWithEmbeddedCatalog);
             await using var host = await ModuleTestHost.StartAsync(
                 new RecipesModule(),
                 new ModuleTestHostOptions
@@ -121,6 +225,8 @@ public sealed class RecipeModuleTests
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
+            services.Provide(RecipeTestProviders.Families);
+            services.Provide(RecipeTestProviders.SourcesWithEmbeddedCatalog);
             await using var host = await ModuleTestHost.StartAsync(
                 new RecipesModule(),
                 new ModuleTestHostOptions
@@ -164,6 +270,8 @@ public sealed class RecipeModuleTests
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
+            services.Provide(RecipeTestProviders.Families);
+            services.Provide(RecipeTestProviders.SourcesWithEmbeddedCatalog);
             await using var host = await ModuleTestHost.StartAsync(
                 new RecipesModule(),
                 new ModuleTestHostOptions
@@ -209,6 +317,8 @@ public sealed class RecipeModuleTests
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
+            services.Provide(RecipeTestProviders.Families);
+            services.Provide(RecipeTestProviders.SourcesWithEmbeddedCatalog);
             await using var host = await ModuleTestHost.StartAsync(
                 new RecipesModule(),
                 new ModuleTestHostOptions

@@ -20,7 +20,7 @@ public sealed class RecipeDiagnosticsTests
         var log = Path.Combine(game, "BepInEx", "LogOutput.log");
         File.WriteAllText(log, "[Info   :   BepInEx] started");
 
-        var sources = RecipeDiagnostics.Sources(pack, game);
+        var sources = RecipeDiagnostics.Sources(runtime, pack, game);
 
         sources.Should().ContainSingle();
         sources[0].Id.Should().Be("loader-log");
@@ -32,7 +32,7 @@ public sealed class RecipeDiagnosticsTests
     [Fact]
     public void MelonLoaderDeclaresOnlyItsLatestLog()
     {
-        LoaderFamilies.Require("melonloader.loader").LogPaths.Should()
+        RecipeTestProviders.Families.Require("melonloader.loader").LogPaths.Should()
             .Equal("MelonLoader/Latest.log");
         var runtime = RecipeCapabilitiesTests.Runtime(
             Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n")));
@@ -44,7 +44,7 @@ public sealed class RecipeDiagnosticsTests
         Directory.CreateDirectory(Path.Combine(game, "MelonLoader"));
         File.WriteAllText(Path.Combine(game, "MelonLoader", "Latest.log"), "latest");
 
-        var sources = RecipeDiagnostics.Sources(pack, game);
+        var sources = RecipeDiagnostics.Sources(runtime, pack, game);
 
         sources.Should().ContainSingle();
         sources[0].Path.Should().EndWith("MelonLoader/Latest.log");
@@ -66,6 +66,7 @@ public sealed class RecipeDiagnosticsTests
         ]);
 
         var report = await RecipeDiagnostics.DiagnoseAsync(
+            runtime,
             pack,
             new DiagnosticRequest(ContentInstanceIds.Single, TailLines: 20),
             game,
@@ -94,6 +95,7 @@ public sealed class RecipeDiagnosticsTests
         Directory.CreateDirectory(game);
 
         var missing = await RecipeDiagnostics.DiagnoseAsync(
+            runtime,
             pack,
             new DiagnosticRequest(ContentInstanceIds.Single),
             game,
@@ -103,6 +105,7 @@ public sealed class RecipeDiagnosticsTests
             finding => finding.Code == RecipeDiagnostics.MissingCode);
 
         var uninstalled = await RecipeDiagnostics.DiagnoseAsync(
+            runtime,
             pack,
             new DiagnosticRequest(ContentInstanceIds.Single),
             gameDirectory: null,
@@ -127,6 +130,7 @@ public sealed class RecipeDiagnosticsTests
             "[Error  : Unity Log] ignored");
 
         var report = await RecipeDiagnostics.DiagnoseAsync(
+            runtime,
             pack,
             new DiagnosticRequest("other"),
             game,
@@ -135,6 +139,6 @@ public sealed class RecipeDiagnosticsTests
 
         report.Findings.Should().BeEmpty();
         report.Sources.Should().BeEmpty();
-        RecipeDiagnostics.Sources(pack, game).Should().ContainSingle();
+        RecipeDiagnostics.Sources(runtime, pack, game).Should().ContainSingle();
     }
 }

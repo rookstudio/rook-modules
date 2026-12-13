@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Recipes;
 
@@ -20,7 +20,7 @@ internal static class PackBuilder
     [
         "steam.discover",
         "steam.handoff",
-        "thunderstore.source",
+        GeneratorProviders.Source.Primitive,
     ];
 
     /// <summary>Picks the BepInEx game instance or names the first blocking reason.</summary>
@@ -28,7 +28,7 @@ internal static class PackBuilder
     {
         ArgumentNullException.ThrowIfNull(game);
         if (!game.Listed)
-            return new PackSelection(null, 0, ThunderstoreCatalogGame.ReasonUnlisted);
+            return new PackSelection(null, 0, PackageCatalogGame.ReasonUnlisted);
         var instances = game.Instances ?? [];
         var candidates = instances
             .Where(instance => instance is not null
@@ -45,11 +45,11 @@ internal static class PackBuilder
                 null,
                 0,
                 classicMelon
-                    ? ThunderstoreCatalogGame.ReasonInstallRules
+                    ? PackageCatalogGame.ReasonInstallRules
                     : instances.Any(instance => instance is not null
                         && instance.Type == "game")
-                        ? ThunderstoreCatalogGame.ReasonLoader
-                        : ThunderstoreCatalogGame.ReasonInstances);
+                        ? PackageCatalogGame.ReasonLoader
+                        : PackageCatalogGame.ReasonInstances);
         }
         var instance = candidates
             .OrderByDescending(candidate => candidate.SteamAppIds.Count > 0)
@@ -58,14 +58,14 @@ internal static class PackBuilder
             .ThenBy(candidate => candidate.InternalFolder, StringComparer.Ordinal)
             .First();
         if (instance.SteamAppIds.Count == 0)
-            return new PackSelection(instance, 0, ThunderstoreCatalogGame.ReasonStore);
+            return new PackSelection(instance, 0, PackageCatalogGame.ReasonStore);
         if (instance.Executables.Count == 0
             || instance.Executables.Any(executable =>
                 !PathSafety.TryFileStem(executable, 128, out _))
             || instance.DataFolder is null
             || !PathSafety.TryFileStem(instance.DataFolder, 128, out _))
         {
-            return new PackSelection(instance, 0, ThunderstoreCatalogGame.ReasonFacts);
+            return new PackSelection(instance, 0, PackageCatalogGame.ReasonFacts);
         }
         return new PackSelection(instance, instance.SteamAppIds[0], null);
     }
@@ -102,7 +102,7 @@ internal static class PackBuilder
             && !string.Equals(internalFolder, game.Id, StringComparison.OrdinalIgnoreCase)
                 ? new[] { internalFolder }
                 : null;
-        var family = LoaderFamilies.Require(pin.Primitive);
+        var family = GeneratorProviders.Families.Require(pin.Primitive);
         var primitives = new List<string> { BasePrimitives[0], BasePrimitives[1], pin.Primitive };
         primitives.AddRange(BasePrimitives.Skip(2));
         primitives.Add(family.ProfilePrimitive);
@@ -119,7 +119,7 @@ internal static class PackBuilder
             Aliases = aliases,
             Upstream = new PackUpstream
             {
-                Source = SnapshotDocument.SourceName,
+                Source = GeneratorProviders.Source.UpstreamSource,
                 Revision = revision,
                 Label = game.Id,
             },
@@ -136,7 +136,11 @@ internal static class PackBuilder
                 UserDataFolder = instance.DataFolder!,
                 StorageKey = game.Id,
             },
-            Source = new PackSource { Kind = "thunderstore", Community = game.Id },
+            Source = new PackSource
+            {
+                Kind = GeneratorProviders.Source.Kind,
+                Community = game.Id,
+            },
             Loader = new PackLoader
             {
                 Primitive = pin.Primitive,
@@ -173,7 +177,7 @@ internal static class PackBuilder
             Art = art ?? PackArtFactory.Create(game.Id, game.DisplayName),
             Provenance = "official-signed",
         };
-        var errors = pack.Validate();
+        var errors = GeneratorProviders.Vocabulary.Validate(pack);
         if (errors.Count > 0)
             throw new SyncException($"{game.Id}: generated pack is invalid: {string.Join("; ", errors)}");
         return pack;

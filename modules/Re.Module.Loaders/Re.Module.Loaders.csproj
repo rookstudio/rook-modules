@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ModuleProject>true</ModuleProject>
+    <AssemblyName>Re.Module.Loaders</AssemblyName>
+    <RootNamespace>Re.Module.Loaders</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Re.Product" />
+    <InternalsVisibleTo Include="Re.Module.Loaders.Tests" />
+    <InternalsVisibleTo Include="Re.Module.Recipes.Tests" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.Loaders\Re.GameFamilies.Loaders.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

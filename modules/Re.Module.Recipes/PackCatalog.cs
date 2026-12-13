@@ -36,9 +36,10 @@ internal sealed class PackCatalog
     public GamePack? Find(string id) =>
         _byId.TryGetValue(id, out var pack) ? pack : null;
 
-    public static PackCatalog LoadEmbedded(Assembly assembly)
+    public static PackCatalog LoadEmbedded(Assembly assembly, PackVocabulary vocabulary)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(vocabulary);
         var resources = assembly.GetManifestResourceNames()
             .Where(name => name.Contains(".packs.", StringComparison.Ordinal)
                 && name.EndsWith(".json", StringComparison.Ordinal))
@@ -58,40 +59,47 @@ internal sealed class PackCatalog
             .Where(name => !string.Equals(name, indexName, StringComparison.Ordinal))
             .Select(name => (Name: name, Bytes: ReadEmbedded(assembly, name)))
             .ToArray();
-        return Load(documents, indexJson, requireIndex: true);
+        return Load(documents, indexJson, requireIndex: true, vocabulary);
     }
 
     /// <summary>Loads pack documents without an index. Exposed to tests so malformed-pack
     /// isolation is exercised without mutating the module assembly; the resulting catalog is
     /// never trusted for effects.</summary>
     internal static PackCatalog LoadDocuments(
-        IEnumerable<(string Name, string Json)> documents) =>
+        IEnumerable<(string Name, string Json)> documents,
+        PackVocabulary vocabulary) =>
         Load(
             documents.Select(document => (
                 document.Name,
                 Bytes: Encoding.UTF8.GetBytes(document.Json))),
             indexJson: null,
-            requireIndex: false);
+            requireIndex: false,
+            vocabulary);
 
     /// <summary>Loads pack documents against an explicit index. Exposed to tests for digest,
     /// version and missing-entry refusals.</summary>
     internal static PackCatalog LoadDocumentsWithIndex(
         IEnumerable<(string Name, string Json)> documents,
-        string indexJson) =>
+        string indexJson,
+        PackVocabulary vocabulary) =>
         Load(
             documents.Select(document => (
                 document.Name,
                 Bytes: Encoding.UTF8.GetBytes(document.Json))),
             indexJson,
-            requireIndex: true);
+            requireIndex: true,
+            vocabulary);
 
     private static PackCatalog Load(
         IEnumerable<(string Name, byte[] Bytes)> documents,
         string? indexJson,
-        bool requireIndex)
+        bool requireIndex,
+        PackVocabulary vocabulary)
     {
         var packs = new List<GamePack>();
         var errors = new List<string>();
+        var providerErrors = vocabulary.ProviderErrors();
+        var validateProviders = providerErrors.Count == 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var matched = new HashSet<string>(StringComparer.Ordinal);
         PackIndex? index = null;
@@ -119,6 +127,7 @@ internal sealed class PackCatalog
                 return Build([], errors, isTrusted: false);
         }
 
+        errors.AddRange(providerErrors);
         var expected = index?.Packs?.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
         foreach (var (name, bytes) in documents)
         {
@@ -128,7 +137,9 @@ internal sealed class PackCatalog
                 var json = Encoding.UTF8.GetString(bytes);
                 var pack = JsonSerializer.Deserialize<GamePack>(json, GamePackJson.Options)
                     ?? throw new InvalidDataException("The embedded pack is empty.");
-                var validation = pack.Validate();
+                var validation = validateProviders
+                    ? vocabulary.Validate(pack)
+                    : [];
                 if (validation.Count > 0)
                 {
                     errors.Add($"{name}: {string.Join("; ", validation)}");
@@ -190,12 +201,15 @@ internal sealed class PackCatalog
     /// feed, not an error.</summary>
     public static PackCatalog LoadExternal(
         string directory,
-        Re.Product.IPackAdmission? admission)
+        Re.Product.IPackAdmission? admission,
+        PackVocabulary vocabulary)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         if (!Directory.Exists(directory))
             return new PackCatalog([], [], isTrusted: true);
         var errors = new List<string>();
+        var providerErrors = vocabulary.ProviderErrors();
+        var validateProviders = providerErrors.Count == 0;
         if (admission is null)
         {
             errors.Add("an external pack feed needs a host that verifies its signed index");
@@ -283,7 +297,9 @@ internal sealed class PackCatalog
                 var pack = JsonSerializer.Deserialize<GamePack>(
                     Encoding.UTF8.GetString(bytes), GamePackJson.Options)
                     ?? throw new InvalidDataException("the pack document is empty");
-                var errorsHere = pack.Validate();
+                var errorsHere = validateProviders
+                    ? vocabulary.Validate(pack)
+                    : [];
                 if (errorsHere.Count > 0)
                 {
                     errors.Add($"{entry.Id}: {string.Join("; ", errorsHere)}");

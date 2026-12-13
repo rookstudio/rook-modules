@@ -33,10 +33,6 @@ internal static class RecipeDiagnostics
     private const int MaximumTailLines = 5_000;
     private const long MaximumTailBytes = 4L * 1024 * 1024;
 
-    private static readonly Regex BepInExLevel = new(
-        @"^\s*\[(?<level>Fatal|Error|Warn|Warning|Info|Debug|Message)\s*:",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
     /// <summary>True for null/blank and the one platform instance id this pack exposes.</summary>
     internal static bool IsKnownInstance(string? instanceId) =>
         string.IsNullOrWhiteSpace(instanceId)
@@ -44,10 +40,14 @@ internal static class RecipeDiagnostics
 
     /// <summary>The existing loader log files under one game directory, newest first. An absent or
     /// unknown game directory has no sources.</summary>
-    internal static IReadOnlyList<DiagnosticSource> Sources(GamePack pack, string? gameDirectory)
+    internal static IReadOnlyList<DiagnosticSource> Sources(
+        RecipeRuntime runtime,
+        GamePack pack,
+        string? gameDirectory)
     {
+        ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(pack);
-        if (NewestLog(pack, gameDirectory) is not { } path)
+        if (NewestLog(runtime, pack, gameDirectory) is not { } path)
             return [];
         return
         [
@@ -55,13 +55,14 @@ internal static class RecipeDiagnostics
                 SourceId,
                 DiagnosticSourceKinds.SessionLog,
                 path,
-                $"{RecipeRuntime.LoaderLabel(pack)} log"),
+                $"{runtime.LoaderLabel(pack)} log"),
         ];
     }
 
     /// <summary>Reads the newest declared loader log and returns stable findings. The read is
     /// bounded by the request and the tail policy, and every excerpt is redacted.</summary>
     internal static async Task<DiagnosticReport> DiagnoseAsync(
+        RecipeRuntime runtime,
         GamePack pack,
         DiagnosticRequest request,
         string? gameDirectory,
@@ -69,6 +70,7 @@ internal static class RecipeDiagnostics
         bool gameInstalled,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
@@ -89,10 +91,10 @@ internal static class RecipeDiagnostics
                 + $"'{request.SourceId}'.");
         }
 
-        var source = Sources(pack, gameDirectory).FirstOrDefault();
+        var source = Sources(runtime, pack, gameDirectory).FirstOrDefault();
         if (!loaderInstalled)
         {
-            var label = RecipeRuntime.LoaderLabel(pack);
+            var label = runtime.LoaderLabel(pack);
             findings.Add(new DiagnosticFinding(
                 NotInstalledCode,
                 gameInstalled ? DiagnosticSeverities.Warning : DiagnosticSeverities.Info,
@@ -108,7 +110,7 @@ internal static class RecipeDiagnostics
                 MissingCode,
                 DiagnosticSeverities.Info,
                 "The loader has not written a log yet",
-                $"No declared {RecipeRuntime.LoaderLabel(pack)} log exists under the game "
+                $"No declared {runtime.LoaderLabel(pack)} log exists under the game "
                 + "directory. Start the game once, then diagnose again.",
                 Next: $"rl recipe play {pack.Id} --allow-launch"));
             return new DiagnosticReport(pack.EcosystemId, instanceId, generated, findings, warnings);
@@ -157,7 +159,7 @@ internal static class RecipeDiagnostics
         for (var index = 0; index < tail.Records.Count; index++)
         {
             var record = tail.Records[index];
-            var level = Level(record.Text);
+            var level = Level(runtime, pack, record.Text);
             if (level >= LogLevel.Error)
                 errors.Add((record, index + 1));
             else if (level == LogLevel.Warn)
@@ -219,14 +221,20 @@ internal static class RecipeDiagnostics
         return redacted.Length <= MaximumExcerpt ? redacted : redacted[..MaximumExcerpt];
     }
 
-    /// <summary>BepInEx writes <c>[Error  :   BepInEx]</c> rather than the parser's bracketed
-    /// token, so its prefix is read explicitly before falling back to the shared parser.</summary>
-    private static LogLevel Level(string text)
+    /// <summary>A loader family may carry a level-prefix regex the shared parser cannot read; it
+    /// is applied before the parser's neutral fallback.</summary>
+    private static LogLevel Level(RecipeRuntime runtime, GamePack pack, string text)
     {
         var level = LogLevelParser.Detect(text);
         if (level != LogLevel.Unknown)
             return level;
-        var match = BepInExLevel.Match(text);
+        var pattern = runtime.LoaderFamily(pack)?.LogLevelPattern;
+        if (string.IsNullOrWhiteSpace(pattern))
+            return LogLevel.Unknown;
+        var match = Regex.Match(
+            text,
+            pattern,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!match.Success)
             return LogLevel.Unknown;
         return match.Groups["level"].Value.ToUpperInvariant() switch
@@ -240,11 +248,14 @@ internal static class RecipeDiagnostics
         };
     }
 
-    private static string? NewestLog(GamePack pack, string? gameDirectory)
+    private static string? NewestLog(
+        RecipeRuntime runtime,
+        GamePack pack,
+        string? gameDirectory)
     {
         if (string.IsNullOrWhiteSpace(gameDirectory))
             return null;
-        var family = LoaderFamilies.Find(pack.Loader.Primitive);
+        var family = runtime.LoaderFamily(pack);
         if (family is null)
             return null;
         string? newest = null;

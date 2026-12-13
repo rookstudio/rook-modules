@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Re.GameFamilies.Loaders;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Thunderstore;
 using Re.Module.Sdk;
 using Re.Platform.Local;
@@ -63,15 +64,16 @@ public sealed class RecipeCapabilitiesTests
     }
 
     [Fact]
-    public void TheRuntimeUsesAnInjectedClientFactory()
+    public void TheRuntimeUsesAnInjectedSourceFactory()
     {
         using var temp = new TempRoot();
         var client = new TestThunderstoreClient([]);
-        var runtime = Runtime(temp.Path, clientFactory: _ => client);
+        var source = RecipeTestProviders.Source(client);
+        var runtime = Runtime(temp.Path, sourceFactory: _ => source);
         var pack = runtime.Find("repo")!;
         pack.Should().NotBeNull();
 
-        runtime.CreateClient(pack).Should().BeSameAs(client);
+        runtime.CreateSource(pack).Should().BeSameAs(source);
     }
 
     [Fact]
@@ -93,7 +95,7 @@ public sealed class RecipeCapabilitiesTests
     public async Task TheDoctorProbeReportsAnEmptyUntrustedCatalog()
     {
         using var temp = new TempRoot();
-        var catalog = PackCatalog.LoadDocuments([]);
+        var catalog = PackCatalog.LoadDocuments([], RecipeTestProviders.Vocabulary);
         var runtime = new RecipeRuntime(
             new ProductPaths(
                 Path.Combine(temp.Path, "data"),
@@ -101,7 +103,7 @@ public sealed class RecipeCapabilitiesTests
                 Path.Combine(temp.Path, "cache")),
             Options(temp.Path),
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.Vocabulary,
             new HttpClient(),
             processes: null,
             allowEffects: false);
@@ -115,9 +117,11 @@ public sealed class RecipeCapabilitiesTests
     internal static RecipeRuntime Runtime(
         string root,
         bool allowEffects = false,
-        Func<GamePack, IThunderstoreClient>? clientFactory = null)
+        Func<GamePack, IPackageSource>? sourceFactory = null)
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(
+            typeof(RecipesModule).Assembly,
+            RecipeTestProviders.Vocabulary);
         return new RecipeRuntime(
             new ProductPaths(
                 Path.Combine(root, "data"),
@@ -125,11 +129,11 @@ public sealed class RecipeCapabilitiesTests
                 Path.Combine(root, "cache")),
             Options(root),
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.Vocabulary,
             new HttpClient(),
             processes: null,
             allowEffects: allowEffects,
-            clientFactory: clientFactory);
+            sourceFactory: sourceFactory);
     }
 
     private static ModuleOptions Options(string root) =>

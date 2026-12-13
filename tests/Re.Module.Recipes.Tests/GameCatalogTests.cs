@@ -1,7 +1,8 @@
 using FluentAssertions;
 using Re.Contracts.Commands;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
+using Re.Module.Thunderstore;
 using Re.Module.Sdk;
 using Re.Platform.Local;
 using Re.Vocab.Core;
@@ -13,8 +14,8 @@ public sealed class GameCatalogTests
     [Fact]
     public void TheEmbeddedCatalogCoversEveryGameAndAgreesWithEveryPack()
     {
-        var catalog = CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly);
-        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Packs;
+        var catalog = ThunderstorePackageSourceProvider.LoadEmbeddedCatalog();
+        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Packs;
 
         catalog.Errors.Should().BeEmpty();
         catalog.Games.Should().HaveCountGreaterThanOrEqualTo(400);
@@ -25,30 +26,30 @@ public sealed class GameCatalogTests
             byId.Should().ContainKey(pack.Id);
             var game = byId[pack.Id];
             game.Support.Should().BeOneOf(
-                ThunderstoreCatalogGame.SupportPack,
-                ThunderstoreCatalogGame.SupportCurated);
+                PackageCatalogGame.SupportPack,
+                PackageCatalogGame.SupportCurated);
             game.PackId.Should().Be(pack.Id);
             game.SteamAppId.Should().Be(pack.Game.Stores[0].AppId);
         }
         foreach (var game in catalog.Games.Where(game =>
-                     game.Support is ThunderstoreCatalogGame.SupportPack
-                         or ThunderstoreCatalogGame.SupportCurated))
+                     game.Support is PackageCatalogGame.SupportPack
+                         or PackageCatalogGame.SupportCurated))
         {
             packs.Should().Contain(pack => pack.Id == game.Id);
         }
 
-        byId["valheim"].Support.Should().Be(ThunderstoreCatalogGame.SupportCurated);
-        byId["riskofrain2"].Support.Should().Be(ThunderstoreCatalogGame.SupportPack);
-        byId["hytale"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonCompiledModule);
+        byId["valheim"].Support.Should().Be(PackageCatalogGame.SupportCurated);
+        byId["riskofrain2"].Support.Should().Be(PackageCatalogGame.SupportPack);
+        byId["hytale"].Reason.Should().Be(PackageCatalogGame.ReasonCompiledModule);
         byId.Values
-            .Where(game => game.Support == ThunderstoreCatalogGame.SupportCatalog)
+            .Where(game => game.Support == PackageCatalogGame.SupportCatalog)
             .Should().OnlyContain(game => game.Reason != null);
     }
 
     [Fact]
     public void EveryEmbeddedPackOwnsItsOwnStorageKey()
     {
-        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Packs;
+        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Packs;
 
         packs.Should().OnlyContain(pack => pack.Game.StorageKey == pack.Id);
         packs.Select(pack => pack.Game.StorageKey).Should().OnlyHaveUniqueItems();
@@ -57,19 +58,19 @@ public sealed class GameCatalogTests
     [Fact]
     public void EveryEmbeddedPackBuildsTheLoaderOptionsItDeclares()
     {
-        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         var runtime = new RecipeRuntime(
             new ProductPaths("data", "config", "cache"),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             packs,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.Vocabulary,
             new HttpClient(),
             processes: null,
             allowEffects: false);
 
         foreach (var pack in packs.Packs)
         {
-            pack.IsEffectfulSupported.Should().BeTrue(
+            RecipeTestProviders.Vocabulary.IsEffectfulSupported(pack).Should().BeTrue(
                 $"{pack.Id} must be admitted by the effectful family gate");
             var layout = new LoaderLayout(Path.Combine("data", pack.Id), GameDirectory: null);
             runtime.Loader(pack, layout).Should().NotBeNull();
@@ -79,7 +80,7 @@ public sealed class GameCatalogTests
     [Fact]
     public async Task TheCatalogCommandFiltersByQueryAndSupport()
     {
-        var source = Source(CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly));
+        var source = Source(ThunderstorePackageSourceProvider.LoadEmbeddedCatalog());
 
         var all = await source.ExecuteAsync(Invocation(new Dictionary<string, object?>()));
         var view = all.Should().BeOfType<RecipeCatalogView>().Subject;
@@ -98,7 +99,7 @@ public sealed class GameCatalogTests
     [Fact]
     public async Task TheCatalogCommandReportsCatalogDiagnostics()
     {
-        var source = Source(ThunderstoreCatalog.Empty("catalog resource missing"));
+        var source = Source(PackageGameCatalog.Empty("catalog resource missing"));
 
         var result = await source.ExecuteAsync(Invocation(new Dictionary<string, object?>()));
 
@@ -107,17 +108,18 @@ public sealed class GameCatalogTests
         view.Errors.Should().Equal("catalog resource missing");
     }
 
-    private static RecipeCommandSource Source(ThunderstoreCatalog catalog)
+    private static RecipeCommandSource Source(PackageGameCatalog catalog)
     {
-        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var packs = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         var runtime = new RecipeRuntime(
             new ProductPaths("data", "config", "cache"),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             packs,
-            catalog,
+            RecipeTestProviders.WithCatalog(catalog),
             new HttpClient(),
             processes: null,
-            allowEffects: false);
+            allowEffects: false,
+            gameCatalog: catalog);
         return new RecipeCommandSource(runtime);
     }
 

@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+    <ProjectReference Include="..\Re.GameFamilies.Content\Re.GameFamilies.Content.csproj" />
   </ItemGroup>
 </Project>

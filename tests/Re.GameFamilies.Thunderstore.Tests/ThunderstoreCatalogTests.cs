@@ -1,9 +1,19 @@
-using Re.GameFamilies.Thunderstore;
+using Re.GameFamilies.Content;
 
 namespace Re.GameFamilies.Thunderstore.Tests;
 
 public sealed class ThunderstoreCatalogTests
 {
+    private static readonly PackageSourceDescriptor Descriptor = new(
+        "thunderstore",
+        "thunderstore.source",
+        "thunderstore-ecosystem",
+        "Thunderstore",
+        "Package metadata and verified archives",
+        "https://thunderstore.io",
+        "thunderstore-catalog",
+        []);
+
     private const string Valid = """
     {
       "schema": 1,
@@ -43,15 +53,15 @@ public sealed class ThunderstoreCatalogTests
     [Fact]
     public void ParsesAValidCatalogAndFindsById()
     {
-        var catalog = ThunderstoreCatalog.Parse(Valid);
+        var catalog = PackageGameCatalog.Parse(Valid, Descriptor);
 
         Assert.Empty(catalog.Errors);
         Assert.Equal(2, catalog.Games.Count);
         Assert.Equal(
-            ThunderstoreCatalogGame.SupportCurated,
+            PackageCatalogGame.SupportCurated,
             catalog.Find("valheim")!.Support);
         Assert.Equal(
-            ThunderstoreCatalogGame.ReasonLoader,
+            PackageCatalogGame.ReasonLoader,
             catalog.Find("brotato")!.Reason);
     }
 
@@ -63,7 +73,7 @@ public sealed class ThunderstoreCatalogTests
             "\"schemaVersion\": \"0.3.0\", \"unexpected\": true,",
             StringComparison.Ordinal);
 
-        var catalog = ThunderstoreCatalog.Parse(json);
+        var catalog = PackageGameCatalog.Parse(json, Descriptor);
 
         Assert.Contains(catalog.Errors, error => error.Contains("unexpected"));
         Assert.Empty(catalog.Games);
@@ -77,7 +87,7 @@ public sealed class ThunderstoreCatalogTests
             "\"support\": \"nonsense\",",
             StringComparison.Ordinal);
 
-        var catalog = ThunderstoreCatalog.Parse(json);
+        var catalog = PackageGameCatalog.Parse(json, Descriptor);
 
         Assert.Contains(catalog.Errors, error => error.Contains("brotato"));
         Assert.Single(catalog.Games, game => game.Id == "valheim");
@@ -91,7 +101,7 @@ public sealed class ThunderstoreCatalogTests
             "\"packId\": \"brotato\"",
             StringComparison.Ordinal);
 
-        var catalog = ThunderstoreCatalog.Parse(json);
+        var catalog = PackageGameCatalog.Parse(json, Descriptor);
 
         Assert.Contains(catalog.Errors, error => error.Contains("brotato"));
         Assert.Single(catalog.Games, game => game.Id == "valheim");
@@ -100,7 +110,7 @@ public sealed class ThunderstoreCatalogTests
     [Fact]
     public void EmptyCarriesItsDiagnostics()
     {
-        var catalog = ThunderstoreCatalog.Empty("missing catalog");
+        var catalog = PackageGameCatalog.Empty("missing catalog");
 
         Assert.Empty(catalog.Games);
         Assert.Equal(["missing catalog"], catalog.Errors);

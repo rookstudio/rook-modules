@@ -18,7 +18,7 @@ public sealed class PackCatalogExternalTests
         Directory.CreateDirectory(root);
         try
         {
-            var pack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+            var pack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
             var bytes = JsonSerializer.SerializeToUtf8Bytes(pack, GamePackJson.Options);
             var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
             var index = JsonSerializer.SerializeToUtf8Bytes(new
@@ -34,7 +34,7 @@ public sealed class PackCatalogExternalTests
             File.WriteAllText(Path.Combine(root, "index.sig"), "signed");
             var admission = new FakeAdmission();
 
-            var catalog = PackCatalog.LoadExternal(root, admission);
+            var catalog = PackCatalog.LoadExternal(root, admission, RecipeTestProviders.Vocabulary);
 
             catalog.Errors.Should().BeEmpty();
             catalog.IsTrusted.Should().BeTrue();
@@ -42,7 +42,7 @@ public sealed class PackCatalogExternalTests
             catalog.Find("repo")!.AdmissionDigest.Should().Be(digest);
 
             File.WriteAllBytes(Path.Combine(root, "repo.json"), bytes[..^1]);
-            PackCatalog.LoadExternal(root, admission).Find("repo").Should().BeNull();
+            PackCatalog.LoadExternal(root, admission, RecipeTestProviders.Vocabulary).Find("repo").Should().BeNull();
         }
         finally
         {
@@ -59,7 +59,7 @@ public sealed class PackCatalogExternalTests
         Directory.CreateDirectory(root);
         try
         {
-            var pack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+            var pack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
             var changed = pack with
             {
                 Game = pack.Game with { StorageKey = "valheim" },
@@ -85,7 +85,7 @@ public sealed class PackCatalogExternalTests
                 }));
             File.WriteAllText(Path.Combine(root, "index.sig"), "signed");
 
-            var catalog = PackCatalog.LoadExternal(root, new FakeAdmission());
+            var catalog = PackCatalog.LoadExternal(root, new FakeAdmission(), RecipeTestProviders.Vocabulary);
 
             catalog.Find("repo").Should().BeNull();
             catalog.Errors.Should().Contain(error => error.Contains("storageKey"));
@@ -107,7 +107,7 @@ public sealed class PackCatalogExternalTests
         {
             File.WriteAllBytes(Path.Combine(root, "index.json"), "{}"u8.ToArray());
             File.WriteAllText(Path.Combine(root, "index.sig"), "bad");
-            PackCatalog.LoadExternal(root, new FakeAdmission { SignatureError = "bad key" })
+            PackCatalog.LoadExternal(root, new FakeAdmission { SignatureError = "bad key" }, RecipeTestProviders.Vocabulary)
                 .Packs.Should().BeEmpty();
         }
         finally
@@ -120,7 +120,7 @@ public sealed class PackCatalogExternalTests
     [Fact]
     public void NewerTrustedExternalPackReplacesTheEmbeddedPack()
     {
-        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
         var embedded = EmbeddedCatalog(basePack with { Version = "1.0.0" });
         var root = TempRoot();
         try
@@ -147,7 +147,7 @@ public sealed class PackCatalogExternalTests
     [InlineData("0.9.0")]
     public void EqualOrOlderExternalPackKeepsTheEmbeddedPack(string externalVersion)
     {
-        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
         var embedded = EmbeddedCatalog(basePack with { Version = "1.0.0" });
         var root = TempRoot();
         try
@@ -172,7 +172,7 @@ public sealed class PackCatalogExternalTests
     [Fact]
     public void ExternalPackWithAnotherPacksStorageRootIsRefused()
     {
-        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+        var basePack = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
         var embedded = EmbeddedCatalog(
             basePack with { Game = basePack.Game with { StorageKey = "extra" } });
         var root = TempRoot();
@@ -202,8 +202,10 @@ public sealed class PackCatalogExternalTests
     }
 
     private static PackCatalog EmbeddedCatalog(params GamePack[] packs) =>
-        PackCatalog.LoadDocuments(packs.Select(pack =>
-            ($"{pack.Id}.json", JsonSerializer.Serialize(pack, GamePackJson.Options))));
+        PackCatalog.LoadDocuments(
+            packs.Select(pack =>
+                ($"{pack.Id}.json", JsonSerializer.Serialize(pack, GamePackJson.Options))),
+            RecipeTestProviders.Vocabulary);
 
     private static PackCatalog ExternalFeed(string root, params GamePack[] packs)
     {
@@ -225,7 +227,7 @@ public sealed class PackCatalogExternalTests
             Path.Combine(root, "index.json"),
             JsonSerializer.SerializeToUtf8Bytes(new { schema = 1, packs = entries }));
         File.WriteAllText(Path.Combine(root, "index.sig"), "signed");
-        return PackCatalog.LoadExternal(root, new FakeAdmission());
+        return PackCatalog.LoadExternal(root, new FakeAdmission(), RecipeTestProviders.Vocabulary);
     }
 
     private static string TempRoot()

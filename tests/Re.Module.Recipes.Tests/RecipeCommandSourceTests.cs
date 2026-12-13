@@ -1,3 +1,4 @@
+using Re.Module.Thunderstore;
 using FluentAssertions;
 using Re.Contracts.Commands;
 using Re.Module.Sdk;
@@ -156,13 +157,14 @@ public sealed class RecipeCommandSourceTests
     [Fact]
     public async Task CompleteAsyncAnswersPackIds()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         using var http = new HttpClient();
         var runtime = new RecipeRuntime(
             new ProductPaths("data", "config", "cache"),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.WithCatalog(
+                ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
             allowEffects: false);

@@ -1,12 +1,24 @@
 using System.Text.Json;
 using FluentAssertions;
-using Re.GameFamilies.Thunderstore;
+using Re.GameFamilies.Content;
 using Re.Module.Recipes;
 
 namespace Re.Tool.EcosystemSync.Tests;
 
 public sealed class SyncEngineTests
 {
+    [Fact]
+    public void TheGeneratorConsumesTheFirstPartyProviderRegistries()
+    {
+        GeneratorProviders.Families.All.Should().NotBeEmpty();
+        GeneratorProviders.Families.Find("bepinex5.loader").Should().NotBeNull();
+        GeneratorProviders.Families.Find("melonloader.loader").Should().NotBeNull();
+        GeneratorProviders.Sources.Descriptors.Should().ContainSingle(descriptor =>
+            descriptor.Kind == "thunderstore");
+        GeneratorProviders.Sources.Entries.Should().OnlyContain(entry =>
+            entry.Owner == "ecosystem-sync");
+    }
+
     private const string Sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     [Fact]
@@ -27,18 +39,18 @@ public sealed class SyncEngineTests
         pack.Requires.Primitives.Should().NotContain("unity.local-low");
         pack.Loader.RootFolder.Should().Be("BepInExPack_Valheim");
         pack.Game.Executables.Should().Equal("valheim.exe");
-        pack.Validate().Should().BeEmpty();
+        GeneratorProviders.Vocabulary.Validate(pack).Should().BeEmpty();
         pack.Art.Should().NotBeNull();
         pack.Art!.Kind.Should().Be(PackArt.KindName);
         pack.Art.Width.Should().Be(32);
         pack.Art.Height.Should().Be(32);
         Convert.FromBase64String(pack.Art.Data).Should().NotBeEmpty();
 
-        var catalog = ThunderstoreCatalog.Parse(result.Catalog);
+        var catalog = PackageGameCatalog.Parse(result.Catalog, GeneratorProviders.Source);
         catalog.Errors.Should().BeEmpty();
         catalog.Games.Should().ContainSingle(game =>
             game.Id == "valheim"
-            && game.Support == ThunderstoreCatalogGame.SupportPack
+            && game.Support == PackageCatalogGame.SupportPack
             && game.PackId == "valheim");
         var state = Json.Parse<StateDocument>(result.State, "state");
         state.Find("valheim")!.Version.Should().Be("1.0.0");
@@ -171,7 +183,7 @@ public sealed class SyncEngineTests
                     Name = "BepInExPack_IL2CPP",
                     RootFolder = "BepInExPack",
                     Status = LoaderPin.StatusUnsupported,
-                    Reason = ThunderstoreCatalogGame.ReasonLoaderVersion,
+                    Reason = PackageCatalogGame.ReasonLoaderVersion,
                     TopLevelFiles = [],
                     AllowedPaths = [],
                 },
@@ -189,17 +201,17 @@ public sealed class SyncEngineTests
 
         var result = Build(snapshot, loaders, Overrides());
 
-        var catalog = ThunderstoreCatalog.Parse(result.Catalog).Games
+        var catalog = PackageGameCatalog.Parse(result.Catalog, GeneratorProviders.Source).Games
             .ToDictionary(game => game.Id, StringComparer.Ordinal);
-        catalog["unlisted"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonUnlisted);
-        catalog["store"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonStore);
-        catalog["facts"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonFacts);
-        catalog["loader"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonInstallRules);
-        catalog["no-instances"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonInstances);
-        catalog["no-package"].Reason.Should().Be(ThunderstoreCatalogGame.ReasonLoaderPackage);
+        catalog["unlisted"].Reason.Should().Be(PackageCatalogGame.ReasonUnlisted);
+        catalog["store"].Reason.Should().Be(PackageCatalogGame.ReasonStore);
+        catalog["facts"].Reason.Should().Be(PackageCatalogGame.ReasonFacts);
+        catalog["loader"].Reason.Should().Be(PackageCatalogGame.ReasonInstallRules);
+        catalog["no-instances"].Reason.Should().Be(PackageCatalogGame.ReasonInstances);
+        catalog["no-package"].Reason.Should().Be(PackageCatalogGame.ReasonLoaderPackage);
         catalog["unsupported-generation"].Reason.Should()
-            .Be(ThunderstoreCatalogGame.ReasonLoaderVersion);
-        catalog["valheim"].Support.Should().Be(ThunderstoreCatalogGame.SupportPack);
+            .Be(PackageCatalogGame.ReasonLoaderVersion);
+        catalog["valheim"].Support.Should().Be(PackageCatalogGame.SupportPack);
     }
 
     [Fact]
@@ -226,7 +238,7 @@ public sealed class SyncEngineTests
 
         result.PackCount.Should().Be(1);
         var pack = ParsePack(result.Packs["melon"]);
-        pack.Family.Should().Be(GamePack.MelonLoaderFamilyName);
+        pack.Family.Should().Be(GeneratorProviders.Families.Require("melonloader.loader").Family);
         pack.Loader.Primitive.Should().Be("melonloader.loader");
         pack.Loader.RootFolder.Should().BeEmpty();
         $"{pack.Loader.Package.Owner}-{pack.Loader.Package.Name}".Should().Be("LavaGang-MelonLoader");
@@ -235,9 +247,9 @@ public sealed class SyncEngineTests
         pack.Profile.Variant.Should().Be("recursive");
         pack.Requires.Primitives.Should().Contain("melonloader.loader");
         pack.Requires.Primitives.Should().Contain("melonloader.content-profile");
-        pack.Validate().Should().BeEmpty();
-        ThunderstoreCatalog.Parse(result.Catalog).Games.Single().Support
-            .Should().Be(ThunderstoreCatalogGame.SupportPack);
+        GeneratorProviders.Vocabulary.Validate(pack).Should().BeEmpty();
+        PackageGameCatalog.Parse(result.Catalog, GeneratorProviders.Source).Games.Single().Support
+            .Should().Be(PackageCatalogGame.SupportPack);
     }
 
     [Fact]
@@ -247,17 +259,17 @@ public sealed class SyncEngineTests
         {
             Exclude = new Dictionary<string, string>
             {
-                ["valheim"] = ThunderstoreCatalogGame.ReasonCompiledModule,
+                ["valheim"] = PackageCatalogGame.ReasonCompiledModule,
             },
         };
 
         var result = Build(Snapshot(), Loaders(), overrides);
 
         result.PackCount.Should().Be(0);
-        var game = ThunderstoreCatalog.Parse(result.Catalog)
+        var game = PackageGameCatalog.Parse(result.Catalog, GeneratorProviders.Source)
             .Games.Single(entry => entry.Id == "valheim");
-        game.Support.Should().Be(ThunderstoreCatalogGame.SupportCatalog);
-        game.Reason.Should().Be(ThunderstoreCatalogGame.ReasonCompiledModule);
+        game.Support.Should().Be(PackageCatalogGame.SupportCatalog);
+        game.Reason.Should().Be(PackageCatalogGame.ReasonCompiledModule);
     }
 
     [Fact]
@@ -275,9 +287,9 @@ public sealed class SyncEngineTests
         result.PackCount.Should().Be(0);
         result.CuratedCount.Should().Be(1);
         result.Packs.Should().NotContainKey("valheim");
-        var game = ThunderstoreCatalog.Parse(result.Catalog)
+        var game = PackageGameCatalog.Parse(result.Catalog, GeneratorProviders.Source)
             .Games.Single(entry => entry.Id == "valheim");
-        game.Support.Should().Be(ThunderstoreCatalogGame.SupportCurated);
+        game.Support.Should().Be(PackageCatalogGame.SupportCurated);
         game.PackId.Should().Be("valheim");
     }
 
@@ -503,7 +515,7 @@ public sealed class SyncEngineTests
     {
         Schema = GamePack.SupportedSchema,
         Kind = GamePack.KindName,
-        Family = GamePack.FamilyName,
+        Family = GeneratorProviders.Families.Require("bepinex5.loader").Family,
         Id = "valheim",
         Version = version,
         DisplayName = "Valheim",

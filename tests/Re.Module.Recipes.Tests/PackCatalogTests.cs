@@ -1,3 +1,4 @@
+using Re.Module.Thunderstore;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -14,19 +15,19 @@ public sealed class PackCatalogTests
     [Fact]
     public void EmbeddedPacksLoadAndValidate()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
 
         catalog.Errors.Should().BeEmpty();
         catalog.IsTrusted.Should().BeTrue();
         catalog.Packs.Select(pack => pack.Id).Should().Contain(["repo", "valheim"]);
         var repo = catalog.Find("repo")!;
         repo.Family.Should().Be("bepinex-thunderstore/v1");
-        repo.IsEffectfulSupported.Should().BeTrue();
+        RecipeTestProviders.Vocabulary.IsEffectfulSupported(repo).Should().BeTrue();
         repo.Loader.AllowedPaths.Should().Contain("BepInEx/core/BepInEx.Preloader.dll");
         repo.Loader.AllowedPaths.Should().NotContain("REPO.exe");
         repo.Game.StorageKey.Should().Be("repo");
         var valheim = catalog.Find("valheim")!;
-        valheim.IsEffectfulSupported.Should().BeTrue();
+        RecipeTestProviders.Vocabulary.IsEffectfulSupported(valheim).Should().BeTrue();
         valheim.Game.StorageKey.Should().Be("valheim");
         valheim.Launch.Script.Should().Be("start_game_bepinex.sh");
     }
@@ -34,7 +35,7 @@ public sealed class PackCatalogTests
     [Fact]
     public void CuratedPacksCarryAValidatedSignedIcon()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         foreach (var id in new[] { "repo", "valheim" })
         {
             var art = catalog.Find(id)!.Art;
@@ -48,12 +49,13 @@ public sealed class PackCatalogTests
     [Fact]
     public void EmbeddedPackIgnoresExternalAdmissionRevocation()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         var runtime = new RecipeRuntime(
             new ProductPaths("data", "config", "cache"),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.WithCatalog(
+                ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             new HttpClient(),
             processes: null,
             allowEffects: true,
@@ -102,7 +104,7 @@ public sealed class PackCatalogTests
     [Fact]
     public void ValheimDirectScriptPlanUsesTheLoaderScript()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         var valheim = catalog.Find("valheim")!;
         var executable = OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64";
         var directory = Path.Combine("games", "valheim");
@@ -152,7 +154,7 @@ public sealed class PackCatalogTests
         {
             Schema = 1,
             Kind = GamePack.KindName,
-            Family = GamePack.FamilyName,
+            Family = RecipeTestProviders.Families.Require("bepinex5.loader").Family,
             Id = "x",
             Version = "1.0.0",
             DisplayName = "X",
@@ -190,7 +192,7 @@ public sealed class PackCatalogTests
             Provenance = "official-signed",
         };
 
-        pack.Validate().Should().Contain(error => error.Contains("x.exe"));
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().Contain(error => error.Contains("x.exe"));
     }
 
     [Fact]
@@ -207,7 +209,7 @@ public sealed class PackCatalogTests
             },
         };
 
-        pack.Validate().Should().Contain(error => error.Contains("game executable"));
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().Contain(error => error.Contains("game executable"));
     }
 
     [Fact]
@@ -223,13 +225,13 @@ public sealed class PackCatalogTests
             },
         };
 
-        pack.Validate().Should().Contain(error => error.Contains("launch.script 'start.sh'"));
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().Contain(error => error.Contains("launch.script 'start.sh'"));
 
         var allowed = pack with
         {
             Launch = pack.Launch with { Script = "doorstop.ini" },
         };
-        allowed.Validate().Should().NotContain(error => error.Contains("launch.script"));
+        RecipeTestProviders.Vocabulary.Validate(allowed).Should().NotContain(error => error.Contains("launch.script"));
     }
 
     [Fact]
@@ -250,7 +252,7 @@ public sealed class PackCatalogTests
             },
         };
 
-        pack.Validate().Should().Contain(
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().Contain(
             error => error.Contains("launch.script requires a direct"));
     }
 
@@ -270,7 +272,7 @@ public sealed class PackCatalogTests
             },
         };
 
-        pack.Validate().Should().BeEmpty();
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().BeEmpty();
     }
 
     [Fact]
@@ -288,7 +290,7 @@ public sealed class PackCatalogTests
             },
         };
 
-        pack.Validate().Should().Contain(
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().Contain(
             error => error.Contains("storage requires the unity.local-low primitive"));
     }
 
@@ -300,13 +302,13 @@ public sealed class PackCatalogTests
             Loader = ValidPack().Loader with { RootFolder = "BepInExPack" },
         };
 
-        pack.Validate().Should().NotContain(error => error.Contains("loader.rootFolder"));
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().NotContain(error => error.Contains("loader.rootFolder"));
 
         var unsafePack = pack with
         {
             Loader = pack.Loader with { RootFolder = "a/b" },
         };
-        unsafePack.Validate().Should().Contain(
+        RecipeTestProviders.Vocabulary.Validate(unsafePack).Should().Contain(
             error => error.Contains("loader.rootFolder"));
     }
 
@@ -315,7 +317,7 @@ public sealed class PackCatalogTests
     {
         var pack = ValidPack() with { Loader = null! };
 
-        pack.Validate().Should().Contain("pack is missing one or more required sections");
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().Contain("pack is missing one or more required sections");
     }
 
     [Fact]
@@ -325,7 +327,8 @@ public sealed class PackCatalogTests
         [
             ("bad", """{"schema":1,"kind":"game-pack","loader":null}"""),
             ("good", JsonSerializer.Serialize(ValidPack(), GamePackJson.Options)),
-        ]);
+        ],
+        RecipeTestProviders.Vocabulary);
 
         catalog.Packs.Should().ContainSingle(pack => pack.Id == "x");
         catalog.Errors.Should().Contain(error => error.Contains("bad"));
@@ -334,7 +337,7 @@ public sealed class PackCatalogTests
     [Fact]
     public void TrustedPackIndexEnablesEffectfulPacks()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         using var http = new HttpClient();
         var runtime = new RecipeRuntime(
             new ProductPaths("/tmp/recipes-data", "/tmp/recipes-config", "/tmp/recipes-cache"),
@@ -343,7 +346,8 @@ public sealed class PackCatalogTests
                 Configuration = new Dictionary<string, string>(),
             },
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.WithCatalog(
+                ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
             allowEffects: catalog.IsTrusted);
@@ -368,7 +372,7 @@ public sealed class PackCatalogTests
             },
             PackIndexJson.Options);
 
-        var catalog = PackCatalog.LoadDocumentsWithIndex([("x", json)], index);
+        var catalog = PackCatalog.LoadDocumentsWithIndex([("x", json)], index, RecipeTestProviders.Vocabulary);
 
         catalog.IsTrusted.Should().BeFalse();
         catalog.Errors.Should().Contain(error => error.Contains("digest"));
@@ -392,7 +396,7 @@ public sealed class PackCatalogTests
             },
             PackIndexJson.Options);
 
-        var catalog = PackCatalog.LoadDocumentsWithIndex([("x", json)], index);
+        var catalog = PackCatalog.LoadDocumentsWithIndex([("x", json)], index, RecipeTestProviders.Vocabulary);
 
         catalog.IsTrusted.Should().BeFalse();
         catalog.Errors.Should().Contain(error => error.Contains("not listed"));
@@ -403,7 +407,7 @@ public sealed class PackCatalogTests
     {
         Schema = 1,
         Kind = GamePack.KindName,
-        Family = GamePack.FamilyName,
+        Family = RecipeTestProviders.Families.Require("bepinex5.loader").Family,
         Id = "x",
         Version = "1.0.0",
         DisplayName = "X",
@@ -467,20 +471,20 @@ public sealed class LoaderFamilyValidationTests
     {
         var v5 = ValidPack();
 
-        var wrongFamily = v5 with { Family = GamePack.MelonLoaderFamilyName };
-        wrongFamily.Validate().Should().Contain(error => error.Contains("does not match loader"));
+        var wrongFamily = v5 with { Family = RecipeTestProviders.Families.Require("melonloader.loader").Family };
+        RecipeTestProviders.Vocabulary.Validate(wrongFamily).Should().Contain(error => error.Contains("does not match loader"));
 
         var wrongProfile = v5 with
         {
             Profile = v5.Profile with { Primitive = "melonloader.content-profile" },
         };
-        wrongProfile.Validate().Should().Contain(error => error.Contains("profile.primitive"));
+        RecipeTestProviders.Vocabulary.Validate(wrongProfile).Should().Contain(error => error.Contains("profile.primitive"));
 
         var wrongVariant = v5 with
         {
             Profile = v5.Profile with { Variant = "recursive" },
         };
-        wrongVariant.Validate().Should().Contain(error => error.Contains("profile.variant"));
+        RecipeTestProviders.Vocabulary.Validate(wrongVariant).Should().Contain(error => error.Contains("profile.variant"));
     }
 
     [Fact]
@@ -507,7 +511,7 @@ public sealed class LoaderFamilyValidationTests
             },
         };
 
-        pack.Validate().Should().BeEmpty();
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().BeEmpty();
 
         var withoutPreloader = pack with
         {
@@ -516,7 +520,7 @@ public sealed class LoaderFamilyValidationTests
                 AllowedPaths = ["dotnet/hostpolicy.dll", "doorstop.ini"],
             },
         };
-        withoutPreloader.Validate().Should().Contain(
+        RecipeTestProviders.Vocabulary.Validate(withoutPreloader).Should().Contain(
             error => error.Contains("BepInEx.Preloader.Core.dll"));
     }
 
@@ -538,7 +542,7 @@ public sealed class LoaderFamilyValidationTests
             },
         };
 
-        pack.Validate().Should().BeEmpty();
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().BeEmpty();
 
         var unknown = pack with
         {
@@ -548,7 +552,7 @@ public sealed class LoaderFamilyValidationTests
                 AllowedPaths = [.. pack.Loader.AllowedPaths, "elsewhere/file.dll"],
             },
         };
-        unknown.Validate().Should().Contain(error => error.Contains("elsewhere"));
+        RecipeTestProviders.Vocabulary.Validate(unknown).Should().Contain(error => error.Contains("elsewhere"));
     }
 
     [Fact]
@@ -560,20 +564,20 @@ public sealed class LoaderFamilyValidationTests
             Loader = v5.Loader with { RootFolder = string.Empty },
         };
 
-        unwrapped.Validate().Should().BeEmpty();
+        RecipeTestProviders.Vocabulary.Validate(unwrapped).Should().BeEmpty();
 
         var named = unwrapped with
         {
             Loader = unwrapped.Loader with { RootFolder = "BepInExPack" },
         };
-        named.Validate().Should().BeEmpty();
+        RecipeTestProviders.Vocabulary.Validate(named).Should().BeEmpty();
     }
 
     private static GamePack ValidPack() => new()
     {
         Schema = 1,
         Kind = GamePack.KindName,
-        Family = GamePack.FamilyName,
+        Family = RecipeTestProviders.Families.Require("bepinex5.loader").Family,
         Id = "x",
         Version = "1.0.0",
         DisplayName = "X",

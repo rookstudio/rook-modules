@@ -1,4 +1,5 @@
 using Re.GameFamilies.Loaders;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Recipes;
@@ -104,7 +105,7 @@ internal sealed record LoaderPin
             errors.Add("an unsupported pin needs a reason");
         if (IsSupported)
         {
-            var expectedPreloader = PackLoader.LoaderPreloader(Primitive);
+            var expectedPreloader = GeneratorProviders.Families.Find(Primitive)?.Preloader;
             if (!string.Equals(Preloader, expectedPreloader, StringComparison.Ordinal))
                 errors.Add($"preloader '{Preloader}' is not '{expectedPreloader}' for {Primitive}");
             var loader = new PackLoader
@@ -122,7 +123,7 @@ internal sealed record LoaderPin
                 TopLevelFiles = TopLevelFiles,
                 AllowedPaths = AllowedPaths,
             };
-            errors.AddRange(loader.Validate());
+            errors.AddRange(loader.Validate(GeneratorProviders.Families));
         }
         CheckSorted(AllowedPaths, "allowedPaths", errors);
         CheckSorted(TopLevelFiles, "topLevelFiles", errors);
@@ -180,7 +181,7 @@ internal sealed record OverridesDocument
         {
             if (!IsId(id))
                 errors.Add($"exclude id '{id}' is not a lowercase token");
-            if (reason is not (ThunderstoreCatalogGame.ReasonCompiledModule or "retired"))
+            if (reason is not (PackageCatalogGame.ReasonCompiledModule or "retired"))
                 errors.Add($"exclude reason '{reason}' for '{id}' is not known");
         }
 

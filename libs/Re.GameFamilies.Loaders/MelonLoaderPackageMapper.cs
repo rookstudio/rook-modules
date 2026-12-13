@@ -7,7 +7,7 @@ namespace Re.GameFamilies.Loaders;
 /// <c>UserData/&lt;Namespace-Name&gt;</c>, everything else goes to
 /// <c>Mods/&lt;Namespace-Name&gt;</c>. Root documentation is not installed; classic MelonLoader
 /// needs per-community install rules and never reaches this mapper.</summary>
-internal static class MelonLoaderPackageMapper
+public static class MelonLoaderPackageMapper
 {
     internal const string Variant = "recursive";
 

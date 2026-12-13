@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/libs/" />
+  <Folder Name="/libs/Re.GameFamilies.Content/">
+    <Project Path="libs/Re.GameFamilies.Content/Re.GameFamilies.Content.csproj" />
+  </Folder>
   <Folder Name="/libs/Re.GameFamilies.Loaders/">
     <Project Path="libs/Re.GameFamilies.Loaders/Re.GameFamilies.Loaders.csproj" />
   </Folder>
@@ -45,6 +48,12 @@
   </Folder>
   <Folder Name="/modules/recipes/">
     <Project Path="modules/Re.Module.Recipes/Re.Module.Recipes.csproj" />
+  </Folder>
+  <Folder Name="/modules/loaders/">
+    <Project Path="modules/Re.Module.Loaders/Re.Module.Loaders.csproj" />
+  </Folder>
+  <Folder Name="/modules/thunderstore/">
+    <Project Path="modules/Re.Module.Thunderstore/Re.Module.Thunderstore.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Re.Module.Library.Runtime/Re.Module.Library.Runtime.csproj" />

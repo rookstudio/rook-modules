@@ -3,7 +3,7 @@ using System.Text;
 namespace Re.Tool.EcosystemSync;
 
 /// <summary>File layout and byte-level apply/check for one rook-modules checkout. The generator
-/// owns packs/*.json, catalog/thunderstore.json and catalog/state.json; packs/index.json belongs
+/// owns packs/*.json and catalog/state.json, plus the source module's catalog/games.json; packs/index.json belongs
 /// to scripts/build-pack-index.py and is never written here.</summary>
 internal sealed class Workspace
 {
@@ -13,6 +13,8 @@ internal sealed class Workspace
         Root = Path.GetFullPath(root);
         PacksDirectory = Path.Combine(Root, "modules", "Re.Module.Recipes", "packs");
         CatalogDirectory = Path.Combine(Root, "modules", "Re.Module.Recipes", "catalog");
+        SourceCatalogDirectory = Path.Combine(
+            Root, "modules", "Re.Module.Thunderstore", "catalog");
     }
 
     public string Root { get; }
@@ -20,6 +22,9 @@ internal sealed class Workspace
     public string PacksDirectory { get; }
 
     public string CatalogDirectory { get; }
+
+    /// <summary>The package-source module that owns the generated game catalog.</summary>
+    public string SourceCatalogDirectory { get; }
 
     public string PackIndexPath => Path.Combine(PacksDirectory, "index.json");
 
@@ -29,7 +34,7 @@ internal sealed class Workspace
 
     public string OverridesPath => Path.Combine(CatalogDirectory, "overrides.json");
 
-    public string CatalogPath => Path.Combine(CatalogDirectory, "thunderstore.json");
+    public string CatalogPath => Path.Combine(SourceCatalogDirectory, "games.json");
 
     public string StatePath => Path.Combine(CatalogDirectory, "state.json");
 
@@ -117,6 +122,7 @@ internal sealed class Workspace
 
         Directory.CreateDirectory(PacksDirectory);
         Directory.CreateDirectory(CatalogDirectory);
+        Directory.CreateDirectory(SourceCatalogDirectory);
         var written = 0;
         foreach (var (id, json) in result.Packs)
         {

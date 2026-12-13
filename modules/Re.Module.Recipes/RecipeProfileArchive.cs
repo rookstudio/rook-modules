@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Product;
 using Re.Vocab.Core;
@@ -195,7 +195,7 @@ internal sealed record RecipeProfileArchive
                 errors.Add($"archive package '{package.Key}' appears twice");
                 continue;
             }
-            if (!ThunderstorePackageSpec.TryParse(
+            if (!PackageSpec.TryParse(
                     $"{package.Namespace}/{package.Name}@{package.Version}",
                     out _))
             {

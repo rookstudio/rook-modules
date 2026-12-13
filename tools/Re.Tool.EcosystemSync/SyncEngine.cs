@@ -1,6 +1,7 @@
 using System.Text.Json;
-using Re.GameFamilies.Thunderstore;
+using Re.GameFamilies.Content;
 using Re.Module.Recipes;
+using Re.Module.Thunderstore;
 
 namespace Re.Tool.EcosystemSync;
 
@@ -65,14 +66,14 @@ internal static class SyncEngine
 
         var packs = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var state = new SortedDictionary<string, StateEntry>(StringComparer.Ordinal);
-        var rows = new List<ThunderstoreCatalogGame>();
+        var rows = new List<PackageCatalogGame>();
         var generated = 0;
         var curatedCount = 0;
         var catalogOnly = 0;
         foreach (var game in (snapshot.Games ?? []).OrderBy(game => game.Id, StringComparer.Ordinal))
         {
             var primary = PackBuilder.PrimaryInstance(game);
-            var row = new ThunderstoreCatalogGame
+            var row = new PackageCatalogGame
             {
                 Id = game.Id,
                 DisplayName = game.DisplayName,
@@ -89,7 +90,7 @@ internal static class SyncEngine
             {
                 rows.Add(row with
                 {
-                    Support = ThunderstoreCatalogGame.SupportCatalog,
+                    Support = PackageCatalogGame.SupportCatalog,
                     Reason = excludedReason,
                 });
                 catalogOnly++;
@@ -106,7 +107,7 @@ internal static class SyncEngine
                 }
                 rows.Add(row with
                 {
-                    Support = ThunderstoreCatalogGame.SupportCurated,
+                    Support = PackageCatalogGame.SupportCurated,
                     PackId = game.Id,
                 });
                 curatedCount++;
@@ -118,7 +119,7 @@ internal static class SyncEngine
             {
                 rows.Add(row with
                 {
-                    Support = ThunderstoreCatalogGame.SupportCatalog,
+                    Support = PackageCatalogGame.SupportCatalog,
                     Reason = selection.Reason,
                 });
                 catalogOnly++;
@@ -129,8 +130,8 @@ internal static class SyncEngine
             {
                 rows.Add(row with
                 {
-                    Support = ThunderstoreCatalogGame.SupportCatalog,
-                    Reason = ThunderstoreCatalogGame.ReasonLoaderPackage,
+                    Support = PackageCatalogGame.SupportCatalog,
+                    Reason = PackageCatalogGame.ReasonLoaderPackage,
                 });
                 catalogOnly++;
                 continue;
@@ -141,8 +142,8 @@ internal static class SyncEngine
             {
                 rows.Add(row with
                 {
-                    Support = ThunderstoreCatalogGame.SupportCatalog,
-                    Reason = pin.Reason ?? ThunderstoreCatalogGame.ReasonLoaderVersion,
+                    Support = PackageCatalogGame.SupportCatalog,
+                    Reason = pin.Reason ?? PackageCatalogGame.ReasonLoaderVersion,
                 });
                 catalogOnly++;
                 continue;
@@ -154,8 +155,8 @@ internal static class SyncEngine
             {
                 rows.Add(row with
                 {
-                    Support = ThunderstoreCatalogGame.SupportCatalog,
-                    Reason = ThunderstoreCatalogGame.ReasonLoaderOverlap,
+                    Support = PackageCatalogGame.SupportCatalog,
+                    Reason = PackageCatalogGame.ReasonLoaderOverlap,
                 });
                 catalogOnly++;
                 continue;
@@ -204,23 +205,24 @@ internal static class SyncEngine
             });
             rows.Add(row with
             {
-                Support = ThunderstoreCatalogGame.SupportPack,
+                Support = PackageCatalogGame.SupportPack,
                 PackId = game.Id,
             });
             generated++;
         }
 
-        var catalog = new ThunderstoreCatalogDocument
+        var descriptor = ThunderstorePackageSourceProvider.DefaultDescriptor;
+        var catalog = new PackageGameCatalogDocument
         {
-            Schema = ThunderstoreCatalogDocument.SupportedSchema,
-            Kind = ThunderstoreCatalogDocument.KindName,
-            Source = ThunderstoreCatalogDocument.SourceName,
+            Schema = PackageGameCatalogDocument.SupportedSchema,
+            Kind = descriptor.CatalogKind,
+            Source = descriptor.UpstreamSource,
             Revision = snapshot.Revision,
             SchemaVersion = snapshot.SchemaVersion,
             Games = rows.OrderBy(row => row.Id, StringComparer.Ordinal).ToArray(),
         };
         var catalogJson = Json.Text(catalog);
-        var parsed = ThunderstoreCatalog.Parse(catalogJson);
+        var parsed = PackageGameCatalog.Parse(catalogJson, descriptor);
         if (parsed.Errors.Count > 0)
             throw new SyncException($"generated catalog is invalid: {string.Join("; ", parsed.Errors)}");
         if (parsed.Games.Count != rows.Count)
@@ -254,7 +256,7 @@ internal static class SyncEngine
         }
         if (pack is null)
             throw new SyncException($"{id}: pack document is empty.");
-        var errors = pack.Validate();
+        var errors = GeneratorProviders.Vocabulary.Validate(pack);
         if (errors.Count > 0)
             throw new SyncException($"{id}: pack is invalid: {string.Join("; ", errors)}");
         return pack;

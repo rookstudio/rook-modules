@@ -411,7 +411,8 @@ public sealed class LoaderInstaller
     public string? ConfigPath()
     {
         ValidateConfiguration();
-        if (_layout.GameDirectory is not { } game)
+        if (_layout.GameDirectory is not { } game
+            || string.IsNullOrWhiteSpace(_options.ConfigRelativePath))
             return null;
         var path = SafeCombine(game, _options.ConfigRelativePath);
         return File.Exists(path) ? path : null;
@@ -667,7 +668,10 @@ public sealed class LoaderInstaller
             File.Delete(path);
     }
 
-    private string ManagedConfigPath => Normalize(_options.ConfigRelativePath);
+    private string ManagedConfigPath =>
+        string.IsNullOrWhiteSpace(_options.ConfigRelativePath)
+            ? string.Empty
+            : Normalize(_options.ConfigRelativePath);
 
     private void ValidateConfiguration()
     {
@@ -678,7 +682,8 @@ public sealed class LoaderInstaller
                 $"The preloader path '{_options.PreloaderRelativePath}' is not on the loader "
                 + "allowlist.");
         }
-        _ = Normalize(_options.ConfigRelativePath);
+        if (!string.IsNullOrWhiteSpace(_options.ConfigRelativePath))
+            _ = Normalize(_options.ConfigRelativePath);
     }
 
     private void RequireExactFileSet(IEnumerable<string> archived)

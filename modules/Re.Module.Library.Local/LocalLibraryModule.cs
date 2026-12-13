@@ -42,7 +42,9 @@ public sealed class LocalLibraryModule : ILauncherModule
         else
         {
             foreach (var game in repository.ListAsync().GetAwaiter().GetResult())
-                builder.AddGame(new LibraryGameStatus(repository, game.Id, game.Name));
+                builder.AddGame(
+                    new LibraryGameStatus(repository, game.Id, game.Name),
+                    LocalLibraryPlugin.Id);
         }
 
         builder.AddPlugin(

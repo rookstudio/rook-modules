@@ -1,3 +1,4 @@
+using Re.Module.Thunderstore;
 using System.Text.Json;
 using FluentAssertions;
 using Re.GameFamilies.Loaders;
@@ -26,13 +27,14 @@ public sealed class MigrationParityTests
         Directory.CreateDirectory(game);
         try
         {
-            var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+            var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
             var pack = catalog.Find(packId)!;
             var runtime = new RecipeRuntime(
                 new ProductPaths(data, Path.Combine(root, "config"), Path.Combine(root, "cache")),
                 new ModuleOptions(false, null, new Dictionary<string, string>()),
                 catalog,
-                CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+                RecipeTestProviders.WithCatalog(
+                ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
                 new HttpClient(),
                 processes: null,
                 allowEffects: false);

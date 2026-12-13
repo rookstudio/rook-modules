@@ -47,7 +47,7 @@ public sealed class SteamModule : ILauncherModule
         else
         {
             foreach (var app in catalog.Games)
-                builder.AddGame(new SteamGameStatus(catalog, app.AppId));
+                builder.AddGame(new SteamGameStatus(catalog, app.AppId), SteamProductPlugin.Id);
         }
 
         builder.AddPlugin(SteamProductPlugin.Id, new SteamProductPlugin(catalog));

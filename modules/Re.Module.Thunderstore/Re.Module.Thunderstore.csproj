@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ModuleProject>true</ModuleProject>
+    <AssemblyName>Re.Module.Thunderstore</AssemblyName>
+    <RootNamespace>Re.Module.Thunderstore</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Re.Product" />
+    <InternalsVisibleTo Include="Re.Module.Thunderstore.Tests" />
+    <InternalsVisibleTo Include="Re.Module.Recipes.Tests" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.Content\Re.GameFamilies.Content.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.Thunderstore\Re.GameFamilies.Thunderstore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="module.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="catalog\games.json" />
+  </ItemGroup>
+</Project>

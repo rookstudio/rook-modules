@@ -11,6 +11,6 @@ dotnet run --project tools/Re.Tool.EcosystemSync --configuration Release -- \
 python3 scripts/build-pack-index.py
 
 printf '\nChanged files:\n'
-git status --short -- modules/Re.Module.Recipes
-git --no-pager diff --stat -- modules/Re.Module.Recipes
+git status --short -- modules/Re.Module.Recipes modules/Re.Module.Thunderstore
+git --no-pager diff --stat -- modules/Re.Module.Recipes modules/Re.Module.Thunderstore
 printf '\nReview the pack/catalog diff, then run ./gate.sh.\n'

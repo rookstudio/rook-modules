@@ -1,4 +1,6 @@
 using Re.Contracts.Commands;
+using Re.GameFamilies.Content;
+using Re.GameFamilies.Loaders;
 using Re.Module.Sdk;
 using Re.Platform;
 using Re.Platform.Local;
@@ -30,14 +32,18 @@ public sealed class RecipesModule : ILauncherModule
         var options = services.Require<ModuleOptions>();
         var http = services.Require<HttpClient>();
         var processes = services.Find<IProcessQuery>();
-        var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var vocabulary = new PackVocabulary(
+            services.Find<LoaderFamilyRegistry>() ?? new LoaderFamilyRegistry(),
+            services.Find<PackageSourceRegistry>() ?? new PackageSourceRegistry());
+        var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, vocabulary);
         var admission = services.Find<IPackAdmission>();
         var external = PackCatalog.LoadExternal(
             PackFeedLayout.ActiveDirectory(paths.Data),
-            admission);
+            admission,
+            vocabulary);
         var catalog = PackCatalog.Combine(embedded, external);
-        var gameCatalog = CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly);
         var allowEffects = catalog.Packs.Any(pack => pack.Trusted)
+            && vocabulary.ProviderErrors().Count == 0
             && !string.Equals(
                 options.Setting("RL_RECIPE_EFFECTS"), "0", StringComparison.Ordinal);
         var registry = services.Find<IGameStatusRegistry>();
@@ -45,7 +51,7 @@ public sealed class RecipesModule : ILauncherModule
             paths,
             options,
             catalog,
-            gameCatalog,
+            vocabulary,
             http,
             processes,
             allowEffects,

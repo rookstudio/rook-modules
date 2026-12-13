@@ -1,36 +1,26 @@
 using FluentAssertions;
 using Re.GameFamilies.Loaders;
-using Re.Module.Recipes;
+using Re.Module.Loaders;
+using Re.Module.Thunderstore;
 
 namespace Re.Module.Recipes.Tests;
 
 public sealed class LoaderFamilyTests
 {
     [Fact]
-    public void EveryDescriptorPrimitiveIsAcceptedByPackValidation()
+    public void EveryFirstPartyDescriptorPrimitiveIsAcceptedByPackValidation()
     {
-        foreach (var family in LoaderFamilies.All)
+        foreach (var family in RecipeTestProviders.Families.All)
         {
-            FamilyPack(family).Validate().Should().BeEmpty(
+            RecipeTestProviders.Vocabulary.Validate(FamilyPack(family)).Should().BeEmpty(
                 $"the pack for '{family.Primitive}' must accept its descriptor facts");
         }
     }
 
     [Fact]
-    public void PackVocabularyTracksTheLoaderFamilyDescriptorSet()
+    public void A_custom_provider_family_validates_end_to_end()
     {
-        var withoutMelon = LoaderFamilies.All
-            .Where(family => !ReferenceEquals(family, LoaderFamilies.MelonLoader))
-            .ToArray();
-        var withoutMelonPrimitives = GamePack.KnownPrimitives(withoutMelon);
-        withoutMelonPrimitives.Should().NotContain(LoaderFamilies.MelonLoader.Primitive);
-        withoutMelonPrimitives.Should().NotContain(LoaderFamilies.MelonLoader.ProfilePrimitive);
-        withoutMelonPrimitives.Should().Contain(LoaderFamilies.BepInEx5.Primitive);
-        GamePack.IsSupportedFamily(LoaderFamilies.MelonLoader.Family, withoutMelon)
-            .Should().BeFalse();
-        GamePack.IsSupportedFamily(LoaderFamilies.MelonLoader.Family).Should().BeTrue();
-
-        var added = new LoaderFamily(
+        var custom = new LoaderFamily(
             "future.loader",
             "future-thunderstore/v1",
             "future.content-profile",
@@ -41,22 +31,55 @@ public sealed class LoaderFamilyTests
             ["Future/log.txt"],
             ["Future/config"],
             (_, _, _, _, _) => []);
-        var withAdded = LoaderFamilies.All.Append(added).ToArray();
-        var withAddedPrimitives = GamePack.KnownPrimitives(withAdded);
-        withAddedPrimitives.Should().Contain(added.Primitive);
-        withAddedPrimitives.Should().Contain(added.ProfilePrimitive);
-        GamePack.IsSupportedFamily(added.Family, withAdded).Should().BeTrue();
+        var vocabulary = new PackVocabulary(
+            LoaderFamilyRegistry.FromProviders("test", new Provider([custom])),
+            RecipeTestProviders.Sources);
+
+        var pack = FamilyPack(custom);
+
+        vocabulary.Validate(pack).Should().BeEmpty();
+        vocabulary.IsEffectfulSupported(pack).Should().BeTrue();
+        vocabulary.Families.Require(custom.Primitive).Should().BeSameAs(custom);
+    }
+
+    [Fact]
+    public void PackVocabularyTracksTheRegisteredFamilyDescriptors()
+    {
+        var withoutMelon = FirstPartyLoaderFamilies.Providers
+            .Where(provider => provider is not MelonLoaderProvider)
+            .ToArray();
+        var withoutMelonRegistry = LoaderFamilyRegistry.FromProviders("test", withoutMelon);
+        var primitives = GamePack.KnownPrimitives(
+            withoutMelonRegistry.All,
+            RecipeTestProviders.Sources.Descriptors);
+
+        primitives.Should().NotContain(
+            RecipeTestProviders.Families.Require("melonloader.loader").Primitive);
+        primitives.Should().Contain(
+            RecipeTestProviders.Families.Require("bepinex5.loader").Primitive);
+        GamePack.IsSupportedFamily(
+                RecipeTestProviders.Families.Require("melonloader.loader").Family,
+                withoutMelonRegistry.All)
+            .Should().BeFalse();
+        GamePack.IsSupportedFamily(
+                RecipeTestProviders.Families.Require("melonloader.loader").Family,
+                RecipeTestProviders.Families.All)
+            .Should().BeTrue();
     }
 
     [Fact]
     public void DescriptorProfileVariantsDriveTheRecursiveLayout()
     {
-        LoaderFamilies.BepInEx5.ProfileVariant.Should().BeNull();
-        LoaderFamilies.BepInEx5.RecursiveProfile.Should().BeFalse();
-        LoaderFamilies.BepInEx6.ProfileVariant.Should().BeNull();
-        LoaderFamilies.BepInEx6.RecursiveProfile.Should().BeFalse();
-        LoaderFamilies.MelonLoader.ProfileVariant.Should().Be("recursive");
-        LoaderFamilies.MelonLoader.RecursiveProfile.Should().BeTrue();
+        var v5 = RecipeTestProviders.Families.Require("bepinex5.loader");
+        var v6 = RecipeTestProviders.Families.Require("bepinex6.loader");
+        var melon = RecipeTestProviders.Families.Require("melonloader.loader");
+
+        v5.ProfileVariant.Should().BeNull();
+        v5.RecursiveProfile.Should().BeFalse();
+        v6.ProfileVariant.Should().BeNull();
+        v6.RecursiveProfile.Should().BeFalse();
+        melon.ProfileVariant.Should().Be("recursive");
+        melon.RecursiveProfile.Should().BeTrue();
     }
 
     private static GamePack FamilyPack(LoaderFamily family) => new()
@@ -69,7 +92,7 @@ public sealed class LoaderFamilyTests
         DisplayName = "X",
         Upstream = new PackUpstream
         {
-            Source = "thunderstore-ecosystem",
+            Source = ThunderstorePackageSourceProvider.DefaultDescriptor.UpstreamSource,
             Revision = "2026-12-13",
             Label = "x",
         },
@@ -80,7 +103,7 @@ public sealed class LoaderFamilyTests
             [
                 "steam.discover",
                 "steam.handoff",
-                "thunderstore.source",
+                ThunderstorePackageSourceProvider.DefaultDescriptor.Primitive,
                 family.Primitive,
                 family.ProfilePrimitive,
             ],
@@ -93,7 +116,11 @@ public sealed class LoaderFamilyTests
             UserDataFolder = "x_Data",
             StorageKey = "x",
         },
-        Source = new PackSource { Kind = "thunderstore", Community = "x" },
+        Source = new PackSource
+        {
+            Kind = ThunderstorePackageSourceProvider.DefaultDescriptor.Kind,
+            Community = "x",
+        },
         Loader = new PackLoader
         {
             Primitive = family.Primitive,
@@ -118,5 +145,11 @@ public sealed class LoaderFamilyTests
             Modes = ["steam-handoff"],
         },
         Provenance = "official-signed",
+        Trusted = true,
     };
+
+    private sealed class Provider(IReadOnlyList<LoaderFamily> families) : ILoaderFamilyProvider
+    {
+        public IReadOnlyList<LoaderFamily> Families { get; } = families;
+    }
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "distribution": "registry",
+  "version": "0.1.0-pre",
+  "id": "thunderstore",
+  "assembly": "Re.Module.Thunderstore.dll",
+  "entry": "Re.Module.Thunderstore.ThunderstoreModule",
+  "minHostApi": 3,
+  "capabilities": [
+    "thunderstore:source"
+  ]
+}

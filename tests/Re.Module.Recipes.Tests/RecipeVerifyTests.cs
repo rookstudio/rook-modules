@@ -58,7 +58,7 @@ public sealed class RecipeVerifyTests
         var runtime = RecipeCapabilitiesTests.Runtime(
             temp.Path,
             allowEffects: true,
-            clientFactory: _ => client);
+            sourceFactory: _ => RecipeTestProviders.Source(client));
         var pack = runtime.Find("repo")!;
         var profile = SeedProfile(
             runtime,

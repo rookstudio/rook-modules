@@ -1,7 +1,10 @@
 # Game packs
 
 One extension module that loads signed, bundled game packs. A pack selects fixed compiled
-primitives; it contains no scripts, paths, hosts or install rules. This module names no game.
+primitives; it contains no scripts, paths, hosts or install rules. This module names no game and
+no package source: the first-party `loaders` and `thunderstore` modules register
+`LoaderFamilyRegistry` and `PackageSourceRegistry`, and this module resolves every pack's
+`loader.primitive` and `source.kind` through them.
 
 ## Commands
 
@@ -49,11 +52,11 @@ bytes.
 
 The same card is the platform content target: `IContentGame`, `IContentEdit`, `IContentApply`,
 `IContentUpdate`, `IBackupGame` and `ICaptureSource` expose the active profile as one `install`
-instance with stable `thunderstore:Namespace/Name` entry ids. `rl content list/search/plan/install/
+instance with stable `<source>:Namespace/Name` entry ids. `rl content list/search/plan/install/
 show/enable/disable` and `rl updates ...` therefore use the same resolver and journaled profile
 writer as the `recipe mods` commands; an update installs a newly required dependency in the same
-transaction. Only enabled state is editable — Thunderstore has no active order, so order/sort are
-refused. Backup describes the pack's local launcher layout (profiles, loader manifest and active
+transaction. Only enabled state is editable — package sources have no active order, so order/sort
+are refused. Backup describes the pack's local launcher layout (profiles, loader manifest and active
 marker), never Steam-owned game files. Captures index Steam's
 `userdata/<account>/760/remote/<appid>/screenshots` folder when it exists. `ISaveGame` and
 `INetplayGame` are not claimed: a data pack has no verified game save root or game endpoint.
@@ -133,11 +136,11 @@ feed the launcher will refuse. On a duplicate id, the launcher replaces an embed
 trusted external pack whose semantic version is strictly greater; equal, older or conflicting
 entries are diagnostics and the embedded pack stays.
 
-## Generated Thunderstore supply
+## Generated supply
 
 `packs/*.json` is generated for every Thunderstore game this family can install: a Steam app, a
 BepInEx 5/6 or recursive MelonLoader loader archive, an executable and a data folder.
-`catalog/thunderstore.json` lists every Thunderstore game (412 at the 2026-12-08 schema revision),
+`../Re.Module.Thunderstore/catalog/games.json` lists every Thunderstore game (412 at the 2026-12-08 schema revision),
 including games without a pack and why (`loader`, `install-rules`, `loader-version`,
 `loader-layout`, `store`, `facts`, `loader-package`, `unlisted`, `compiled-module`, `instances`). `rl recipe catalog` reads
 it. Generated supply: 316 packs (314 generated + 2 curated), 278 BepInEx games and 36 recursive

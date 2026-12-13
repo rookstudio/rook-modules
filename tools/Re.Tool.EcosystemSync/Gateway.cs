@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Re.GameFamilies.Loaders;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Recipes;
@@ -232,20 +233,20 @@ internal sealed class Gateway : IDisposable
         }
 
         var hint = string.IsNullOrWhiteSpace(rootFolderHint) ? null : rootFolderHint;
-        if (HasPreloader(bytes, LoaderFamilies.MelonLoader.Preloader))
+        if (HasPreloader(bytes, GeneratorProviders.Families.Require("melonloader.loader").Preloader))
             return ResolveArchive(
                 packageId, owner, name, version.Version, sha256, bytes, hint,
-                LoaderFamilies.MelonLoader);
-        var isV6 = HasPreloader(bytes, LoaderFamilies.BepInEx6.Preloader);
-        var isV5 = HasPreloader(bytes, LoaderFamilies.BepInEx5.Preloader);
+                GeneratorProviders.Families.Require("melonloader.loader"));
+        var isV6 = HasPreloader(bytes, GeneratorProviders.Families.Require("bepinex6.loader").Preloader);
+        var isV5 = HasPreloader(bytes, GeneratorProviders.Families.Require("bepinex5.loader").Preloader);
         if (!isV5 && !isV6)
         {
             return Unsupported(
                 packageId, owner, name, version.Version, sha256,
                 ObservedRoot(bytes) ?? hint ?? "loader",
-                ThunderstoreCatalogGame.ReasonLoaderVersion);
+                PackageCatalogGame.ReasonLoaderVersion);
         }
-        var loaderFamily = isV6 ? LoaderFamilies.BepInEx6 : LoaderFamilies.BepInEx5;
+        var loaderFamily = isV6 ? GeneratorProviders.Families.Require("bepinex6.loader") : GeneratorProviders.Families.Require("bepinex5.loader");
         return ResolveArchive(
             packageId, owner, name, version.Version, sha256, bytes, hint, loaderFamily);
     }
@@ -270,7 +271,7 @@ internal sealed class Gateway : IDisposable
             return Unsupported(
                 packageId, owner, name, version, sha256,
                 ObservedRoot(bytes) ?? hint ?? "loader",
-                ThunderstoreCatalogGame.ReasonLoaderLayout);
+                PackageCatalogGame.ReasonLoaderLayout);
         }
         if (content.TopLevelFiles.Any(path =>
                 path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
@@ -278,7 +279,7 @@ internal sealed class Gateway : IDisposable
             return Unsupported(
                 packageId, owner, name, version, sha256,
                 content.RootFolder,
-                ThunderstoreCatalogGame.ReasonLoaderLayout);
+                PackageCatalogGame.ReasonLoaderLayout);
         }
         var extraRoots = content.AllowedPaths
             .Where(path => path.Contains('/', StringComparison.Ordinal))
@@ -292,7 +293,7 @@ internal sealed class Gateway : IDisposable
             return Unsupported(
                 packageId, owner, name, version, sha256,
                 content.RootFolder,
-                ThunderstoreCatalogGame.ReasonLoaderLayout);
+                PackageCatalogGame.ReasonLoaderLayout);
         }
         return new LoaderPin
         {

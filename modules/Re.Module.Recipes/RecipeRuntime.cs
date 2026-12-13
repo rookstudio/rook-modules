@@ -1,6 +1,6 @@
 using System.Globalization;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Sdk;
 using Re.Platform;
@@ -79,7 +79,7 @@ internal sealed partial class RecipeRuntime
     private readonly IProcessQuery? _processes;
     private readonly IPackAdmission? _admission;
     private readonly IGameStatusRegistry? _games;
-    private readonly Func<GamePack, IThunderstoreClient>? _clientFactory;
+    private readonly Func<GamePack, IPackageSource>? _sourceFactory;
     private readonly uint[] _appIds;
     private readonly object _steamGate = new();
     private SteamEnvironment? _steam;
@@ -89,24 +89,26 @@ internal sealed partial class RecipeRuntime
         ProductPaths paths,
         ModuleOptions options,
         PackCatalog catalog,
-        ThunderstoreCatalog gameCatalog,
+        PackVocabulary vocabulary,
         HttpClient http,
         IProcessQuery? processes,
         bool allowEffects,
         IPackAdmission? admission = null,
         IGameStatusRegistry? games = null,
-        Func<GamePack, IThunderstoreClient>? clientFactory = null)
+        Func<GamePack, IPackageSource>? sourceFactory = null,
+        PackageGameCatalog? gameCatalog = null)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-        GameCatalog = gameCatalog ?? throw new ArgumentNullException(nameof(gameCatalog));
+        Vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
+        GameCatalog = gameCatalog ?? PackageGameCatalog.Combine(vocabulary.Sources.Catalogs);
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _processes = processes;
         AllowEffects = allowEffects;
         _admission = admission;
         _games = games;
-        _clientFactory = clientFactory;
+        _sourceFactory = sourceFactory;
         _appIds = catalog.Packs
             .Where(pack => pack.Game.Stores.Count > 0)
             .Select(pack => pack.Game.Stores[0].AppId)
@@ -116,12 +118,15 @@ internal sealed partial class RecipeRuntime
 
     public PackCatalog Catalog { get; }
 
+    /// <summary>The registries every pack is resolved against.</summary>
+    internal PackVocabulary Vocabulary { get; }
+
     /// <summary>The host's pack admission port; null when this composition cannot verify a
     /// separately shipped feed.</summary>
     internal IPackAdmission? Admission => _admission;
 
-    /// <summary>Every Thunderstore game the generated catalog knows, with its pack support.</summary>
-    public ThunderstoreCatalog GameCatalog { get; }
+    /// <summary>Every game the registered source catalogs know, with its pack support.</summary>
+    public PackageGameCatalog GameCatalog { get; }
 
     public bool AllowEffects { get; }
 
@@ -154,7 +159,17 @@ internal sealed partial class RecipeRuntime
             return "Effectful recipes are disabled for this composition. Repair the signed pack "
                 + "index or unset RL_RECIPE_EFFECTS=0.";
         }
-        if (!pack.IsEffectfulSupported)
+        if (Vocabulary.Source(pack) is null)
+        {
+            return $"Pack '{pack.Id}' names package source '{pack.Source.Kind}', but no package "
+                + "source provider is registered for it.";
+        }
+        if (Vocabulary.Families.Find(pack.Loader.Primitive) is null)
+        {
+            return $"Pack '{pack.Id}' names loader primitive '{pack.Loader.Primitive}', but no "
+                + "loader-family provider is registered for it.";
+        }
+        if (!Vocabulary.IsEffectfulSupported(pack))
         {
             return $"Pack '{pack.Id}' is read-only in this runtime: its launch mode is "
                 + $"'{pack.Launch.Default}' and the effectful family gate is not satisfied.";
@@ -229,7 +244,7 @@ internal sealed partial class RecipeRuntime
         }
     }
 
-    /// <summary>The only Wine-prefix mutation a BepInEx proxy needs under Proton. It is a no-op
+    /// <summary>The only Wine-prefix mutation a doorstop proxy needs under Proton. It is a no-op
     /// for native Linux launches and for loaders that do not use <c>winhttp.dll</c>.</summary>
     public WineDllOverrideResult? EnsureWineRuntime(GamePack pack, RecipePackStatus status)
     {
@@ -314,10 +329,15 @@ internal sealed partial class RecipeRuntime
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(layout);
         var running = IsRunning(pack);
-        var family = LoaderFamilies.Require(pack.Loader.Primitive);
+        var family = Vocabulary.Families.Find(pack.Loader.Primitive);
         var wrapper = pack.Loader.RootFolder
             ?? pack.Loader.Package.Name;
-        var roots = family.BaseRoots.Concat(pack.Loader.ExtraRoots).ToArray();
+        // A missing provider must stay inspectable: derive the roots from the pack's own
+        // allowlist rather than borrowing another family's defaults.
+        var roots = (family?.BaseRoots ?? DerivedRoots(pack))
+            .Concat(pack.Loader.ExtraRoots)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         return new LoaderInstaller(
             layout,
             new LoaderOptions(
@@ -327,11 +347,21 @@ internal sealed partial class RecipeRuntime
                 pack.Loader.AllowedPaths,
                 roots)
             {
-                PreloaderRelativePath = family.Preloader,
+                PreloaderRelativePath = family?.Preloader
+                    ?? pack.Loader.AllowedPaths.FirstOrDefault()
+                    ?? "loader",
+                ConfigRelativePath = family?.ConfigRelativePath ?? string.Empty,
                 IsGameRunning = () => running || IsRunning(pack),
                 SealedRoots = SealedRoots(pack),
             });
     }
+
+    private static string[] DerivedRoots(GamePack pack) =>
+        (pack.Loader.AllowedPaths ?? [])
+            .Where(path => path.Contains('/', StringComparison.Ordinal))
+            .Select(path => path[..path.IndexOf('/', StringComparison.Ordinal)])
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
     public IContentProfiles Profiles(
         GamePack pack,
@@ -341,23 +371,30 @@ internal sealed partial class RecipeRuntime
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(loader);
-        var family = LoaderFamilies.Require(pack.Loader.Primitive);
+        var family = Vocabulary.Families.Find(pack.Loader.Primitive);
         var writer = new DirectProfileWriter(layout, SealedRoots(pack));
-        if (family.RecursiveProfile)
+        // The family descriptor owns the profile shape. The neutral fallback keeps an
+        // unregistered pack inspectable; effectful operations are refused by the vocabulary.
+        var configRelativePath = family?.ConfigRelativePath;
+        var config = string.IsNullOrWhiteSpace(configRelativePath)
+            || string.IsNullOrWhiteSpace(layout.GameDirectory)
+            ? null
+            : Path.Combine(layout.GameDirectory, configRelativePath);
+        var options = new ContentProfileOptions
         {
-            return new ContentProfiles(
-                layout,
-                new ContentProfileOptions
-                {
-                    ContentRoot = string.Empty,
-                    ContentDirectories = ["Mods", "UserData"],
-                },
-                writer,
-                isGameRunning: () => IsRunning(pack));
-        }
+            ContentRoot = family?.ProfileContentRoot ?? string.Empty,
+            ContentDirectories = family?.ProfileContentDirectories ?? ["content"],
+            SeedWrites = config is not null && File.Exists(config) && configRelativePath is not null
+                ? profile => [new ProfileFileWrite(
+                    $"profiles/{profile}/{configRelativePath}",
+                    File.ReadAllBytes(config))]
+                : null,
+            IsManagedContentDirectory = target =>
+                ContentProfiles.IsLoaderManagedDirectory(layout, loader, target),
+        };
         return new ContentProfiles(
             layout,
-            loader,
+            options,
             writer,
             isGameRunning: () => IsRunning(pack));
     }
@@ -509,7 +546,7 @@ internal sealed partial class RecipeRuntime
             return RecipeInstallResult.Refused(
                 $"{pack.DisplayName} is running. Close the game before installing the loader.");
 
-        var client = CreateClient(pack);
+        var client = CreateSource(pack);
         using var lease = client as IDisposable;
         var package = await client.GetVersionAsync(
             pack.Loader.Package.Owner,
@@ -574,18 +611,40 @@ internal sealed partial class RecipeRuntime
             null);
     }
 
-    /// <summary>The package client for one pack. The caller owns disposal when the instance is
-    /// disposable; an injected factory is used unchanged.</summary>
-    public IThunderstoreClient CreateClient(GamePack pack)
+    /// <summary>The package source for one pack. The caller owns disposal; an injected factory is
+    /// used unchanged.</summary>
+    public IPackageSource CreateSource(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        return _clientFactory is { } factory
-            ? factory(pack)
-            : new ThunderstoreClient(ThunderstoreCommunity.Default(pack.Source.Community));
+        if (_sourceFactory is { } factory)
+            return factory(pack);
+        return Vocabulary.Sources.Open(pack.Source.Kind, pack.Source.Community)
+            ?? throw new InvalidOperationException(
+                $"Pack '{pack.Id}' names package source '{pack.Source.Kind}', but no package "
+                + "source provider is registered for it.");
     }
 
-    internal static string LoaderLabel(GamePack pack) =>
-        LoaderFamilies.Find(pack.Loader.Primitive)?.Label ?? "loader";
+    /// <summary>The source descriptor one pack selects, or null when its provider is absent.</summary>
+    public PackageSourceDescriptor? SourceDescriptor(GamePack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return Vocabulary.Source(pack);
+    }
+
+    /// <summary>The registered loader descriptor for one pack, or null.</summary>
+    public LoaderFamily? LoaderFamily(GamePack pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return Vocabulary.Families.Find(pack.Loader.Primitive);
+    }
+
+    /// <summary>The config roots the pack's loader family owns, or empty when it is absent.</summary>
+    public IReadOnlyList<string> ConfigRoots(GamePack pack) =>
+        LoaderFamily(pack)?.ConfigRoots ?? [];
+
+    /// <summary>The display label of the pack's loader family, or a neutral fallback.</summary>
+    public string LoaderLabel(GamePack pack) =>
+        LoaderFamily(pack)?.Label ?? "loader";
 
     /// <summary>The game's own user-data roots, computed from the pack's semantic storage anchors.
     /// They are sealed against every loader and profile write and never accepted from a pack as an
@@ -751,7 +810,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
         try
         {
             var status = runtime.Inspect(pack, ct);
-            return RecipeDiagnostics.Sources(pack, status.GameDirectory);
+            return RecipeDiagnostics.Sources(runtime, pack, status.GameDirectory);
         }
         catch (OperationCanceledException)
         {
@@ -793,6 +852,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
         }
         var status = runtime.Inspect(pack, ct);
         return await RecipeDiagnostics.DiagnoseAsync(
+                runtime,
                 pack,
                 request,
                 status.GameDirectory,
@@ -944,7 +1004,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             new("Steam detected", status.SteamFound, null),
             new($"{pack.DisplayName} installed", status.Installed,
                 status.Installed ? null : $"rl recipe status {pack.Id}"),
-            new($"{RecipeRuntime.LoaderLabel(pack)} installed", status.Loader.Installed,
+            new($"{runtime.LoaderLabel(pack)} installed", status.Loader.Installed,
                 status.Loader.Installed
                     ? null
                     : $"rl recipe loader install {pack.Id} --allow-network --allow-write"),
@@ -958,16 +1018,16 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             : !status.Installed
                 ? $"Steam found; {pack.DisplayName} is not installed"
                 : !status.Loader.Installed
-                    ? $"{pack.DisplayName} is installed; {RecipeRuntime.LoaderLabel(pack)} is not"
+                    ? $"{pack.DisplayName} is installed; {runtime.LoaderLabel(pack)} is not"
                     : status.ActiveProfile is null
-                        ? $"{RecipeRuntime.LoaderLabel(pack)} is installed; no profile is active"
+                        ? $"{runtime.LoaderLabel(pack)} is installed; no profile is active"
                         : $"Ready; {status.EnabledMods} package(s) enabled in "
                             + $"'{status.ActiveProfile.Name}'"
                             + (status.Running ? " (game running)" : string.Empty);
         var activeName = status.ActiveProfile?.Name ?? "default";
         var instanceFacts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["loader"] = RecipeRuntime.LoaderLabel(pack),
+            ["loader"] = runtime.LoaderLabel(pack),
             ["loaderVersion"] = status.Loader.Version ?? string.Empty,
             ["packVersion"] = pack.Version,
             ["profile"] = activeName,
@@ -1000,7 +1060,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             ["family"] = pack.Family,
             ["launchModes"] = string.Join(",", pack.Launch.Modes),
             ["loaderIntegrity"] = status.Loader.Integrity.ToString().ToLowerInvariant(),
-            ["loader"] = RecipeRuntime.LoaderLabel(pack),
+            ["loader"] = runtime.LoaderLabel(pack),
             ["loaderVersion"] = status.Loader.Version ?? string.Empty,
             ["profile"] = activeName,
             ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),

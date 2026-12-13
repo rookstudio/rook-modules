@@ -44,6 +44,43 @@ internal sealed class RecipeDoctorProbe(RecipeRuntime runtime) : IDoctorProbe
             });
         }
 
+        foreach (var error in runtime.Vocabulary.ProviderErrors())
+        {
+            findings.Add(new DoctorFinding(
+                "recipes.providers-missing",
+                DoctorSeverity.Error,
+                "repair-recipes-packs")
+            {
+                Message = error,
+            });
+        }
+
+        foreach (var conflict in runtime.Vocabulary.Families.Conflicts)
+        {
+            findings.Add(new DoctorFinding(
+                "recipes.loader-provider-conflict",
+                DoctorSeverity.Warning,
+                "repair-recipes-packs")
+            {
+                Message = $"Loader family '{conflict.Key}' was claimed by "
+                    + $"'{conflict.IncomingOwner ?? "an unknown owner"}' after "
+                    + $"'{conflict.ExistingOwner ?? "the host"}'.",
+            });
+        }
+
+        foreach (var conflict in runtime.Vocabulary.Sources.Conflicts)
+        {
+            findings.Add(new DoctorFinding(
+                "recipes.source-provider-conflict",
+                DoctorSeverity.Warning,
+                "repair-recipes-packs")
+            {
+                Message = $"Package source '{conflict.Key}' was claimed by "
+                    + $"'{conflict.IncomingOwner ?? "an unknown owner"}' after "
+                    + $"'{conflict.ExistingOwner ?? "the host"}'.",
+            });
+        }
+
         if (catalog.Errors.Count > 0)
         {
             findings.Add(new DoctorFinding(

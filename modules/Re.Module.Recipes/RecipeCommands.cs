@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using Re.Abi;
 using Re.Contracts.Commands;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Product;
 using Re.Steam;
@@ -14,7 +14,7 @@ namespace Re.Module.Recipes;
 /// pack id; adding a pack never adds a compiled command class.</summary>
 internal sealed class RecipeCommandSource(
     RecipeRuntime runtime,
-    Func<GamePack, IThunderstoreClient>? clients = null) : IDynamicCommandSource
+    Func<GamePack, IPackageSource>? clients = null) : IDynamicCommandSource
 {
     public string Id => "recipes";
 
@@ -151,11 +151,11 @@ internal sealed class RecipeCommandSource(
             .Select(pack => new RecipeValidationRow(
                 pack.Id,
                 pack.DisplayName,
-                pack.Validate() is { Count: 0 } ? "valid" : "invalid"))
+                runtime.Vocabulary.Validate(pack) is { Count: 0 } ? "valid" : "invalid"))
             .ToArray();
         return new RecipeValidationView(
             rows,
-            runtime.Catalog.Errors,
+            [.. runtime.Catalog.Errors, .. runtime.Vocabulary.ProviderErrors()],
             runtime.AllowEffects ? "enabled" : "disabled");
     }
 
@@ -164,7 +164,7 @@ internal sealed class RecipeCommandSource(
         CancellationToken ct)
     {
         _ = invocation;
-        var rows = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission)
+        var rows = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary)
             .ListAsync(ct)
             .ConfigureAwait(false);
         return new RecipeFeedGenerationView(rows);
@@ -174,7 +174,7 @@ internal sealed class RecipeCommandSource(
         DynamicCommandInvocation invocation,
         CancellationToken ct)
     {
-        var check = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Http)
+        var check = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary, runtime.Http)
             .CheckAsync(
                 Text(invocation.Values, "source") ?? string.Empty,
                 Flag(invocation.Values, "allow-network"),
@@ -187,7 +187,7 @@ internal sealed class RecipeCommandSource(
         DynamicCommandInvocation invocation,
         CancellationToken ct)
     {
-        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Http)
+        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary, runtime.Http)
             .UpdateAsync(
                 Text(invocation.Values, "source") ?? string.Empty,
                 Flag(invocation.Values, "allow-write"),
@@ -202,7 +202,7 @@ internal sealed class RecipeCommandSource(
         DynamicCommandInvocation invocation,
         CancellationToken ct)
     {
-        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission)
+        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary)
             .RollbackAsync(
                 Text(invocation.Values, "generation"),
                 Flag(invocation.Values, "allow-write"),
@@ -341,14 +341,26 @@ internal sealed class RecipeCommandSource(
             status = context.Status;
         }
 
-        var client = runtime.CreateClient(pack);
+        var client = runtime.CreateSource(pack);
         using var lease = client as IDisposable;
-        ThunderstoreResolution resolution;
+        var family = runtime.LoaderFamily(pack);
+        if (family is null)
+        {
+            return RecipeActionResult.Failed(
+                $"Pack '{pack.Id}' names loader primitive '{pack.Loader.Primitive}', but no "
+                + "loader-family provider is registered for it.",
+                RecipePackageCodes.Provider);
+        }
+        PackageResolution resolution;
         try
         {
-            var resolver = new ThunderstoreResolver(
-                client, pack.Loader.Package.Owner, pack.Loader.Package.Name);
-            resolution = await resolver.ResolveAsync(tokens, ct).ConfigureAwait(false);
+            resolution = await client.ResolveAsync(
+                    tokens,
+                    new PackageIdentity(
+                        pack.Loader.Package.Owner,
+                        pack.Loader.Package.Name),
+                    ct)
+                .ConfigureAwait(false);
         }
         catch (Exception exception) when (IsPackageFailure(exception))
         {
@@ -381,7 +393,7 @@ internal sealed class RecipeCommandSource(
         if (runtime.EnsureWineRuntime(pack, status) is { } wine
             && (!wine.Succeeded || wine.Changed))
             warnings.Add("Wine runtime: " + wine.Detail);
-        var prepared = new List<(ThunderstorePackageVersion Version, IReadOnlyList<PackageFile> Files)>();
+        var prepared = new List<(PackageVersion Version, IReadOnlyList<PackageFile> Files)>();
         foreach (var version in resolution.Versions)
         {
             if (IsLoader(pack, version.Namespace, version.Name))
@@ -397,7 +409,6 @@ internal sealed class RecipeCommandSource(
             try
             {
                 var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
-                var family = LoaderFamilies.Require(pack.Loader.Primitive);
                 files = await Task.Run(() => family.Map(
                     download.Bytes,
                     version.Namespace,
@@ -460,7 +471,9 @@ internal sealed class RecipeCommandSource(
                 version.Namespace,
                 version.Name,
                 version.Version,
-                version.Dependencies,
+                version.Dependencies
+                    .Select(dependency => dependency.Specification)
+                    .ToArray(),
                 true,
                 owned);
         }
@@ -657,14 +670,14 @@ internal sealed class RecipeCommandSource(
     /// duplicates are collapsed so one dependency cannot name the same requirement twice.</summary>
     internal static RecipeActionResult? ValidateLoaderRequirements(
         GamePack pack,
-        IReadOnlyList<ThunderstorePackageSpec> requirements)
+        IReadOnlyList<PackageDependency> requirements)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(requirements);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var requirement in requirements)
         {
-            var identity = $"{requirement.Namespace}/{requirement.Name}@{requirement.Version ?? "*"}";
+            var identity = $"{requirement.Key}@{requirement.Version ?? "*"}";
             if (!seen.Add(identity))
                 continue;
             var samePackage =
@@ -699,7 +712,7 @@ internal sealed class RecipeCommandSource(
             exception.Message, RecipePackageService.CodeFor(exception));
 
     private static bool IsPackageFailure(Exception exception) =>
-        exception is ThunderstoreException
+        exception is PackageSourceException
             or IOException
             or InvalidDataException
             or InvalidOperationException
@@ -1169,7 +1182,7 @@ internal sealed class RecipeCommandSource(
                 required: false),
             FlagDecl("allow-write", "Allow writing the launcher data directory"),
             FlagDecl("yes", "Confirm the feed rollback", ParamEffect.Write)),
-        Decl("recipe/recipe.catalog", "List every Thunderstore game and its pack support",
+        Decl("recipe/recipe.catalog", "List every game in the registered source catalogs and its pack support",
             "recipe.catalog@1",
             Arg("query", "Filter by id or display name", required: false),
             OptionDecl("support", "Only pack, curated or catalog entries")),
@@ -1190,28 +1203,28 @@ internal sealed class RecipeCommandSource(
         Decl("recipe/recipe.mods.install", "Install packages and their dependencies", "recipe.mod-change@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("packages", "Comma-separated package specs"),
-            FlagDecl("allow-network", "Allow Thunderstore requests"),
+            FlagDecl("allow-network", "Allow package-source requests"),
             FlagDecl("allow-write", "Allow writing profile files")),
         Decl("recipe/recipe.mods.remove", "Remove packages from the active profile", "recipe.mod-change@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("packages", "Comma-separated package specs"),
             FlagDecl("allow-write", "Allow deleting profile files"),
             FlagDecl("force", "Remove a package with dependent packages")),
-        Decl("recipe/recipe.mods.search", "Search Thunderstore for packages", "recipe.mod-search@1",
+        Decl("recipe/recipe.mods.search", "Search the pack's package source for packages", "recipe.mod-search@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("query", "Search text"),
             IntOptionDecl("limit", "Maximum hits, 1-100 (default 20)"),
-            FlagDecl("allow-network", "Allow Thunderstore requests")),
+            FlagDecl("allow-network", "Allow package-source requests")),
         Decl("recipe/recipe.mods.outdated", "List installed packages with a newer release",
             "recipe.mod-outdated@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
-            FlagDecl("allow-network", "Allow Thunderstore requests")),
+            FlagDecl("allow-network", "Allow package-source requests")),
         Decl("recipe/recipe.mods.update", "Update installed packages to their latest release",
             "recipe.mod-update@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("packages", "Comma-separated installed packages", required: false),
             FlagDecl("all", "Update every installed package"),
-            FlagDecl("allow-network", "Allow Thunderstore requests"),
+            FlagDecl("allow-network", "Allow package-source requests"),
             FlagDecl("allow-write", "Allow writing profile files"),
             FlagDecl("yes", "Confirm the update", ParamEffect.Write)),
         Decl("recipe/recipe.mods.enable", "Enable installed packages", "recipe.mod-toggle@1",

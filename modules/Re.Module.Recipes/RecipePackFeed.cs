@@ -194,16 +194,19 @@ internal sealed class RecipePackFeed
     private readonly string _dataRoot;
     private readonly IPackAdmission? _admission;
     private readonly HttpClient? _http;
+    private readonly PackVocabulary _vocabulary;
 
     internal RecipePackFeed(
         string dataRoot,
         IPackAdmission? admission,
+        PackVocabulary vocabulary,
         HttpClient? http = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
         _dataRoot = Path.GetFullPath(dataRoot);
         _admission = admission;
         _http = http;
+        _vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
     }
 
     private const long MaxFeedBytes = 64L * 1024 * 1024;
@@ -357,7 +360,7 @@ internal sealed class RecipePackFeed
             return FailedChange(RecipeFeedCodes.Admission, AdmissionRefusal);
         try
         {
-            var catalog = PackCatalog.LoadExternal(directory, _admission);
+            var catalog = PackCatalog.LoadExternal(directory, _admission, _vocabulary);
             if (!catalog.IsTrusted || catalog.Errors.Count > 0)
             {
                 return FailedChange(
@@ -429,7 +432,7 @@ internal sealed class RecipePackFeed
                     continue;
                 var catalog = _admission is null
                     ? null
-                    : PackCatalog.LoadExternal(directory, _admission);
+                    : PackCatalog.LoadExternal(directory, _admission, _vocabulary);
                 rows.Add(new RecipeFeedGeneration(
                     id,
                     string.Equals(state?.Active, id, StringComparison.Ordinal),
@@ -447,7 +450,7 @@ internal sealed class RecipePackFeed
         {
             var catalog = _admission is null
                 ? null
-                : PackCatalog.LoadExternal(root, _admission);
+                : PackCatalog.LoadExternal(root, _admission, _vocabulary);
             rows.Add(new RecipeFeedGeneration(
                 legacyId,
                 state?.Active is null,
@@ -557,9 +560,9 @@ internal sealed class RecipePackFeed
     {
         if (_admission is null)
             throw new RecipeFeedException(RecipeFeedCodes.Admission, AdmissionRefusal);
-        var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, _vocabulary);
         var external = PackCatalog.LoadExternal(
-            PackFeedLayout.ActiveDirectory(_dataRoot), _admission);
+            PackFeedLayout.ActiveDirectory(_dataRoot), _admission, _vocabulary);
         return PackCatalog.Combine(embedded, external);
     }
 
@@ -780,7 +783,7 @@ internal sealed class RecipePackFeed
             throw new RecipeFeedException(
                 RecipeFeedCodes.Invalid, "The feed index is invalid: " + string.Join("; ", validation));
         }
-        var catalog = PackCatalog.LoadExternal(directory, _admission!);
+        var catalog = PackCatalog.LoadExternal(directory, _admission!, _vocabulary);
         if (!catalog.IsTrusted || catalog.Errors.Count > 0)
         {
             throw new RecipeFeedException(
@@ -834,7 +837,7 @@ internal sealed class RecipePackFeed
         {
             var existing = _admission is null
                 ? null
-                : PackCatalog.LoadExternal(final, _admission);
+                : PackCatalog.LoadExternal(final, _admission, _vocabulary);
             if (existing is null || !existing.IsTrusted || existing.Errors.Count > 0)
             {
                 throw new RecipeFeedException(
@@ -862,7 +865,7 @@ internal sealed class RecipePackFeed
             }
             var validation = _admission is null
                 ? null
-                : PackCatalog.LoadExternal(temporary, _admission);
+                : PackCatalog.LoadExternal(temporary, _admission, _vocabulary);
             if (validation is null || !validation.IsTrusted || validation.Errors.Count > 0)
             {
                 throw new RecipeFeedException(

@@ -1,3 +1,4 @@
+using Re.Module.Thunderstore;
 using FluentAssertions;
 using Re.Contracts.Commands;
 using Re.Module.Sdk;
@@ -139,7 +140,7 @@ public sealed class WriteConfinementTests
 
     private static RecipeRuntime Runtime(string root, HttpClient http)
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
         return new RecipeRuntime(
             new ProductPaths(
                 Path.Combine(root, "data"),
@@ -147,7 +148,8 @@ public sealed class WriteConfinementTests
                 Path.Combine(root, "cache")),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.WithCatalog(
+                ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
             allowEffects: catalog.IsTrusted);

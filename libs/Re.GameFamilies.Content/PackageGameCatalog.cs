@@ -3,24 +3,24 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Re.GameKit;
 
-namespace Re.GameFamilies.Thunderstore;
+namespace Re.GameFamilies.Content;
 
-/// <summary>One Thunderstore community in Rook's generated game catalog. A catalog entry is
-/// display/search data plus the reason a game is or is not backed by a game pack; it never selects
-/// behavior. <see cref="Support"/> is one of <see cref="SupportPack"/>, <see cref="SupportCurated"/>
-/// or <see cref="SupportCatalog"/>.</summary>
-public sealed record ThunderstoreCatalogGame
+/// <summary>One community in a source's game catalog. A catalog entry is display/search data plus
+/// the reason a game is or is not backed by a game pack; it never selects behavior.
+/// <see cref="Support"/> is one of <see cref="SupportPack"/>, <see cref="SupportCurated"/> or
+/// <see cref="SupportCatalog"/>.</summary>
+public sealed record PackageCatalogGame
 {
-    /// <summary>A game with a generated, effect-capable pack in this module.</summary>
+    /// <summary>A game with a generated, effect-capable pack.</summary>
     public const string SupportPack = "pack";
 
-    /// <summary>A game with a hand-curated pack in this module.</summary>
+    /// <summary>A game with a hand-curated pack.</summary>
     public const string SupportCurated = "curated";
 
-    /// <summary>A known Thunderstore game that no pack in this family can manage yet.</summary>
+    /// <summary>A known game that no pack in this family can manage yet.</summary>
     public const string SupportCatalog = "catalog";
 
-    /// <summary>A game that uses another loader family (MelonLoader, Northstar, ...).</summary>
+    /// <summary>A game that uses another loader family.</summary>
     public const string ReasonLoader = "loader";
 
     /// <summary>A game with no Steam distribution, so the Steam primitives cannot discover it.</summary>
@@ -29,39 +29,38 @@ public sealed record ThunderstoreCatalogGame
     /// <summary>A game whose executable or data-folder facts are missing or unsafe.</summary>
     public const string ReasonFacts = "facts";
 
-    /// <summary>A community with no loader package Rook can pin.</summary>
+    /// <summary>A community with no loader package the generator can pin.</summary>
     public const string ReasonLoaderPackage = "loader-package";
 
     /// <summary>A game already owned by a compiled module in this launcher.</summary>
     public const string ReasonCompiledModule = "compiled-module";
 
-    /// <summary>A game with no r2modman game instance at all.</summary>
+    /// <summary>A game with no game instance at all.</summary>
     public const string ReasonInstances = "instances";
 
-    /// <summary>A community Thunderstore no longer lists.</summary>
+    /// <summary>A community the source no longer lists.</summary>
     public const string ReasonUnlisted = "unlisted";
 
     /// <summary>A loader package that would overwrite the game executable.</summary>
     public const string ReasonLoaderOverlap = "loader-overlap";
 
-    /// <summary>A known BepInEx package from a loader generation this family does not install
-    /// (for example a BepInEx 6 IL2CPP pack).</summary>
+    /// <summary>A known loader package from a loader generation this family does not install.</summary>
     public const string ReasonLoaderVersion = "loader-version";
 
-    /// <summary>A loader archive whose files fall outside the closed BepInEx/doorstop layout.</summary>
+    /// <summary>A loader archive whose files fall outside the closed loader layout.</summary>
     public const string ReasonLoaderLayout = "loader-layout";
 
     /// <summary>A game whose mod placement needs per-community install rules this pack family
-    /// deliberately does not express (for example classic MelonLoader).</summary>
+    /// deliberately does not express.</summary>
     public const string ReasonInstallRules = "install-rules";
 
-    /// <summary>The pack id (the Thunderstore community label).</summary>
+    /// <summary>The pack id (the community label).</summary>
     public string Id { get; init; } = string.Empty;
 
-    /// <summary>The display name from the Thunderstore ecosystem schema.</summary>
+    /// <summary>The display name from the ecosystem schema.</summary>
     public string DisplayName { get; init; } = string.Empty;
 
-    /// <summary>The Thunderstore community slug; equal to <see cref="Id"/> in schema 1.</summary>
+    /// <summary>The community slug; equal to <see cref="Id"/> in schema 1.</summary>
     public string Community { get; init; } = string.Empty;
 
     /// <summary>One of <see cref="SupportPack"/>, <see cref="SupportCurated"/> or
@@ -87,27 +86,19 @@ public sealed record ThunderstoreCatalogGame
     public string? PackId { get; init; }
 }
 
-/// <summary>The generated catalog document embedded in the recipes module. It lists every
-/// Thunderstore community the schema knows, so a game that is not yet manageable is visible with a
-/// reason instead of disappearing.</summary>
-public sealed record ThunderstoreCatalogDocument
+/// <summary>The generated catalog document published by one package source.</summary>
+public sealed record PackageGameCatalogDocument
 {
     /// <summary>The catalog document schema this reader accepts.</summary>
     public const int SupportedSchema = 1;
 
-    /// <summary>The document kind.</summary>
-    public const string KindName = "thunderstore-catalog";
-
-    /// <summary>The upstream source this catalog is derived from.</summary>
-    public const string SourceName = "thunderstore-ecosystem";
-
     /// <summary>The document schema.</summary>
     public int Schema { get; init; }
 
-    /// <summary>The document kind; must be <see cref="KindName"/>.</summary>
+    /// <summary>The document kind, declared by the source descriptor.</summary>
     public string Kind { get; init; } = string.Empty;
 
-    /// <summary>The upstream source; must be <see cref="SourceName"/>.</summary>
+    /// <summary>The upstream source, declared by the source descriptor.</summary>
     public string Source { get; init; } = string.Empty;
 
     /// <summary>The pinned upstream revision (a UTC date).</summary>
@@ -117,39 +108,39 @@ public sealed record ThunderstoreCatalogDocument
     public string SchemaVersion { get; init; } = string.Empty;
 
     /// <summary>Every catalog entry, sorted by id.</summary>
-    public IReadOnlyList<ThunderstoreCatalogGame>? Games { get; init; }
+    public IReadOnlyList<PackageCatalogGame>? Games { get; init; }
 }
 
 /// <summary>A parsed catalog plus per-entry diagnostics. A malformed entry is a diagnostic and
-/// does not hide the healthy entries; the pack catalog is unaffected.</summary>
-public sealed class ThunderstoreCatalog
+/// does not hide the healthy entries.</summary>
+public sealed class PackageGameCatalog
 {
     private static readonly string[] Supports =
     [
-        ThunderstoreCatalogGame.SupportPack,
-        ThunderstoreCatalogGame.SupportCurated,
-        ThunderstoreCatalogGame.SupportCatalog,
+        PackageCatalogGame.SupportPack,
+        PackageCatalogGame.SupportCurated,
+        PackageCatalogGame.SupportCatalog,
     ];
 
     private static readonly string[] Reasons =
     [
-        ThunderstoreCatalogGame.ReasonLoader,
-        ThunderstoreCatalogGame.ReasonStore,
-        ThunderstoreCatalogGame.ReasonFacts,
-        ThunderstoreCatalogGame.ReasonLoaderPackage,
-        ThunderstoreCatalogGame.ReasonCompiledModule,
-        ThunderstoreCatalogGame.ReasonInstances,
-        ThunderstoreCatalogGame.ReasonUnlisted,
-        ThunderstoreCatalogGame.ReasonLoaderOverlap,
-        ThunderstoreCatalogGame.ReasonLoaderVersion,
-        ThunderstoreCatalogGame.ReasonLoaderLayout,
-        ThunderstoreCatalogGame.ReasonInstallRules,
+        PackageCatalogGame.ReasonLoader,
+        PackageCatalogGame.ReasonStore,
+        PackageCatalogGame.ReasonFacts,
+        PackageCatalogGame.ReasonLoaderPackage,
+        PackageCatalogGame.ReasonCompiledModule,
+        PackageCatalogGame.ReasonInstances,
+        PackageCatalogGame.ReasonUnlisted,
+        PackageCatalogGame.ReasonLoaderOverlap,
+        PackageCatalogGame.ReasonLoaderVersion,
+        PackageCatalogGame.ReasonLoaderLayout,
+        PackageCatalogGame.ReasonInstallRules,
     ];
 
-    private readonly Dictionary<string, ThunderstoreCatalogGame> _byId;
+    private readonly Dictionary<string, PackageCatalogGame> _byId;
 
-    private ThunderstoreCatalog(
-        IReadOnlyList<ThunderstoreCatalogGame> games,
+    private PackageGameCatalog(
+        IReadOnlyList<PackageCatalogGame> games,
         IReadOnlyList<string> errors)
     {
         Games = games;
@@ -158,42 +149,72 @@ public sealed class ThunderstoreCatalog
     }
 
     /// <summary>The valid catalog entries, sorted by id.</summary>
-    public IReadOnlyList<ThunderstoreCatalogGame> Games { get; }
+    public IReadOnlyList<PackageCatalogGame> Games { get; }
 
     /// <summary>Document and per-entry diagnostics; empty for a catalog the generator wrote.</summary>
     public IReadOnlyList<string> Errors { get; }
 
-    /// <summary>An empty catalog with diagnostics, for a module whose resource is missing.</summary>
-    public static ThunderstoreCatalog Empty(params string[] errors) => new([], errors);
+    /// <summary>An empty catalog with diagnostics, for a source whose resource is missing.</summary>
+    public static PackageGameCatalog Empty(params string[] errors) => new([], errors);
 
     /// <summary>Finds a catalog entry by the community label.</summary>
-    public ThunderstoreCatalogGame? Find(string id) =>
+    public PackageCatalogGame? Find(string id) =>
         _byId.TryGetValue(id, out var game) ? game : null;
 
-    /// <summary>Parses a catalog document. Unknown fields are refused.</summary>
-    public static ThunderstoreCatalog Parse(string json)
+    /// <summary>Combines every registered source catalog into one read view.</summary>
+    public static PackageGameCatalog Combine(IEnumerable<PackageGameCatalog> catalogs)
     {
+        ArgumentNullException.ThrowIfNull(catalogs);
+        var games = new List<PackageCatalogGame>();
+        var errors = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var any = false;
+        foreach (var catalog in catalogs)
+        {
+            any = true;
+            errors.AddRange(catalog.Errors);
+            foreach (var game in catalog.Games)
+            {
+                if (!seen.Add(game.Id))
+                {
+                    errors.Add($"catalog: duplicate game id '{game.Id}' across sources");
+                    continue;
+                }
+                games.Add(game);
+            }
+        }
+        if (!any)
+            errors.Add("No package source provider is registered.");
+        return new PackageGameCatalog(
+            games.OrderBy(game => game.Id, StringComparer.Ordinal).ToArray(),
+            errors);
+    }
+
+    /// <summary>Parses a catalog document for one descriptor. Unknown fields are refused.</summary>
+    public static PackageGameCatalog Parse(string json, PackageSourceDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(json);
-        ThunderstoreCatalogDocument? document;
+        PackageGameCatalogDocument? document;
         try
         {
-            document = JsonSerializer.Deserialize<ThunderstoreCatalogDocument>(
-                json, ThunderstoreCatalogJson.Options);
+            document = JsonSerializer.Deserialize<PackageGameCatalogDocument>(
+                json, PackageGameCatalogJson.Options);
         }
         catch (JsonException exception)
         {
-            return new ThunderstoreCatalog([], [$"catalog: {exception.Message}"]);
+            return new PackageGameCatalog([], [$"catalog: {exception.Message}"]);
         }
         if (document is null)
-            return new ThunderstoreCatalog([], ["catalog: the document is empty."]);
+            return new PackageGameCatalog([], ["catalog: the document is empty."]);
 
         var errors = new List<string>();
-        if (document.Schema != ThunderstoreCatalogDocument.SupportedSchema)
-            errors.Add($"catalog: schema {document.Schema} is not {ThunderstoreCatalogDocument.SupportedSchema}");
-        if (document.Kind != ThunderstoreCatalogDocument.KindName)
-            errors.Add($"catalog: kind '{document.Kind}' is not '{ThunderstoreCatalogDocument.KindName}'");
-        if (document.Source != ThunderstoreCatalogDocument.SourceName)
-            errors.Add($"catalog: source '{document.Source}' is not '{ThunderstoreCatalogDocument.SourceName}'");
+        if (document.Schema != PackageGameCatalogDocument.SupportedSchema)
+            errors.Add($"catalog: schema {document.Schema} is not {PackageGameCatalogDocument.SupportedSchema}");
+        if (document.Kind != descriptor.CatalogKind)
+            errors.Add($"catalog: kind '{document.Kind}' is not '{descriptor.CatalogKind}'");
+        if (document.Source != descriptor.UpstreamSource)
+            errors.Add($"catalog: source '{document.Source}' is not '{descriptor.UpstreamSource}'");
         if (string.IsNullOrWhiteSpace(document.Revision))
             errors.Add("catalog: revision is empty");
         if (string.IsNullOrWhiteSpace(document.SchemaVersion))
@@ -201,15 +222,15 @@ public sealed class ThunderstoreCatalog
         if (document.Games is null || document.Games.Count == 0)
         {
             errors.Add("catalog: games is empty");
-            return new ThunderstoreCatalog([], errors);
+            return new PackageGameCatalog([], errors);
         }
         if (document.Games.Count > 4096)
         {
             errors.Add("catalog: games lists too many entries");
-            return new ThunderstoreCatalog([], errors);
+            return new PackageGameCatalog([], errors);
         }
 
-        var games = new List<ThunderstoreCatalogGame>(document.Games.Count);
+        var games = new List<PackageCatalogGame>(document.Games.Count);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var game in document.Games)
         {
@@ -231,12 +252,12 @@ public sealed class ThunderstoreCatalog
             }
             games.Add(game);
         }
-        return new ThunderstoreCatalog(
+        return new PackageGameCatalog(
             games.OrderBy(game => game.Id, StringComparer.Ordinal).ToArray(),
             errors);
     }
 
-    private static IReadOnlyList<string> Validate(ThunderstoreCatalogGame game)
+    private static IReadOnlyList<string> Validate(PackageCatalogGame game)
     {
         var errors = new List<string>();
         if (!Regex.IsMatch(game.Id, "^[a-z0-9][a-z0-9-]{0,63}$"))
@@ -250,7 +271,7 @@ public sealed class ThunderstoreCatalog
         {
             errors.Add($"support '{game.Support}' is not a known value");
         }
-        else if (string.Equals(game.Support, ThunderstoreCatalogGame.SupportCatalog, StringComparison.Ordinal))
+        else if (string.Equals(game.Support, PackageCatalogGame.SupportCatalog, StringComparison.Ordinal))
         {
             if (game.Reason is null || !Reasons.Contains(game.Reason, StringComparer.Ordinal))
                 errors.Add($"reason '{game.Reason}' is not a known catalog reason");
@@ -291,8 +312,8 @@ public sealed class ThunderstoreCatalog
     }
 }
 
-/// <summary>The strict reader options for the generated catalog.</summary>
-public static class ThunderstoreCatalogJson
+/// <summary>The strict reader options for a generated catalog.</summary>
+public static class PackageGameCatalogJson
 {
     /// <summary>Refuses unknown fields, comments and trailing commas.</summary>
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)

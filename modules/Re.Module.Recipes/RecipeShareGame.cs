@@ -2,8 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Product;
 using Re.Product.Sharing;
@@ -40,13 +40,14 @@ internal sealed class RecipeShareGame(
         PropertyNameCaseInsensitive = true,
     };
 
-    /// <summary>The versions are pinned, so these are the only hosts an import may reach.</summary>
-    private static readonly ShareSource[] DeclaredSources =
-    [
-        new("thunderstore", "https://thunderstore.io", "Resolve the exact package versions."),
-        new("cdn", "https://ccdn.thunderstore.io", "Download the exact package archives."),
-        new("cdn", "https://gcdn.thunderstore.io", "Download the exact package archives."),
-    ];
+    /// <summary>The versions are pinned, so these are the only origins an import may reach.</summary>
+    private ShareSource[] DeclaredSources =>
+        runtime.SourceDescriptor(pack)?.Origins
+            .Select(origin => new ShareSource(
+                origin.Prefix, origin.BaseUri, origin.Label))
+            .ToArray() ?? [];
+
+    private string SourceKind => runtime.SourceDescriptor(pack)?.Kind ?? pack.Source.Kind;
 
     /// <inheritdoc />
     public string GameId => pack.EcosystemId;
@@ -127,17 +128,18 @@ internal sealed class RecipeShareGame(
             ? CaptureConfigs(context.Layout, profileName, notes)
             : [];
         var payload = new RecipeSharePayload(PayloadSchema, pack.Id, profileName, entries);
+        var sourceKind = SourceKind;
         var manifest = new ShareContentManifest(
             entries.Select(entry => new ShareContentEntry(
                 entry.Key,
                 entry.Key,
                 ShareContentKinds.Mod,
                 Version: entry.Version,
-                Provider: "thunderstore",
+                Provider: sourceKind,
                 ProjectId: entry.Key,
                 FileId: entry.Version,
                 Required: true,
-                Source: "thunderstore")).ToArray(),
+                Source: sourceKind)).ToArray(),
             "exact",
             GameVersion: null,
             Loader: LoaderDetail());
@@ -203,7 +205,7 @@ internal sealed class RecipeShareGame(
             {
                 steps.Add(
                     $"Download {payload.Packages.Count} exact package archive(s) from "
-                    + "Thunderstore.");
+                    + $"{runtime.SourceDescriptor(pack)?.DisplayName ?? "the package source"}.");
             }
             if (request.Replace)
             {
@@ -270,8 +272,8 @@ internal sealed class RecipeShareGame(
         {
             throw new ShareException(
                 ShareCodes.SourcesNotAllowed,
-                $"The profile installs {selected.Length} package(s) from Thunderstore, but no "
-                + "network reach was granted. Re-run with --allow-network.");
+                $"The profile installs {selected.Length} package(s) from the package source, but "
+                + "no network reach was granted. Re-run with --allow-network.");
         }
 
         var attachments = SelectedAttachments(
@@ -471,7 +473,7 @@ internal sealed class RecipeShareGame(
 
     private string LoaderDetail()
     {
-        var family = LoaderFamilies.Find(pack.Loader.Primitive);
+        var family = runtime.LoaderFamily(pack);
         return family is null
             ? pack.Loader.Package.Version
             : $"{family.Label} {pack.Loader.Package.Version}";
@@ -679,7 +681,7 @@ internal sealed class RecipeShareGame(
     }
 
     private static bool IsValidPackage(string? packageNamespace, string? name, string? version) =>
-        ThunderstorePackageSpec.TryParse(
+        PackageSpec.TryParse(
             $"{packageNamespace}/{name}@{version}", out _);
 
     private IReadOnlyList<ShareAttachment> CaptureConfigs(
@@ -687,7 +689,7 @@ internal sealed class RecipeShareGame(
         string profileName,
         List<string> notes)
     {
-        var roots = LoaderFamilies.Require(pack.Loader.Primitive).ConfigRoots;
+        var roots = runtime.ConfigRoots(pack);
         var profileRoot = layout.ProfileRoot(profileName);
         var attachments = new List<ShareAttachment>();
         long total = 0;
@@ -878,7 +880,7 @@ internal sealed class RecipeShareGame(
         {
             return false;
         }
-        var roots = LoaderFamilies.Require(pack.Loader.Primitive).ConfigRoots;
+        var roots = runtime.ConfigRoots(pack);
         foreach (var candidate in roots)
         {
             if (!PathSafety.TryRelative(candidate, out var normalizedRoot))
@@ -899,7 +901,7 @@ internal sealed class RecipeShareGame(
         (include is null || include.Count == 0 || include.Contains(id, StringComparer.Ordinal))
         && !(exclude?.Contains(id, StringComparer.Ordinal) ?? false);
 
-    private static bool NetworkGranted(ShareApplyRequest request)
+    private bool NetworkGranted(ShareApplyRequest request)
     {
         if (request.Sources.Any)
         {

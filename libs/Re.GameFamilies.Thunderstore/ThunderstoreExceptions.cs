@@ -1,8 +1,10 @@
+using Re.GameFamilies.Content;
+
 namespace Re.GameFamilies.Thunderstore;
 
 /// <summary>A Thunderstore failure with a stable category so a surface can react without parsing
 /// the message. Callers catch the specific type or read a verification code.</summary>
-public class ThunderstoreException : Exception
+public class ThunderstoreException : PackageSourceException
 {
     /// <summary>Creates a failure with a message and optional inner cause.</summary>
     public ThunderstoreException(string message, Exception? inner = null)
@@ -12,7 +14,7 @@ public class ThunderstoreException : Exception
 }
 
 /// <summary>The requested package or version does not exist.</summary>
-public sealed class ThunderstoreNotFoundException : ThunderstoreException
+public sealed class ThunderstoreNotFoundException : PackageNotFoundException
 {
     /// <summary>Creates a not-found failure naming the requested package.</summary>
     public ThunderstoreNotFoundException(string message, Exception? inner = null)
@@ -22,7 +24,7 @@ public sealed class ThunderstoreNotFoundException : ThunderstoreException
 }
 
 /// <summary>Thunderstore refused the request with HTTP 429.</summary>
-public sealed class ThunderstoreRateLimitedException : ThunderstoreException
+public sealed class ThunderstoreRateLimitedException : PackageRateLimitedException
 {
     /// <summary>Creates a rate-limit failure.</summary>
     public ThunderstoreRateLimitedException(string message, Exception? inner = null)
@@ -32,7 +34,7 @@ public sealed class ThunderstoreRateLimitedException : ThunderstoreException
 }
 
 /// <summary>The request could not reach Thunderstore or Thunderstore failed unexpectedly.</summary>
-public sealed class ThunderstoreNetworkException : ThunderstoreException
+public sealed class ThunderstoreNetworkException : PackageNetworkException
 {
     /// <summary>Creates a network or server failure.</summary>
     public ThunderstoreNetworkException(string message, Exception? inner = null)
@@ -41,19 +43,15 @@ public sealed class ThunderstoreNetworkException : ThunderstoreException
     }
 }
 
-/// <summary>A response broke an origin, size, identity or archive rule. <see cref="Code"/> is one
+/// <summary>A response broke an origin, size, identity or archive rule. <see cref="PackageVerificationException.Code"/> is one
 /// of the <see cref="ThunderstoreVerificationCodes"/> constants and is stable across messages.</summary>
-public sealed class ThunderstoreVerificationException : ThunderstoreException
+public sealed class ThunderstoreVerificationException : PackageVerificationException
 {
     /// <summary>Creates a verification failure with a stable code.</summary>
     public ThunderstoreVerificationException(string code, string message, Exception? inner = null)
-        : base(message, inner)
+        : base(code, message, inner)
     {
-        Code = code;
     }
-
-    /// <summary>The stable failure code.</summary>
-    public string Code { get; }
 }
 
 /// <summary>The stable codes a <see cref="ThunderstoreVerificationException"/> can carry.</summary>

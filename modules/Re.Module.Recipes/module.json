@@ -7,6 +7,10 @@
   "assembly": "Re.Module.Recipes.dll",
   "entry": "Re.Module.Recipes.RecipesModule",
   "minHostApi": 3,
+  "after": [
+    "loaders",
+    "thunderstore"
+  ],
   "settings": [
     "RELIB_STEAM_ROOT",
     "RL_RECIPE_EFFECTS",

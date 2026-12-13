@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
 using Re.GameKit;
 
@@ -12,8 +13,6 @@ namespace Re.Module.Recipes;
 internal sealed record GamePack
 {
     public const string KindName = "game-pack";
-    public const string FamilyName = LoaderFamilies.BepInExFamilyName;
-    public const string MelonLoaderFamilyName = LoaderFamilies.MelonLoaderFamilyName;
     internal const int SupportedSchema = 1;
     internal const int SupportedRuntime = 1;
 
@@ -21,7 +20,6 @@ internal sealed record GamePack
     [
         "steam.discover",
         "steam.handoff",
-        "thunderstore.source",
         "unity.local-low",
         "launch.direct",
         "launch.direct-script",
@@ -70,20 +68,31 @@ internal sealed record GamePack
     [JsonIgnore]
     public bool External { get; init; }
 
-    [JsonIgnore]
-    public bool IsEffectfulSupported =>
-        Trusted
-        && Provenance == "official-signed"
-        && Source is { Kind: "thunderstore" }
-        && Requires is { Primitives: { } primitives }
-        && primitives.Contains("thunderstore.source", StringComparer.Ordinal)
-        && FamilyMatchesLoader(primitives);
+    /// <summary>True only when this pack's source and loader families are registered and its
+    /// declared primitives match their descriptors.</summary>
+    public bool IsEffectfulSupported(
+        LoaderFamilyRegistry families,
+        PackageSourceRegistry sources)
+    {
+        ArgumentNullException.ThrowIfNull(families);
+        ArgumentNullException.ThrowIfNull(sources);
+        if (!Trusted || Provenance != "official-signed")
+            return false;
+        if (Source is null || sources.FindDescriptor(Source.Kind) is not { } source)
+            return false;
+        if (Requires is not { Primitives: { } primitives })
+            return false;
+        return primitives.Contains(source.Primitive, StringComparer.Ordinal)
+            && FamilyMatchesLoader(families, primitives);
+    }
 
-    private bool FamilyMatchesLoader(IReadOnlyCollection<string> primitives)
+    private bool FamilyMatchesLoader(
+        LoaderFamilyRegistry families,
+        IReadOnlyCollection<string> primitives)
     {
         if (Loader is null || Profile is null)
             return false;
-        var family = LoaderFamilies.Find(Loader.Primitive);
+        var family = families.Find(Loader.Primitive);
         return family is not null
             && string.Equals(Family, family.Family, StringComparison.Ordinal)
             && string.Equals(Profile.Primitive, family.ProfilePrimitive, StringComparison.Ordinal)
@@ -95,8 +104,14 @@ internal sealed record GamePack
             && primitives.Contains(family.ProfilePrimitive, StringComparer.Ordinal);
     }
 
-    public IReadOnlyList<string> Validate()
+    /// <summary>Validates against the loader and package-source providers the composition
+    /// registered. A missing provider is a diagnostic, never a crash.</summary>
+    public IReadOnlyList<string> Validate(
+        LoaderFamilyRegistry families,
+        PackageSourceRegistry sources)
     {
+        ArgumentNullException.ThrowIfNull(families);
+        ArgumentNullException.ThrowIfNull(sources);
         var errors = new List<string>();
         if (Upstream is null || Requires is null || Game is null || Source is null
             || Loader is null || Profile is null || Launch is null)
@@ -108,7 +123,7 @@ internal sealed record GamePack
             errors.Add($"schema {Schema} is not {SupportedSchema}");
         if (Kind != KindName)
             errors.Add($"kind '{Kind}' is not '{KindName}'");
-        if (!IsSupportedFamily(Family))
+        if (!IsSupportedFamily(Family, families.All))
             errors.Add($"family '{Family}' is not a supported family");
         if (!Regex.IsMatch(Id, "^[a-z0-9][a-z0-9-]{0,63}$"))
             errors.Add($"id '{Id}' is not a lowercase pack id");
@@ -126,13 +141,17 @@ internal sealed record GamePack
                 errors.Add("aliases contain a duplicate");
         }
 
-        if (Upstream.Source != "thunderstore-ecosystem"
+        var sourceDescriptors = sources.Descriptors;
+        var sourceDescriptor = sourceDescriptors.FirstOrDefault(candidate =>
+            string.Equals(candidate.Kind, Source.Kind, StringComparison.Ordinal));
+        if (!sourceDescriptors.Any(candidate =>
+                string.Equals(candidate.UpstreamSource, Upstream.Source, StringComparison.Ordinal))
             || string.IsNullOrWhiteSpace(Upstream.Revision)
             || string.IsNullOrWhiteSpace(Upstream.Label))
             errors.Add("upstream source/revision/label is incomplete");
         if (Requires.MinRuntime > SupportedRuntime)
             errors.Add($"minRuntime {Requires.MinRuntime} is newer than this runtime");
-        var knownPrimitives = KnownPrimitives();
+        var knownPrimitives = KnownPrimitives(families.All, sourceDescriptors);
         if (Requires.Primitives is null || Requires.Primitives.Count == 0)
         {
             errors.Add("requires.primitives is empty");
@@ -145,12 +164,22 @@ internal sealed record GamePack
         }
 
         errors.AddRange(Game.Validate());
-        if (Source.Kind != "thunderstore")
-            errors.Add($"source.kind '{Source.Kind}' is not thunderstore");
+        if (sourceDescriptor is null)
+        {
+            errors.Add(
+                $"source.kind '{Source.Kind}' is not a registered package source kind");
+        }
+        else if (Requires.Primitives is not null
+            && !Requires.Primitives.Contains(sourceDescriptor.Primitive, StringComparer.Ordinal))
+        {
+            errors.Add(
+                $"requires.primitives does not list the source primitive "
+                + $"'{sourceDescriptor.Primitive}'");
+        }
         if (!IsSlug(Source.Community))
             errors.Add($"source.community '{Source.Community}' is not a community slug");
 
-        errors.AddRange(Loader.Validate());
+        errors.AddRange(Loader.Validate(families));
         if (Requires.Primitives is not null
             && !Requires.Primitives.Contains(Loader.Primitive, StringComparer.Ordinal))
         {
@@ -171,7 +200,7 @@ internal sealed record GamePack
             if (executables.Contains(top))
                 errors.Add($"loader top-level file '{top}' is a game executable");
         }
-        var loaderFamily = LoaderFamilies.Find(Loader.Primitive);
+        var loaderFamily = families.Find(Loader.Primitive);
         if (loaderFamily is null)
         {
             errors.Add($"loader.primitive '{Loader.Primitive}' is not supported");
@@ -290,24 +319,29 @@ internal sealed record GamePack
         Regex.IsMatch(value, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$");
 
     /// <summary>The closed pack primitive vocabulary: the loader facts of every descriptor plus
-    /// the pack-wide primitives that no family owns.</summary>
+    /// the source facts of every registered package source.</summary>
     internal static IReadOnlySet<string> KnownPrimitives(
-        IEnumerable<LoaderFamily>? families = null)
+        IEnumerable<LoaderFamily> families,
+        IEnumerable<PackageSourceDescriptor> sources)
     {
+        ArgumentNullException.ThrowIfNull(families);
+        ArgumentNullException.ThrowIfNull(sources);
         var primitives = new HashSet<string>(SharedPrimitives, StringComparer.Ordinal);
-        foreach (var family in families ?? LoaderFamilies.All)
+        foreach (var family in families)
         {
             primitives.Add(family.Primitive);
             primitives.Add(family.ProfilePrimitive);
         }
+        foreach (var source in sources)
+            primitives.Add(source.Primitive);
         return primitives;
     }
 
     /// <summary>A pack family is supported exactly when a loader descriptor names it.</summary>
     internal static bool IsSupportedFamily(
         string family,
-        IEnumerable<LoaderFamily>? families = null) =>
-        (families ?? LoaderFamilies.All).Any(candidate =>
+        IEnumerable<LoaderFamily> families) =>
+        families.Any(candidate =>
             string.Equals(candidate.Family, family, StringComparison.Ordinal));
 }
 
@@ -406,18 +440,20 @@ internal sealed record PackLoader
     public IReadOnlyList<string> TopLevelFiles { get; init; } = [];
     public IReadOnlyList<string> AllowedPaths { get; init; } = [];
 
-    public IReadOnlyList<string> Validate()
+    public IReadOnlyList<string> Validate(LoaderFamilyRegistry families)
     {
+        ArgumentNullException.ThrowIfNull(families);
         var errors = new List<string>();
         if (Package is null || AllowedPaths is null || TopLevelFiles is null)
         {
             errors.Add("loader package, allowedPaths or topLevelFiles is missing");
             return errors;
         }
-        var baseRoots = LoaderBaseRoots(Primitive);
+        var descriptor = families.Find(Primitive);
+        var baseRoots = descriptor?.BaseRoots.ToArray();
         if (baseRoots is null)
             errors.Add($"loader.primitive '{Primitive}' is not supported");
-        var preloader = LoaderPreloader(Primitive);
+        var preloader = descriptor?.Preloader;
         if (!GamePack.IsSlug(Package.Owner) || !GamePack.IsSlug(Package.Name))
             errors.Add("loader package owner/name are not tokens");
         if (!Regex.IsMatch(Package.Version, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"))
@@ -514,12 +550,6 @@ internal sealed record PackLoader
         ReviewedExtraRoots.Contains(value, StringComparer.Ordinal)
         || Regex.IsMatch(value, "^[0-9]{4}\\.[0-9]+\\.[0-9]+$");
 
-    internal static string[]? LoaderBaseRoots(string primitive) =>
-        LoaderFamilies.Find(primitive)?.BaseRoots.ToArray();
-
-    internal static string? LoaderPreloader(string primitive) =>
-        LoaderFamilies.Find(primitive)?.Preloader;
-
     private static bool IsUnderRoot(string path, IEnumerable<string>? roots) =>
         roots is not null
         && roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal));
@@ -537,7 +567,7 @@ internal sealed record PackProfile
 {
     public string Primitive { get; init; } = string.Empty;
 
-    /// <summary>The MelonLoader profile layout: recursive (0.7+) or classic.</summary>
+    /// <summary>The profile layout variant: recursive (0.7+) or classic.</summary>
     [System.Text.Json.Serialization.JsonIgnore(
         Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public string Variant { get; init; } = string.Empty;

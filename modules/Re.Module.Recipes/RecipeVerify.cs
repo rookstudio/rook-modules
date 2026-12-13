@@ -77,7 +77,7 @@ internal static class RecipeVerify
                 if (!request.AllowDownload)
                 {
                     warnings.Add(
-                        $"The {RecipeRuntime.LoaderLabel(pack)} is missing or changed; re-run with "
+                        $"The {runtime.LoaderLabel(pack)} is missing or changed; re-run with "
                         + "--allow-download to reinstall it.");
                 }
                 else if (!before.Status.Installed)
@@ -133,8 +133,11 @@ internal static class RecipeVerify
         var profileName = before.Status.ActiveProfile?.Name;
         if (profileName is null)
             return;
-        var family = LoaderFamilies.Require(pack.Loader.Primitive);
-        var client = runtime.CreateClient(pack);
+        var family = runtime.LoaderFamily(pack)
+            ?? throw new InvalidOperationException(
+                $"Pack '{pack.Id}' names loader primitive '{pack.Loader.Primitive}', but no "
+                + "loader-family provider is registered for it.");
+        var client = runtime.CreateSource(pack);
         using var lease = client as IDisposable;
         var writes = new List<ProfileFileWrite>();
         foreach (var group in before.Issues.GroupBy(
@@ -231,7 +234,7 @@ internal static class RecipeVerify
         }
 
         var loader = status.Loader;
-        var label = RecipeRuntime.LoaderLabel(pack);
+        var label = runtime.LoaderLabel(pack);
         if (!loader.Installed)
         {
             findings.Add(new GameVerifyFinding(
@@ -275,7 +278,7 @@ internal static class RecipeVerify
             InspectProfile(
                 context,
                 status.ActiveProfile.Name,
-                LoaderFamilies.Require(pack.Loader.Primitive).ConfigRoots,
+                runtime.ConfigRoots(pack),
                 findings,
                 issues,
                 warnings,
@@ -291,7 +294,8 @@ internal static class RecipeVerify
             issues,
             checkedCount,
             missingCount,
-            Normalize(instanceId));
+            Normalize(instanceId),
+            runtime.LoaderLabel(pack));
     }
 
     private static void InspectProfile(
@@ -449,7 +453,8 @@ internal static class RecipeVerify
         IReadOnlyList<ProfileFileIssue> issues,
         int checkedCount,
         int missingCount,
-        string instanceId)
+        string instanceId,
+        string loaderLabel)
     {
         public RecipeContext Context { get; } = context;
 
@@ -463,7 +468,7 @@ internal static class RecipeVerify
 
         public GameVerifyResult ToResult(int repaired)
         {
-            var label = RecipeRuntime.LoaderLabel(Status.Pack);
+            var label = loaderLabel;
             var damaged = Findings.Count(finding => !IsConfigFinding(finding));
             var configWarnings = Findings.Count(IsConfigFinding);
             var summary = damaged == 0

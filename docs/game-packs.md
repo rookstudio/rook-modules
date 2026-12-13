@@ -72,15 +72,20 @@ In scope for this specification:
 
 The first implementation slice is in this repository:
 
-- `libs/Re.GameFamilies.Loaders` — loader allowlist/digest, safe removal, profiles, package mapping.
-- `libs/Re.GameFamilies.Thunderstore` — verified downloads, identity and size checks, resolver.
-- `modules/Re.Module.Recipes` — strict embedded packs, live cards, `install` instances with
-  diagnostics/verify/share, platform content/update/backup/capture adapters, and `rl recipe ...`
-  commands.
+- `libs/Re.GameFamilies.Loaders` — provider contract, descriptors, allowlist/digest, profiles,
+  package mapping.
+- `libs/Re.GameFamilies.Content` — neutral package-source contract, catalog, resolver models.
+- `libs/Re.GameFamilies.Thunderstore` — Thunderstore client/resolver behind the neutral source
+  contract.
+- `modules/Re.Module.Loaders` — first-party BepInEx 5/6 and recursive MelonLoader providers.
+- `modules/Re.Module.Thunderstore` — first-party package-source provider and generated catalog.
+- `modules/Re.Module.Recipes` — provider-driven strict embedded packs, live cards, `install`
+  instances with diagnostics/verify/share, platform content/update/backup/capture adapters, and
+  `rl recipe ...` commands. It names no loader family or package source.
 - `rook-core`/`rook` — `IDynamicCommandSource` and the Respect command bridge.
 - `tools/Re.Tool.EcosystemSync` — the pinned-snapshot generator that turns the Thunderstore
   ecosystem schema into the pack supply, the game catalog and loader pins.
-- `modules/Re.Module.Recipes/catalog` — the generated catalog of every Thunderstore game plus
+- `modules/Re.Module.Thunderstore/catalog/games.json` — the generated catalog of every Thunderstore game plus
   the committed snapshot, loader pins, generator state and reviewed overrides.
 - Packs: 316 embedded packs (314 generated, R.E.P.O. and Valheim curated). Generated packs cover
   278 BepInEx 5/6 games and 36 recursive MelonLoader games; classic MelonLoader needs
@@ -208,7 +213,7 @@ data-driven, but both keep loader installation, placement and launch mechanics c
   fields Rook consumes, the schema version, the HTTP `Last-Modified` revision and the SHA-256 of
   the fetched document.
 - `tools/Re.Tool.EcosystemSync` is the only writer of that snapshot, `catalog/loaders.json`,
-  `catalog/state.json`, the generated `packs/*.json` and `catalog/thunderstore.json`.
+  `catalog/state.json`, the generated `packs/*.json` and `modules/Re.Module.Thunderstore/catalog/games.json`.
 - `scripts/ecosystem-refresh.sh` fetches the live schema, resolves loader packages, rebuilds the
   supply and rebuilds `packs/index.json`. It is a reviewed release step, not a runtime path.
 - Every generated pack carries a deterministic signed 32×32 PNG identicon derived from its id and
@@ -340,7 +345,7 @@ profiles, arbitrary install rules.
 |---|---|
 | `schema` | Integer. Exact match required; unknown refused. |
 | `kind` | `"game-pack"`. Unknown refused. |
-| `family` | Closed enum; unknown family refused. |
+| `family` | A family registered by a loader-family provider; an unregistered family is a diagnostic. |
 | `id` | `[a-z0-9][a-z0-9-]{0,63}`; must be unique; must not equal a compiled module id in v1. Game identity is `eco:<id>`. |
 | `version` | Semver; identity for update/revocation. |
 | `displayName` | Display only; length/control-char validated; UI escapes. |
@@ -352,15 +357,15 @@ profiles, arbitrary install rules.
 | `game.executables` | Basenames only; MUST resolve to a regular file under the discovered game root; no symlink; used for status/direct launch primitives. |
 | `game.userDataFolder` | Basename/token; used for discovery/evidence, not as a writable path. |
 | `game.storageKey` | Rook-owned launcher data subdirectory key; strict token; runtime computes path. It MUST be stable and MUST match the existing compiled module's key during migration (`repo`, `valheim`). Upstream `internalFolderName` is a reference, not this value. |
-| `source.community` | Thunderstore community slug; runtime owns base URLs/hosts. |
-| `loader.primitive` | Closed enum: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`. |
+| `source.community` | Community slug interpreted by the registered package source; the source owns base URLs/hosts. |
+| `loader.primitive` | A primitive registered by a loader-family provider. First-party values: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`. |
 | `loader.package` | Owner/name/version/sha256; curated allowlist; exact version; no latest auto-update. The SHA-256 is of the exact Thunderstore archive. |
 | `loader.rootFolder` | Optional archive wrapper. Omitted/null means the package name, which curated packs use; the empty string means the archive is unwrapped, with files at the root. Generated packs carry the schema's root folder because community reuploads can wrap BepInEx under a different folder (for example `BepInExPack` inside `BepInEx-BepInExPack_Alto`); unwrapped packs carry `""`. |
 | `loader.extraRoots` | Optional sorted list of reviewed loader-owned root directories beyond the primitive's base roots (`mono`, `corlibs`, `mono_fix`, `UnstrippedCorlib`, `unstripped-libs`, `unstripped_corlib`, or a Unity version token). Unknown roots are refused; this is a closed field, not a free-form path list. |
 | `loader.topLevelFiles` | Exact root files the loader owns beside the executable. Must be a subset of `allowedPaths`; `.exe` is refused. |
-| `loader.allowedPaths` | Complete file allowlist; every archive file after wrapper stripping and root-document filtering must match exactly. Paths are normalized, ordinal, and confined to top-level files, the primitive's base roots (`BepInEx/`, `doorstop_libs/`, `dotnet/`, `MelonLoader/`), or reviewed `extraRoots`. |
-| `profile.primitive` | Closed enum: `bepinex.content-profile` for BepInEx 5/6, `melonloader.content-profile` for recursive MelonLoader. |
-| `profile.variant` | Optional; required `recursive` for `melonloader.content-profile`, empty for BepInEx. Classic MelonLoader needs per-community install rules and is refused as `install-rules`. |
+| `loader.allowedPaths` | Complete file allowlist; every archive file after wrapper stripping and root-document filtering must match exactly. Paths are normalized, ordinal, and confined to top-level files, the registered descriptor's base roots, or reviewed `extraRoots`. |
+| `profile.primitive` | The profile primitive named by the registered loader-family descriptor. First-party values: `bepinex.content-profile`, `melonloader.content-profile`. |
+| `profile.variant` | The variant named by the registered descriptor (`recursive` for classic MelonLoader 0.7+). A family that needs per-community install rules is refused as `install-rules` until it ships a provider. |
 | `storage` | Optional. `null` means the pack makes no save-data claim; it is the generated default because the ecosystem schema does not publish Unity company/product. When present, `primitive` is `unity.local-low` in v1 and `requires.primitives` MUST list `unity.local-low`. |
 | `storage.primitive` | Closed enum; `unity.local-low` in v1. |
 | `storage.company` / `product` | Single path tokens (no `/`, `\`, `..`, NUL); runtime composes the absolute path. Only verified values belong here (curated packs and `catalog/overrides.json` storage entries). |
@@ -470,7 +475,7 @@ Upstream `r2modman[].internalFolderName` is **not** the Rook `storageKey`; it is
 
 ## 7. Family catalog
 
-Closed and versioned. A new family requires a new compiled primitive set and a separate review.
+First-party families are listed here. The runtime allows any family and source kind registered by a provider module; a new family ships a compiled provider and a pack that selects its primitive.
 
 | Family | Status | Games | Primitives |
 |---|---|---|---|
@@ -858,7 +863,7 @@ public sealed record DynamicCommandDiagnostic(
 ### 12.1 Official packs
 
 - Runtime module package contains `packs/index.json`, `packs/<id>.json` and
-  `catalog/thunderstore.json`.
+  `modules/Re.Module.Thunderstore/catalog/games.json`.
 - The pack index lists `id`, `version`, `sha256` for every pack; `scripts/build-pack-index.py` is
   its only writer and the gate refuses a stale index. The index accepts up to 1024 packs.
 - Generated packs are produced by `tools/Re.Tool.EcosystemSync`; curated packs are listed in

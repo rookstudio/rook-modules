@@ -1,3 +1,4 @@
+using Re.Module.Thunderstore;
 using FluentAssertions;
 using Re.GameFamilies.Loaders;
 using Re.Module.Recipes;
@@ -224,8 +225,9 @@ public sealed class RecipeShareTests
             var runtime = new RecipeRuntime(
                 new ProductPaths(data, Path.Combine(root, "config"), Path.Combine(root, "cache")),
                 options,
-                PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly),
-                CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+                PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary),
+                RecipeTestProviders.WithCatalog(
+                ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
                 http,
                 processes: null,
                 allowEffects: false);

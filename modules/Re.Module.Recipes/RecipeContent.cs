@@ -1,36 +1,27 @@
 using System.Globalization;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
 using Re.Product;
 
 namespace Re.Module.Recipes;
 
 /// <summary>The platform-facing projection of one recipe pack. It maps the pack's active
-/// Thunderstore profile onto <see cref="IContentGame"/>, <see cref="IContentEdit"/>,
+/// package-source profile onto <see cref="IContentGame"/>, <see cref="IContentEdit"/>,
 /// <see cref="IContentApply"/> and <see cref="IContentUpdate"/>, and exposes the pack's local
 /// launcher layout to backup and its Steam screenshot folder to captures. Reads use the same
 /// profile primitives as the commands; no surface invents a game fact.</summary>
 internal static class RecipeContent
 {
-    internal const string Provider = "thunderstore";
-    internal const string Prefix = "thunderstore:";
-
     private static readonly ContentPolicy Policy = new(
         Install: ContentVersionPolicies.LatestCompatible,
         Pack: ContentVersionPolicies.Exact,
         ResolveDependencies: true,
         CheckUpdates: true);
 
-    private static readonly ContentSource[] Sources =
-    [
-        new(Provider, "https://thunderstore.io",
-            "Thunderstore package metadata and verified archives"),
-    ];
-
     private static readonly string[] ScreenshotExtensions = [".png", ".jpg", ".jpeg"];
 
     /// <summary>Content entries for the active profile, excluding the loader package. The platform
-    /// sees stable <c>thunderstore:Namespace/Name</c> ids; no path or family fact leaks into the
+    /// sees stable <c>&lt;source&gt;:Namespace/Name</c> ids; no path or family fact leaks into the
     /// neutral profile.</summary>
     public static Task<IReadOnlyList<ContentProfile>> ListProfilesAsync(
         RecipeRuntime runtime,
@@ -51,12 +42,12 @@ internal static class RecipeContent
         {
             return Task.FromResult<IReadOnlyList<ContentProfile>>(
             [
-                Empty(pack, $"The profile could not be read: {exception.Message}"),
+                Empty(runtime, pack, $"The profile could not be read: {exception.Message}"),
             ]);
         }
     }
 
-    /// <summary>Searches Thunderstore. The platform page is a view over the provider's one bounded
+    /// <summary>Searches the pack's package source. The platform page is a view over the provider's one bounded
     /// page; no instance is required because the query does not resolve a game version.</summary>
     public static async Task<IReadOnlyList<ContentPackage>> SearchAsync(
         RecipeRuntime runtime,
@@ -72,12 +63,13 @@ internal static class RecipeContent
         if (failure is not null)
             return [];
         ValidateInstance(query.InstanceId);
+        var descriptor = RequireDescriptor(runtime, pack);
         if (!string.IsNullOrWhiteSpace(query.Source)
-            && !string.Equals(query.Source, Provider, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(query.Source, descriptor.Kind, StringComparison.OrdinalIgnoreCase))
         {
             throw new ContentCapabilityException(
                 ContentErrorCodes.Unresolvable,
-                $"Unknown content source '{query.Source}'. Recipe packs use Thunderstore.");
+                $"Unknown content source '{query.Source}' for pack '{pack.Id}'.");
         }
         if (query.Kind is { } kind
             && !string.Equals(kind, ContentKinds.Mod, StringComparison.OrdinalIgnoreCase))
@@ -95,10 +87,10 @@ internal static class RecipeContent
             .Skip((page - 1) * limit)
             .Take(limit)
             .Select(row => new ContentPackage(
-                $"{Prefix}{row.Namespace}/{row.Name}",
+                $"{descriptor.PackageIdPrefix}{row.Namespace}/{row.Name}",
                 row.FullName,
                 ContentKinds.Mod,
-                Source: Provider,
+                Source: descriptor.Kind,
                 Summary: row.Description)
             {
                 Facts = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -172,7 +164,7 @@ internal static class RecipeContent
         {
             throw new ContentCapabilityException(
                 ContentErrorCodes.DownloadNotAllowed,
-                "Installing recipe content downloads Thunderstore archives; re-run with "
+                "Installing recipe content downloads package archives; re-run with "
                 + "--allow-download.");
         }
         ValidateInstance(request.InstanceId);
@@ -224,7 +216,7 @@ internal static class RecipeContent
     }
 
     /// <summary>Toggles installed package ids in the active profile. Order and sort are not
-    /// exposed because Thunderstore has no active order primitive.</summary>
+    /// exposed because package sources have no active order primitive.</summary>
     public static async Task<ContentProfile> SetEnabledAsync(
         RecipeRuntime runtime,
         GamePack pack,
@@ -251,10 +243,13 @@ internal static class RecipeContent
         {
             throw new ContentCapabilityException(
                 ContentErrorCodes.InvalidPackage,
-                "Add at least one thunderstore:Namespace/Name entry id.");
+                $"Add at least one {RequireDescriptor(runtime, pack).PackageIdPrefix}"
+                + "Namespace/Name entry id.");
         }
 
-        var tokens = request.EntryIds.Select(EntryToken).ToArray();
+        var tokens = request.EntryIds
+            .Select(id => EntryToken(runtime, pack, id))
+            .ToArray();
         var change = await new RecipePackageService(runtime)
             .SetEnabledAsync(pack, tokens, request.Enabled, force: false, ct)
             .ConfigureAwait(false);
@@ -267,12 +262,13 @@ internal static class RecipeContent
         return Profile(runtime, pack);
     }
 
-    /// <summary>Thunderstore profiles have no active order; a surface sees the edit as
-    /// unsupported instead of a no-op that claims a write.</summary>
+    /// <summary>Source profiles have no active order; a surface sees the edit as unsupported
+    /// instead of a no-op that claims a write.</summary>
     public static ContentCapabilityException UnsupportedEdit(string operation) =>
         new(
             ContentErrorCodes.EditUnsupported,
-            $"Recipe packs do not expose a content {operation}; Thunderstore has no active order.");
+            $"Recipe packs do not expose a content {operation}; the package source has no active "
+            + "order.");
 
     /// <summary>Reads the active profile against the provider without touching the loader or
     /// writing a recovery file.</summary>
@@ -498,17 +494,17 @@ internal static class RecipeContent
         var (_, profiles) = ReadContext(runtime, pack);
         var active = profiles.ActiveName;
         if (active is null)
-            return Empty(pack, "No profile is active; run `rl recipe profiles use <name> --yes`.");
+            return Empty(runtime, pack, "No profile is active; run `rl recipe profiles use <name> --yes`.");
         var document = profiles.Read(active);
         return new ContentProfile(
             pack.EcosystemId,
             ContentInstanceIds.Single,
             $"{pack.DisplayName} ({active})",
             null,
-            Entries(pack, document),
+            Entries(runtime, pack, document),
             Policy)
         {
-            Sources = Sources,
+            Sources = Sources(runtime, pack),
             Conflicts = Conflicts(pack, document),
         };
     }
@@ -525,7 +521,7 @@ internal static class RecipeContent
         return (layout, runtime.Profiles(pack, layout, loader));
     }
 
-    private static ContentProfile Empty(GamePack pack, string? warning = null) =>
+    private static ContentProfile Empty(RecipeRuntime runtime, GamePack pack, string? warning = null) =>
         new(
             pack.EcosystemId,
             ContentInstanceIds.Single,
@@ -534,25 +530,30 @@ internal static class RecipeContent
             [],
             Policy)
         {
-            Sources = Sources,
+            Sources = Sources(runtime, pack),
             Warnings = warning is null ? [] : [warning],
         };
 
-    private static ContentEntry[] Entries(GamePack pack, ProfileDocument document) =>
-        document.Packages
+    private static ContentEntry[] Entries(
+        RecipeRuntime runtime,
+        GamePack pack,
+        ProfileDocument document)
+    {
+        var descriptor = RequireDescriptor(runtime, pack);
+        return document.Packages
             .Where(package => !RecipePackageService.IsLoader(
                 pack, package.Namespace, package.Name))
             .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
             .Select(package => new ContentEntry(
-                $"{Prefix}{package.Namespace}/{package.Name}",
+                $"{descriptor.PackageIdPrefix}{package.Namespace}/{package.Name}",
                 package.Name,
                 ContentKinds.Mod,
                 package.Version,
-                Provider,
+                descriptor.Kind,
                 package.Enabled,
                 Pinned: true)
             {
-                Dependencies = Dependencies(package.Dependencies),
+                Dependencies = Dependencies(runtime, pack, package.Dependencies),
                 Facts = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["namespace"] = package.Namespace,
@@ -562,6 +563,7 @@ internal static class RecipeContent
                 },
             })
             .ToArray();
+    }
 
     private static ContentConflict[] Conflicts(GamePack pack, ProfileDocument document)
     {
@@ -575,7 +577,10 @@ internal static class RecipeContent
         {
             foreach (var text in package.Dependencies)
             {
-                if (!ThunderstorePackageSpec.TryParse(text, out var dependency))
+                var dependency = PackageDependency.Parse(text);
+                var dependencyKey = dependency.Key;
+                if (dependency.Namespace is null || dependency.Name is null
+                    || dependencyKey is null)
                     continue;
                 if (RecipePackageService.IsLoader(
                     pack, dependency.Namespace, dependency.Name))
@@ -593,13 +598,13 @@ internal static class RecipeContent
                     }
                     continue;
                 }
-                if (!installed.ContainsKey(dependency.Key)
-                    && seen.Add($"{package.Key}:{dependency.Key}"))
+                if (!installed.ContainsKey(dependencyKey)
+                    && seen.Add($"{package.Key}:{dependencyKey}"))
                 {
                     conflicts.Add(new ContentConflict(
                         package.Key,
                         "missing",
-                        $"{package.Key} requires {dependency.Key}"
+                        $"{package.Key} requires {dependencyKey}"
                         + (dependency.Version is null ? string.Empty : "@" + dependency.Version)
                         + ", which is not installed."));
                 }
@@ -608,13 +613,18 @@ internal static class RecipeContent
         return conflicts.ToArray();
     }
 
-    private static string[] Dependencies(IReadOnlyList<string> dependencies)
+    private static string[] Dependencies(
+        RecipeRuntime runtime,
+        GamePack pack,
+        IReadOnlyList<string> dependencies)
     {
+        var prefix = RequireDescriptor(runtime, pack).PackageIdPrefix;
         var result = new List<string>();
         foreach (var text in dependencies)
         {
-            if (ThunderstorePackageSpec.TryParse(text, out var dependency))
-                result.Add($"{Prefix}{dependency.Namespace}/{dependency.Name}");
+            var dependency = PackageDependency.Parse(text);
+            if (dependency.Namespace is not null && dependency.Name is not null)
+                result.Add($"{prefix}{dependency.Namespace}/{dependency.Name}");
         }
         return result.ToArray();
     }
@@ -634,16 +644,34 @@ internal static class RecipeContent
             Facts = entry.Facts,
         }).ToArray();
 
-    private static string EntryToken(string id)
+    private static string EntryToken(RecipeRuntime runtime, GamePack pack, string id)
     {
-        if (!id.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)
-            || !ThunderstorePackageSpec.TryParse(id[Prefix.Length..], out var spec))
+        var descriptor = RequireDescriptor(runtime, pack);
+        var prefix = descriptor.PackageIdPrefix;
+        if (!id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            || !PackageSpec.TryParse(id[prefix.Length..], out var spec))
         {
             throw new ContentCapabilityException(
                 ContentErrorCodes.InvalidPackage,
-                $"'{id}' is not a Thunderstore entry id; use thunderstore:Namespace/Name.");
+                $"'{id}' is not a {descriptor.Kind} entry id; use "
+                + $"{prefix}Namespace/Name.");
         }
         return spec.Key;
+    }
+
+    private static PackageSourceDescriptor RequireDescriptor(RecipeRuntime runtime, GamePack pack) =>
+        runtime.SourceDescriptor(pack)
+        ?? throw new ContentCapabilityException(
+            ContentErrorCodes.Unresolvable,
+            $"Package source '{pack.Source.Kind}' has no registered provider.");
+
+    /// <summary>The platform-facing source rows for one pack's provider.</summary>
+    private static ContentSource[] Sources(RecipeRuntime runtime, GamePack pack)
+    {
+        var descriptor = runtime.SourceDescriptor(pack);
+        return descriptor is null
+            ? []
+            : [new ContentSource(descriptor.Kind, descriptor.BaseUri, descriptor.Description)];
     }
 
     private static void ValidateInstance(string? instanceId)

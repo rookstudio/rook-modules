@@ -22,7 +22,7 @@ public sealed class RecipePackFeedTests
         var admission = new FakeAdmission();
         var basePack = BasePack();
         var feed = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
 
         var check = await manager.CheckAsync(feed);
         var change = await manager.UpdateAsync(feed, allowWrite: true, yes: true);
@@ -36,7 +36,7 @@ public sealed class RecipePackFeedTests
         var active = PackFeedLayout.ActiveDirectory(DataRoot(root.Path));
         active.Should().Be(Path.Combine(
             PackFeedLayout.GenerationsRoot(DataRoot(root.Path)), change.Active!));
-        PackCatalog.LoadExternal(active, admission).Find("repo")!.Version
+        PackCatalog.LoadExternal(active, admission, RecipeTestProviders.Vocabulary).Find("repo")!.Version
             .Should().Be("9.0.0");
         var generations = await manager.ListAsync();
         generations.Should().ContainSingle(generation =>
@@ -49,7 +49,7 @@ public sealed class RecipePackFeedTests
         using var root = new TempRoot();
         var admission = new FakeAdmission();
         var basePack = BasePack();
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
         var first = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
         var second = WriteFeed(root.Path, "feed-v10", basePack with { Version = "9.1.0" });
         var firstChange = await manager.UpdateAsync(first, true, true);
@@ -63,7 +63,7 @@ public sealed class RecipePackFeedTests
         rolledBack.RestartRequired.Should().BeTrue();
         rolledBack.Active.Should().Be(firstChange.Active);
         var active = PackFeedLayout.ActiveDirectory(DataRoot(root.Path));
-        PackCatalog.LoadExternal(active, admission).Find("repo")!.Version
+        PackCatalog.LoadExternal(active, admission, RecipeTestProviders.Vocabulary).Find("repo")!.Version
             .Should().Be("9.0.0");
     }
 
@@ -73,7 +73,7 @@ public sealed class RecipePackFeedTests
         using var root = new TempRoot();
         var admission = new FakeAdmission();
         var basePack = BasePack();
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
         var first = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
         var second = WriteFeed(root.Path, "feed-v10", basePack with { Version = "9.1.0" });
         (await manager.UpdateAsync(first, true, true)).Succeeded.Should().BeTrue();
@@ -94,8 +94,8 @@ public sealed class RecipePackFeedTests
         using var root = new TempRoot();
         var admission = new FakeAdmission();
         var basePack = BasePack();
-        var valheim = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("valheim")!;
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var valheim = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("valheim")!;
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
         var both = WriteFeed(
             root.Path, "feed-both",
             basePack with { Version = "9.0.0" },
@@ -120,7 +120,7 @@ public sealed class RecipePackFeedTests
         var basePack = BasePack();
         var legacy = WriteFeed(
             DataRoot(root.Path), "recipe-packs", basePack with { Version = "9.0.0" });
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
         var next = WriteFeed(root.Path, "feed-v10", basePack with { Version = "9.1.0" });
 
         var change = await manager.UpdateAsync(next, true, true);
@@ -130,7 +130,8 @@ public sealed class RecipePackFeedTests
         change.Previous.Should().NotBeNull();
         rolledBack.Succeeded.Should().BeTrue(rolledBack.Detail);
         PackCatalog.LoadExternal(
-                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission)
+                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission,
+                RecipeTestProviders.Vocabulary)
             .Find("repo")!.Version.Should().Be("9.0.0");
         Directory.Exists(legacy).Should().BeTrue("the legacy feed is not deleted");
     }
@@ -144,7 +145,7 @@ public sealed class RecipePackFeedTests
             root.Path, "feed-v9", BasePack() with { Version = "9.0.0" }, admission);
         var archive = Path.Combine(root.Path, "recipe-packs-v9.tar.gz");
         File.WriteAllBytes(archive, ArchiveBytes(feed));
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
 
         var check = await manager.CheckAsync(archive);
         var change = await manager.UpdateAsync(archive, true, true);
@@ -152,7 +153,8 @@ public sealed class RecipePackFeedTests
         check.CanApply.Should().BeTrue(check.Errors.FirstOrDefault());
         change.Succeeded.Should().BeTrue(change.Detail);
         PackCatalog.LoadExternal(
-                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission)
+                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission,
+                RecipeTestProviders.Vocabulary)
             .Find("repo")!.Version.Should().Be("9.0.0");
     }
 
@@ -165,7 +167,7 @@ public sealed class RecipePackFeedTests
             root.Path, "feed-v9", BasePack() with { Version = "9.0.0" }, admission);
         var bytes = ArchiveBytes(feed);
         using var http = new HttpClient(new StubHandler(bytes));
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission, http);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary, http);
         const string url = "https://feeds.example.invalid/recipe-packs-v9.tar.gz";
 
         var refused = await manager.CheckAsync(url);
@@ -175,7 +177,8 @@ public sealed class RecipePackFeedTests
         refused.Errors.Should().Contain(error => error.Contains(RecipeFeedCodes.Network));
         change.Succeeded.Should().BeTrue(change.Detail);
         PackCatalog.LoadExternal(
-                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission)
+                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission,
+                RecipeTestProviders.Vocabulary)
             .Find("repo")!.Version.Should().Be("9.0.0");
     }
 
@@ -186,7 +189,7 @@ public sealed class RecipePackFeedTests
         var admission = new FakeAdmission { SignatureError = "bad key" };
         var feed = WriteFeed(
             root.Path, "feed-v9", BasePack() with { Version = "9.0.0" }, admission);
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
 
         var check = await manager.CheckAsync(feed);
         var change = await manager.UpdateAsync(feed, true, true);
@@ -247,7 +250,7 @@ public sealed class RecipePackFeedTests
     }
 
     private static GamePack BasePack() =>
-        PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+        PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
 
     private static string DataRoot(string root) => Path.Combine(root, "data");
 

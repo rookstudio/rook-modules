@@ -1,6 +1,6 @@
 using System.Text.Json;
+using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
-using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Product;
 using Re.Vocab.Core;
@@ -39,7 +39,7 @@ internal sealed record RecipePackageChange(
     ];
 }
 
-/// <summary>One Thunderstore search hit.</summary>
+/// <summary>One package-source search hit.</summary>
 internal sealed record RecipeSearchRow(
     string Namespace,
     string Name,
@@ -80,10 +80,11 @@ internal static class RecipePackageCodes
     public const string LoaderNotInstalled = "RECIPE_LOADER_NOT_INSTALLED";
     public const string LoaderIntegrity = "RECIPE_LOADER_INTEGRITY";
     public const string WriteRefused = "RECIPE_WRITE_REFUSED";
-    public const string Thunderstore = "RECIPE_THUNDERSTORE";
-    public const string ThunderstoreNotFound = "RECIPE_THUNDERSTORE_NOT_FOUND";
-    public const string ThunderstoreRateLimited = "RECIPE_THUNDERSTORE_RATE_LIMITED";
-    public const string ThunderstoreNetwork = "RECIPE_THUNDERSTORE_NETWORK";
+    public const string Source = "RECIPE_SOURCE";
+    public const string SourceNotFound = "RECIPE_SOURCE_NOT_FOUND";
+    public const string SourceRateLimited = "RECIPE_SOURCE_RATE_LIMITED";
+    public const string SourceNetwork = "RECIPE_SOURCE_NETWORK";
+    public const string Provider = "RECIPE_PROVIDER";
 }
 
 /// <summary>The mod lifecycle over one pack's active (or named) profile: search, outdated, update,
@@ -93,14 +94,14 @@ internal static class RecipePackageCodes
 internal sealed class RecipePackageService
 {
     private readonly RecipeRuntime _runtime;
-    private readonly Func<GamePack, IThunderstoreClient> _clients;
+    private readonly Func<GamePack, IPackageSource> _sources;
 
     public RecipePackageService(
         RecipeRuntime runtime,
-        Func<GamePack, IThunderstoreClient>? clients = null)
+        Func<GamePack, IPackageSource>? sources = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
-        _clients = clients ?? (pack => _runtime.CreateClient(pack));
+        _sources = sources ?? (pack => _runtime.CreateSource(pack));
     }
 
     public async Task<IReadOnlyList<RecipeSearchRow>> SearchAsync(
@@ -110,7 +111,7 @@ internal sealed class RecipePackageService
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        var client = _clients(pack);
+        var client = _sources(pack);
         using var lease = client as IDisposable;
         var page = await client.SearchAsync(
             query?.Trim() ?? string.Empty,
@@ -149,7 +150,7 @@ internal sealed class RecipePackageService
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(document);
-        var client = _clients(pack);
+        var client = _sources(pack);
         using var lease = client as IDisposable;
         var rows = new List<RecipeOutdatedRow>();
         foreach (var package in document.Packages.OrderBy(
@@ -174,7 +175,7 @@ internal sealed class RecipePackageService
     }
 
     /// <summary>Resolves platform selections into one exact closure without writing. It reuses the
-    /// shared Thunderstore resolver, so the plan and a later apply cannot disagree on versions or
+    /// source's exact resolver, so the plan and a later apply cannot disagree on versions or
     /// dependencies.</summary>
     public Task<RecipeResolution> ResolveAsync(
         GamePack pack,
@@ -187,7 +188,7 @@ internal sealed class RecipePackageService
         GamePack pack,
         IReadOnlyList<ContentSelection> selections,
         string policy,
-        IThunderstoreClient? client,
+        IPackageSource? client,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pack);
@@ -203,6 +204,16 @@ internal sealed class RecipePackageService
             return EmptyResolution(conflicts, warnings);
         }
 
+        var descriptor = _runtime.SourceDescriptor(pack);
+        if (descriptor is null)
+        {
+            conflicts.Add(new ContentConflict(
+                pack.Id,
+                "provider",
+                $"Package source '{pack.Source.Kind}' has no registered provider."));
+            return EmptyResolution(conflicts, warnings);
+        }
+        var prefix = descriptor.PackageIdPrefix;
         var tokens = new List<string>();
         var enabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var selectedVersions = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -211,6 +222,7 @@ internal sealed class RecipePackageService
             if (!TrySelection(
                     selection,
                     policy,
+                    descriptor,
                     out var token,
                     out var key,
                     out var version,
@@ -223,7 +235,7 @@ internal sealed class RecipePackageService
                 && !string.Equals(existing, version, StringComparison.Ordinal))
             {
                 conflicts.Add(new ContentConflict(
-                    $"thunderstore:{key}",
+                    $"{prefix}{key}",
                     "version",
                     $"{key} is selected at both {existing ?? "latest"} and "
                     + $"{version ?? "latest"}."));
@@ -239,19 +251,20 @@ internal sealed class RecipePackageService
         if (tokens.Count == 0)
             return EmptyResolution([], warnings);
 
-        var ownedClient = client ?? _clients(pack);
+        var ownedClient = client ?? _sources(pack);
         using var lease = client is null ? ownedClient as IDisposable : null;
-        ThunderstoreResolution resolution;
+        PackageResolution resolution;
         try
         {
-            resolution = await new ThunderstoreResolver(
-                    ownedClient,
-                    pack.Loader.Package.Owner,
-                    pack.Loader.Package.Name)
-                .ResolveAsync(tokens, ct)
+            resolution = await ownedClient.ResolveAsync(
+                    tokens,
+                    new PackageIdentity(
+                        pack.Loader.Package.Owner,
+                        pack.Loader.Package.Name),
+                    ct)
                 .ConfigureAwait(false);
         }
-        catch (ThunderstoreException exception)
+        catch (PackageSourceException exception)
         {
             conflicts.Add(new ContentConflict(
                 string.Join(", ", selections.Select(item => item.PackageId)),
@@ -268,9 +281,9 @@ internal sealed class RecipePackageService
                     required, pack.Loader.Package.Version, StringComparison.Ordinal))
             {
                 conflicts.Add(new ContentConflict(
-                    $"thunderstore:{requirement.Namespace}/{requirement.Name}",
+                    $"{prefix}{requirement.Key}",
                     "incompatible",
-                    $"{requirement.FullName}@{required} is required, but pack '{pack.Id}' "
+                    $"{requirement.Namespace}-{requirement.Name}@{required} is required, but pack '{pack.Id}' "
                     + $"pins {pack.Loader.Package.Owner}/{pack.Loader.Package.Name}"
                     + $"@{pack.Loader.Package.Version}."));
             }
@@ -282,19 +295,20 @@ internal sealed class RecipePackageService
         var seenConflicts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var version in resolution.Versions)
         {
-            foreach (var dependencyText in version.Dependencies)
+            foreach (var dependency in version.Dependencies)
             {
-                if (!ThunderstorePackageSpec.TryParse(dependencyText, out var dependency)
+                if (dependency.Namespace is null
+                    || dependency.Name is null
                     || IsLoader(pack, dependency.Namespace, dependency.Name)
                     || dependency.Version is not { } required
-                    || !byKey.TryGetValue(dependency.Key, out var resolved)
+                    || !byKey.TryGetValue(dependency.Key!, out var resolved)
                     || string.Equals(resolved.Version, required, StringComparison.Ordinal)
                     || !seenConflicts.Add($"{version.Key}:{dependency.Key}"))
                 {
                     continue;
                 }
                 conflicts.Add(new ContentConflict(
-                    $"thunderstore:{version.Namespace}/{version.Name}",
+                    $"{prefix}{version.Namespace}/{version.Name}",
                     "version",
                     $"{version.Key} requires {dependency.Key}@{required}, but the closure "
                     + $"resolved {dependency.Key}@{resolved.Version}."));
@@ -327,6 +341,7 @@ internal sealed class RecipePackageService
         var packages = pins
             .Select(pin => ToContentPackage(
                 byKey[$"{pin.Namespace}/{pin.Name}"],
+                descriptor,
                 warnings))
             .ToArray();
         var next = selections.Count == 0
@@ -363,6 +378,7 @@ internal sealed class RecipePackageService
     private static bool TrySelection(
         ContentSelection? selection,
         string policy,
+        PackageSourceDescriptor descriptor,
         out string token,
         out string key,
         out string? version,
@@ -379,24 +395,24 @@ internal sealed class RecipePackageService
             return false;
         }
 
-        const string prefix = "thunderstore:";
+        var prefix = descriptor.PackageIdPrefix;
         if (!selection.PackageId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
         {
             conflict = new ContentConflict(
                 selection.PackageId,
                 "invalid-package",
                 $"'{selection.PackageId}' must start with '{prefix}' like "
-                + "'thunderstore:Author/Mod'.");
+                + $"'{prefix}Author/Mod'.");
             return false;
         }
 
         var raw = selection.PackageId[prefix.Length..].Trim();
-        if (!ThunderstorePackageSpec.TryParse(raw, out var spec))
+        if (!PackageSpec.TryParse(raw, out var spec))
         {
             conflict = new ContentConflict(
                 selection.PackageId,
                 "invalid-package",
-                $"'{selection.PackageId}' does not name a Thunderstore package.");
+                $"'{selection.PackageId}' does not name a {descriptor.Kind} package.");
             return false;
         }
         if (selection.Version is { Length: > 0 } explicitVersion
@@ -422,7 +438,7 @@ internal sealed class RecipePackageService
         }
 
         var candidate = spec.Key + (version is null ? string.Empty : "@" + version);
-        if (!ThunderstorePackageSpec.TryParse(candidate, out _))
+        if (!PackageSpec.TryParse(candidate, out _))
         {
             conflict = new ContentConflict(
                 selection.PackageId,
@@ -442,21 +458,24 @@ internal sealed class RecipePackageService
             : selection.PackageId;
 
     internal static ContentPackage ToContentPackage(
-        ThunderstorePackageVersion version,
+        PackageVersion version,
+        PackageSourceDescriptor descriptor,
         ICollection<string>? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(version);
+        ArgumentNullException.ThrowIfNull(descriptor);
         var dependencies = new List<ContentPackageDependency>();
-        foreach (var text in version.Dependencies)
+        foreach (var dependency in version.Dependencies)
         {
-            if (!ThunderstorePackageSpec.TryParse(text, out var dependency))
+            if (dependency.Namespace is null || dependency.Name is null)
             {
                 warnings?.Add(
-                    $"{version.Key} names a dependency this launcher cannot parse: {text}");
+                    $"{version.Key} names a dependency this launcher cannot parse: "
+                    + dependency.Specification);
                 continue;
             }
             dependencies.Add(new ContentPackageDependency(
-                $"thunderstore:{dependency.Namespace}/{dependency.Name}",
+                $"{descriptor.PackageIdPrefix}{dependency.Namespace}/{dependency.Name}",
                 dependency.Version,
                 Required: true)
             {
@@ -466,11 +485,11 @@ internal sealed class RecipePackageService
         }
 
         return new ContentPackage(
-            $"thunderstore:{version.Namespace}/{version.Name}",
+            $"{descriptor.PackageIdPrefix}{version.Namespace}/{version.Name}",
             version.FullName,
             ContentKinds.Mod,
             version.Version,
-            "thunderstore",
+            descriptor.Kind,
             version.Description)
         {
             Dependencies = dependencies,
@@ -571,7 +590,7 @@ internal sealed class RecipePackageService
                 true, null, "No installed packages were named.", [], []);
         }
 
-        var client = _clients(pack);
+        var client = _sources(pack);
         using var lease = client as IDisposable;
         var warnings = new List<string>();
         var latestPins = new List<RecipePackagePin>();
@@ -604,10 +623,11 @@ internal sealed class RecipePackageService
                 true, null, "Everything is up to date.", [], warnings);
         }
 
+        var prefix = _runtime.SourceDescriptor(pack)?.PackageIdPrefix ?? string.Empty;
         var resolution = await ResolveCoreAsync(
                 pack,
                 latestPins.Select(pin => new ContentSelection(
-                    $"thunderstore:{pin.Namespace}/{pin.Name}",
+                    $"{prefix}{pin.Namespace}/{pin.Name}",
                     pin.Version,
                     pin.Enabled)).ToArray(),
                 ContentVersionPolicies.Exact,
@@ -621,7 +641,7 @@ internal sealed class RecipePackageService
             var code = conflict?.Kind switch
             {
                 "incompatible" => RecipePackageCodes.LoaderRequirement,
-                "provider" => RecipePackageCodes.Thunderstore,
+                "provider" => RecipePackageCodes.Source,
                 "missing" => RecipePackageCodes.PackageMissing,
                 _ => RecipePackageCodes.PackageConflict,
             };
@@ -707,7 +727,7 @@ internal sealed class RecipePackageService
         string profileName,
         IReadOnlyList<RecipePackagePin> packages,
         bool replace,
-        IThunderstoreClient? providedClient,
+        IPackageSource? providedClient,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(profileName))
@@ -749,9 +769,16 @@ internal sealed class RecipePackageService
             pins[key] = pin;
         }
 
-        var client = providedClient ?? _clients(pack);
+        var client = providedClient ?? _sources(pack);
         using var lease = providedClient is null ? client as IDisposable : null;
-        var family = LoaderFamilies.Require(pack.Loader.Primitive);
+        var family = _runtime.LoaderFamily(pack);
+        if (family is null)
+        {
+            return RecipePackageChange.Failed(
+                RecipePackageCodes.Provider,
+                $"Pack '{pack.Id}' names loader primitive '{pack.Loader.Primitive}', but no "
+                + "loader-family provider is registered for it.");
+        }
         var warnings = new List<string>();
         var prepared = new List<(InstalledPackage Package, IReadOnlyList<PackageFile> Files)>();
         foreach (var pin in pins.Values.OrderBy(
@@ -772,7 +799,7 @@ internal sealed class RecipePackageService
             {
                 return RecipePackageChange.Failed(
                     RecipePackageCodes.PackageVersion,
-                    $"Thunderstore returned {version.FullVersion} for "
+                    $"The package source returned {version.FullVersion} for "
                     + $"{pin.Namespace}/{pin.Name}@{pin.Version}.");
             }
             var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
@@ -794,7 +821,9 @@ internal sealed class RecipePackageService
                 version.Namespace,
                 version.Name,
                 version.Version,
-                version.Dependencies,
+                version.Dependencies
+                    .Select(dependency => dependency.Specification)
+                    .ToArray(),
                 pin.Enabled,
                 owned), files));
         }
@@ -815,7 +844,8 @@ internal sealed class RecipePackageService
         {
             foreach (var dependencyText in package.Dependencies)
             {
-                if (!ThunderstorePackageSpec.TryParse(dependencyText, out var dependency))
+                var dependency = PackageDependency.Parse(dependencyText);
+                if (dependency.Namespace is null || dependency.Name is null)
                 {
                     warnings.Add(
                         $"{package.Key} names a dependency this launcher cannot parse: "
@@ -839,7 +869,7 @@ internal sealed class RecipePackageService
                     }
                     continue;
                 }
-                if (!available.TryGetValue(dependency.Key, out var actualVersion))
+                if (!available.TryGetValue(dependency.Key!, out var actualVersion))
                 {
                     return RecipePackageChange.Failed(
                         RecipePackageCodes.PackageMissing,
@@ -957,7 +987,7 @@ internal sealed class RecipePackageService
     }
 
     private static bool IsPackageFailure(Exception exception) =>
-        exception is ThunderstoreException
+        exception is PackageSourceException
             or IOException
             or InvalidDataException
             or InvalidOperationException
@@ -966,11 +996,11 @@ internal sealed class RecipePackageService
 
     internal static string CodeFor(Exception exception) => exception switch
     {
-        ThunderstoreVerificationException verification => verification.Code,
-        ThunderstoreNotFoundException => RecipePackageCodes.ThunderstoreNotFound,
-        ThunderstoreRateLimitedException => RecipePackageCodes.ThunderstoreRateLimited,
-        ThunderstoreNetworkException => RecipePackageCodes.ThunderstoreNetwork,
-        ThunderstoreException => RecipePackageCodes.Thunderstore,
+        PackageVerificationException verification => verification.Code,
+        PackageNotFoundException => RecipePackageCodes.SourceNotFound,
+        PackageRateLimitedException => RecipePackageCodes.SourceRateLimited,
+        PackageNetworkException => RecipePackageCodes.SourceNetwork,
+        PackageSourceException => RecipePackageCodes.Source,
         InvalidDataException => RecipePackageCodes.PackageArchive,
         UnauthorizedAccessException or PathSafetyException => RecipePackageCodes.WriteRefused,
         IOException => RecipePackageCodes.WriteRefused,
@@ -1009,7 +1039,7 @@ internal sealed class RecipePackageService
                 AtomicFile.Sha256File(path), file.Sha256, StringComparison.Ordinal);
     }
 
-    /// <summary>Compares the semantic versions Thunderstore uses: three numeric components and an
+    /// <summary>Compares the semantic versions a package source uses: three numeric components and an
     /// optional pre-release. It is the pack-catalog ordering, repeated here because a package
     /// version may contain identifiers the pack schema does not admit.</summary>
     internal static int CompareVersions(string left, string right)

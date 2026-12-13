@@ -661,7 +661,10 @@ public sealed class ContentProfiles : IContentProfiles
         }
     }
 
-    private static bool IsLoaderManagedDirectory(
+    /// <summary>Whether every file under <paramref name="target"/> belongs to the installed
+    /// loader manifest. A family uses this to adopt an existing game directory without explicit
+    /// consent; unmanaged files still require <c>--adopt</c>.</summary>
+    public static bool IsLoaderManagedDirectory(
         LoaderLayout layout,
         LoaderInstaller loader,
         string target)

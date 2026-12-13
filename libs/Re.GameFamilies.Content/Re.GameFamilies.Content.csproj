@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Re.GameFamilies.Content</AssemblyName>
+    <RootNamespace>Re.GameFamilies.Content</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <PackageDescription>Neutral package-source contracts: source descriptors, search, exact resolution, verified downloads and the game catalog.</PackageDescription>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Re.GameFamilies.Content.Tests" />
+    <InternalsVisibleTo Include="Re.GameFamilies.Thunderstore" />
+    <InternalsVisibleTo Include="Re.Module.Recipes" />
+    <InternalsVisibleTo Include="Re.Module.Recipes.Tests" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync" />
+    <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
+  </ItemGroup>
+</Project>

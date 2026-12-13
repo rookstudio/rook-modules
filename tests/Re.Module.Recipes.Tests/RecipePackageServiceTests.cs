@@ -131,7 +131,9 @@ internal static class RecipeTestRuntime
         Func<GamePack, IThunderstoreClient>? clientFactory = null,
         Re.Product.IPackAdmission? admission = null)
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
+        var catalog = PackCatalog.LoadEmbedded(
+            typeof(RecipesModule).Assembly,
+            RecipeTestProviders.Vocabulary);
         return new RecipeRuntime(
             new ProductPaths(
                 Path.Combine(root, "data"),
@@ -139,12 +141,14 @@ internal static class RecipeTestRuntime
                 Path.Combine(root, "cache")),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             catalog,
-            CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly),
+            RecipeTestProviders.Vocabulary,
             http,
             processes: null,
             allowEffects: catalog.IsTrusted,
             admission: admission,
-            clientFactory: clientFactory);
+            sourceFactory: clientFactory is null
+                ? null
+                : pack => RecipeTestProviders.Source(clientFactory(pack)));
     }
 
     public static GamePack Pack(RecipeRuntime runtime) =>
@@ -185,7 +189,7 @@ public sealed class RecipePackageServiceTests
         var pack = RecipeTestRuntime.Pack(runtime);
         var client = new FakeThunderstoreClient().WithSearch(
             new ThunderstorePackageSummary("Author", "Mod", "A mod", 12, null, false, null));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
 
         var rows = await service.SearchAsync(pack, "Mod", 10, CancellationToken.None);
 
@@ -205,7 +209,7 @@ public sealed class RecipePackageServiceTests
         var client = new FakeThunderstoreClient().Add(
             "Author", "Mod", "1.0.0",
             RecipeTestRuntime.Archive(("plugins/mod.dll", "version-one")));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
 
         var change = await service.ApplyExactAsync(
             pack,
@@ -241,7 +245,7 @@ public sealed class RecipePackageServiceTests
                 RecipeTestRuntime.Archive(
                     ("plugins/mod.dll", "two"),
                     ("BepInEx/config/mod.cfg", "default-two")));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
         (await service.ApplyExactAsync(
             pack,
             "shared",
@@ -276,7 +280,7 @@ public sealed class RecipePackageServiceTests
                 RecipeTestRuntime.Archive(("patchers/shared.dll", "one")))
             .Add("Two", "Second", "1.0.0",
                 RecipeTestRuntime.Archive(("patchers/shared.dll", "two")));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
 
         var change = await service.ApplyExactAsync(
             pack,
@@ -310,7 +314,7 @@ public sealed class RecipePackageServiceTests
                 ("plugins/old.dll", "old")))
             .Add("Author", "Mod", "2.0.0", RecipeTestRuntime.Archive(
                 ("plugins/mod.dll", "two")));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
         var apply = await service.ApplyExactAsync(
             pack,
             "shared",
@@ -347,7 +351,7 @@ public sealed class RecipePackageServiceTests
             RecipeTestRuntime.Archive(("plugins/mod.dll", "one")));
         client.Add("Author", "Mod", "2.0.0",
             RecipeTestRuntime.Archive(("plugins/mod.dll", "two")), latest: false);
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
         var apply = await service.ApplyExactAsync(
             pack,
             "shared",
@@ -378,7 +382,7 @@ public sealed class RecipePackageServiceTests
                 RecipeTestRuntime.Archive(("plugins/mod.dll", "one")))
             .Add("Author", "Mod", "2.0.0",
                 RecipeTestRuntime.Archive(("plugins/mod.dll", "two")));
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
         await service.ApplyExactAsync(
             pack,
             "shared",
@@ -408,7 +412,7 @@ public sealed class RecipePackageServiceTests
             .Add("Author", "Top", "1.0.0",
                 RecipeTestRuntime.Archive(("plugins/top.dll", "top")),
                 dependencies: "Author/Base@1.0.0");
-        var service = new RecipePackageService(runtime, _ => client);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
         var apply = await service.ApplyExactAsync(
             pack,
             "shared",
