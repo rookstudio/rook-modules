@@ -57,4 +57,17 @@ public sealed class DevFixtureTests
         status.Targets.Should().BeEmpty();
         status.Instances.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task TheFakeGameAlsoProvidesAReadOnlyContentSurface()
+    {
+        var game = new DevFixtureGame();
+
+        var packages = await game.SearchAsync(new ContentQuery());
+        var resolution = await game.ResolveAsync(new ContentPlanRequest("fixture", []));
+
+        packages.Should().ContainSingle().Which.Id.Should().Be("fixture:package");
+        resolution.CanApply.Should().BeTrue();
+        resolution.Packages.Should().ContainSingle();
+    }
 }

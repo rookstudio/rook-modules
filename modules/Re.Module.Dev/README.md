@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.4.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.5.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -33,9 +33,9 @@ rl --profile /tmp/rook-dev-profile dev run ~/src/Acme.Game -- --json acme --help
 `dev run` packs the source tree with `rl module pack`, extracts the exact archive into a temporary
 root, copies the launcher's bundled modules beside it, includes the installed `dev.fixture` module,
 and runs the real launcher with `RL_MODULES` pointing at that root. The active user profile is
-required and is reused for product data; other user-installed modules are not copied. `--tests`
-runs the module test project first; `--no-fixtures` excludes the fixture; `--keep` prints the
-temporary root instead of deleting it.
+required and is reused for product data; `--ephemeral` uses a temporary profile instead. Other
+user-installed modules are not copied. `--tests` runs the module test project first;
+`--no-fixtures` excludes the fixture; `--keep` prints the temporary root instead of deleting it.
 
 ## Test
 
@@ -98,7 +98,8 @@ rl --profile /tmp/rook-dev-profile dev fixture remove
 installs it under the active profile's `user-modules`. It has its own manifest, entry point and
 `Re.Module.Dev.Fixtures.dll` assembly, so the production loader discovers it exactly like an
 installed module and it cannot collide with the dev tool assembly. The fixture contributes one
-deterministic game card and touches no game files. It is copied outside `rl module install`;
+deterministic game card, a read-only content search/resolution and a fake account provider. It
+touches no game files and downloads nothing. It is copied outside `rl module install`;
 permissive trust therefore reports the missing trust-history entry as a warning. Remove it before
 returning the profile to a normal development state.
 

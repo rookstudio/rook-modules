@@ -26,12 +26,13 @@ internal sealed partial class DevOperations
         }
 
         using var workspace = DevWorkspace.Create(input.Keep);
+        var childProfile = input.Ephemeral ? workspace.Profile : root;
         var environment = ChildEnvironment(workspace.Modules);
         if (Directory.Exists(source) && input.Tests)
         {
             var check = await DevProcess.RunAsync(
                 info.Executable,
-                ["--profile", root, "--no-color", "module", "check", source, "--tests"],
+                ["--profile", childProfile, "--no-color", "module", "check", source, "--tests"],
                 source,
                 environment,
                 TimeSpan.FromMinutes(20),
@@ -45,7 +46,7 @@ internal sealed partial class DevOperations
         {
             var pack = await DevProcess.RunAsync(
                 info.Executable,
-                ["--profile", root, "--no-color", "module", "pack", source, "--output", workspace.Packages],
+                ["--profile", childProfile, "--no-color", "module", "pack", source, "--output", workspace.Packages],
                 source,
                 environment,
                 TimeSpan.FromMinutes(20),
@@ -78,7 +79,7 @@ internal sealed partial class DevOperations
         var bundled = workspace.CopyBundled(info.BaseDirectory, moduleId);
         var fixtures = !input.NoFixtures
             && DevFixtures.CopyInstalled(info.ProductData, workspace.Modules, moduleId);
-        var nested = new List<string> { "--profile", root, "--no-color" };
+        var nested = new List<string> { "--profile", childProfile, "--no-color" };
         if (input.Arguments is { Length: > 0 })
             nested.AddRange(input.Arguments);
         else
@@ -95,7 +96,7 @@ internal sealed partial class DevOperations
         var fields = new List<ResultField>
         {
             new("Module", moduleId),
-            new("Profile", root),
+            new("Profile", childProfile),
             new("Root", workspace.Root),
             new("Bundled", bundled.ToString(CultureInfo.InvariantCulture)),
             new("Fixtures", fixtures ? DevFixtures.ModuleId : "none"),
@@ -112,7 +113,7 @@ internal sealed partial class DevOperations
             fields,
             new DevRunView(
                 moduleId,
-                root,
+                childProfile,
                 workspace.Root,
                 bundled,
                 fixtures,

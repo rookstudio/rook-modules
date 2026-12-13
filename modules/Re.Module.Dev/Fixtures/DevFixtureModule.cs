@@ -1,4 +1,5 @@
 using Re.Abi;
+using Re.Accounts;
 using Re.Module.Sdk;
 using Re.Product;
 using Re.Vocab.Core;
@@ -22,12 +23,15 @@ public sealed class DevFixtureModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.AddGame(new DevFixtureGame());
+        builder.AddAccountProvider(new DevFixtureAccountProvider());
     }
 }
 
-internal sealed class DevFixtureGame : IGameStatus
+internal sealed class DevFixtureGame : IGameStatus, IContentGame
 {
     public string Id => "fixture:fake-game";
+
+    public string GameId => Id;
 
     public string DisplayName => "Fixture Game";
 
@@ -48,6 +52,79 @@ internal sealed class DevFixtureGame : IGameStatus
             {
                 ["fixture"] = "fake-game",
             },
+            Capabilities = new GameCapabilities { HasMods = true },
         });
     }
+
+    public Task<IReadOnlyList<ContentProfile>> ListProfilesAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult<IReadOnlyList<ContentProfile>>([]);
+    }
+
+    public Task<IReadOnlyList<ContentPackage>> SearchAsync(
+        ContentQuery query, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        IReadOnlyList<ContentPackage> packages =
+        [
+            new ContentPackage(
+                "fixture:package",
+                "Fixture Package",
+                "fixture",
+                Version: "1.0.0",
+                Source: "fixture",
+                Summary: "Deterministic content result; no files are downloaded."),
+        ];
+        return Task.FromResult(packages);
+    }
+
+    public Task<ContentResolution> ResolveAsync(
+        ContentPlanRequest request, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        IReadOnlyList<ContentPackage> packages =
+        [
+            new ContentPackage(
+                "fixture:package",
+                "Fixture Package",
+                "fixture",
+                Version: "1.0.0",
+                Source: "fixture",
+                Summary: "Deterministic content result; no files are downloaded."),
+        ];
+        return Task.FromResult(new ContentResolution(
+            true, packages, Next: "fixture content is read-only"));
+    }
+}
+
+
+internal sealed class DevFixtureAccountProvider : IAccountProvider
+{
+    public string Id => "fixture";
+
+    public string DisplayName => "Fixture Account";
+
+    public IReadOnlyCollection<string> Capabilities => ["fixture"];
+
+    public Task<AccountLoginResult> LoginAsync(
+        AccountLoginRequest request, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Result());
+    }
+
+    public Task<AccountLoginResult> RefreshAsync(
+        Account account, AccountCredential current, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(current);
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Result());
+    }
+
+    private static AccountLoginResult Result() =>
+        new(
+            new AccountDraft("fixture-user", "Fixture User", ProfileId: "fixture-profile"),
+            new AccountCredential { AccessToken = "fixture-token" });
 }

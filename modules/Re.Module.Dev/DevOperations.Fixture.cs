@@ -76,7 +76,7 @@ internal sealed partial class DevOperations
                 ["assembly"] = "Re.Module.Dev.Fixtures.dll",
                 ["entry"] = "Re.Module.Dev.Fixtures.DevFixtureModule",
                 ["minHostApi"] = 3,
-                ["capabilities"] = new JsonArray("fixture:fake-game"),
+                ["capabilities"] = new JsonArray("fixture:fake-game", "fixture:content", "fixture:account"),
             };
             File.WriteAllText(
                 Path.Combine(destination, DevFixtures.ManifestFile),

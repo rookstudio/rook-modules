@@ -37,7 +37,7 @@ library, netplay and optional Discord Rich Presence:
   [docs/game-packs.md](docs/game-packs.md).
 - `dev` — an optional developer tool: inspect the active launcher/profile, export the
   launcher/port/socket environment for a child edge, run, test or audit an exact module package in a
-  temporary module root with draft/preview/publish tiers and a JSON scorecard, install deterministic fixture modules, validate a registry without
+  temporary or ephemeral module root with draft/preview/publish tiers and a JSON scorecard, install deterministic fixture modules, validate a registry without
   loading package code, and open the desktop shell against the isolated profile. It does not
   install a module into the user root or implement a second host. Build and install the local
   package with `rl module pack modules/Re.Module.Dev --output /tmp/rook-dev`; the release workflow
