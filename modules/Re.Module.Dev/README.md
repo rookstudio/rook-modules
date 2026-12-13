@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.7.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.8.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -119,6 +119,18 @@ version list, an always-current update check and a read-only verify/repair surfa
 game files and downloads nothing. It is copied outside `rl module install`;
 permissive trust therefore reports the missing trust-history entry as a warning. Remove it before
 returning the profile to a normal development state.
+
+## Registry authoring
+
+```bash
+rl dev registry add ./registry ./artifacts/modules/acme-game-1.0.0.tar.gz
+rl dev registry add ./registry ./acme-1.1.0.tar.gz --replace --group games
+```
+
+`dev registry add` copies the packed archive into `<registry>/packages` and writes
+`<registry>/modules/<id>.json` with the digest, manifest dependencies, host API and optional display
+metadata. `--replace` is required to overwrite an existing entry or a package with a different
+digest. The command does not sign the registry.
 
 ## Registry check
 

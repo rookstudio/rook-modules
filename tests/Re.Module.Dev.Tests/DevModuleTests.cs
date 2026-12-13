@@ -24,7 +24,8 @@ public sealed class DevModuleTests
             "re.dev/dev.fixture.list",
             "re.dev/dev.fixture.install",
             "re.dev/dev.fixture.remove",
-            "re.dev/dev.registry.check");
+            "re.dev/dev.registry.check",
+            "re.dev/dev.registry.add");
 
         var profile = await host.RunAsync("dev", "profile");
         profile.Succeeded.Should().BeTrue(profile.StandardError);

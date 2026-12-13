@@ -64,6 +64,7 @@ internal sealed partial class DevOperations
             CompareList("dependency", left.Manifest.Dependencies, right.Manifest.Dependencies);
             CompareList("permission", left.Manifest.Permissions, right.Manifest.Permissions);
             CompareList("game", left.Manifest.Games, right.Manifest.Games);
+            CompareList("platform", left.Manifest.Platforms, right.Manifest.Platforms);
             Compare(
                 "Settings",
                 left.Manifest.Settings.ToString(CultureInfo.InvariantCulture),

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "0.7.0-pre",
+  "version": "0.8.0-pre",
   "id": "dev",
   "assembly": "Re.Module.Dev.dll",
   "entry": "Re.Module.Dev.DevModule",

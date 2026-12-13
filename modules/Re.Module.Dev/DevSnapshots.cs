@@ -17,6 +17,7 @@ internal sealed record DevManifestFacts(
     IReadOnlyList<string> Dependencies,
     IReadOnlyList<string> Permissions,
     IReadOnlyList<string> Games,
+    IReadOnlyList<string> Platforms,
     int Settings,
     bool Signed,
     IReadOnlyList<string> Issues);
@@ -107,6 +108,7 @@ internal static class DevSnapshots
         var dependencies = ReadStrings(manifest, "after");
         var permissions = ReadStrings(manifest, "permissions");
         var games = ReadGames(manifest);
+        var platforms = ReadStrings(manifest, "platforms");
         var settings = manifest.TryGetProperty("settings", out var settingValue)
             && settingValue.ValueKind == JsonValueKind.Array
                 ? settingValue.GetArrayLength()
@@ -143,6 +145,7 @@ internal static class DevSnapshots
             dependencies,
             permissions,
             games,
+            platforms,
             settings,
             signed,
             issues);

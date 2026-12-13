@@ -67,6 +67,7 @@ internal sealed partial class DevOperations(
             "dev.fixture.install" => Task.FromResult(FixtureInstall((DevFixtureInstallInput)input)),
             "dev.fixture.remove" => Task.FromResult(FixtureRemove((DevFixtureRemoveInput)input)),
             "dev.registry.check" => RegistryCheckAsync((DevRegistryCheckInput)input, ct),
+            "dev.registry.add" => Task.FromResult(RegistryAdd((DevRegistryAddInput)input)),
             _ => Task.FromResult(ProductCommandResult.Failure(
                 $"Unknown developer operation '{operation}'.")),
         };
@@ -145,6 +146,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevFixtureInstallCommand, DevFixtureInstallInput, ProductCommandResult>();
         builder.AddCommand<DevFixtureRemoveCommand, DevFixtureRemoveInput, ProductCommandResult>();
         builder.AddCommand<DevRegistryCheckCommand, DevRegistryCheckInput, ProductCommandResult>();
+        builder.AddCommand<DevRegistryAddCommand, DevRegistryAddInput, ProductCommandResult>();
     }
 
     public Task ActivateAsync(IActivationContext context, CancellationToken ct) =>
@@ -392,6 +394,49 @@ internal sealed record DevRegistryCheckInput(
     string? TrustKey = null,
     [property: Flag("--allow-unsigned", help: "Allow unsigned packages in a draft registry.")]
     bool AllowUnsigned = false);
+
+/// <summary>Adds one packed module to a local child registry.</summary>
+[Command("re.dev/dev.registry.add", Summary = "Add a package to a local module registry",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Copy a packed .tar.gz into <registry>/packages and write <registry>/modules/<id>.json "
+        + "with the package digest, manifest dependencies and optional display metadata. "
+        + "--replace overwrites an existing entry or a package with a different digest. It does "
+        + "not sign the registry; run dev registry check before publishing.",
+    Examples = new[]
+    {
+        "rl dev registry add ./registry ./artifacts/modules/acme-game-1.0.0.tar.gz",
+        "rl dev registry add ./registry ./acme-1.1.0.tar.gz --replace --group games",
+    })]
+internal sealed class DevRegistryAddCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevRegistryAddInput>(service, "dev.registry.add");
+
+/// <summary>Input for adding one package to a local registry.</summary>
+internal sealed record DevRegistryAddInput(
+    [property: Argument("registry", help: "Child registry directory with modules/ and packages/.")]
+    string Registry,
+    [property: Argument("package", help: "Packed .tar.gz module package.")]
+    string Package,
+    [property: Option("--display-name", help: "Registry display name; defaults to the module id.")]
+    string? DisplayName = null,
+    [property: Option("--summary", help: "Registry summary shown before download.")]
+    string? Summary = null,
+    [property: Option("--group", help: "Registry group, for example providers or games.")]
+    string? Group = null,
+    [property: Option("--tags", help: "Comma-separated discovery tags.")]
+    string? Tags = null,
+    [property: Option("--license", help: "SPDX license identifier.")]
+    string? License = null,
+    [property: Option("--homepage", help: "Project homepage URL.")]
+    string? Homepage = null,
+    [property: Option("--source", help: "Source repository URL.")]
+    string? Source = null,
+    [property: Flag("--optional", help: "Mark the module optional in a registry UI.")]
+    bool Optional = false,
+    [property: Flag("--default", help: "Mark the module selected by default.")]
+    bool Default = false,
+    [property: Flag("--replace", help: "Overwrite an existing entry or package digest.")]
+    bool Replace = false);
 
 /// <summary>Runs the source tests, native loader check, exact package and command-registry smoke.</summary>
 [Command("re.dev/dev.test", Summary = "Test a module through the native host",
