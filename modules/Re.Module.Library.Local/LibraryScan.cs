@@ -10,7 +10,7 @@ public sealed record LibraryScanEntry(
     string Id,
     string Name,
     string? Executable,
-    string DesktopFile,
+    string SourceFile,
     string Status,
     string? Reason);
 
@@ -27,6 +27,21 @@ public sealed record LibraryScanResult(
     int Skipped,
     IReadOnlyList<LibraryScanEntry> Entries,
     string? Detail);
+
+/// <summary>A source-neutral game candidate discovered by one scan source. The source token is
+/// stored with the recipe so a later scan can identify its own entry; <see cref="File"/> is the
+/// desktop file, bundle or executable that produced it.</summary>
+internal sealed record ScannedGameCandidate(
+    string SourceId,
+    string Source,
+    string File,
+    string BaseId,
+    string Name,
+    string Executable,
+    string? Arguments,
+    string? WorkingDirectory,
+    string? Icon,
+    IReadOnlyDictionary<string, string>? Environment);
 
 /// <summary>A desktop entry that passed the game/application filter and was parsed safely.</summary>
 internal sealed record DesktopEntryCandidate(
@@ -519,12 +534,21 @@ internal static class LibraryScanIds
     }
 }
 
-/// <summary>One desktop file read during a scan, before ids are reserved.</summary>
-internal sealed record DesktopScanEntry(string File, DesktopEntryReadResult Read);
+/// <summary>One source-neutral candidate read during a scan, before ids are reserved.</summary>
+internal sealed record ScannedGameReadResult(
+    bool IsGameEntry,
+    ScannedGameCandidate? Candidate,
+    string SourceId,
+    string BaseId,
+    string? Name,
+    string? Reason);
 
-/// <summary>The complete read-only scan of the requested application directories.</summary>
-internal sealed record DesktopScanDiscovery(
-    IReadOnlyList<DesktopScanEntry> Entries,
+/// <summary>One file or bundle read during a scan.</summary>
+internal sealed record ScannedGameFile(string File, ScannedGameReadResult Read);
+
+/// <summary>The complete read-only scan of one source.</summary>
+internal sealed record ScannedGameDiscovery(
+    IReadOnlyList<ScannedGameFile> Entries,
     int Scanned,
     int Shadowed);
 
@@ -533,9 +557,9 @@ internal sealed record DesktopScanDiscovery(
 /// see the same candidates and the same collision order.</summary>
 internal static class DesktopEntryScan
 {
-    internal static DesktopScanDiscovery Discover(IReadOnlyList<string> directories)
+    internal static ScannedGameDiscovery Discover(IReadOnlyList<string> directories)
     {
-        var entries = new List<DesktopScanEntry>();
+        var entries = new List<ScannedGameFile>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var shadowed = 0;
         foreach (var directory in directories)
@@ -551,12 +575,34 @@ internal static class DesktopEntryScan
                     continue;
                 }
 
-                entries.Add(new DesktopScanEntry(file, DesktopEntryReader.Read(file, desktopId)));
+                var read = DesktopEntryReader.Read(file, desktopId);
+                entries.Add(new ScannedGameFile(file, ToCommon(read)));
             }
         }
 
-        return new DesktopScanDiscovery(entries, entries.Count, shadowed);
+        return new ScannedGameDiscovery(entries, entries.Count, shadowed);
     }
+
+    private static ScannedGameReadResult ToCommon(DesktopEntryReadResult read) =>
+        new(
+            read.IsGameEntry,
+            read.Candidate is null
+                ? null
+                : new ScannedGameCandidate(
+                    read.Candidate.DesktopId,
+                    "desktop",
+                    read.Candidate.DesktopFile,
+                    read.Candidate.BaseId,
+                    read.Candidate.Name,
+                    read.Candidate.Executable,
+                    read.Candidate.Arguments,
+                    read.Candidate.WorkingDirectory,
+                    read.Candidate.Icon,
+                    read.Candidate.Environment),
+            read.DesktopId,
+            read.BaseId,
+            read.Name,
+            read.Reason);
 
     private static string DesktopId(string root, string file)
     {
@@ -612,6 +658,18 @@ internal static class DesktopEntryScan
 /// used. Nothing here writes or creates a directory.</summary>
 internal static class LibraryScanPaths
 {
+    internal static IReadOnlyList<string> ExecutableDirectories(string? root)
+    {
+        if (string.IsNullOrWhiteSpace(root))
+            return [];
+        return root
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(Expand)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
+
     internal static IReadOnlyList<string> DesktopDirectories(string? root)
     {
         if (!string.IsNullOrWhiteSpace(root))

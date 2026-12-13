@@ -11,28 +11,52 @@ internal sealed partial class LibraryOperations
         LibraryScanInput input,
         CancellationToken ct)
     {
-        var source = string.IsNullOrWhiteSpace(input.From)
-            ? "desktop"
+        var requested = string.IsNullOrWhiteSpace(input.From)
+            ? "auto"
             : input.From.Trim().ToLowerInvariant();
-        if (source == "executables")
+        var source = requested switch
+        {
+            "desktop" => "desktop",
+            "executables" => "executables",
+            "auto" when OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() => "executables",
+            "auto" => "desktop",
+            _ => "",
+        };
+        if (source.Length == 0)
         {
             return ProductCommandResult.Refusal(
                 LocalGameErrors.Invalid,
-                "Executable scanning is intentionally not available: importing arbitrary binaries "
-                + "is too ambiguous. Use a desktop entry or add the game with 'rl library add'.");
-        }
-
-        if (source != "desktop")
-        {
-            return ProductCommandResult.Refusal(
-                LocalGameErrors.Invalid,
-                "Use --from desktop. Executable scanning is not supported.");
+                "Use --from auto, desktop or executables.");
         }
 
         IReadOnlyList<string> directories;
+        ScannedGameDiscovery discovery;
         try
         {
-            directories = LibraryScanPaths.DesktopDirectories(input.Root);
+            if (source == "executables")
+            {
+                if (string.IsNullOrWhiteSpace(input.Root))
+                {
+                    return ProductCommandResult.Refusal(
+                        LocalGameErrors.Invalid,
+                        "Executable scanning needs an explicit --root directory; it never walks "
+                        + "the whole disk or a launcher's tree. Use 'rl library add' for one game.");
+                }
+
+                if (input.Depth is < 1 or > 8)
+                {
+                    return ProductCommandResult.Refusal(
+                        LocalGameErrors.Invalid, "--depth must be between 1 and 8.");
+                }
+
+                directories = LibraryScanPaths.ExecutableDirectories(input.Root);
+                discovery = ExecutableScan.Discover(directories, input.Depth);
+            }
+            else
+            {
+                directories = LibraryScanPaths.DesktopDirectories(input.Root);
+                discovery = DesktopEntryScan.Discover(directories);
+            }
         }
         catch (Exception exception) when (exception is
             ArgumentException or NotSupportedException or PathTooLongException)
@@ -40,7 +64,6 @@ internal sealed partial class LibraryOperations
             return ProductCommandResult.Refusal(LocalGameErrors.Invalid, exception.Message);
         }
 
-        var discovery = DesktopEntryScan.Discover(directories);
         var existingGames = await repository.ListAsync(ct).ConfigureAwait(false);
         var existing = existingGames
             .Select(game => game.Id)
@@ -50,10 +73,11 @@ internal sealed partial class LibraryOperations
         foreach (var game in existingGames)
         {
             var metadata = game.MetadataOrEmpty;
-            if (metadata.Source == "desktop"
+            if (!string.IsNullOrWhiteSpace(metadata.Source)
                 && !string.IsNullOrWhiteSpace(metadata.SourceId))
             {
-                scannedIds.TryAdd(metadata.SourceId, game.Id);
+                scannedIds.TryAdd(
+                    metadata.Source + "\0" + metadata.SourceId, game.Id);
                 owners.TryAdd(game.Id, metadata.SourceId);
             }
         }
@@ -82,21 +106,22 @@ internal sealed partial class LibraryOperations
                     null,
                     scanned.File,
                     "skipped",
-                    read.Reason ?? "The desktop entry could not be parsed safely."));
+                    read.Reason ?? "The source entry could not be parsed safely."));
                 continue;
             }
 
             var candidate = read.Candidate;
-            if (scannedIds.TryGetValue(candidate.DesktopId, out var existingId))
+            if (scannedIds.TryGetValue(
+                    candidate.Source + "\0" + candidate.SourceId, out var existingId))
             {
                 skipped++;
                 entries.Add(new LibraryScanEntry(
                     existingId,
                     candidate.Name,
                     candidate.Executable,
-                    candidate.DesktopFile,
+                    candidate.File,
                     "skipped",
-                    "This desktop entry is already in the library; scan never overwrites."));
+                    "This source entry is already in the library; scan never overwrites."));
                 continue;
             }
 
@@ -108,7 +133,7 @@ internal sealed partial class LibraryOperations
                     candidate.BaseId,
                     candidate.Name,
                     candidate.Executable,
-                    candidate.DesktopFile,
+                    candidate.File,
                     "skipped",
                     "An entry with this id already exists; scan never overwrites."));
                 continue;
@@ -121,7 +146,7 @@ internal sealed partial class LibraryOperations
                     id,
                     candidate.Name,
                     candidate.Executable,
-                    candidate.DesktopFile,
+                    candidate.File,
                     "ready",
                     null));
                 continue;
@@ -138,7 +163,7 @@ internal sealed partial class LibraryOperations
                         id,
                         candidate.Name,
                         candidate.Executable,
-                        candidate.DesktopFile,
+                        candidate.File,
                         "skipped",
                         added.Message
                             ?? "An entry with this id already exists; scan never overwrites."));
@@ -150,7 +175,7 @@ internal sealed partial class LibraryOperations
                     id,
                     candidate.Name,
                     candidate.Executable,
-                    candidate.DesktopFile,
+                    candidate.File,
                     "imported",
                     null));
             }
@@ -161,16 +186,18 @@ internal sealed partial class LibraryOperations
                     id,
                     candidate.Name,
                     candidate.Executable,
-                    candidate.DesktopFile,
+                    candidate.File,
                     "skipped",
                     exception.Message));
             }
         }
 
         string? detail = directories.Count == 0
-            ? "No application directories were found to scan."
+            ? "No scan directories were found."
             : discovery.Scanned == 0
-                ? "No .desktop files were found in the scanned directories."
+                ? source == "desktop"
+                    ? "No .desktop files were found in the scanned directories."
+                    : "No executable or .app bundle was found in the scanned roots."
                 : !input.Yes && ready == 0
                     ? "No new game entries were found."
                     : input.Yes && imported == 0
@@ -184,7 +211,7 @@ internal sealed partial class LibraryOperations
             ProductPresentation.Cell(
                 entry.Executable is null ? "—" : DisplayText.Home(entry.Executable),
                 Emphasis.Info),
-            ProductPresentation.Cell(DisplayText.Home(entry.DesktopFile), Emphasis.Muted),
+            ProductPresentation.Cell(DisplayText.Home(entry.SourceFile), Emphasis.Muted),
             ProductPresentation.Cell(
                 entry.Status,
                 entry.Status == "skipped"
@@ -195,7 +222,7 @@ internal sealed partial class LibraryOperations
             ProductPresentation.Cell(entry.Reason ?? "—", Emphasis.Muted),
         }).ToArray();
         var table = new TableSection(
-            ["Id", "Game", "Executable", "Desktop file", "Status", "Detail"], rows)
+            ["Id", "Game", "Executable", "Source file", "Status", "Detail"], rows)
         {
             Title = input.Yes ? "Scanned local games" : "Scan preview",
         };
@@ -285,14 +312,20 @@ internal sealed partial class LibraryOperations
         }
     }
 
-    private static LocalGame GameFrom(DesktopEntryCandidate candidate, string id) =>
+    private static LocalGame GameFrom(ScannedGameCandidate candidate, string id) =>
         new(
             id,
             candidate.Name,
             Metadata: new LocalGameMetadata(
-                Platform: "Linux",
-                Source: "desktop",
-                SourceId: candidate.DesktopId),
+                Platform: candidate.Source == "desktop"
+                    ? "Linux"
+                    : OperatingSystem.IsWindows()
+                        ? "Windows"
+                        : OperatingSystem.IsMacOS()
+                            ? "macOS"
+                            : null,
+                Source: candidate.Source,
+                SourceId: candidate.SourceId),
             Artwork: candidate.Icon is null
                 ? null
                 : new LocalGameArtwork(Icon: candidate.Icon),

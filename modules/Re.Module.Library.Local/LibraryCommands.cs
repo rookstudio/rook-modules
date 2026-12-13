@@ -321,19 +321,23 @@ public sealed record LibraryRemoveInput(
         Effect = ParamEffect.Delete)]
     bool Yes = false);
 
-/// <summary>Discovers installed games from freedesktop application entries.</summary>
+/// <summary>Discovers installed games from desktop entries or explicit executable roots.</summary>
 [Payload(typeof(LibraryScanResult))]
 [Command("re.product/library.scan", Summary = "Discover installed games", Execution = CommandExecution.Standard,
     Description =
-        "Reads Type=Application desktop entries whose Categories contain Game and previews a "
-        + "direct native recipe for each one. No process is started and nothing is written until "
-        + "the command is re-run with --yes. An id that already exists is skipped. Executable "
-        + "scanning is not offered because importing arbitrary binaries is too ambiguous.",
+        "Reads freedesktop Type=Application entries whose Categories contain Game, or walks an "
+        + "explicit --root for Windows .exe files, Linux executables and macOS .app bundles. "
+        + "It previews one direct recipe per candidate; no process is started and nothing is "
+        + "written until the command is re-run with --yes. Existing source entries and ids are "
+        + "skipped. `auto` uses desktop entries on Linux and requires --from executables --root "
+        + "on Windows and macOS.",
     Examples = new[]
     {
         "rl library scan --from desktop",
         "rl library scan --from desktop --yes",
         "rl library scan --from desktop --root /usr/share/applications --yes",
+        "rl library scan --from executables --root ~/Games",
+        "rl library scan --from executables --root C:\\Games --depth 3 --yes",
     })]
 public sealed class LibraryScanCommand(ILocalLibraryOperations service)
     : ProductCommand<ILocalLibraryOperations, LibraryScanInput>(service, "library.scan");
@@ -341,11 +345,14 @@ public sealed class LibraryScanCommand(ILocalLibraryOperations service)
 /// <summary>Input for one read-only-by-default discovery pass.</summary>
 public sealed record LibraryScanInput(
     [property: Option("--from", help:
-        "Discovery source. Only 'desktop' is supported; executable scanning is not offered.")]
-    string From = "desktop",
+        "auto, desktop or executables; auto uses desktop entries on Linux.")]
+    string From = "auto",
     [property: Option("--root", help:
-        "Comma-separated application directories to scan instead of the XDG defaults.")]
+        "Comma-separated application directories or explicit executable roots.")]
     string? Root = null,
+    [property: Option("--depth", help:
+        "Executable root recursion depth, 1-8; default 2.")]
+    int Depth = 2,
     [property: Flag("--yes", help: "Write the discovered recipes; without it only preview.",
         Effect = ParamEffect.Write)]
     bool Yes = false);

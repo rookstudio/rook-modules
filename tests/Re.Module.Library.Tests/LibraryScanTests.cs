@@ -353,18 +353,98 @@ public sealed class LibraryScanTests
     }
 
     [Fact]
-    public async Task ExecutableScanningIsRefusedWithoutTouchingTheStore()
+    public async Task ExecutableScanPreviewsAppliesAndSkipsInstallers()
+    {
+        var root = TempRoot();
+        File.WriteAllText(Path.Combine(root, "game.exe"), string.Empty);
+        File.WriteAllText(Path.Combine(root, "unins000.exe"), string.Empty);
+        var nested = Path.Combine(root, "chapter");
+        Directory.CreateDirectory(nested);
+        File.WriteAllText(Path.Combine(nested, "chapter2.exe"), string.Empty);
+
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        await using var host = await StartAsync(services);
+
+        var preview = await host.RunAsync(
+            "--json", "library", "scan", "--from", "executables", "--root", root);
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        var previewPayload = Payload(preview.StandardOutput);
+        previewPayload.GetProperty("source").GetString().Should().Be("executables");
+        previewPayload.GetProperty("ready").GetInt32().Should().Be(2);
+        previewPayload.GetProperty("imported").GetInt32().Should().Be(0);
+        previewPayload.GetProperty("entries").EnumerateArray()
+            .Should().Contain(entry =>
+                entry.GetProperty("status").GetString() == "skipped"
+                && entry.GetProperty("reason").GetString()!.Contains("installer"));
+        (await RecipeAsync(host, "game")).Should().BeNull();
+
+        var apply = await host.RunAsync(
+            "--json", "library", "scan", "--from", "executables", "--root", root, "--yes");
+        apply.Succeeded.Should().BeTrue(apply.StandardOutput + apply.StandardError);
+        var applyPayload = Payload(apply.StandardOutput);
+        applyPayload.GetProperty("imported").GetInt32().Should().Be(2);
+        var recipe = await RecipeAsync(host, "game");
+        recipe.Should().NotBeNull();
+        recipe!.Profiles![0].Executable.Should().Be(Path.Combine(root, "game.exe"));
+        (await RecipeAsync(host, "chapter2")).Should().NotBeNull();
+        (await RecipeAsync(host, "unins000")).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task MacBundleIsOneCandidateWithItsInnerExecutable()
+    {
+        var root = TempRoot();
+        var bundle = Path.Combine(root, "Example.app");
+        var macos = Path.Combine(bundle, "Contents", "MacOS");
+        var resources = Path.Combine(bundle, "Contents", "Resources");
+        Directory.CreateDirectory(macos);
+        Directory.CreateDirectory(resources);
+        File.WriteAllText(Path.Combine(macos, "example"), string.Empty);
+        File.WriteAllText(Path.Combine(resources, "example.icns"), "icon");
+        File.WriteAllText(
+            Path.Combine(bundle, "Contents", "Info.plist"),
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+              <dict>
+                <key>CFBundleName</key><string>Example Game</string>
+                <key>CFBundleExecutable</key><string>example</string>
+                <key>CFBundleIconFile</key><string>example</string>
+              </dict>
+            </plist>
+            """);
+
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        await using var host = await StartAsync(services);
+
+        var apply = await host.RunAsync(
+            "--json", "library", "scan", "--from", "executables", "--root", root, "--yes");
+
+        apply.Succeeded.Should().BeTrue(apply.StandardOutput + apply.StandardError);
+        var payload = Payload(apply.StandardOutput);
+        payload.GetProperty("imported").GetInt32().Should().Be(1);
+        var recipe = await RecipeAsync(host, "example");
+        recipe.Should().NotBeNull();
+        recipe!.Name.Should().Be("Example Game");
+        recipe.Profiles![0].Executable.Should().Be(Path.Combine(macos, "example"));
+        recipe.Artwork!.Icon.Should().Be(Path.Combine(resources, "example.icns"));
+        recipe.Metadata!.Source.Should().Be("macos-app");
+    }
+
+    [Fact]
+    public async Task ExecutableScanRequiresARootAndUnknownSourcesAreRefused()
     {
         var root = TempRoot();
         var services = new ModuleServices();
         services.Provide<IStore>(new InMemoryStore());
         await using var host = await StartAsync(services);
 
-        var refused = await host.RunAsync(
-            "library", "scan", "--from", "executables", "--root", root);
-
+        var refused = await host.RunAsync("library", "scan", "--from", "executables");
         refused.Succeeded.Should().BeFalse();
-        refused.StandardOutput.Should().Contain("not available");
+        refused.StandardOutput.Should().Contain("--root");
+
         (await host.RunAsync("library", "scan", "--from", "unknown", "--root", root))
             .Succeeded.Should().BeFalse();
     }
