@@ -493,7 +493,9 @@ ids already in the library are skipped, and colliding slugs get a stable numeric
   Explicit `--root` disables that target filter and previews every valid `.exe` shortcut.
 - `applications` scans `/Applications` and `~/Applications` as one candidate per `.app` bundle.
   Automatic scanning keeps bundles whose `LSApplicationCategoryType` contains `games`; a bundle
-  without a category is ignored. Explicit `--root` previews unclassified bundles too.
+  without a category is ignored. Explicit `--root` previews unclassified bundles too. A native
+  launch of a `.app` goes through `open -W -a <bundle>`, preserving the bundle identity while the
+  platform supervises the process; the inner `Contents/MacOS` executable remains the recipe path.
 - `executables --root DIR[,DIR]` walks explicit game directories on any host and picks Windows
   `.exe` files, Linux executable files and macOS `.app` bundles.
 
