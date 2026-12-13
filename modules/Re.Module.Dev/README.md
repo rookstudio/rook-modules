@@ -1,22 +1,66 @@
 # Rook developer tools
 
-The optional `dev` extension exposes read-only facts about the active launcher profile. It is not
-bundled with the launcher and does not install, launch, or modify a game.
+The optional `dev` extension works against the active isolated launcher profile. It does not
+install into the base launcher, edit the user module root, implement a second host, or launch a
+game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.1.0-pre.tar.gz
-rl --profile /tmp/rook-dev-profile dev doctor
-rl --profile /tmp/rook-dev-profile dev environment
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.2.0-pre.tar.gz
 ```
 
-Commands:
+## Inspect
+
+```bash
+rl --profile /tmp/rook-dev-profile dev profile
+rl --profile /tmp/rook-dev-profile dev environment
+rl --profile /tmp/rook-dev-profile dev doctor
+```
 
 | Command | Result |
 |---|---|
 | `dev profile` | launcher, bundle, product data, active root, daemon socket |
 | `dev environment` | `ROOK_RL`, `RL_PROFILE`, `ROOKD_PORT`, `ROOKD_TOKEN_FILE`, daemon socket |
 | `dev doctor` | isolation, launcher/bundle presence and port wiring |
+
+## Run
+
+```bash
+rl --profile /tmp/rook-dev-profile dev run ~/src/Acme.Game -- --json commands
+rl --profile /tmp/rook-dev-profile dev run ~/src/Acme.Game -- --json acme --help
+```
+
+`dev run` packs the source tree with `rl module pack`, extracts the exact archive into a temporary
+root, copies the launcher's bundled modules beside it, and runs the real launcher with
+`RL_MODULES` pointing at that root. The active user profile is required and is reused for product
+data; user-installed modules are not in `RL_MODULES`. `--tests` runs the module test project first;
+`--keep` prints the temporary root instead of deleting it.
+
+## Audit
+
+```bash
+rl dev audit ~/src/Acme.Game
+rl dev audit ~/src/Acme.Game --load
+rl dev audit ~/src/Acme.Game --publish --sign publisher.pem --trust-key publisher-public.pem
+```
+
+The audit runs the static source policy, `rl module check` (tests by default), `rl module pack`,
+`rl module verify` and a one-entry `rl module registry check`. `--load` executes the packed module
+in the native host; `--publish` requires `--sign` and `--trust-key`, and requires manifest schema 3.
+The source policy is static: it reads files, never executes module code.
+
+## GUI
+
+```bash
+rl --profile /tmp/rook-dev-profile dev gui
+rl --profile /tmp/rook-dev-profile dev gui --port 47655
+rl --profile /tmp/rook-dev-profile dev gui --dry-run
+```
+
+`dev gui` starts the installed desktop `run.sh` or a source checkout's `scripts/desktop.sh` with
+`RL_PROFILE`, `ROOKD_PORT` and `ROOK_RL`. The script owns `rookd` and the desktop process; the dev
+module does not duplicate that orchestration. Pass `--launcher` or set `ROOK_DESKTOP_LAUNCHER` when
+the bundle is outside the launcher's directory.
 
 `rl module pack` produces an unsigned local package by default. The release workflow signs it with
 `RL_MODULE_SIGNING_KEY`; no private key belongs in this checkout, a log, or an argument.

@@ -13,7 +13,10 @@ public sealed class DevModuleTests
         host.Commands.Select(command => command.Route).Should().BeEquivalentTo(
             "re.dev/dev.profile",
             "re.dev/dev.environment",
-            "re.dev/dev.doctor");
+            "re.dev/dev.doctor",
+            "re.dev/dev.run",
+            "re.dev/dev.audit",
+            "re.dev/dev.gui");
 
         var profile = await host.RunAsync("dev", "profile");
         profile.Succeeded.Should().BeTrue(profile.StandardError);
@@ -30,6 +33,48 @@ public sealed class DevModuleTests
         environment.Succeeded.Should().BeTrue(environment.StandardError);
         environment.StandardOutput.Should().Contain("ROOKD_PORT");
         environment.StandardOutput.Should().Contain("ROOK_RL_DAEMON_SOCKET");
+    }
+
+    [Fact]
+    public void ConformancePasses()
+    {
+        var paths = new Re.Platform.Local.ProductPaths(
+            Path.Combine(Path.GetTempPath(), "dev-conformance", "data"),
+            Path.Combine(Path.GetTempPath(), "dev-conformance", "config"),
+            Path.Combine(Path.GetTempPath(), "dev-conformance", "cache"),
+            Path.Combine(Path.GetTempPath(), "dev-conformance", "run"));
+        var services = new Re.Module.Sdk.ModuleServices();
+        services.Provide(paths);
+        services.Provide<Re.Platform.IHostInfo>(new TestHostInfo(paths));
+        services.Provide<Re.Platform.IPlatformEnvironment>(new TestPlatformEnvironment());
+
+        var report = Re.Module.Sdk.ModuleConformance.Inspect(
+            new DevModule(), services, Re.Module.Sdk.ModuleKind.Extension);
+
+        report.IsValid.Should().BeTrue(
+            string.Join("; ", report.Issues.Select(issue => issue.Message)));
+    }
+
+    [Fact]
+    public async Task RunRefusesThePerUserProfile()
+    {
+        await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+        var run = await host.RunAsync("dev", "run", ".");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain("--profile");
+    }
+
+    [Fact]
+    public async Task GuiRefusesThePerUserProfileBeforeStartingAnything()
+    {
+        await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+        var gui = await host.RunAsync("dev", "gui", "--dry-run");
+
+        gui.Succeeded.Should().BeFalse();
+        (gui.StandardOutput + gui.StandardError).Should().Contain("--profile");
     }
 
     [Fact]

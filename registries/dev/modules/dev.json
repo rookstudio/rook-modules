@@ -1,11 +1,11 @@
 {
   "id": "dev",
-  "version": "0.1.0-pre",
+  "version": "0.2.0-pre",
   "kind": "extension",
   "displayName": "Developer tools",
-  "summary": "Inspect and carry an isolated Rook developer profile, its launcher, port and daemon socket.",
+  "summary": "Inspect, run, audit and open an isolated Rook developer module and profile.",
   "package": {
-    "url": "packages/dev-0.1.0-pre.tar.gz"
+    "url": "packages/dev-0.2.0-pre.tar.gz"
   },
   "dependencies": [],
   "optional": true,

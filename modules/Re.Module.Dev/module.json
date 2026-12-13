@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "0.1.0-pre",
+  "version": "0.2.0-pre",
   "id": "dev",
   "assembly": "Re.Module.Dev.dll",
   "entry": "Re.Module.Dev.DevModule",
@@ -10,6 +10,9 @@
   "capabilities": [
     "dev:profile",
     "dev:environment",
-    "dev:doctor"
+    "dev:doctor",
+    "dev:run",
+    "dev:audit",
+    "dev:gui"
   ]
 }

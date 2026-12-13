@@ -1,0 +1,150 @@
+using Re.Vocab.Core;
+using System.Globalization;
+
+namespace Re.Module.Dev;
+
+internal sealed partial class DevOperations
+{
+    private async Task<ProductCommandResult> RunAsync(DevRunInput input, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(input.Project))
+            return ProductCommandResult.Failure("dev run needs a module directory or package.");
+        if (info.ActiveRoot is not { } root)
+        {
+            return ProductCommandResult.Failure(
+                "dev run requires an isolated profile. Re-run with "
+                + "`rl --profile <dir> dev run <module>`.");
+        }
+
+        var source = Path.GetFullPath(input.Project);
+        if (!Directory.Exists(source) && !File.Exists(source))
+            return ProductCommandResult.Failure($"'{source}' does not exist.");
+        if (File.Exists(source) && !source.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
+        {
+            return ProductCommandResult.Failure(
+                "dev run accepts a module directory or a .tar.gz package.");
+        }
+
+        using var workspace = DevWorkspace.Create(input.Keep);
+        var environment = ChildEnvironment(workspace.Modules);
+        if (Directory.Exists(source) && input.Tests)
+        {
+            var check = await DevProcess.RunAsync(
+                info.Executable,
+                ["--profile", root, "--no-color", "module", "check", source, "--tests"],
+                source,
+                environment,
+                TimeSpan.FromMinutes(20),
+                ct).ConfigureAwait(false);
+            if (!check.Succeeded)
+                return Failed("The module tests failed.", check.Output);
+        }
+
+        string archive;
+        if (Directory.Exists(source))
+        {
+            var pack = await DevProcess.RunAsync(
+                info.Executable,
+                ["--profile", root, "--no-color", "module", "pack", source, "--output", workspace.Packages],
+                source,
+                environment,
+                TimeSpan.FromMinutes(20),
+                ct).ConfigureAwait(false);
+            if (!pack.Succeeded)
+                return Failed("rl module pack failed.", pack.Output);
+            archive = Directory.EnumerateFiles(workspace.Packages, "*.tar.gz")
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .FirstOrDefault()
+                ?? string.Empty;
+            if (archive.Length == 0)
+                return Failed("rl module pack produced no archive.", pack.Output);
+        }
+        else
+        {
+            archive = source;
+        }
+
+        string moduleId;
+        try
+        {
+            moduleId = workspace.Extract(archive);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return ProductCommandResult.Failure($"The module package is not a usable archive: {exception.Message}");
+        }
+
+        var bundled = workspace.CopyBundled(info.BaseDirectory, moduleId);
+        var nested = new List<string> { "--profile", root, "--no-color" };
+        if (input.Arguments is { Length: > 0 })
+            nested.AddRange(input.Arguments);
+        else
+            nested.Add("commands");
+
+        var run = await DevProcess.RunAsync(
+            info.Executable,
+            nested,
+            Path.GetDirectoryName(source) ?? info.BaseDirectory,
+            environment,
+            TimeSpan.FromMinutes(30),
+            ct).ConfigureAwait(false);
+
+        var fields = new List<ResultField>
+        {
+            new("Module", moduleId),
+            new("Profile", root),
+            new("Root", workspace.Root),
+            new("Bundled", bundled.ToString(CultureInfo.InvariantCulture)),
+            new("Exit", run.ExitCode.ToString(CultureInfo.InvariantCulture)),
+            new("Command", string.Join(' ', nested)),
+            new("Kept", input.Keep ? "yes" : "no"),
+        };
+        if (run.Output.Length > 0)
+            fields.Add(new ResultField("Output", run.Output));
+        if (!run.Succeeded)
+            fields.Add(new ResultField("Error", "The nested launcher did not exit successfully."));
+        return new ProductCommandResult(
+            run.Succeeded,
+            fields,
+            new DevRunView(
+                moduleId,
+                root,
+                workspace.Root,
+                bundled,
+                run.ExitCode,
+                run.Output,
+                input.Keep));
+    }
+
+    private Dictionary<string, string?> ChildEnvironment(string moduleRoot) =>
+        new()
+        {
+            ["RL_MODULES"] = moduleRoot,
+            ["ROOK_RL"] = info.Executable,
+            ["ROOKD_PORT"] = environment.GetEnvironmentVariable("ROOKD_PORT") ?? "47654",
+            ["RL_MODULE_WORKER"] = null,
+            ["ROOK_RL_DAEMON_SOCKET"] = null,
+        };
+
+    private static ProductCommandResult Failed(string error, string output) =>
+        new(
+            false,
+            output.Length == 0
+                ? [new ResultField("Error", error)]
+                :
+                [
+                    new ResultField("Error", error),
+                    new ResultField("Output", output),
+                ]);
+}
+
+/// <summary>The typed result of a nested development run.</summary>
+internal sealed record DevRunView(
+    string Module,
+    string Profile,
+    string Root,
+    int BundledModules,
+    int ExitCode,
+    string Output,
+    bool Kept);
