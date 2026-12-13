@@ -22,6 +22,7 @@ internal static class LibraryImportSources
         SteamAppImport.Source,
         HeroicImport.Source,
         GogImport.Source,
+        EpicImport.Source,
         BottlesImport.Source,
         RetroArchImport.Source,
         "rook",
@@ -30,8 +31,8 @@ internal static class LibraryImportSources
     internal static bool IsKnown(string source) =>
         Names.Contains(source, StringComparer.Ordinal);
 
-    /// <summary>Lutris, Heroic, Bottles and RetroArch are Linux launchers. Steam, GOG and a Rook
-    /// export are readable on every host the importer is installed on.</summary>
+    /// <summary>Lutris, Heroic, Bottles and RetroArch are Linux launchers. Steam, GOG, Epic and a
+    /// Rook export are readable on every host the importer is installed on.</summary>
     internal static bool IsSupportedOnCurrentHost(string source) =>
         source switch
         {
@@ -49,11 +50,12 @@ internal static class LibraryImportSources
             SteamAppImport.Source => SteamAppImport.Discover(options),
             HeroicImport.Source => HeroicImport.Discover(options),
             GogImport.Source => GogImport.Discover(options),
+            EpicImport.Source => EpicImport.Discover(options),
             BottlesImport.Source => BottlesImport.Discover(options),
             RetroArchImport.Source => RetroArchImport.Discover(options),
             _ => throw new LibraryImportException(
                 LocalGameErrors.ImportSourceInvalid,
-                "Use --from lutris, steam, steam-apps, heroic, gog, bottles, retroarch or rook."),
+                "Use --from lutris, steam, steam-apps, heroic, gog, epic, bottles, retroarch or rook."),
         };
 
     internal static string List() => string.Join(", ", Names);

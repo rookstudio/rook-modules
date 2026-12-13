@@ -16,13 +16,15 @@ public static class ImportCommandRegistration
 [Command("re.product/library.import", Summary = "Import local games", Execution = CommandExecution.Standard,
     Description =
         "Finds local recipes without changing the source launcher. Sources are lutris, steam "
-        + "(non-Steam shortcuts), steam-apps (installed Steam manifests), heroic, gog, bottles, "
-        + "retroarch and rook (a file written by 'rl library export'). Import is additive: an "
+        + "(non-Steam shortcuts), steam-apps (installed Steam manifests), heroic, gog, epic "
+        + "(Epic Games manifests), bottles, retroarch and rook (a file written by "
+        + "'rl library export'). Import is additive: an "
         + "existing library id is skipped. Pass --yes to write; without it the command only previews.",
     Examples = new[]
     {
         "rl library import --from lutris",
         "rl library import --from steam --yes",
+        "rl library import --from epic --yes",
         "rl library import --from heroic --yes",
         "rl library import --from retroarch --yes",
         "rl library import --from rook --file ~/rook-library.json --yes",
@@ -33,7 +35,7 @@ public sealed class LibraryImportCommand(IImportOperations service)
 /// <summary>Input for importing local recipes.</summary>
 public sealed record LibraryImportInput(
     [property: Option("--from", required: true, help:
-        "Source: lutris, steam, steam-apps, heroic, gog, bottles, retroarch or rook.")]
+        "Source: lutris, steam, steam-apps, heroic, gog, epic, bottles, retroarch or rook.")]
     string From,
     [property: Option("--file", help: "Source JSON file; required for --from rook.")]
     string? File = null,

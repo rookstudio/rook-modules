@@ -217,7 +217,9 @@ internal sealed class ImportOperations(
                     ? "Heroic has no installed games in its store caches."
                     : source == GogImport.Source && candidates.Count == 0
                         ? "No installed GOG manifests were found."
-                        : source == BottlesImport.Source && candidates.Count == 0
+                        : source == EpicImport.Source && candidates.Count == 0
+                            ? "Epic has no complete installed-game manifests."
+                            : source == BottlesImport.Source && candidates.Count == 0
                             ? "No Bottles external programs were found."
                             : source == RetroArchImport.Source && candidates.Count == 0
                                 ? "No RetroArch playlists were found."

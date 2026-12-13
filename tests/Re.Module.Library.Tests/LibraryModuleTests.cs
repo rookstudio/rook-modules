@@ -3524,6 +3524,49 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task ImportsEpicManifests()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-library-tests", Guid.NewGuid().ToString("n"));
+        var manifests = Path.Combine(root, "manifests");
+        var install = Path.Combine(root, "Epic Game");
+        var executable = Path.Combine(install, "Game", "game.exe");
+        Directory.CreateDirectory(manifests);
+        Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        File.WriteAllText(executable, "PE");
+        File.WriteAllText(
+            Path.Combine(manifests, "EpicGame.item"),
+            JsonSerializer.Serialize(new
+            {
+                AppName = "EpicGame",
+                DisplayName = "Epic Game",
+                InstallLocation = install,
+                LaunchExecutable = "Game/game.exe",
+                LaunchWorkingDirectory = "Game",
+                IsIncompleteInstall = false,
+            }));
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RL_EPIC_MANIFESTS"] = manifests,
+        };
+        await using var host = await StartAsync(
+            new ModuleServices(), settings, settings.Keys.ToArray());
+
+        var imported = await host.RunAsync(
+            "--json", "library", "import", "--from", "epic", "--yes");
+        imported.Succeeded.Should().BeTrue(imported.StandardOutput + imported.StandardError);
+        Payload(imported.StandardOutput).GetProperty("imported").GetInt32().Should().Be(1);
+
+        var status = Payload((await host.RunAsync(
+            "--json", "library", "status", "epic-epicgame")).StandardOutput);
+        status.GetProperty("name").GetString().Should().Be("Epic Game");
+        status.GetProperty("platform").GetString().Should().Be("Windows");
+        status.GetProperty("executable").GetString().Should().Be(executable);
+        status.GetProperty("runner").GetString().Should().Be(
+            OperatingSystem.IsWindows() ? "native" : "wine");
+    }
+
+    [Fact]
     public void InstallerRecipeRejectsWineArchForANonWineGame()
     {
         var root = Path.Combine(
