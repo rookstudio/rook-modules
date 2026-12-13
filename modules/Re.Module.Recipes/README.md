@@ -8,6 +8,10 @@ primitives; it contains no scripts, paths, hosts or install rules. This module n
 ```text
 rl recipe packs list
 rl recipe packs validate
+rl recipe packs generations
+rl recipe packs check SOURCE
+rl recipe packs update SOURCE --allow-write --yes
+rl recipe packs rollback [GENERATION] --allow-write --yes
 rl recipe catalog [QUERY] [--support pack|curated|catalog]
 rl recipe status [PACK]
 rl recipe loader install PACK --allow-network --allow-write [--force]
@@ -54,8 +58,8 @@ marker), never Steam-owned game files. Captures index Steam's
 `userdata/<account>/760/remote/<appid>/screenshots` folder when it exists. `ISaveGame` and
 `INetplayGame` are not claimed: a data pack has no verified game save root or game endpoint.
 The module advertises `recipe:diagnostics`, `recipe:verify`, `recipe:share`, `recipe:mods.update`,
-`recipe:content`, `recipe:update`, `recipe:backup` and `recipe:captures` beside packs, status,
-loader, profiles, mods and play. Mod search, outdated, update, enable and disable use the same
+`recipe:content`, `recipe:update`, `recipe:backup`, `recipe:captures` and `recipe:feed` beside packs,
+status, loader, profiles, mods and play. Mod search, outdated, update, enable and disable use the same
 consent model, preserve the enabled set, never replace an installed version with a downgrade, and
 remove only hash-matching files the profile owns.
 
@@ -72,12 +76,16 @@ remote image URL.
 
 ## Separately shipped packs
 
-A separately shipped feed lives in `<data>/recipe-packs/` and is not a module package:
+A separately shipped feed is signed data, not a module package. The runtime reads the active
+generation or, for an older installation, a flat legacy feed:
 
 ```text
-<data>/recipe-packs/index.json      exact bytes signed by the publisher
-<data>/recipe-packs/index.sig       base64 ECDSA P-256 signature over index.json
-<data>/recipe-packs/<pack>.json     one pack document
+<data>/recipe-packs/feed.json                         active/previous generation pointer
+<data>/recipe-packs/generations/<index-sha256>/        immutable signed generation
+  index.json                                           exact bytes signed by the publisher
+  index.sig                                            base64 ECDSA P-256 signature over index.json
+  <pack>.json                                          one pack document
+<data>/recipe-packs/index.json                        legacy flat feed (still accepted)
 ```
 
 `index.json` is `{ "schema": 1, "packs": [{ "id", "version", "sha256", "file" }] }`. The host
@@ -85,8 +93,25 @@ verifies `index.sig` through the configured module publisher keys, checks every 
 identity, and refuses a pack named by the signed revocation list. If no revocation cache is
 available, every external pack is refused; embedded packs keep working because their admission is
 the signed module itself. An external pack must use a `storageKey` equal to its id and cannot claim a
-storage root another pack already owns. The feed is loaded at startup, so refreshing it is
-restart-scoped.
+storage root another pack already owns.
+
+The lifecycle is:
+
+```text
+rl recipe packs generations                  # active, previous and installed index hashes
+rl recipe packs check SOURCE [--allow-network]      # signed plan; no write
+rl recipe packs update SOURCE [--allow-network] --allow-write --yes
+rl recipe packs rollback [GENERATION] --allow-write --yes
+```
+
+`SOURCE` is a feed directory, the released `recipe-packs-<tag>.tar.gz`, or an HTTPS URL to
+that archive. A URL requires `--allow-network`; the download is size-bounded, then extracted
+through the shared archive reader and admitted exactly like a directory. An update
+copies the candidate into `generations/<index-sha256>/`, validates the copy again, and only then
+writes `feed.json`. A downgrade or a removal of an external pack is refused as an update; use a
+recorded generation for rollback. Activation is restart-scoped because pack cards and commands are
+composed at module load. A malformed state file falls back to the legacy flat feed and is reported
+by the doctor; it does not make the embedded packs disappear.
 
 Publish a feed from the tracked packs with the module publisher key:
 

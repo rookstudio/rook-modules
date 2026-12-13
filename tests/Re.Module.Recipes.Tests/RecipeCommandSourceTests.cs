@@ -48,6 +48,23 @@ public sealed class RecipeCommandSourceTests
             "recipe/recipe.mods.disable",
             "recipe/recipe.loader.verify");
 
+        ids.Should().Contain(
+            "recipe/recipe.packs.generations",
+            "recipe/recipe.packs.check",
+            "recipe/recipe.packs.update",
+            "recipe/recipe.packs.rollback");
+        var feedUpdate = commands.Single(
+            command => command.Id.Value == "recipe/recipe.packs.update");
+        feedUpdate.Params.Single(parameter => parameter.Name == "allow-network")
+            .Effect.Should().Be(ParamEffect.Network);
+        feedUpdate.Params.Single(parameter => parameter.Name == "allow-write")
+            .Effect.Should().Be(ParamEffect.Write);
+        feedUpdate.Params.Single(parameter => parameter.Name == "yes")
+            .Effect.Should().Be(ParamEffect.Write);
+        commands.Single(command => command.Id.Value == "recipe/recipe.packs.check")
+            .Params.Single(parameter => parameter.Name == "allow-network")
+            .Effect.Should().Be(ParamEffect.Network);
+
         var search = commands.Single(command => command.Id.Value == "recipe/recipe.mods.search");
         search.Params.Single(parameter => parameter.Name == "allow-network")
             .Effect.Should().Be(ParamEffect.Network);

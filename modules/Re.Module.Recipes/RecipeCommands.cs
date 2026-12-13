@@ -36,6 +36,14 @@ internal sealed class RecipeCommandSource(
         {
             "recipe/recipe.packs.list" => Packs(invocation),
             "recipe/recipe.packs.validate" => Validate(invocation),
+            "recipe/recipe.packs.generations" => await FeedGenerationsAsync(invocation, ct)
+                .ConfigureAwait(false),
+            "recipe/recipe.packs.check" => await FeedCheckAsync(invocation, ct)
+                .ConfigureAwait(false),
+            "recipe/recipe.packs.update" => await FeedUpdateAsync(invocation, ct)
+                .ConfigureAwait(false),
+            "recipe/recipe.packs.rollback" => await FeedRollbackAsync(invocation, ct)
+                .ConfigureAwait(false),
             "recipe/recipe.catalog" => Catalog(invocation),
             "recipe/recipe.status" => Status(invocation, ct),
             "recipe/recipe.loader.install" => await LoaderInstallAsync(invocation, ct).ConfigureAwait(false),
@@ -149,6 +157,59 @@ internal sealed class RecipeCommandSource(
             rows,
             runtime.Catalog.Errors,
             runtime.AllowEffects ? "enabled" : "disabled");
+    }
+
+    private async Task<object> FeedGenerationsAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        _ = invocation;
+        var rows = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission)
+            .ListAsync(ct)
+            .ConfigureAwait(false);
+        return new RecipeFeedGenerationView(rows);
+    }
+
+    private async Task<object> FeedCheckAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var check = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Http)
+            .CheckAsync(
+                Text(invocation.Values, "source") ?? string.Empty,
+                Flag(invocation.Values, "allow-network"),
+                ct)
+            .ConfigureAwait(false);
+        return new RecipeFeedCheckView(check);
+    }
+
+    private async Task<object> FeedUpdateAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Http)
+            .UpdateAsync(
+                Text(invocation.Values, "source") ?? string.Empty,
+                Flag(invocation.Values, "allow-write"),
+                Flag(invocation.Values, "yes"),
+                Flag(invocation.Values, "allow-network"),
+                ct)
+            .ConfigureAwait(false);
+        return new RecipeFeedChangeView(change);
+    }
+
+    private async Task<object> FeedRollbackAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission)
+            .RollbackAsync(
+                Text(invocation.Values, "generation"),
+                Flag(invocation.Values, "allow-write"),
+                Flag(invocation.Values, "yes"),
+                ct)
+            .ConfigureAwait(false);
+        return new RecipeFeedChangeView(change);
     }
 
     private object Status(DynamicCommandInvocation invocation, CancellationToken ct)
@@ -1090,6 +1151,24 @@ internal sealed class RecipeCommandSource(
     [
         Decl("recipe/recipe.packs.list", "List bundled game packs", "recipe.pack-list@1"),
         Decl("recipe/recipe.packs.validate", "Validate bundled game packs", "recipe.validation@1"),
+        Decl("recipe/recipe.packs.generations", "List signed pack feed generations",
+            "recipe.feed-generations@1"),
+        Decl("recipe/recipe.packs.check", "Check a signed pack feed without activating it",
+            "recipe.feed-check@1",
+            Arg("source", "Feed directory, release archive or HTTPS URL"),
+            FlagDecl("allow-network", "Allow an HTTPS feed download")),
+        Decl("recipe/recipe.packs.update", "Activate a signed pack feed generation",
+            "recipe.feed-change@1",
+            Arg("source", "Feed directory, release archive or HTTPS URL"),
+            FlagDecl("allow-network", "Allow an HTTPS feed download"),
+            FlagDecl("allow-write", "Allow writing the launcher data directory"),
+            FlagDecl("yes", "Confirm the feed activation", ParamEffect.Write)),
+        Decl("recipe/recipe.packs.rollback", "Activate a previous signed pack feed generation",
+            "recipe.feed-change@1",
+            Arg("generation", "Generation id, or omit for the previous generation",
+                required: false),
+            FlagDecl("allow-write", "Allow writing the launcher data directory"),
+            FlagDecl("yes", "Confirm the feed rollback", ParamEffect.Write)),
         Decl("recipe/recipe.catalog", "List every Thunderstore game and its pack support",
             "recipe.catalog@1",
             Arg("query", "Filter by id or display name", required: false),
@@ -1275,6 +1354,57 @@ internal sealed class RecipeCommandSource(
         CompleterTypeName: null,
         Dependencies: null,
         IdTypeName: null);
+}
+
+internal sealed record RecipeFeedGenerationView(
+    IReadOnlyList<RecipeFeedGeneration> Generations) : IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+        Generations.Count == 0
+            ? [new ResultField("Generation", "No external pack feed is installed.")]
+            :
+            [
+                .. Generations.Select(generation => new ResultField(
+                    generation.Id.Length == 0 ? "Error" : generation.Id,
+                    generation.Id.Length == 0
+                        ? generation.Error
+                        : $"{generation.Packs} pack(s)"
+                            + (generation.Active ? " — active" : string.Empty)
+                            + (generation.Previous ? " — previous" : string.Empty)
+                            + (generation.Error is null
+                                ? string.Empty
+                                : " — " + generation.Error))),
+            ];
+}
+
+internal sealed record RecipeFeedCheckView(RecipeFeedCheck Check) : IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        new("Candidate", Check.Candidate),
+        new("CanApply", Check.CanApply ? "yes" : "no"),
+        .. Check.Rows.Select(row => new ResultField(
+            row.Action,
+            $"{row.Id}: {row.Current ?? "—"} -> {row.Candidate ?? "—"}")),
+        .. Check.Warnings.Select(warning => new ResultField("Warning", warning)),
+        .. Check.Errors.Select(error => new ResultField("Error", error)),
+    ];
+}
+
+internal sealed record RecipeFeedChangeView(RecipeFeedChange Change)
+    : ICommandOutcome, IPresentableResult
+{
+    public bool Succeeded => Change.Succeeded;
+
+    public IReadOnlyList<ResultField> Describe() =>
+    [
+        new("Succeeded", Change.Succeeded ? "yes" : "no"),
+        new("Code", Change.Code),
+        new("Detail", Change.Detail),
+        new("Active", Change.Active),
+        new("Previous", Change.Previous),
+        new("RestartRequired", Change.RestartRequired ? "yes" : "no"),
+    ];
 }
 
 internal sealed record RecipeCatalogRow(

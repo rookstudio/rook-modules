@@ -20,6 +20,29 @@ internal sealed class RecipeDoctorProbe(RecipeRuntime runtime) : IDoctorProbe
         ct.ThrowIfCancellationRequested();
         var findings = new List<DoctorFinding>();
         var catalog = runtime.Catalog;
+        var (feed, feedError) = PackFeedLayout.ReadState(runtime.Paths.Data);
+        if (feedError is not null)
+        {
+            findings.Add(new DoctorFinding(
+                "recipes.feed-state",
+                DoctorSeverity.Warning,
+                "repair-recipes-packs")
+            {
+                Message = feedError,
+            });
+        }
+        else if (feed?.Active is { } active
+                 && !PackFeedLayout.TryGeneration(runtime.Paths.Data, active, out _))
+        {
+            findings.Add(new DoctorFinding(
+                "recipes.feed-active-missing",
+                DoctorSeverity.Warning,
+                "repair-recipes-packs")
+            {
+                Message = $"The active pack feed generation '{active}' is missing; the embedded "
+                    + "packs remain in use until the feed is repaired or rolled back.",
+            });
+        }
 
         if (catalog.Errors.Count > 0)
         {

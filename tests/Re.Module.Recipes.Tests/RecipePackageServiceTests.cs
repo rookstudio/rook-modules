@@ -128,7 +128,8 @@ internal static class RecipeTestRuntime
     public static RecipeRuntime Create(
         string root,
         HttpClient http,
-        Func<GamePack, IThunderstoreClient>? clientFactory = null)
+        Func<GamePack, IThunderstoreClient>? clientFactory = null,
+        Re.Product.IPackAdmission? admission = null)
     {
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
         return new RecipeRuntime(
@@ -142,6 +143,7 @@ internal static class RecipeTestRuntime
             http,
             processes: null,
             allowEffects: catalog.IsTrusted,
+            admission: admission,
             clientFactory: clientFactory);
     }
 

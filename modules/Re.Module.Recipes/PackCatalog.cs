@@ -404,7 +404,7 @@ internal sealed class PackCatalog
     /// and an optional pre-release. A release outranks any of its pre-releases; numeric
     /// identifiers compare by value, numeric identifiers rank below alphanumeric ones and a
     /// shorter identifier list ranks below a longer one when all earlier identifiers are equal.</summary>
-    private static int CompareVersions(string left, string right)
+    internal static int CompareVersions(string left, string right)
     {
         var leftDash = left.IndexOf('-', StringComparison.Ordinal);
         var rightDash = right.IndexOf('-', StringComparison.Ordinal);

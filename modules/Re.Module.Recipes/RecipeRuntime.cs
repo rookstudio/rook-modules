@@ -116,6 +116,10 @@ internal sealed partial class RecipeRuntime
 
     public PackCatalog Catalog { get; }
 
+    /// <summary>The host's pack admission port; null when this composition cannot verify a
+    /// separately shipped feed.</summary>
+    internal IPackAdmission? Admission => _admission;
+
     /// <summary>Every Thunderstore game the generated catalog knows, with its pack support.</summary>
     public ThunderstoreCatalog GameCatalog { get; }
 

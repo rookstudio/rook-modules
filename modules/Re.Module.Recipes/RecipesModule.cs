@@ -33,7 +33,7 @@ public sealed class RecipesModule : ILauncherModule
         var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly);
         var admission = services.Find<IPackAdmission>();
         var external = PackCatalog.LoadExternal(
-            Path.Combine(paths.Data, "recipe-packs"),
+            PackFeedLayout.ActiveDirectory(paths.Data),
             admission);
         var catalog = PackCatalog.Combine(embedded, external);
         var gameCatalog = CatalogLoader.LoadEmbedded(typeof(RecipesModule).Assembly);

@@ -885,7 +885,16 @@ public sealed record DynamicCommandDiagnostic(
   embedded pack stays. A feed therefore cannot silently downgrade or shadow bundled bytes, while a
   deliberately published newer pack can supersede the embedded data without a module release.
 - Update/rollback retain the previous signed generation; rollback re-verifies signature and
-  revocation.
+  revocation. The launcher stores immutable generations under
+  `<data>/recipe-packs/generations/<index-sha256>/` and selects one in `feed.json`.
+  `rl recipe packs check SOURCE [--allow-network]` is a signed plan; `update SOURCE [--allow-network]
+  --allow-write --yes` copies and re-admits the candidate before writing the pointer. `SOURCE` may
+  be a directory, the released archive or an HTTPS URL; a URL is size-bounded and needs network
+  consent. `rollback [GENERATION]` re-admits a recorded
+  generation. An update that would downgrade or remove an external pack is refused. Activation is
+  restart-scoped because cards and commands are composed at module load. A legacy flat feed is
+  migrated into a generation on the first update; a malformed pointer falls back to it and is a
+  doctor warning.
 
 ### 12.2 Loader packages
 
@@ -1036,7 +1045,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | New compiled loader families/primitives; catalog-only until then |
 | G20 | No netplay typed primitive or server browser for packs | Feature | No | runtime/family | Add `INetplayGame` per pack only with a typed primitive and 3-game evidence |
 | G21 | Packs have no verified game save root; captures cover Steam screenshots only | Medium (saves) / closed (captures) | No | runtime | Captures read Steam's documented `userdata/.../screenshots`; add a save root only with a family-verified source |
-| G22 | Pack update/rollback has no platform lifecycle | Medium | No | `rook` | A pack-generation seam with pin, check, apply and rollback; a feed refresh is restart-scoped |
+| G22 | Pack update/rollback had no lifecycle; a feed refresh was restart-scoped | Closed | No | runtime | Closed: immutable signed generations with a `feed.json` pointer, `check/update/rollback`, re-admission before activation and monotonic updates; restart still applies by design |
 
 “Blocks effectful v1” means the pack runtime MUST NOT install/launch/write until the gap is closed.
 
@@ -1060,12 +1069,13 @@ Thunderstore → download; shared profile → adapter; user → consent.
   archives validate paths, digests and package ownership before writing; the local library import
   refuses relative, traversing, missing or link launch paths), and **G17** (the migration fixture
   reads the old `repo`/`valheim` loader/profile documents at the same data key and profile paths).
-  **G18** is closed by the platform content/update adapters, and **G21** captures are closed by the
-  Steam screenshot roots.
+  **G18** is closed by the platform content/update adapters, **G21** captures are closed by the
+  Steam screenshot roots, and **G22** is closed by signed feed generations with check/update/
+  rollback.
 - Deferred by decision: **G19** (classic MelonLoader install rules and other loader families stay
-  catalog-only), **G20** (netplay), **G21** game save roots (there is no verified save path, so no
-  save adapter is invented) and **G22** (pack update/rollback). Each needs a new typed primitive or
-  platform seam; none is a pack field.
+  catalog-only), **G20** (netplay) and **G21** game save roots (there is no verified save path, so
+  no save adapter is invented). Each needs a new typed primitive or platform seam; none is a pack
+  field.
 - Closed by decision, not by a new code path: **G13** (data-only package kind). The runtime stays one
   signed `recipes` extension. A separately shipped feed is signed pack data under
   `<data>/recipe-packs/` with a detached `index.sig`; it is not a new module/package kind and cannot
@@ -1150,9 +1160,9 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 ### Phase 8 — Later
 
 - Netplay typed primitive + server browser (only with 3-game evidence).
-- Per-pack content rollback and pack-generation update/rollback.
+- Per-pack content rollback (a content apply already gets a platform checkpoint).
 - A verified save root for a family that publishes one; no save adapter is invented without it.
-- Data-only signed pack feed/kind, per-pack updates/rollback/revocation.
+- Data-only signed pack kind; feed generations are signed data, not a package kind.
 - User packs as display/selection presets, or signed community packs under a separate trust policy.
 - v3 signature with full manifest coverage.
 

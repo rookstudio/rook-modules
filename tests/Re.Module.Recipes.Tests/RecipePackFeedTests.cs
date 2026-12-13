@@ -1,0 +1,319 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using FluentAssertions;
+using Re.Contracts.Commands;
+using Re.Product;
+
+namespace Re.Module.Recipes.Tests;
+
+/// <summary>A feed update is admitted through the same signed index as a runtime load, copied to
+/// an immutable generation, and activated only by a state pointer. Rollback switches to a
+/// previously admitted generation; downgrades and removals are refused as updates.</summary>
+public sealed class RecipePackFeedTests
+{
+    [Fact]
+    public async Task UpdateCopiesAndActivatesASignedGeneration()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var basePack = BasePack();
+        var feed = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+
+        var check = await manager.CheckAsync(feed);
+        var change = await manager.UpdateAsync(feed, allowWrite: true, yes: true);
+
+        check.CanApply.Should().BeTrue();
+        check.Rows.Should().ContainSingle()
+            .Which.Action.Should().Be("update");
+        change.Succeeded.Should().BeTrue(change.Detail);
+        change.RestartRequired.Should().BeTrue();
+        change.Active.Should().NotBeNull();
+        var active = PackFeedLayout.ActiveDirectory(DataRoot(root.Path));
+        active.Should().Be(Path.Combine(
+            PackFeedLayout.GenerationsRoot(DataRoot(root.Path)), change.Active!));
+        PackCatalog.LoadExternal(active, admission).Find("repo")!.Version
+            .Should().Be("9.0.0");
+        var generations = await manager.ListAsync();
+        generations.Should().ContainSingle(generation =>
+            generation.Id == change.Active && generation.Active && generation.Packs == 1);
+    }
+
+    [Fact]
+    public async Task RollbackReturnsToThePreviousGeneration()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var basePack = BasePack();
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var first = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
+        var second = WriteFeed(root.Path, "feed-v10", basePack with { Version = "9.1.0" });
+        var firstChange = await manager.UpdateAsync(first, true, true);
+        firstChange.Succeeded.Should().BeTrue();
+        var installed = await manager.UpdateAsync(second, true, true);
+        installed.Succeeded.Should().BeTrue(installed.Detail);
+
+        var rolledBack = await manager.RollbackAsync(null, allowWrite: true, yes: true);
+
+        rolledBack.Succeeded.Should().BeTrue(rolledBack.Detail);
+        rolledBack.RestartRequired.Should().BeTrue();
+        rolledBack.Active.Should().Be(firstChange.Active);
+        var active = PackFeedLayout.ActiveDirectory(DataRoot(root.Path));
+        PackCatalog.LoadExternal(active, admission).Find("repo")!.Version
+            .Should().Be("9.0.0");
+    }
+
+    [Fact]
+    public async Task UpdateRefusesADowngradeAndPointsAtRollback()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var basePack = BasePack();
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var first = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
+        var second = WriteFeed(root.Path, "feed-v10", basePack with { Version = "9.1.0" });
+        (await manager.UpdateAsync(first, true, true)).Succeeded.Should().BeTrue();
+        (await manager.UpdateAsync(second, true, true)).Succeeded.Should().BeTrue();
+
+        var check = await manager.CheckAsync(first);
+        var change = await manager.UpdateAsync(first, true, true);
+
+        check.CanApply.Should().BeFalse();
+        check.Errors.Should().Contain(error => error.Contains("down to"));
+        change.Succeeded.Should().BeFalse();
+        change.Code.Should().Be(RecipeFeedCodes.Downgrade);
+    }
+
+    [Fact]
+    public async Task UpdateRefusesRemovingAnExternalPack()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var basePack = BasePack();
+        var valheim = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("valheim")!;
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var both = WriteFeed(
+            root.Path, "feed-both",
+            basePack with { Version = "9.0.0" },
+            valheim with { Version = "9.0.0" });
+        var onlyRepo = WriteFeed(root.Path, "feed-repo", basePack with { Version = "9.1.0" });
+        (await manager.UpdateAsync(both, true, true)).Succeeded.Should().BeTrue();
+
+        var check = await manager.CheckAsync(onlyRepo);
+        var change = await manager.UpdateAsync(onlyRepo, true, true);
+
+        check.CanApply.Should().BeFalse();
+        check.Rows.Should().Contain(row => row.Id == "valheim" && row.Action == "remove");
+        change.Succeeded.Should().BeFalse();
+        change.Code.Should().Be(RecipeFeedCodes.Downgrade);
+    }
+
+    [Fact]
+    public async Task LegacyFlatFeedIsMigratedToAGenerationBeforeUpdate()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var basePack = BasePack();
+        var legacy = WriteFeed(
+            DataRoot(root.Path), "recipe-packs", basePack with { Version = "9.0.0" });
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+        var next = WriteFeed(root.Path, "feed-v10", basePack with { Version = "9.1.0" });
+
+        var change = await manager.UpdateAsync(next, true, true);
+        var rolledBack = await manager.RollbackAsync(null, true, true);
+
+        change.Succeeded.Should().BeTrue(change.Detail);
+        change.Previous.Should().NotBeNull();
+        rolledBack.Succeeded.Should().BeTrue(rolledBack.Detail);
+        PackCatalog.LoadExternal(
+                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission)
+            .Find("repo")!.Version.Should().Be("9.0.0");
+        Directory.Exists(legacy).Should().BeTrue("the legacy feed is not deleted");
+    }
+
+    [Fact]
+    public async Task AReleaseArchiveIsExtractedAndAdmitted()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var feed = WriteFeed(
+            root.Path, "feed-v9", BasePack() with { Version = "9.0.0" }, admission);
+        var archive = Path.Combine(root.Path, "recipe-packs-v9.tar.gz");
+        File.WriteAllBytes(archive, ArchiveBytes(feed));
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+
+        var check = await manager.CheckAsync(archive);
+        var change = await manager.UpdateAsync(archive, true, true);
+
+        check.CanApply.Should().BeTrue(check.Errors.FirstOrDefault());
+        change.Succeeded.Should().BeTrue(change.Detail);
+        PackCatalog.LoadExternal(
+                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission)
+            .Find("repo")!.Version.Should().Be("9.0.0");
+    }
+
+    [Fact]
+    public async Task HttpsFeedDownloadsOnlyWithNetworkConsent()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var feed = WriteFeed(
+            root.Path, "feed-v9", BasePack() with { Version = "9.0.0" }, admission);
+        var bytes = ArchiveBytes(feed);
+        using var http = new HttpClient(new StubHandler(bytes));
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission, http);
+        const string url = "https://feeds.example.invalid/recipe-packs-v9.tar.gz";
+
+        var refused = await manager.CheckAsync(url);
+        var change = await manager.UpdateAsync(url, true, true, allowNetwork: true);
+
+        refused.CanApply.Should().BeFalse();
+        refused.Errors.Should().Contain(error => error.Contains(RecipeFeedCodes.Network));
+        change.Succeeded.Should().BeTrue(change.Detail);
+        PackCatalog.LoadExternal(
+                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission)
+            .Find("repo")!.Version.Should().Be("9.0.0");
+    }
+
+    [Fact]
+    public async Task RefusedSignatureProducesAFeedRefusal()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission { SignatureError = "bad key" };
+        var feed = WriteFeed(
+            root.Path, "feed-v9", BasePack() with { Version = "9.0.0" }, admission);
+        var manager = new RecipePackFeed(DataRoot(root.Path), admission);
+
+        var check = await manager.CheckAsync(feed);
+        var change = await manager.UpdateAsync(feed, true, true);
+
+        check.CanApply.Should().BeFalse();
+        check.Errors.Should().Contain(error => error.Contains("bad key"));
+        change.Succeeded.Should().BeFalse();
+        change.Code.Should().Be(RecipeFeedCodes.Signature);
+    }
+
+    [Fact]
+    public async Task CommandSourceChecksAFeedThroughTheSameManager()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var admission = new FakeAdmission();
+        var feed = WriteFeed(
+            root.Path, "feed-v9", BasePack() with { Version = "9.0.0" }, admission);
+        var runtime = RecipeTestRuntime.Create(root.Path, http, admission: admission);
+        var source = new RecipeCommandSource(runtime);
+
+        var result = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.packs.check",
+            new Dictionary<string, object?> { ["source"] = feed },
+            [],
+            false));
+
+        var view = result.Should().BeAssignableTo<RecipeFeedCheckView>().Subject;
+        view.Check.CanApply.Should().BeTrue();
+        view.Check.Candidate.Should().NotBeNullOrEmpty();
+    }
+
+    private static byte[] ArchiveBytes(string feed)
+    {
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionLevel.SmallestSize, leaveOpen: true))
+        using (var tar = new TarWriter(gzip, TarEntryFormat.Pax))
+        {
+            foreach (var path in Directory.EnumerateFiles(feed))
+                tar.WriteEntry(path, Path.GetFileName(path));
+        }
+        return buffer.ToArray();
+    }
+
+    private sealed class StubHandler(byte[] bytes) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            _ = request;
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(bytes),
+            });
+        }
+    }
+
+    private static GamePack BasePack() =>
+        PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly).Find("repo")!;
+
+    private static string DataRoot(string root) => Path.Combine(root, "data");
+
+    private static string WriteFeed(
+        string root,
+        string name,
+        params GamePack[] packs) =>
+        WriteFeed(root, name, packs, new FakeAdmission());
+
+    private static string WriteFeed(
+        string root,
+        string name,
+        GamePack pack,
+        FakeAdmission admission) =>
+        WriteFeed(root, name, [pack], admission);
+
+    private static string WriteFeed(
+        string root,
+        string name,
+        IReadOnlyList<GamePack> packs,
+        FakeAdmission? admission = null)
+    {
+        _ = admission;
+        var directory = Path.Combine(root, name);
+        Directory.CreateDirectory(directory);
+        var entries = new List<object>();
+        foreach (var pack in packs)
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(pack, GamePackJson.Options);
+            var file = $"{pack.Id}.json";
+            File.WriteAllBytes(Path.Combine(directory, file), bytes);
+            entries.Add(new
+            {
+                id = pack.Id,
+                version = pack.Version,
+                sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)),
+                file,
+            });
+        }
+        File.WriteAllBytes(
+            Path.Combine(directory, "index.json"),
+            JsonSerializer.SerializeToUtf8Bytes(new { schema = 1, packs = entries }));
+        File.WriteAllText(Path.Combine(directory, "index.sig"), "signed");
+        return directory;
+    }
+
+    private sealed class FakeAdmission : IPackAdmission
+    {
+        public string? SignatureError { get; init; }
+
+        public string? VerifyDocument(byte[] document, string? signatureBase64) =>
+            SignatureError;
+
+        public string? RevocationReason(string id, string version, string sha256) => null;
+    }
+
+    private sealed class TempRoot : IDisposable
+    {
+        internal string Path { get; } = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            "recipes-feed-" + Guid.NewGuid().ToString("N"));
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
+                Directory.Delete(Path, recursive: true);
+        }
+    }
+}
