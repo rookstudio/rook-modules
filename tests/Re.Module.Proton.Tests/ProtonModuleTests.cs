@@ -153,15 +153,21 @@ public sealed class ProtonModuleTests : IDisposable
                         id = "ge-test",
                         displayName = "GE-Test",
                         folder = "GE-Test",
-                        channel = "test",
+                        channel = "stable",
                         version = "GE-Test",
                         url = new Uri(archive).AbsoluteUri,
                         sha512 = hash,
                         bytes = new FileInfo(archive).Length,
+                        provider = "ge-test",
                     },
                 },
             }));
         await using var host = await StartAsync(steam, tools, state, cache, catalog);
+
+        var latest = await host.RunAsync(
+            "--json", "proton", "install", "latest", "--provider", "ge-test", "--channel", "stable");
+        latest.Succeeded.Should().BeTrue(latest.StandardOutput + latest.StandardError);
+        Payload(latest.StandardOutput).GetProperty("id").GetString().Should().Be("ge-test");
 
         var install = await host.RunAsync("--json", "proton", "install", "ge-test", "--yes");
 
@@ -311,25 +317,29 @@ public sealed class ProtonModuleTests : IDisposable
         var catalog = new ProtonCatalog(Options(Path.Combine(_root, "missing-steam")));
 
         catalog.Source.Should().Be("pinned");
-        catalog.Entries.Should().HaveCount(10);
+        catalog.Entries.Should().HaveCount(17);
         catalog.Entries.Select(entry => entry.Id).Should().OnlyHaveUniqueItems();
         catalog.Entries[0].Id.Should().Be("ge-proton-11-18");
-        catalog.Entries.Should().OnlyContain(entry =>
-            entry.Channel == "stable"
-            && entry.Version == entry.Folder
+        catalog.Entries.Select(entry => entry.Provider).Distinct().Should().BeEquivalentTo(
+            ["proton-ge", "proton-cachyos", "dw-proton", "proton-wineland",
+                "proton-em", "proton-rtsp", "luxtorpeda"]);
+        catalog.Entries.All(entry =>
+            entry.Channel is "stable" or "preview"
             && entry.Bytes > 0
             && entry.Sha512.Length == 128
             && entry.Sha512.All(Uri.IsHexDigit)
-            && entry.Url.StartsWith(
-                "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/",
-                StringComparison.Ordinal));
+            && Uri.TryCreate(entry.Url, UriKind.Absolute, out _)).Should().BeTrue();
+        catalog.LatestFor("proton-cachyos", "preview")!.Channel.Should().Be("preview");
 
-        var latest = catalog.Entries[0];
+        var ge = catalog.Entries.Where(entry => entry.Provider == "proton-ge").ToArray();
+        ge.Should().HaveCount(10);
+        ge.Should().OnlyContain(entry => entry.Channel == "stable" && entry.Version == entry.Folder);
+        var latest = ge[0];
         var current = new ProtonManagedTool(
             latest.Id, latest.Folder, latest.Version, latest.Url, latest.Sha512,
             latest.Bytes, DateTimeOffset.UnixEpoch, Path.Combine(_root, latest.Folder));
         catalog.UpdateAvailable(current).Should().BeFalse();
-        var oldest = catalog.Entries[^1];
+        var oldest = ge[^1];
         var stale = current with
         {
             Id = oldest.Id,
@@ -353,6 +363,14 @@ public sealed class ProtonModuleTests : IDisposable
         Payload(catalog.StandardOutput).GetProperty("entries").EnumerateArray().Should()
             .Contain(entry => entry.GetProperty("id").GetString() == "ge-proton-11-16");
 
+        var preview = await host.RunAsync(
+            "--json", "proton", "catalog", "--provider", "proton-cachyos", "--channel", "preview");
+        preview.Succeeded.Should().BeTrue(preview.StandardOutput + preview.StandardError);
+        var previewEntry = Payload(preview.StandardOutput).GetProperty("entries")
+            .EnumerateArray().Single();
+        previewEntry.GetProperty("provider").GetString().Should().Be("proton-cachyos");
+        previewEntry.GetProperty("channel").GetString().Should().Be("preview");
+
         var probe = host.DoctorProbes.Should().ContainSingle().Subject;
         var findings = await probe.InspectAsync();
         findings.Should().Contain(finding => finding.Code == ProtonDoctorProbe.NoTools);
@@ -371,6 +389,48 @@ public sealed class ProtonModuleTests : IDisposable
 
         findings.Should().ContainSingle()
             .Which.Code.Should().Be(ProtonDoctorProbe.SteamMissing);
+    }
+
+    [Fact]
+    public async Task UpdateTargetsTheProvidersStableChannel()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Proton11-16"), "GE-Proton11-16");
+        var state = Path.Combine(_root, "state");
+        Directory.CreateDirectory(state);
+        File.WriteAllText(
+            Path.Combine(state, "managed.json"),
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                tools = new[]
+                {
+                    new
+                    {
+                        id = "ge-proton-11-16",
+                        folder = "GE-Proton11-16",
+                        version = "GE-Proton11-16",
+                        url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
+                        sha512 = new string('a', 128),
+                        bytes = 0L,
+                        installedAt = "2026-01-01T00:00:00+00:00",
+                        path = Path.Combine(tools, "GE-Proton11-16"),
+                    },
+                },
+            }));
+        await using var host = await StartAsync(steam, tools, state);
+
+        var update = await host.RunAsync(
+            "--json", "proton", "update", "--id", "ge-proton-11-16", "--check");
+
+        update.Succeeded.Should().BeTrue(update.StandardOutput + update.StandardError);
+        var detail = Payload(update.StandardOutput).GetProperty("items").EnumerateArray()
+            .Single().GetProperty("detail").GetString();
+        detail.Should().Contain("GE-Proton11-18").And.Contain("proton-ge")
+            .And.NotContain("Proton-CachyOS");
     }
 
     [Fact]
@@ -421,7 +481,7 @@ public sealed class ProtonModuleTests : IDisposable
                         id = "ge-test-new",
                         displayName = "GE-Test-New",
                         folder = "GE-Test-New",
-                        channel = "test",
+                        channel = "stable",
                         version = "GE-Test-New",
                         url = new Uri(archive).AbsoluteUri,
                         sha512 = hash,
@@ -432,7 +492,7 @@ public sealed class ProtonModuleTests : IDisposable
                         id = "ge-test-old",
                         displayName = "GE-Test-Old",
                         folder = "GE-Test-Old",
-                        channel = "test",
+                        channel = "stable",
                         version = "GE-Test-Old",
                         url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
                         sha512 = new string('a', 128),
@@ -525,7 +585,7 @@ public sealed class ProtonModuleTests : IDisposable
                         id = "ge-test-new",
                         displayName = "GE-Test-New",
                         folder = "GE-Test-New",
-                        channel = "test",
+                        channel = "stable",
                         version = "GE-Test-New",
                         url = new Uri(Path.Combine(_root, "new.tar.gz")).AbsoluteUri,
                         sha512 = latestHash,
@@ -536,7 +596,7 @@ public sealed class ProtonModuleTests : IDisposable
                         id = "ge-test-old",
                         displayName = "GE-Test-Old",
                         folder = "GE-Test-Old",
-                        channel = "test",
+                        channel = "stable",
                         version = "GE-Test-Old",
                         url = new Uri(Path.Combine(_root, "old.tar.gz")).AbsoluteUri,
                         sha512 = new string('a', 128),

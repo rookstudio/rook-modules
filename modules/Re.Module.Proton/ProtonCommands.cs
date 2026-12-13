@@ -27,14 +27,22 @@ public sealed record ProtonListInput();
 [Command("re.product/proton.catalog", Summary = "List the Proton catalog",
     Execution = CommandExecution.ReadOnly,
     Description =
-        "Shows the pinned Proton builds this module knows how to verify and install. The catalog "
-        + "is intentionally narrow; use --url with --sha512 for another build.",
-    Examples = new[] { "rl proton catalog" })]
+        "Shows the pinned Proton builds this module knows how to verify and install. Filter by "
+        + "provider or by stable/preview channel; use --url with --sha512 for another build.",
+    Examples = new[]
+    {
+        "rl proton catalog",
+        "rl proton catalog --provider proton-cachyos --channel preview",
+    })]
 public sealed class ProtonCatalogCommand(IProtonOperations service)
     : ProductCommand<IProtonOperations, ProtonCatalogInput>(service, "proton.catalog");
 
 /// <summary>Input for the pinned catalog.</summary>
-public sealed record ProtonCatalogInput();
+public sealed record ProtonCatalogInput(
+    [property: Option("--provider", help: "Filter by provider id, e.g. proton-ge.")]
+    string? Provider = null,
+    [property: Option("--channel", help: "Filter by stable, preview or legacy.")]
+    string? Channel = null);
 
 /// <summary>Installs or replaces one Proton build.</summary>
 [Payload(typeof(ProtonActionResult))]
@@ -43,10 +51,11 @@ public sealed record ProtonCatalogInput();
     Description =
         "Installs a pinned catalog id or an explicit archive URL with a pinned SHA-512. The "
         + "archive is verified, extracted under Steam's compatibilitytools.d and recorded as "
-        + "managed. Without --yes only previews.",
+        + "managed. Use 'latest' with --provider and --channel to select the newest offer.",
     Examples = new[]
     {
         "rl proton install ge-proton-11-16 --yes",
+        "rl proton install latest --provider proton-cachyos --channel preview --yes",
         "rl proton install custom --url https://example/proton.tar.gz --sha512 <128 hex> --yes",
     })]
 public sealed class ProtonInstallCommand(IProtonOperations service)
@@ -64,6 +73,10 @@ public sealed record ProtonInstallInput(
     string? Folder = null,
     [property: Option("--tool-version", help: "Version label; defaults to the id.")]
     string? Version = null,
+    [property: Option("--provider", help: "Provider used when id is 'latest'.")]
+    string? Provider = null,
+    [property: Option("--channel", help: "Stable or preview channel used when id is 'latest'.")]
+    string? Channel = null,
     [property: Flag("--replace", help: "Reinstall an existing folder.")]
     bool Replace = false,
     [property: Flag("--yes", help: "Download and write the Proton build.",
@@ -75,9 +88,9 @@ public sealed record ProtonInstallInput(
 [Command("re.product/proton.update", Summary = "Update managed Proton builds",
     Execution = CommandExecution.Standard,
     Description =
-        "Moves managed catalog builds to the newest catalog offer, removes the old build after "
-        + "the replacement is installed, and migrates Steam mappings only while Steam is closed. "
-        + "--check reports only; --all or --id selects entries. Applying needs --yes.",
+        "Moves managed builds to the newest offer in their own provider and channel, removes the "
+        + "old build after the replacement is installed, and migrates Steam mappings only while "
+        + "Steam is closed. --check reports only; --all or --id selects entries. Applying needs --yes.",
     Examples = new[]
     {
         "rl proton update --all --check",

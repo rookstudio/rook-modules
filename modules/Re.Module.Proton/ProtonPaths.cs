@@ -111,19 +111,32 @@ internal sealed class ProtonCatalog(ModuleOptions options)
 
     public string Source => _file.Source;
 
-    /// <summary>The newest catalog offer. The generated catalog is ordered newest first.</summary>
-    public ProtonCatalogEntry? Latest => Entries.FirstOrDefault();
-
     public ProtonCatalogEntry? Find(string id) => Entries.FirstOrDefault(entry =>
         entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The newest offer in the same provider and channel as <paramref name="entry"/>.
+    /// Stable and preview channels move independently.</summary>
+    public ProtonCatalogEntry? LatestFor(ProtonCatalogEntry entry) =>
+        Entries.FirstOrDefault(candidate =>
+            candidate.Provider.Equals(entry.Provider, StringComparison.OrdinalIgnoreCase)
+            && candidate.Channel.Equals(entry.Channel, StringComparison.OrdinalIgnoreCase))
+        ?? entry;
+
+    /// <summary>The newest offer for an explicit provider and channel.</summary>
+    public ProtonCatalogEntry? LatestFor(string provider, string channel) =>
+        Entries.FirstOrDefault(candidate =>
+            candidate.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase)
+            && candidate.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase));
+
     public bool UpdateAvailable(ProtonManagedTool tool)
     {
-        if (Find(tool.Id) is null || Latest is not { } latest)
-            return false;
-        return !latest.Id.Equals(tool.Id, StringComparison.OrdinalIgnoreCase)
-            || !latest.Version.Equals(tool.Version, StringComparison.Ordinal)
-            || !latest.Sha512.Equals(tool.Sha512, StringComparison.OrdinalIgnoreCase);
+        var latest = Find(tool.Id) is { } entry
+            ? LatestFor(entry)
+            : LatestFor(tool.Provider, tool.Channel);
+        return latest is not null
+            && (!latest.Id.Equals(tool.Id, StringComparison.OrdinalIgnoreCase)
+                || !latest.Version.Equals(tool.Version, StringComparison.Ordinal)
+                || !latest.Sha512.Equals(tool.Sha512, StringComparison.OrdinalIgnoreCase));
     }
 
     private static ProtonCatalogFile Load(ModuleOptions options)
@@ -166,10 +179,13 @@ internal sealed class ProtonCatalog(ModuleOptions options)
                 throw new InvalidOperationException($"Duplicate catalog id '{entry.Id}'.");
             if (!ProtonPaths.IsSafeToken(entry.Id)
                 || !ProtonPaths.IsSafeToken(entry.Folder)
+                || !ProtonPaths.IsSafeToken(entry.Provider)
+                || entry.Channel is not ("stable" or "preview" or "legacy")
                 || string.IsNullOrWhiteSpace(entry.Url)
                 || string.IsNullOrWhiteSpace(entry.Sha512))
             {
-                throw new InvalidOperationException("A catalog entry is missing id, folder, URL or hash.");
+                throw new InvalidOperationException(
+                    "A catalog entry is missing id, folder, provider, channel, URL or hash.");
             }
             if (entry.Folder.Contains(Path.DirectorySeparatorChar)
                 || entry.Folder.Contains(Path.AltDirectorySeparatorChar)

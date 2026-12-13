@@ -10,7 +10,8 @@ public sealed record ProtonCatalogEntry(
     string Version,
     string Url,
     string Sha512,
-    long Bytes);
+    long Bytes,
+    string Provider = "proton-ge");
 
 /// <summary>The pinned catalog plus optional online metadata the caller supplied.</summary>
 public sealed record ProtonCatalogView(
@@ -45,7 +46,9 @@ public sealed record ProtonManagedTool(
     string Sha512,
     long Bytes,
     DateTimeOffset InstalledAt,
-    string Path);
+    string Path,
+    string Provider = "proton-ge",
+    string Channel = "stable");
 
 /// <summary>The durable record of tools this module installed. A user-installed compatibility
 /// tool is never written here and is therefore never removed by this module.</summary>

@@ -32,7 +32,7 @@ internal sealed class ProtonOperations(
             return (operation, input) switch
             {
                 ("proton.list", ProtonListInput) => List(),
-                ("proton.catalog", ProtonCatalogInput) => Catalog(),
+                ("proton.catalog", ProtonCatalogInput value) => Catalog(value),
                 ("proton.install", ProtonInstallInput value) =>
                     await InstallAsync(value, ct).ConfigureAwait(false),
                 ("proton.update", ProtonUpdateInput value) =>
@@ -80,16 +80,29 @@ internal sealed class ProtonOperations(
             new ProtonToolsView(tools, steam is not null, steam?.Root, discovery.ToolsRoot));
     }
 
-    private ProductCommandResult Catalog()
+    private ProductCommandResult Catalog(ProtonCatalogInput input)
     {
+        var entries = catalog.Entries
+            .Where(entry => string.IsNullOrWhiteSpace(input.Provider)
+                || entry.Provider.Equals(input.Provider.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(entry => string.IsNullOrWhiteSpace(input.Channel)
+                || entry.Channel.Equals(input.Channel.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToArray();
         var fields = new List<ResultField>
         {
-            new("Entries", catalog.Entries.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Entries", entries.Length.ToString(CultureInfo.InvariantCulture)),
             new("Source", catalog.Source),
         };
-        var rows = catalog.Entries.Select(entry => new[]
+        if (!string.IsNullOrWhiteSpace(input.Provider))
+            fields.Add(new ResultField("Provider", input.Provider.Trim()));
+        if (!string.IsNullOrWhiteSpace(input.Channel))
+            fields.Add(new ResultField("Channel", input.Channel.Trim()));
+        if (entries.Length == 0)
+            fields.Add(new ResultField("Detail", "No catalog entry matches this filter."));
+        var rows = entries.Select(entry => new[]
         {
             ProductPresentation.Cell(entry.Id),
+            ProductPresentation.Cell(entry.Provider, Emphasis.Muted),
             ProductPresentation.Cell(entry.Channel, Emphasis.Muted),
             ProductPresentation.Cell(entry.Version, Emphasis.Muted),
             ProductPresentation.Cell(ByteSize(entry.Bytes), Emphasis.Muted),
@@ -98,8 +111,8 @@ internal sealed class ProtonOperations(
             true,
             fields,
             ProductPresentation.Table(
-                "Proton catalog", ["Id", "Channel", "Version", "Size"], rows),
-            new ProtonCatalogView(catalog.Entries, catalog.Source));
+                "Proton catalog", ["Id", "Provider", "Channel", "Version", "Size"], rows),
+            new ProtonCatalogView(entries, catalog.Source));
     }
 
     private async Task<ProductCommandResult> InstallAsync(
@@ -157,33 +170,34 @@ internal sealed class ProtonOperations(
                 ? current.Tools.Where(tool => tool.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
                     .ToArray()
                 : throw new InvalidOperationException("Pass --all or --id.");
-        var latest = catalog.Latest
-            ?? throw new InvalidOperationException("The pinned Proton catalog is empty.");
-        var latestRecord = current.Tools.FirstOrDefault(tool =>
-            tool.Id.Equals(latest.Id, StringComparison.OrdinalIgnoreCase));
-        var latestSelected = current.Tools.FirstOrDefault(tool =>
-            tool.Id.Equals(latest.Id, StringComparison.OrdinalIgnoreCase)
-            && selected.Contains(tool));
-        var transitions = selected
-            .Where(tool => !tool.Id.Equals(latest.Id, StringComparison.OrdinalIgnoreCase)
-                && catalog.Find(tool.Id) is not null)
-            .ToArray();
-        var skipped = selected
-            .Where(tool => !tool.Id.Equals(latest.Id, StringComparison.OrdinalIgnoreCase)
-                && catalog.Find(tool.Id) is null)
-            .ToArray();
-        var moveRequested = latestSelected is not null || transitions.Length > 0;
-        var installLatest = moveRequested
-            && (latestRecord is null
-                || catalog.UpdateAvailable(latestRecord)
-                || !Directory.Exists(latestRecord.Path));
+        var plans = new List<(ProtonManagedTool Tool, ProtonCatalogEntry Target, bool Changed)>();
+        var skipped = new List<ProtonManagedTool>();
+        foreach (var tool in selected)
+        {
+            var entry = catalog.Find(tool.Id);
+            var target = entry is not null
+                ? catalog.LatestFor(entry)
+                : catalog.LatestFor(tool.Provider, tool.Channel);
+            if (target is null)
+            {
+                skipped.Add(tool);
+                continue;
+            }
+
+            var changed = !target.Id.Equals(tool.Id, StringComparison.OrdinalIgnoreCase)
+                || !target.Version.Equals(tool.Version, StringComparison.Ordinal)
+                || !target.Sha512.Equals(tool.Sha512, StringComparison.OrdinalIgnoreCase)
+                || !Directory.Exists(tool.Path);
+            plans.Add((tool, target, changed));
+        }
+
         var preview = input.Check || !input.Yes;
-        var impacts = transitions
-            .Select(tool => (
-                Tool: tool,
-                Apps: MappedApps(ProtonDiscovery.MappingName(tool.Folder)),
-                Global: GlobalMapping(ProtonDiscovery.MappingName(tool.Folder))))
-            .ToArray();
+        var impacts = plans.Where(plan => plan.Changed).ToDictionary(
+            plan => plan.Tool.Id,
+            plan => (
+                Apps: MappedApps(ProtonDiscovery.MappingName(plan.Tool.Folder)),
+                Global: GlobalMapping(ProtonDiscovery.MappingName(plan.Tool.Folder))),
+            StringComparer.OrdinalIgnoreCase);
 
         var results = new List<ProtonActionResult>();
         foreach (var tool in skipped)
@@ -192,27 +206,29 @@ internal sealed class ProtonOperations(
                 true, "update", tool.Id, tool.Path, false,
                 "Not a pinned catalog build; skipped."));
         }
-        if (latestSelected is not null)
+        foreach (var plan in plans)
         {
-            results.Add(installLatest
-                ? new ProtonActionResult(
-                    true, "update", latestSelected.Id, latestRecord?.Path, false,
-                    $"Preview: reinstall {latest.Version}; the catalog archive differs from the "
-                    + "managed record.")
-                : new ProtonActionResult(
-                    true, "update", latestSelected.Id, latestSelected.Path, false,
+            if (!plan.Changed)
+            {
+                results.Add(new ProtonActionResult(
+                    true, "update", plan.Tool.Id, plan.Tool.Path, false,
                     "Already current."));
-        }
-        foreach (var impact in impacts)
-        {
+                continue;
+            }
+
+            var impact = impacts[plan.Tool.Id];
             var mappingCount = impact.Apps.Length + (impact.Global ? 1 : 0);
+            var action = plan.Target.Id.Equals(plan.Tool.Id, StringComparison.OrdinalIgnoreCase)
+                ? $"Preview: reinstall {plan.Target.Version}; the managed path is missing or "
+                    + "the catalog archive differs."
+                : $"Preview: {plan.Target.Version} is the latest {plan.Target.Provider} "
+                    + $"{plan.Target.Channel} build; replaces {plan.Tool.Version}.";
             results.Add(new ProtonActionResult(
-                true, "update", impact.Tool.Id, impact.Tool.Path, false,
-                $"Preview: {latest.Version} is the latest catalog build; replaces "
-                + $"{impact.Tool.Version}."
+                true, "update", plan.Tool.Id, plan.Tool.Path, false,
+                action
                 + (mappingCount == 0
                     ? string.Empty
-                    : $" Moves {mappingCount} Steam mapping(s) to {latest.Folder}.")));
+                    : $" Moves {mappingCount} Steam mapping(s) to {plan.Target.Folder}.")));
         }
 
         if (preview)
@@ -221,66 +237,12 @@ internal sealed class ProtonOperations(
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (impacts.Any(impact => impact.Apps.Length > 0 || impact.Global)
+            if (impacts.Values.Any(impact => impact.Apps.Length > 0 || impact.Global)
                 && steam is { ClientState.Running: true })
             {
                 throw new InvalidOperationException(
                     "Steam is running. Close Steam before updating a mapped Proton build; "
                     + "its config.vdf must be rewritten.");
-            }
-            if (latestRecord is null && installLatest
-                && Directory.Exists(Path.Combine(discovery.ToolsRoot, latest.Folder)))
-            {
-                throw new InvalidOperationException(
-                    $"'{latest.Folder}' already exists but is not a managed build; remove it or "
-                    + "install it explicitly.");
-            }
-
-            var chosen = latestRecord;
-            if (installLatest)
-            {
-                chosen = await installer.InstallAsync(latest, replace: true, ct)
-                    .ConfigureAwait(false);
-            }
-
-            var migrated = 0;
-            foreach (var impact in impacts)
-            {
-                if (impact.Tool.Folder.Equals(latest.Folder, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                foreach (var appId in impact.Apps)
-                {
-                    if (_mapping.Apply(appId, latest.Folder, global: false).Changed)
-                        migrated++;
-                }
-                if (impact.Global && _mapping.Apply(0, latest.Folder, global: true).Changed)
-                    migrated++;
-            }
-
-            var removed = 0;
-            foreach (var tool in transitions)
-            {
-                if (chosen is not null
-                    && tool.Path.Equals(chosen.Path, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-                installer.Remove(tool, discovery.ToolsRoot);
-                removed++;
-            }
-
-            if (installLatest || transitions.Length > 0)
-            {
-                var transitionIds = transitions
-                    .Select(tool => tool.Id)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var tools = current.Tools
-                    .Where(tool => !transitionIds.Contains(tool.Id)
-                        && !tool.Id.Equals(latest.Id, StringComparison.OrdinalIgnoreCase))
-                    .Append(chosen!)
-                    .OrderBy(tool => tool.Id, StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-                await state.WriteAsync(current with { Tools = tools }, ct).ConfigureAwait(false);
             }
 
             results.Clear();
@@ -290,28 +252,70 @@ internal sealed class ProtonOperations(
                     true, "update", tool.Id, tool.Path, false,
                     "Not a pinned catalog build; skipped."));
             }
-            if (latestSelected is not null)
+            foreach (var plan in plans)
             {
-                results.Add(installLatest
-                    ? new ProtonActionResult(
-                        true, "update", latestSelected.Id, chosen?.Path, true,
-                        $"Updated to {latest.Version}.")
-                    : new ProtonActionResult(
-                        true, "update", latestSelected.Id, latestSelected.Path, false,
+                if (!plan.Changed)
+                {
+                    results.Add(new ProtonActionResult(
+                        true, "update", plan.Tool.Id, plan.Tool.Path, false,
                         "Already current."));
-            }
-            foreach (var impact in impacts)
-            {
+                    continue;
+                }
+
+                current = state.Read();
+                var targetRecord = current.Tools.FirstOrDefault(item =>
+                    item.Id.Equals(plan.Target.Id, StringComparison.OrdinalIgnoreCase));
+                var needsInstall = targetRecord is null
+                    || !targetRecord.Version.Equals(plan.Target.Version, StringComparison.Ordinal)
+                    || !targetRecord.Sha512.Equals(plan.Target.Sha512, StringComparison.OrdinalIgnoreCase)
+                    || !Directory.Exists(targetRecord.Path);
+                if (needsInstall)
+                {
+                    if (targetRecord is null
+                        && Directory.Exists(Path.Combine(discovery.ToolsRoot, plan.Target.Folder)))
+                    {
+                        throw new InvalidOperationException(
+                            $"'{plan.Target.Folder}' already exists but is not a managed build; "
+                            + "remove it or install it explicitly.");
+                    }
+                    targetRecord = await installer.InstallAsync(plan.Target, replace: true, ct)
+                        .ConfigureAwait(false);
+                }
+
+                var impact = impacts[plan.Tool.Id];
+                var migrated = 0;
+                if (!plan.Tool.Folder.Equals(plan.Target.Folder, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var appId in impact.Apps)
+                    {
+                        if (_mapping.Apply(appId, plan.Target.Folder, global: false).Changed)
+                            migrated++;
+                    }
+                    if (impact.Global
+                        && _mapping.Apply(0, plan.Target.Folder, global: true).Changed)
+                    {
+                        migrated++;
+                    }
+                }
+                if (targetRecord is not null
+                    && !plan.Tool.Path.Equals(targetRecord.Path, StringComparison.OrdinalIgnoreCase))
+                {
+                    installer.Remove(plan.Tool, discovery.ToolsRoot);
+                }
+
+                current = state.Read();
+                var tools = current.Tools
+                    .Where(item => !item.Id.Equals(plan.Tool.Id, StringComparison.OrdinalIgnoreCase)
+                        && !item.Id.Equals(plan.Target.Id, StringComparison.OrdinalIgnoreCase))
+                    .Append(targetRecord!)
+                    .OrderBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                await state.WriteAsync(current with { Tools = tools }, ct).ConfigureAwait(false);
+
                 results.Add(new ProtonActionResult(
-                    true, "update", impact.Tool.Id, chosen?.Path, true,
-                    $"Updated to {latest.Version}; removed {impact.Tool.Version}."
+                    true, "update", plan.Tool.Id, targetRecord?.Path, true,
+                    $"Updated to {plan.Target.Version}; removed {plan.Tool.Version}."
                     + (migrated == 0 ? string.Empty : $" Migrated {migrated} Steam mapping(s).")));
-            }
-            if (removed == 0 && transitions.Length > 0 && migrated == 0)
-            {
-                results.Add(new ProtonActionResult(
-                    true, "update", latest.Id, chosen?.Path, false,
-                    "The old record pointed at the latest folder; retired the duplicate record."));
             }
         }
         finally
@@ -588,7 +592,20 @@ internal sealed class ProtonOperations(
             }
             return new ProtonCatalogEntry(
                 id, id, folder, "custom", input.Version ?? id,
-                input.Url.Trim(), input.Sha512.Trim(), 0);
+                input.Url.Trim(), input.Sha512.Trim(), 0, "custom");
+        }
+        if (id.Equals("latest", StringComparison.OrdinalIgnoreCase))
+        {
+            var provider = string.IsNullOrWhiteSpace(input.Provider)
+                ? throw new InvalidOperationException(
+                    "Pass --provider to select the newest catalog build.")
+                : input.Provider.Trim();
+            var channel = string.IsNullOrWhiteSpace(input.Channel)
+                ? "stable"
+                : input.Channel.Trim();
+            return catalog.LatestFor(provider, channel)
+                ?? throw new InvalidOperationException(
+                    $"No pinned {channel} catalog entry exists for provider '{provider}'.");
         }
         return catalog.Find(id)
             ?? throw new InvalidOperationException(

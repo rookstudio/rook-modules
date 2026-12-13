@@ -9,7 +9,8 @@
       "version": "GE-Proton11-18",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-18/GE-Proton11-18-x86_64.tar.gz",
       "sha512": "230e7bb99d35f3755203dbde878fabad0add8449647beb3ba761acdadb3170480ce4456cb4ae58324f2b3713c7471cb64439b9dfd6249f705636178a5d045b93",
-      "bytes": 598890723
+      "bytes": 598890723,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-17",
@@ -19,7 +20,8 @@
       "version": "GE-Proton11-17",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-17/GE-Proton11-17-x86_64.tar.gz",
       "sha512": "2647ad987bfb49c8a1c86214a1b8c2b09e7d37247717bbd0a57001c0d5970ff4867991c081cc25ff83e2b53d8effc36d144ae45608e7ddf6a62c366776124016",
-      "bytes": 598770705
+      "bytes": 598770705,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-16",
@@ -29,7 +31,8 @@
       "version": "GE-Proton11-16",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-16/GE-Proton11-16-x86_64.tar.gz",
       "sha512": "ea6d7c8b0f9f1bda56d89887674491cdf23f197b23be6c559e932469c47216dd321ca2bc7d12d4f63bc985e2e9b390464749bbb421b7d30026fa4b8fda264822",
-      "bytes": 598727793
+      "bytes": 598727793,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-15",
@@ -39,7 +42,8 @@
       "version": "GE-Proton11-15",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-15/GE-Proton11-15-x86_64.tar.gz",
       "sha512": "25cd6e922b08d34d351a8bf4df86b6fe61ccc0e39f6744705b674962e8bc07e3aaad35782bb1296c5110aa8dc1318458f32337aa955212cffdac4abd17ac149f",
-      "bytes": 598704504
+      "bytes": 598704504,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-14",
@@ -49,7 +53,8 @@
       "version": "GE-Proton11-14",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-14/GE-Proton11-14-x86_64.tar.gz",
       "sha512": "047fe613ad000f6fac0b6795350680edc7dd78790ee1a588bb8ff2705317186acbe43736fc7a8dbf8dabc59ed64d8177a35c5f713d0104d25d40c08b318960de",
-      "bytes": 598620532
+      "bytes": 598620532,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-13",
@@ -59,7 +64,8 @@
       "version": "GE-Proton11-13",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-13/GE-Proton11-13-x86_64.tar.gz",
       "sha512": "071d37e355751db79c75be94f9241b50a911de7de004dbf1945fd5819f40a9ce1a6a5c1e3bc686162aadeea9b38d6dbbcc8964470e825769661da10b69519d0a",
-      "bytes": 598647969
+      "bytes": 598647969,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-12",
@@ -69,7 +75,8 @@
       "version": "GE-Proton11-12",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-12/GE-Proton11-12-x86_64.tar.gz",
       "sha512": "2e37447902529c9fc39138dc0b3f24aed3513b59a190b825e6b4a668e49e2033bdf6b8a7998e8686e067bbb3f61f3a6633e2408f0cc96f6dad983bd18e2db31e",
-      "bytes": 566859228
+      "bytes": 566859228,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-11",
@@ -79,7 +86,8 @@
       "version": "GE-Proton11-11",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-11/GE-Proton11-11-x86_64.tar.gz",
       "sha512": "45721a7b625b2404d8896bb5e2a8b87fc9623a394873a6dd6b900c839681d5c01ec694ca00d003fc9c733c5f6c5648af8171985656f9fa47e20999fbebdbe235",
-      "bytes": 564789552
+      "bytes": 564789552,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-10",
@@ -89,7 +97,8 @@
       "version": "GE-Proton11-10",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-10/GE-Proton11-10-x86_64.tar.gz",
       "sha512": "389d15b55dc30e5e7e4779eaa1c6195365a0055fb590db170505707aa95b3518c4c65e3888cfec2aea7be1ce218309557370724d2275520a7e76360a55bdfe95",
-      "bytes": 566144788
+      "bytes": 566144788,
+      "provider": "proton-ge"
     },
     {
       "id": "ge-proton-11-9",
@@ -99,7 +108,85 @@
       "version": "GE-Proton11-9",
       "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-9/GE-Proton11-9-x86_64.tar.gz",
       "sha512": "30160946a5e4ffdf1f29d6f83a3d27108f6aa71b6aa59095b2c2260fe3a003b62acf8fdcb02a3dfc602b28473f5679d8a3eaee5a8adb141c1dfa01c42888da2d",
-      "bytes": 564697280
+      "bytes": 564697280,
+      "provider": "proton-ge"
+    },
+    {
+      "id": "proton-cachyos-11.0-20261015-slr",
+      "displayName": "Proton-CachyOS 11.0-20261015-slr",
+      "folder": "Proton-CachyOS-11.0-20261015-slr",
+      "channel": "stable",
+      "version": "11.0-20261015-slr",
+      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261015-slr/proton-cachyos-11.0-20261015-slr-x86_64.tar.xz",
+      "sha512": "0b46e290b08bc7b45265742cd72debbd69644875f99beef5f699aa06f61848c2e340a83d8ca0f570074d6faadf8acd0827c090c68b9688ed493a41858505365f",
+      "bytes": 347335620,
+      "provider": "proton-cachyos"
+    },
+    {
+      "id": "proton-cachyos-11.0-20261203-base-244-g204a4679",
+      "displayName": "Proton-CachyOS 11.0-20261203-base-244-g204a4679",
+      "folder": "Proton-CachyOS-11.0-20261203-base-244-g204a4679",
+      "channel": "preview",
+      "version": "11.0-20261203-base-244-g204a4679",
+      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-244-g204a4679-x86_64.tar.xz",
+      "sha512": "d74f6044889b5b02641eb2726bf3309e3fcec192d506cfe37ef33f20c35b8941136961a65dc2035e3620b8e6d120c832050ade04f2f151a968f7bb1eb4dd5a29",
+      "bytes": 359038820,
+      "provider": "proton-cachyos"
+    },
+    {
+      "id": "dw-proton-11.0-18",
+      "displayName": "DW-Proton 11.0-18",
+      "folder": "DW-Proton-11.0-18",
+      "channel": "stable",
+      "version": "11.0-18",
+      "url": "https://github.com/dawn-winery/dwproton-mirror/releases/download/dwproton-11.0-18/dwproton-11.0-18-x86_64.tar.xz",
+      "sha512": "0da303b774dcd1193419c548c02e3d6f45c2bb92a123768931465fe845fe89c61a373d775bd03f87b0b217800e747af31d314ad3bac74ced9017079bc9b72e9d",
+      "bytes": 342163436,
+      "provider": "dw-proton"
+    },
+    {
+      "id": "proton-wineland-11.0-20261211-hf1",
+      "displayName": "Proton-Wineland 11.0-20261211-hf1",
+      "folder": "Proton-Wineland-11.0-20261211-hf1",
+      "channel": "stable",
+      "version": "11.0-20261211-hf1",
+      "url": "https://github.com/nanomatters/proton-salkim/releases/download/wineland-11.0-20261211-hf1/proton-wineland-11.0-20261211-hf1-x86_64.tar.xz",
+      "sha512": "f19e9838d801c6cfd62878da5349f473ee118f2f503f7406064b0f5ad66d6e390e98fb380fa1a5307c307e1cfeffbae1d01645da163c9c6303119a66d48684a4",
+      "bytes": 356184056,
+      "provider": "proton-wineland"
+    },
+    {
+      "id": "proton-rtsp-11.0-20260609-4",
+      "displayName": "Proton-RTSP 11.0-20260609-4",
+      "folder": "Proton-RTSP-11.0-20260609-4",
+      "channel": "stable",
+      "version": "11.0-20260609-4",
+      "url": "https://github.com/SpookySkeletons/proton-rtsp/releases/download/proton-rtsp-11.0-20260609-4/proton-rtsp-11.0-20260609-4.tar.gz",
+      "sha512": "0ce00a5fcc6109a1f1ac6210c80d3bb5c647a25aff8aa560c8de635295dc989a43831b71bf31803c2685a38738e742bcdb776422163fddd713a6a566a4da2138",
+      "bytes": 509633334,
+      "provider": "proton-rtsp"
+    },
+    {
+      "id": "luxtorpeda-v77.1.0",
+      "displayName": "Luxtorpeda v77.1.0",
+      "folder": "Luxtorpeda-v77.1.0",
+      "channel": "stable",
+      "version": "v77.1.0",
+      "url": "https://codeberg.org/luxtorpeda/luxtorpeda/releases/download/v77.1.0/luxtorpeda-v77.1.0.tar.xz",
+      "sha512": "f014328dd356da1f2fc357da30b68e335c8d18e52aeab293aecca4414c6cc199ed316518a0e925734f089386b7902afcd0e5482c199d31883c95ee01b7984f82",
+      "bytes": 23447584,
+      "provider": "luxtorpeda"
+    },
+    {
+      "id": "proton-em-10.0-37-hdr",
+      "displayName": "Proton-EM 10.0-37 HDR",
+      "folder": "Proton-EM-10.0-37-HDR",
+      "channel": "stable",
+      "version": "EM-10.0-37-HDR",
+      "url": "https://github.com/BananaWorks07/Proton/releases/download/EM-10.0-37-HDR/proton-EM-10.0-37-HDR.tar.xz",
+      "sha512": "933b38b3446aa104b6551909fc442046e92e2cf44519838c3f8a16253b7575e4a026c97116e8a788fa273818e1475068d4f2a091958ea495dc55b3f79aad30ea",
+      "bytes": 343702836,
+      "provider": "proton-em"
     }
   ]
 }

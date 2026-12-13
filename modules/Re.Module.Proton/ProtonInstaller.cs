@@ -84,7 +84,9 @@ internal sealed class ProtonInstaller(ModuleOptions options, string toolsRoot)
                 entry.Sha512,
                 new FileInfo(archive).Length,
                 DateTimeOffset.UtcNow,
-                destination);
+                destination,
+                entry.Provider,
+                entry.Channel);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException

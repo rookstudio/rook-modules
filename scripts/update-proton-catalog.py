@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Refresh the pinned GE-Proton offers from the upstream GitHub releases.
+"""Refresh the pinned compatibility catalogs from the upstream release APIs.
 
-The catalog is shipped inside the module, so the runtime never needs network access to list an
-offer. This script is the only writer of the two embedded catalog files: it resolves the latest
-stable releases, reads each release's published SHA-512 sum, and rewrites both the Proton tool
-catalog and the Proton entries of the library runner catalog.
+Proton offers come from GE-Proton, Proton-CachyOS (stable and preview), DW-Proton,
+Proton-Wineland, Proton-RTSP and Luxtorpeda. Proton-EM is pinned manually because its release
+publishes a SHA-256 sum while the Proton catalog stores SHA-512; it is preserved byte-for-byte.
+The Wine entries in the library runner catalog are preserved; only Proton entries are regenerated.
+
+The runtime never fetches release metadata: this script is the only writer of the embedded
+catalogs. It reads each provider's published SHA-512 sidecar and refuses to shrink a catalog.
 """
 
 from __future__ import annotations
@@ -21,22 +24,93 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROTON_CATALOG = ROOT / "modules/Re.Module.Proton/proton-catalog.json"
 RUNNER_CATALOG = ROOT / "modules/Re.Module.Proton/Compatibility/runner-catalog.json"
-API = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases?per_page=100"
+GITHUB_API = "https://api.github.com/repos/{repo}/releases?per_page=100"
+CODEBERG_API = "https://codeberg.org/api/v1/repos/{repo}/releases?limit=30"
 
-_TAG = re.compile(r"^GE-Proton(?P<major>\d+)-(?P<minor>\d+)$")
 _SHA512 = re.compile(r"^[0-9a-f]{128}$")
+_GE_TAG = re.compile(r"^GE-Proton(?P<major>\d+)-(?P<minor>\d+)$")
+
+GE = {
+    "provider": "proton-ge",
+    "repo": "GloriousEggroll/proton-ge-custom",
+    "source": "github",
+    "channels": [("stable", False)],
+    "max": 10,
+}
+PROVIDERS = [
+    {
+        "provider": "proton-cachyos",
+        "checksum_replace": ".tar.xz",
+        "repo": "CachyOS/proton-cachyos",
+        "source": "github",
+        "channels": [("stable", False), ("preview", True)],
+        "asset_prefix": "proton-cachyos-",
+        "asset_suffix": "-x86_64.tar.xz",
+        "id_prefix": "proton-cachyos-",
+        "folder_prefix": "Proton-CachyOS-",
+        "display_prefix": "Proton-CachyOS ",
+        "checksum_suffix": ".sha512sum",
+    },
+    {
+        "provider": "dw-proton",
+        "checksum_replace": ".tar.xz",
+        "repo": "dawn-winery/dwproton-mirror",
+        "source": "github",
+        "channels": [("stable", False)],
+        "asset_prefix": "dwproton-",
+        "asset_suffix": "-x86_64.tar.xz",
+        "id_prefix": "dw-proton-",
+        "folder_prefix": "DW-Proton-",
+        "display_prefix": "DW-Proton ",
+        "checksum_suffix": ".sha512sum",
+    },
+    {
+        "provider": "proton-wineland",
+        "checksum_replace": ".tar.xz",
+        "repo": "nanomatters/proton-salkim",
+        "source": "github",
+        "channels": [("stable", False)],
+        "asset_prefix": "proton-wineland-",
+        "asset_suffix": "-x86_64.tar.xz",
+        "id_prefix": "proton-wineland-",
+        "folder_prefix": "Proton-Wineland-",
+        "display_prefix": "Proton-Wineland ",
+        "checksum_suffix": ".sha512sum",
+    },
+    {
+        "provider": "proton-rtsp",
+        "repo": "SpookySkeletons/proton-rtsp",
+        "source": "github",
+        "channels": [("stable", False)],
+        "asset_prefix": "proton-rtsp-",
+        "asset_suffix": ".tar.gz",
+        "id_prefix": "proton-rtsp-",
+        "folder_prefix": "Proton-RTSP-",
+        "display_prefix": "Proton-RTSP ",
+        "checksum_suffix": ".sha512sum",
+    },
+    {
+        "provider": "luxtorpeda",
+        "repo": "luxtorpeda/luxtorpeda",
+        "source": "codeberg",
+        "channels": [("stable", False)],
+        "asset_prefix": "luxtorpeda-",
+        "asset_suffix": ".tar.xz",
+        "id_prefix": "luxtorpeda-",
+        "folder_prefix": "Luxtorpeda-",
+        "display_prefix": "Luxtorpeda ",
+        "checksum_suffix": ".sha512",
+    },
+]
 
 
-def _request(url: str, token: str | None) -> bytes:
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "rook-proton-catalog",
-    }
-    if token:
+def _request(url: str, token: str | None, *, api: bool = False) -> bytes:
+    headers = {"Accept": "application/json", "User-Agent": "rook-proton-catalog"}
+    if token and api and "api.github.com" in url:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=90) as response:
             return response.read()
     except urllib.error.HTTPError as error:
         hint = " (set GITHUB_TOKEN to raise the API limit)" if error.code == 403 else ""
@@ -45,13 +119,15 @@ def _request(url: str, token: str | None) -> bytes:
         raise SystemExit(f"GET {url} failed: {error.reason}") from error
 
 
-def _releases(token: str | None) -> list[dict]:
+def _releases(spec: dict, token: str | None) -> list[dict]:
+    url = (CODEBERG_API if spec["source"] == "codeberg" else GITHUB_API).format(
+        repo=spec["repo"])
     try:
-        releases = json.loads(_request(API, token))
+        releases = json.loads(_request(url, token, api=True))
     except json.JSONDecodeError as error:
-        raise SystemExit(f"GitHub released invalid JSON: {error}") from error
+        raise SystemExit(f"{spec['repo']} returned invalid JSON: {error}") from error
     if not isinstance(releases, list):
-        raise SystemExit("GitHub releases response is not a list")
+        raise SystemExit(f"{spec['repo']} releases response is not a list")
     return releases
 
 
@@ -73,40 +149,93 @@ def _checksum(asset: dict, token: str | None) -> str:
     return fields[0].lower()
 
 
-def _entries(releases: list[dict], token: str | None, maximum: int) -> list[dict]:
-    entries: list[dict] = []
-    for release in releases:
+def _matching_asset(release: dict, spec: dict) -> dict | None:
+    prefix = spec["asset_prefix"]
+    suffix = spec["asset_suffix"]
+    for asset in release.get("assets", []):
+        name = asset.get("name", "")
+        if name.startswith(prefix) and name.endswith(suffix):
+            return asset
+    return None
+
+
+def _entry(
+    spec: dict,
+    release: dict,
+    asset: dict,
+    channel: str,
+    token: str | None,
+) -> dict:
+    version = asset["name"][len(spec["asset_prefix"]):-len(spec["asset_suffix"])]
+    checksum_name = asset["name"] + spec["checksum_suffix"]
+    if spec.get("checksum_replace"):
+        checksum_name = asset["name"].removesuffix(spec["checksum_replace"]) + spec["checksum_suffix"]
+    checksum = _asset(release, checksum_name)
+    if checksum is None:
+        raise SystemExit(
+            f"{spec['provider']}: {asset['name']} has no "
+            f"{spec['checksum_suffix']} sidecar")
+    return {
+        "id": spec["id_prefix"] + version,
+        "displayName": spec["display_prefix"] + version,
+        "folder": spec["folder_prefix"] + version,
+        "channel": channel,
+        "version": spec.get("version_prefix", "") + version,
+        "url": asset["browser_download_url"],
+        "sha512": _checksum(checksum, token),
+        "bytes": int(asset["size"]),
+        "provider": spec["provider"],
+    }
+
+
+def _ge_entries(token: str | None, maximum: int) -> list[dict]:
+    entries = []
+    for release in _releases(GE, token):
         if release.get("draft") or release.get("prerelease"):
             continue
         tag = release.get("tag_name")
         if not isinstance(tag, str):
             continue
-        match = _TAG.fullmatch(tag)
+        match = _GE_TAG.fullmatch(tag)
         if match is None:
             continue
         archive = _asset(release, f"{tag}-x86_64.tar.gz")
         checksum = _asset(release, f"{tag}-x86_64.sha512sum")
         if archive is None or checksum is None:
             continue
-        major = match.group("major")
-        minor = match.group("minor")
         entries.append({
-            "id": f"ge-proton-{major}-{minor}",
-            "displayName": f"GE-Proton {major}-{minor}",
+            "id": f"ge-proton-{match.group('major')}-{match.group('minor')}",
+            "displayName": f"GE-Proton {match.group('major')}-{match.group('minor')}",
             "folder": tag,
             "channel": "stable",
             "version": tag,
             "url": archive["browser_download_url"],
             "sha512": _checksum(checksum, token),
             "bytes": int(archive["size"]),
+            "provider": "proton-ge",
         })
         if len(entries) == maximum:
-            break
-    if len(entries) != maximum:
-        raise SystemExit(
-            f"Only {len(entries)} stable GE-Proton releases with an x86_64 archive and SHA-512 "
-            f"were found; expected {maximum}. Check the upstream asset names before shrinking the catalog."
-        )
+            return entries
+    raise SystemExit(
+        f"Only {len(entries)} stable GE-Proton releases with an x86_64 archive and "
+        f"SHA-512 were found; expected {maximum}")
+
+
+def _provider_entries(spec: dict, token: str | None) -> list[dict]:
+    releases = _releases(spec, token)
+    entries = []
+    for channel, prerelease in spec["channels"]:
+        for release in releases:
+            if release.get("draft") or bool(release.get("prerelease")) != prerelease:
+                continue
+            asset = _matching_asset(release, spec)
+            if asset is not None:
+                entries.append(_entry(spec, release, asset, channel, token))
+                break
+        else:
+            raise SystemExit(
+                f"{spec['provider']}: no {channel} release with asset "
+                f"{spec['asset_prefix']}*{spec['asset_suffix']}")
     return entries
 
 
@@ -123,7 +252,8 @@ def _runner_catalog(entries: list[dict]) -> str:
         raise SystemExit(f"{RUNNER_CATALOG}: unsupported schema")
     kept = [entry for entry in current["entries"] if entry.get("kind") != "proton"]
     proton = [{
-        "id": entry["id"].replace("ge-proton-", "proton-ge-", 1),
+        "id": entry["id"].replace("ge-proton-", "proton-ge-", 1)
+            if entry.get("provider") == "proton-ge" else entry["id"],
         "kind": "proton",
         "version": entry["version"],
         "url": entry["url"],
@@ -136,7 +266,7 @@ def _runner_catalog(entries: list[dict]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--max", type=int, default=10, help="maximum Proton offers (1-50)")
+    parser.add_argument("--max", type=int, default=10, help="GE-Proton offers to keep (1-50)")
     parser.add_argument(
         "--check",
         action="store_true",
@@ -148,7 +278,21 @@ def main() -> int:
         parser.error("--max must be between 1 and 50")
     token = options.token or os.environ.get("GITHUB_TOKEN")
 
-    entries = _entries(_releases(token), token, options.max)
+    try:
+        current = json.loads(PROTON_CATALOG.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"Could not read {PROTON_CATALOG}: {error}") from error
+    managed = {"proton-ge"} | {spec["provider"] for spec in PROVIDERS}
+    manual = [
+        entry for entry in current.get("entries", [])
+        if entry.get("provider") not in managed
+    ]
+
+    entries = _ge_entries(token, options.max)
+    for spec in PROVIDERS:
+        entries.extend(_provider_entries(spec, token))
+    entries.extend(manual)
+
     outputs = {
         PROTON_CATALOG: _proton_catalog(entries),
         RUNNER_CATALOG: _runner_catalog(entries),
@@ -156,10 +300,10 @@ def main() -> int:
     changed = []
     for path, text in outputs.items():
         try:
-            current = path.read_text()
+            current_text = path.read_text()
         except OSError as error:
             raise SystemExit(f"Could not read {path}: {error}") from error
-        if current != text:
+        if current_text != text:
             changed.append(path)
             if not options.check:
                 path.write_text(text)

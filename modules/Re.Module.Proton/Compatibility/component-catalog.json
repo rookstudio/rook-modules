@@ -2,22 +2,49 @@
   "schemaVersion": 1,
   "entries": [
     {
-      "id": "dxvk-3.2",
+      "id": "dxvk-doitsujin-3.2.1",
       "kind": "dxvk",
-      "version": "3.2",
-      "url": "https://github.com/doitsujin/dxvk/releases/download/v3.2/dxvk-3.2.tar.gz",
-      "hash": "17449ed21602377971289eb2984750699825ac1bac3bbfa2426b2bba0f355692",
+      "version": "3.2.1",
+      "url": "https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz",
+      "hash": "18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c",
       "hashAlgorithm": "sha256",
-      "bytes": 18662088
+      "bytes": 18671440
     },
     {
-      "id": "vkd3d-proton-3.1",
-      "kind": "vkd3d",
-      "version": "3.1",
-      "url": "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.1/vkd3d-proton-3.1.tar.zst",
-      "hash": "b85ea8219b71093a3924913dd7aae6172333dc0c069983ed510816d67f02120b",
+      "id": "dxvk-sarek-1.14.1",
+      "kind": "dxvk",
+      "version": "1.14.1",
+      "url": "https://github.com/pythonlover02/DXVK-Sarek/releases/download/v1.14.1/dxvk-sarek-1.14.1.tar.gz",
+      "hash": "07a6d5d889e9810ce856511e853cd72d2f547ec12c0dc5d7049b32e4bfa05c25",
       "hashAlgorithm": "sha256",
-      "bytes": 5665978
+      "bytes": 9821269
+    },
+    {
+      "id": "dxvk-gplasync-3.1.1-1",
+      "kind": "dxvk",
+      "version": "3.1.1-1",
+      "url": "https://gitlab.com/Ph42oN/dxvk-gplasync/-/raw/main/releases/dxvk-gplasync-v3.1.1-1.tar.gz?ref_type=heads",
+      "hash": "11b888a49e9f8724a950d19bfef2f5866f91f86a9fb1b31ce0160411271af115",
+      "hashAlgorithm": "sha256",
+      "bytes": 18054024
+    },
+    {
+      "id": "vkd3d-proton-3.2",
+      "kind": "vkd3d",
+      "version": "3.2",
+      "url": "https://github.com/HansKristian-Work/vkd3d-proton/releases/download/v3.2/vkd3d-proton-3.2.tar.zst",
+      "hash": "48c7bec7ce0846d045d97998a66a9d1a34bc7643ef6dae75a3cb81e810d08d9b",
+      "hashAlgorithm": "sha256",
+      "bytes": 5739576
+    },
+    {
+      "id": "vkd3d-lutris-2.14",
+      "kind": "vkd3d",
+      "version": "2.14",
+      "url": "https://github.com/lutris/vkd3d/releases/download/v2.14/vkd3d-2.14.tar.xz",
+      "hash": "7d70a130a8151236c4464caa8c3cdd59155eabdc5f4ea8bb87f6496ce420750b",
+      "hashAlgorithm": "sha256",
+      "bytes": 2185764
     }
   ]
 }

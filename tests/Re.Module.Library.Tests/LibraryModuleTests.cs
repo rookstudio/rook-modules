@@ -2372,15 +2372,18 @@ public sealed class LibraryModuleTests
             "--json", "library", "runner", "catalog")).StandardOutput);
         var entries = catalog.GetProperty("entries").EnumerateArray().ToArray();
         entries.Should().Contain(entry =>
-            entry.GetProperty("id").GetString() == "wine-ge-8-26"
+            entry.GetProperty("id").GetString() == "wine-vanilla-12.0-rc2"
             && entry.GetProperty("kind").GetString() == "wine"
-            && entry.GetProperty("hashAlgorithm").GetString() == "sha512");
+            && entry.GetProperty("hashAlgorithm").GetString() == "sha256");
         entries.Should().Contain(entry =>
             entry.GetProperty("id").GetString() == "proton-ge-11-16"
             && entry.GetProperty("kind").GetString() == "proton");
         entries.Should().Contain(entry =>
             entry.GetProperty("id").GetString() == "proton-ge-11-18"
             && entry.GetProperty("hashAlgorithm").GetString() == "sha512");
+        entries.Should().Contain(entry =>
+            entry.GetProperty("id").GetString() == "proton-cachyos-11.0-20261203-base-244-g204a4679"
+            && entry.GetProperty("kind").GetString() == "proton");
     }
 
     [Fact]
@@ -2397,11 +2400,17 @@ public sealed class LibraryModuleTests
             "--json", "library", "component", "list")).StandardOutput);
         var components = catalog.GetProperty("components").EnumerateArray().ToArray();
         components.Should().Contain(component =>
-            component.GetProperty("id").GetString() == "dxvk-3.2"
+            component.GetProperty("id").GetString() == "dxvk-doitsujin-3.2.1"
             && component.GetProperty("kind").GetString() == "dxvk"
             && component.GetProperty("installed").GetBoolean() == false);
         components.Should().Contain(component =>
-            component.GetProperty("id").GetString() == "vkd3d-proton-3.1"
+            component.GetProperty("id").GetString() == "dxvk-sarek-1.14.1"
+            && component.GetProperty("kind").GetString() == "dxvk");
+        components.Should().Contain(component =>
+            component.GetProperty("id").GetString() == "vkd3d-proton-3.2"
+            && component.GetProperty("kind").GetString() == "vkd3d");
+        components.Should().Contain(component =>
+            component.GetProperty("id").GetString() == "vkd3d-lutris-2.14"
             && component.GetProperty("kind").GetString() == "vkd3d");
     }
 
