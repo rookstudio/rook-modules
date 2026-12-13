@@ -16,6 +16,7 @@ public sealed class DevModuleTests
             "re.dev/dev.environment",
             "re.dev/dev.doctor",
             "re.dev/dev.inspect",
+            "re.dev/dev.diff",
             "re.dev/dev.run",
             "re.dev/dev.test",
             "re.dev/dev.audit",
@@ -100,6 +101,52 @@ public sealed class DevModuleTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task DiffReportsManifestAndFileChanges()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dev-diff-" + Guid.NewGuid().ToString("n"));
+        var left = Path.Combine(root, "left");
+        var right = Path.Combine(root, "right");
+        Directory.CreateDirectory(left);
+        Directory.CreateDirectory(right);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(left, "module.json"), Manifest("1.0.0"));
+            await File.WriteAllTextAsync(Path.Combine(right, "module.json"), Manifest("1.1.0"));
+            await File.WriteAllTextAsync(Path.Combine(left, "old.txt"), "old");
+            await File.WriteAllTextAsync(Path.Combine(right, "new.txt"), "new");
+            await using var host = await ModuleTestHost.StartAsync(new DevModule());
+
+            var diff = await host.RunAsync("dev", "diff", left, right);
+
+            diff.Succeeded.Should().BeTrue(diff.StandardError);
+            diff.StandardOutput.Should().Contain("1.0.0 -> 1.1.0");
+            diff.StandardOutput.Should().Contain("new.txt");
+            diff.StandardOutput.Should().Contain("old.txt");
+
+            var strict = await host.RunAsync("dev", "diff", left, right, "--fail-on-change");
+            strict.Succeeded.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string Manifest(string version) =>
+        $$"""
+        {
+          "schemaVersion": 3,
+          "kind": "extension",
+          "distribution": "registry",
+          "version": "{{version}}",
+          "id": "acme.diff",
+          "assembly": "Acme.Diff.dll",
+          "entry": "Acme.Diff.Module",
+          "minHostApi": 3
+        }
+        """;
 
     [Fact]
     public async Task RunRefusesThePerUserProfile()

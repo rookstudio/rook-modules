@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.6.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.7.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -23,10 +23,20 @@ rl --profile /tmp/rook-dev-profile dev doctor
 | `dev environment` | `ROOK_RL`, `RL_PROFILE`, `ROOKD_PORT`, `ROOKD_TOKEN_FILE`, daemon socket |
 | `dev doctor` | isolation, launcher/bundle presence and port wiring |
 | `dev inspect` | manifest, package digest, size, file count and source/package shape |
+| `dev diff` | manifest fields and relative file hashes between two snapshots |
 
 `dev inspect` is static. It accepts a module directory or `.tar.gz`, reads `module.json` and never
 loads an assembly, builds source, or executes module code. A package is hashed; a source tree is
 not. Missing or invalid manifest fields appear as `Issue` rows instead of hiding the other facts.
+
+`dev diff` compares two source trees or packages without loading or building either. It reports
+changed manifest fields and added, removed or modified relative files. Differences exit zero by
+default; `--fail-on-change` turns them into a failure for CI or a release review.
+
+```bash
+rl dev diff ./old ./new
+rl dev diff ./old.tar.gz ./new.tar.gz --fail-on-change
+```
 
 ## Run
 

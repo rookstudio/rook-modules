@@ -58,6 +58,7 @@ internal sealed partial class DevOperations(
             "dev.environment" => Task.FromResult(Environment()),
             "dev.doctor" => Task.FromResult(Doctor()),
             "dev.inspect" => Task.FromResult(Inspect((DevInspectInput)input)),
+            "dev.diff" => Task.FromResult(Diff((DevDiffInput)input)),
             "dev.run" => RunAsync((DevRunInput)input, ct),
             "dev.test" => TestAsync((DevTestInput)input, ct),
             "dev.audit" => AuditAsync((DevAuditInput)input, ct),
@@ -135,6 +136,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevEnvironmentCommand, DevEnvironmentInput, ProductCommandResult>();
         builder.AddCommand<DevDoctorCommand, DevDoctorInput, ProductCommandResult>();
         builder.AddCommand<DevInspectCommand, DevInspectInput, ProductCommandResult>();
+        builder.AddCommand<DevDiffCommand, DevDiffInput, ProductCommandResult>();
         builder.AddCommand<DevRunCommand, DevRunInput, ProductCommandResult>();
         builder.AddCommand<DevTestCommand, DevTestInput, ProductCommandResult>();
         builder.AddCommand<DevAuditCommand, DevAuditInput, ProductCommandResult>();
@@ -205,6 +207,30 @@ internal sealed class DevInspectCommand(IDevOperations service)
 internal sealed record DevInspectInput(
     [property: Argument("project", help: "Module directory or .tar.gz package.")]
     string Project);
+
+/// <summary>Compares two module source trees or packages without executing them.</summary>
+[Command("re.dev/dev.diff", Summary = "Compare two module source trees or packages",
+    Execution = CommandExecution.ReadOnly,
+    Description =
+        "Compare manifest fields, package digests and relative file hashes for two module "
+        + "directories or .tar.gz packages. Read-only: nothing is loaded, built or written. "
+        + "--fail-on-change makes a difference the command's failure for CI.",
+    Examples = new[]
+    {
+        "rl dev diff ./old ./new",
+        "rl dev diff ./old.tar.gz ./new.tar.gz --fail-on-change",
+    })]
+internal sealed class DevDiffCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevDiffInput>(service, "dev.diff");
+
+/// <summary>Input for the static module comparison.</summary>
+internal sealed record DevDiffInput(
+    [property: Argument("left", help: "Left module directory or .tar.gz package.")]
+    string Left,
+    [property: Argument("right", help: "Right module directory or .tar.gz package.")]
+    string Right,
+    [property: Flag("--fail-on-change", help: "Fail when the snapshots differ.")]
+    bool FailOnChange = false);
 
 /// <summary>Packs an exact module and runs a nested launcher against a temporary module root.</summary>
 [Command("re.dev/dev.run", Summary = "Run a module against an isolated development root",
