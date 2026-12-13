@@ -6,7 +6,7 @@ game by itself.
 
 ```bash
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
-rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.8.0-pre.tar.gz
+rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.9.0-pre.tar.gz
 ```
 
 ## Inspect
@@ -51,6 +51,18 @@ and runs the real launcher with `RL_MODULES` pointing at that root. The active u
 required and is reused for product data; `--ephemeral` uses a temporary profile instead. Other
 user-installed modules are not copied. `--tests` runs the module test project first;
 `--no-fixtures` excludes the fixture; `--keep` prints the temporary root instead of deleting it.
+
+## Verify
+
+```bash
+rl dev verify ./artifacts/modules/acme-game-1.0.0.tar.gz
+rl dev verify ./acme.tar.gz --trust-key publisher-public.pem
+rl dev verify ./acme --load
+```
+
+`dev verify` delegates to the native `rl module verify` in a temporary profile. It checks the
+manifest, assembly digest, signature against the selected trust policy and declared dependencies.
+`--load` additionally stages the package and runs the production loader, so it executes module code.
 
 ## Test
 

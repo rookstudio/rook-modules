@@ -17,6 +17,7 @@ public sealed class DevModuleTests
             "re.dev/dev.doctor",
             "re.dev/dev.inspect",
             "re.dev/dev.diff",
+            "re.dev/dev.verify",
             "re.dev/dev.run",
             "re.dev/dev.test",
             "re.dev/dev.audit",

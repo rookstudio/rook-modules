@@ -59,6 +59,7 @@ internal sealed partial class DevOperations(
             "dev.doctor" => Task.FromResult(Doctor()),
             "dev.inspect" => Task.FromResult(Inspect((DevInspectInput)input)),
             "dev.diff" => Task.FromResult(Diff((DevDiffInput)input)),
+            "dev.verify" => VerifyAsync((DevVerifyInput)input, ct),
             "dev.run" => RunAsync((DevRunInput)input, ct),
             "dev.test" => TestAsync((DevTestInput)input, ct),
             "dev.audit" => AuditAsync((DevAuditInput)input, ct),
@@ -138,6 +139,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
         builder.AddCommand<DevDoctorCommand, DevDoctorInput, ProductCommandResult>();
         builder.AddCommand<DevInspectCommand, DevInspectInput, ProductCommandResult>();
         builder.AddCommand<DevDiffCommand, DevDiffInput, ProductCommandResult>();
+        builder.AddCommand<DevVerifyCommand, DevVerifyInput, ProductCommandResult>();
         builder.AddCommand<DevRunCommand, DevRunInput, ProductCommandResult>();
         builder.AddCommand<DevTestCommand, DevTestInput, ProductCommandResult>();
         builder.AddCommand<DevAuditCommand, DevAuditInput, ProductCommandResult>();
@@ -233,6 +235,34 @@ internal sealed record DevDiffInput(
     string Right,
     [property: Flag("--fail-on-change", help: "Fail when the snapshots differ.")]
     bool FailOnChange = false);
+
+/// <summary>Delegates trust, digest and ABI verification to the native module command.</summary>
+[Command("re.dev/dev.verify", Summary = "Verify a module package without installing it",
+    Execution = CommandExecution.LongRunning,
+    Description =
+        "Run `rl module verify` against a module directory or .tar.gz in a temporary profile. "
+        + "It checks the manifest, assembly digest, signature against the selected trust policy and "
+        + "declared dependencies without loading package code unless --load is passed. A trust key "
+        + "narrows admission to that publisher.",
+    Examples = new[]
+    {
+        "rl dev verify ./artifacts/modules/acme-game-1.0.0.tar.gz",
+        "rl dev verify ./acme.tar.gz --trust-key publisher-public.pem",
+        "rl dev verify ./acme --load",
+    })]
+internal sealed class DevVerifyCommand(IDevOperations service)
+    : ProductCommand<IDevOperations, DevVerifyInput>(service, "dev.verify");
+
+/// <summary>Input for native package verification.</summary>
+internal sealed record DevVerifyInput(
+    [property: Argument("project", help: "Module directory or .tar.gz package.")]
+    string Project,
+    [property: Option("--trust-key", help: "Publisher public key (PEM) for admission.")]
+    string? TrustKey = null,
+    [property: Flag("--load", help: "Stage the package and run the production loader.")]
+    bool Load = false,
+    [property: Flag("--keep", help: "Keep the temporary verification root and print its path.")]
+    bool Keep = false);
 
 /// <summary>Packs an exact module and runs a nested launcher against a temporary module root.</summary>
 [Command("re.dev/dev.run", Summary = "Run a module against an isolated development root",
