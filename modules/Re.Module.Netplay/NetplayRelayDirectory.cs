@@ -32,8 +32,8 @@ internal static class NetplayRelayDirectory
     /// a published directory verifies without shipping a private key or a second anchor.</summary>
     internal const string OfficialRegistryPublicKeyPem = """
         -----BEGIN PUBLIC KEY-----
-        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+FWmqU7iLGBGBTSiINkzpicTo1qe
-        BEWVPjFTu2FmjdeSuiXobvdmKPKTJpltTTTYFnTug4qFiBS/pCjzvQSjjw==
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOREB4qhCUpIN77g7TKSgVrFtO9Va
+        wD+UyBij9KOHYslH81Y4lnCaf/L2iFlae0aI+xr/ipOiyFoqILIQB4NNZw==
         -----END PUBLIC KEY-----
         """;
 
