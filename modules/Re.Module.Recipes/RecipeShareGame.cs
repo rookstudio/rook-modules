@@ -344,6 +344,8 @@ internal sealed class RecipeShareGame : IShareGame
 
         var profileName = ResolveApplyName(
             request.LocalTargetId, request.LocalTargetName, payload.ProfileName);
+        // Decode and validate every attachment before the profile or any package file is touched.
+        var preparedAttachments = PrepareAttachments(attachments, profileName);
         var context = runtime.InspectContext(pack, ct);
         var existed = context.Profiles.List().Any(
             profile => string.Equals(profile.Name, profileName, StringComparison.Ordinal));
@@ -404,46 +406,16 @@ internal sealed class RecipeShareGame : IShareGame
         }
         applied.Insert(0, $"profile:{profileName}:{(existed ? "reused" : "created")}");
 
-        if (attachments.Count > 0)
+        if (preparedAttachments.Count > 0)
         {
-            if (attachments.Count > MaximumConfigFiles)
-            {
-                throw new ShareException(
-                    ShareCodes.InvalidProfile,
-                    $"The profile carries more than {MaximumConfigFiles} config files.");
-            }
-            var writes = new List<ProfileFileWrite>(attachments.Count);
-            var written = new HashSet<string>(StringComparer.Ordinal);
-            long total = 0;
-            foreach (var attachment in attachments)
-            {
-                if (!IsConfigPath(attachment.Path, out _))
-                {
-                    throw new ShareException(
-                        ShareCodes.InvalidProfile,
-                        $"Attachment '{attachment.Path}' is not under a pack config root.");
-                }
-                var bytes = DecodeAttachment(attachment);
-                total += bytes.LongLength;
-                if (total > MaximumAttachmentTotalBytes)
-                {
-                    throw new ShareException(
-                        ShareCodes.InvalidProfile,
-                        "The config attachments are larger than the "
-                        + $"{MaximumAttachmentTotalBytes}-byte budget.");
-                }
-                var target = $"profiles/{profileName}/{attachment.Path}";
-                if (!written.Add(target))
-                {
-                    throw new ShareException(
-                        ShareCodes.InvalidProfile,
-                        $"Attachment '{attachment.Path}' appears more than once.");
-                }
-                writes.Add(new ProfileFileWrite(target, bytes));
-            }
+            var writes = preparedAttachments
+                .Select(attachment => new ProfileFileWrite(
+                    $"profiles/{profileName}/{attachment.Path}", attachment.Bytes))
+                .ToArray();
             await context.Profiles.ApplyAsync(
                 new ProfileChange(profileName, writes, []), ct).ConfigureAwait(false);
-            applied.AddRange(attachments.Select(attachment => $"config:{attachment.Path}"));
+            applied.AddRange(preparedAttachments.Select(attachment =>
+                $"config:{attachment.Path}"));
         }
 
         if (context.Layout.GameDirectory is { } game && Directory.Exists(game))
@@ -861,11 +833,61 @@ internal sealed class RecipeShareGame : IShareGame
             .ToArray();
     }
 
+    private IReadOnlyList<(string Path, byte[] Bytes)> PrepareAttachments(
+        IReadOnlyList<ShareAttachment> attachments,
+        string profileName)
+    {
+        if (attachments.Count == 0)
+            return [];
+        if (attachments.Count > MaximumConfigFiles)
+        {
+            throw new ShareException(
+                ShareCodes.InvalidProfile,
+                $"The profile carries more than {MaximumConfigFiles} config files.");
+        }
+        long total = 0;
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        var prepared = new List<(string Path, byte[] Bytes)>(attachments.Count);
+        foreach (var attachment in attachments)
+        {
+            if (!IsConfigPath(attachment.Path, out _))
+            {
+                throw new ShareException(
+                    ShareCodes.InvalidProfile,
+                    $"Attachment '{attachment.Path}' is not under a pack config root.");
+            }
+            var bytes = DecodeAttachment(attachment);
+            total += bytes.LongLength;
+            if (total > MaximumAttachmentTotalBytes)
+            {
+                throw new ShareException(
+                    ShareCodes.InvalidProfile,
+                    "The config attachments are larger than the "
+                    + $"{MaximumAttachmentTotalBytes}-byte budget.");
+            }
+            var target = $"profiles/{profileName}/{attachment.Path}";
+            if (!targets.Add(target))
+            {
+                throw new ShareException(
+                    ShareCodes.InvalidProfile,
+                    $"Attachment '{attachment.Path}' appears more than once.");
+            }
+            prepared.Add((attachment.Path, bytes));
+        }
+        return prepared;
+    }
+
     private void ValidateAttachments(
         IReadOnlyList<ShareAttachment> attachments,
         List<string> warnings,
         List<string> conflicts)
     {
+        if (attachments.Count > MaximumConfigFiles)
+        {
+            conflicts.Add(
+                $"The profile carries more than {MaximumConfigFiles} config files.");
+            return;
+        }
         long total = 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var attachment in attachments)

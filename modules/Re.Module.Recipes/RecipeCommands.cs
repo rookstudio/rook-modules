@@ -1149,10 +1149,8 @@ internal sealed class RecipeCommandSource(
                     return RecipeActionResult.Failed(
                         $"Profile '{name}' is active. Switch to another profile before replacing it.");
                 }
-                profiles.Delete(name);
             }
 
-            profiles.Create(name);
             var decoded = archive.DecodeFiles();
             var writes = decoded
                 .Select(file => new ProfileFileWrite(
@@ -1165,11 +1163,18 @@ internal sealed class RecipeCommandSource(
                     new ProfileDocument(archive.Packages!),
                     archive.LoadOrder),
             };
-            writes.Add(new ProfileFileWrite(
-                $"profiles/{name}/profile.json",
-                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-                    document, AtomicFile.JsonOptions)));
-            await profiles.ApplyAsync(new ProfileChange(name, writes, []), ct)
+            if (profiles is not ContentProfiles contentProfiles)
+            {
+                throw new InvalidOperationException(
+                    "The configured profile store does not support transactional profile import.");
+            }
+            await contentProfiles.ImportFilesAsync(
+                    name,
+                    document,
+                    writes,
+                    overwrite: existing is not null,
+                    includeSeed: true,
+                    ct)
                 .ConfigureAwait(false);
             return new RecipeProfileArchiveView(
                 true,
@@ -1183,7 +1188,8 @@ internal sealed class RecipeCommandSource(
             or InvalidDataException
             or InvalidOperationException
             or UnauthorizedAccessException
-            or System.Text.Json.JsonException)
+            or System.Text.Json.JsonException
+            or AggregateException)
         {
             return RecipeActionResult.Failed(exception.Message);
         }

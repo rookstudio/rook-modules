@@ -429,9 +429,136 @@ public sealed class ProfileTests
         Assert.Equal("changed", await File.ReadAllTextAsync(path));
     }
 
+    [Fact]
+    public async Task Direct_writer_rolls_back_earlier_targets_when_a_later_write_fails()
+    {
+        using var temp = new TempDirectory();
+        var layout = new LoaderLayout(temp.Combine("launcher"), null);
+        var writer = new DirectProfileWriter(layout);
+        Directory.CreateDirectory(layout.ProfileRoot("default"));
+        var retained = Path.Combine(
+            layout.ProfileRoot("default"), "BepInEx/plugins/a.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(retained)!);
+        File.WriteAllText(retained, "old-bytes");
+        Directory.CreateDirectory(layout.LauncherRoot);
+        File.WriteAllText(layout.ActiveProfileFile, "old-profile" + Environment.NewLine);
+        var blocked = Path.Combine(layout.ProfileRoot("default"), "blocked");
+        Directory.CreateDirectory(blocked);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => writer.ApplyAsync(
+            new ProfileChange(
+                "default",
+                [
+                    new ProfileFileWrite(
+                        "profiles/default/BepInEx/plugins/a.dll",
+                        Encoding.UTF8.GetBytes("new-bytes")),
+                    new ProfileFileWrite(
+                        "profiles/default/BepInEx/plugins/created.dll",
+                        Encoding.UTF8.GetBytes("created")),
+                    new ProfileFileWrite(
+                        ProfileChange.ActiveProfileTarget,
+                        Encoding.UTF8.GetBytes("default" + Environment.NewLine)),
+                    new ProfileFileWrite("profiles/default/blocked", [1]),
+                ],
+                []),
+            default));
+
+        Assert.Equal("old-bytes", File.ReadAllText(retained));
+        Assert.False(File.Exists(Path.Combine(
+            layout.ProfileRoot("default"), "BepInEx/plugins/created.dll")));
+        Assert.Equal("old-profile", File.ReadAllText(layout.ActiveProfileFile).Trim());
+        Assert.True(Directory.Exists(blocked));
+    }
+
+    [Fact]
+    public void Activation_conflict_changes_no_links_and_keeps_the_previous_marker()
+    {
+        using var temp = new TempDirectory();
+        var launcher = temp.Combine("launcher");
+        var game = temp.Combine("game");
+        Directory.CreateDirectory(launcher);
+        Directory.CreateDirectory(Path.Combine(game, "BepInEx", "patchers"));
+        File.WriteAllText(
+            Path.Combine(game, "BepInEx", "patchers", "unmanaged.dll"),
+            "unmanaged");
+        var layout = new LoaderLayout(launcher, game);
+        var profiles = Build(layout, out var linker);
+        profiles.Create("default");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            profiles.Activate("default", adopt: false));
+
+        Assert.Null(profiles.ActiveName);
+        Assert.Empty(linker.Links);
+    }
+
+    [Fact]
+    public void Activation_link_failure_rolls_back_links_and_keeps_the_previous_marker()
+    {
+        using var temp = new TempDirectory();
+        var launcher = temp.Combine("launcher");
+        var game = temp.Combine("game");
+        Directory.CreateDirectory(launcher);
+        Directory.CreateDirectory(game);
+        var layout = new LoaderLayout(launcher, game);
+        var linker = new ThrowingProfileLinker();
+        var profiles = BuildWith(layout, linker);
+        profiles.Create("first");
+        profiles.Create("second");
+        profiles.Activate("first", adopt: false);
+        Assert.Equal("first", profiles.ActiveName);
+        linker.FailLink = Path.Combine(game, "BepInEx", "patchers");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            profiles.Activate("second", adopt: false));
+
+        Assert.Equal("first", profiles.ActiveName);
+        Assert.Equal(4, linker.Links.Count);
+        Assert.All(linker.Links.Values, target =>
+            Assert.StartsWith(layout.ProfileRoot("first"), target));
+    }
+
+    [Fact]
+    public void Import_overwrite_swaps_in_the_new_profile_and_removes_the_old_files()
+    {
+        using var temp = new TempDirectory();
+        var layout = new LoaderLayout(temp.Combine("launcher"), null);
+        var profiles = Build(layout, out _);
+        profiles.Create("imported");
+        var old = Path.Combine(layout.ProfileRoot("imported"), "old.txt");
+        File.WriteAllText(old, "old");
+        var source = temp.Combine("incoming", "profile.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        var document = new ProfileDocument([])
+        {
+            Name = "imported",
+            LoadOrder = [],
+        };
+        File.WriteAllBytes(
+            source,
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                document, AtomicFile.JsonOptions));
+
+        var imported = profiles.Import(source, "imported", overwrite: true);
+
+        Assert.Equal("imported", imported.Name);
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(layout.ProfileFile("imported")));
+        Assert.Empty(Directory.GetDirectories(
+            layout.LauncherRoot, ".profile-staging-*"));
+    }
+
     private static ContentProfiles Build(
         LoaderLayout layout,
         out FakeProfileLinker linker)
+    {
+        linker = new FakeProfileLinker();
+        return BuildWith(layout, linker);
+    }
+
+    private static ContentProfiles BuildWith(
+        LoaderLayout layout,
+        IProfileLinker linker)
     {
         var options = new LoaderOptions(
             "Sample",
@@ -444,11 +571,38 @@ public sealed class ProfileTests
             ConfigRelativePath = "BepInEx/config/BepInEx.cfg",
         };
         var loader = new LoaderInstaller(layout, options);
-        linker = new FakeProfileLinker();
         return new ContentProfiles(
             layout,
             loader,
             new DirectProfileWriter(layout),
             linker);
+    }
+
+    private sealed class ThrowingProfileLinker : IProfileLinker
+    {
+        private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
+
+        internal IReadOnlyDictionary<string, string> Links => _links;
+
+        internal string? FailLink { get; set; }
+
+        private bool _failed;
+
+        public bool IsLink(string path) => _links.ContainsKey(path);
+
+        public string? LinkTarget(string path) =>
+            _links.TryGetValue(path, out var target) ? target : null;
+
+        public void CreateLink(string linkPath, string targetPath)
+        {
+            if (!_failed && string.Equals(linkPath, FailLink, StringComparison.Ordinal))
+            {
+                _failed = true;
+                throw new InvalidOperationException("Injected link failure.");
+            }
+            _links[linkPath] = targetPath;
+        }
+
+        public void RemoveLink(string linkPath) => _links.Remove(linkPath);
     }
 }

@@ -318,6 +318,48 @@ public sealed class RecipePackageServiceTests
     }
 
     [Fact]
+    public async Task ApplyExactRollsBackEarlierFilesWhenALaterTargetFails()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var runtime = RecipeTestRuntime.Create(root.Path, http);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var client = new FakeThunderstoreClient()
+            .Add("Author", "Mod", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/a.dll", "old")),
+                latest: false)
+            .Add("Author", "Mod", "2.0.0",
+                RecipeTestRuntime.Archive(
+                    ("plugins/a.dll", "new"),
+                    ("plugins/z.dll", "blocked")));
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+        (await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Author", "Mod", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        var context = runtime.InspectContext(pack);
+        var profileRoot = context.Layout.ProfileRoot("shared");
+        var retained = Path.Combine(profileRoot, "BepInEx/plugins/Author-Mod/a.dll");
+        var blocker = Path.Combine(profileRoot, "BepInEx/plugins/Author-Mod/z.dll");
+        Directory.CreateDirectory(blocker);
+
+        var change = await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Author", "Mod", "2.0.0", true)],
+            replace: true,
+            CancellationToken.None);
+        change.Succeeded.Should().BeFalse(
+            "a directory in the way must fail the package write instead of replacing it");
+        context = runtime.InspectContext(pack);
+        context.Profiles.Read("shared").Packages.Single().Version.Should().Be("1.0.0");
+        File.ReadAllText(retained).Should().Be("old");
+        Directory.Exists(blocker).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task DisablingTheWinnerRestoresTheShadowedLoserAndReenablingRestoresIt()
     {
         using var root = new TempRoot();

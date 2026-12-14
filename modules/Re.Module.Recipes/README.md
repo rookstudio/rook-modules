@@ -120,7 +120,9 @@ copies the candidate into `generations/<index-sha256>/`, validates the copy agai
 writes `feed.json`. A downgrade or a removal of an external pack is refused as an update; use a
 recorded generation for rollback. Activation is restart-scoped because pack cards and commands are
 composed at module load. A malformed state file falls back to the legacy flat feed and is reported
-by the doctor; it does not make the embedded packs disappear.
+by the doctor; it does not make the embedded packs disappear. A valid state file whose active
+generation directory is missing never falls back to the legacy feed: the runtime uses only the
+embedded packs and the doctor warns until the generation is restored or rolled back.
 
 Publish a feed from the tracked packs with the module publisher key:
 

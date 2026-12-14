@@ -1,18 +1,22 @@
 using System.Net;
+using System.Text;
 using Re.GameKit;
 using Re.Module.Sdk;
 
 namespace Re.Module.Library.Metadata;
 
 /// <summary>Copies local artwork into a Rook-owned cache so a library record does not depend on
-/// another launcher's files. Downloads are explicit and always land in the same cache.</summary>
-internal sealed class LibraryArtworkCache(ModuleOptions options)
+/// another launcher's files. Downloads are explicit, bounded and always land in the same cache.</summary>
+internal sealed class LibraryArtworkCache(ModuleOptions options, HttpClient? client = null)
 {
     private const string Setting = "RL_LIBRARY_ARTWORK";
+    internal const long MaxArtworkBytes = 8L * 1024 * 1024;
+    private const int PrefixBytes = 1024;
     private static readonly HttpClient Client = new()
     {
         Timeout = TimeSpan.FromSeconds(30),
     };
+    private readonly HttpClient _client = client ?? Client;
 
     static LibraryArtworkCache()
     {
@@ -103,7 +107,7 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
 
         try
         {
-            using var response = await Client.GetAsync(
+            using var response = await _client.GetAsync(
                 uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (response.StatusCode != HttpStatusCode.OK)
             {
@@ -112,13 +116,43 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
                     $"Artwork download failed with HTTP {(int)response.StatusCode}: {url}");
             }
 
-            var extension = ExtensionOf(uri, response.Content.Headers.ContentType?.MediaType);
-            var destination = Destination(gameId, role, extension);
-            EnsureDirectory(Path.GetDirectoryName(destination)!);
+            var declared = response.Content.Headers.ContentLength;
+            if (declared > MaxArtworkBytes)
+            {
+                throw new LibraryArtworkException(
+                    LocalGameErrors.ArtworkInvalid,
+                    $"Artwork download from {url} declares {declared} bytes, over the "
+                    + $"{MaxArtworkBytes} byte limit.");
+            }
+
+            var mediaType = response.Content.Headers.ContentType?.MediaType?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(mediaType)
+                && !mediaType.StartsWith("image/", StringComparison.Ordinal)
+                && mediaType is not ("application/octet-stream" or "binary/octet-stream"))
+            {
+                throw new LibraryArtworkException(
+                    LocalGameErrors.ArtworkInvalid,
+                    $"Artwork response from {url} has unsupported media type '{mediaType}'.");
+            }
+
             await using var body = await response.Content.ReadAsStreamAsync(ct)
                 .ConfigureAwait(false);
+            var prefix = await ReadPrefixAsync(body, ct).ConfigureAwait(false);
+            var extension = DetectArtworkFormat(prefix, mediaType);
+            if (extension is null)
+            {
+                throw new LibraryArtworkException(
+                    LocalGameErrors.ArtworkInvalid,
+                    $"Artwork response from {url} is not a supported image format.");
+            }
+
+            var destination = Destination(gameId, role, extension);
+            EnsureDirectory(Path.GetDirectoryName(destination)!);
             using var set = new ConfinedFileSet(Root);
-            await set.WriteAsync(Relative(destination), body, ct).ConfigureAwait(false);
+            await set.WriteAsync(
+                Relative(destination),
+                new PrefixedBoundedStream(prefix, body),
+                ct).ConfigureAwait(false);
             await set.CommitAsync(ct).ConfigureAwait(false);
 
             return destination;
@@ -237,18 +271,127 @@ internal sealed class LibraryArtworkCache(ModuleOptions options)
         return Path.Combine(Root, safeGame, role + clean);
     }
 
-    private static string ExtensionOf(Uri uri, string? mediaType) =>
-        mediaType switch
+    private static async Task<byte[]> ReadPrefixAsync(Stream body, CancellationToken ct)
+    {
+        var prefix = new byte[PrefixBytes];
+        var total = 0;
+        while (total < prefix.Length)
         {
-            "image/png" => ".png",
-            "image/jpeg" => ".jpg",
-            "image/webp" => ".webp",
-            "image/gif" => ".gif",
-            "image/svg+xml" => ".svg",
-            "image/x-icon" or "image/vnd.microsoft.icon" => ".ico",
-            "image/icns" => ".icns",
-            _ => Path.GetExtension(uri.AbsolutePath),
-        };
+            var read = await body.ReadAsync(prefix.AsMemory(total), ct).ConfigureAwait(false);
+            if (read == 0)
+                break;
+            total += read;
+        }
+        return total == prefix.Length ? prefix : prefix[..total];
+    }
+
+    private static string? DetectArtworkFormat(ReadOnlySpan<byte> prefix, string? mediaType)
+    {
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+            return ".png";
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
+            return ".jpg";
+        if (prefix.StartsWith("GIF87a"u8) || prefix.StartsWith("GIF89a"u8))
+            return ".gif";
+        if (prefix.Length >= 12 && prefix[..4].SequenceEqual("RIFF"u8)
+            && prefix.Slice(8, 4).SequenceEqual("WEBP"u8))
+            return ".webp";
+        if (prefix.StartsWith("BM"u8) && prefix.Length >= 14)
+            return ".bmp";
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0x00, 0x00, 0x01, 0x00]))
+            return ".ico";
+        if (prefix.StartsWith("icns"u8))
+            return ".icns";
+        if (mediaType == "image/svg+xml" && LooksLikeSvg(prefix))
+            return ".svg";
+        return null;
+    }
+
+    private static bool LooksLikeSvg(ReadOnlySpan<byte> prefix)
+    {
+        var text = Encoding.UTF8.GetString(prefix).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        if (text.Length == 0 || text[0] != '<')
+            return false;
+        if (text.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("<html", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return text.Contains("<svg", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class PrefixedBoundedStream(
+        ReadOnlyMemory<byte> prefix,
+        Stream inner) : Stream
+    {
+        private int _prefixOffset;
+        private long _total;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_prefixOffset < prefix.Length)
+            {
+                var take = Math.Min(buffer.Length, prefix.Length - _prefixOffset);
+                prefix.Span.Slice(_prefixOffset, take).CopyTo(buffer);
+                _prefixOffset += take;
+                return Account(take);
+            }
+            return Account(inner.Read(buffer));
+        }
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            if (_prefixOffset < prefix.Length)
+            {
+                var take = Math.Min(buffer.Length, prefix.Length - _prefixOffset);
+                prefix.Span.Slice(_prefixOffset, take).CopyTo(buffer.Span);
+                _prefixOffset += take;
+                return Account(take);
+            }
+            return Account(await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false));
+        }
+
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        private int Account(int read)
+        {
+            if (read > 0)
+            {
+                _total += read;
+                if (_total > MaxArtworkBytes)
+                {
+                    throw new LibraryArtworkException(
+                        LocalGameErrors.ArtworkInvalid,
+                        $"Artwork download exceeded the {MaxArtworkBytes} byte limit.");
+                }
+            }
+            return read;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
+    }
 
     internal static LocalGameArtwork WithRole(
         LocalGameArtwork artwork,

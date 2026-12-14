@@ -124,4 +124,8 @@ internal sealed record LoaderTransaction(
 
     /// <summary>Files the commit removes once every staged file is in place.</summary>
     public IReadOnlyList<LoaderFile> Deletions { get; init; } = [];
+
+    /// <summary>The unique staging directory this transaction owns. Null only for a legacy
+    /// transaction that used the shared staging path.</summary>
+    public string? StagingId { get; init; }
 }

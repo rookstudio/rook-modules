@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using Re.Contracts.Commands;
 using Re.GameFamilies.Content;
@@ -14,13 +17,16 @@ public sealed class GameCatalogTests
     [Fact]
     public void EmbeddedCatalogCacheRoundTripsTheSignedPacks()
     {
-        var cache = Path.Combine(Path.GetTempPath(), "recipes-packs-" + Guid.NewGuid().ToString("n"));
+        var cache = TempCacheDirectory();
         try
         {
             var first = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
-            Directory.GetFiles(cache, "packs-*.json").Should().HaveCount(2,
-                "the full pack body and the compact registration view are separate cache files");
+            var cacheFile = SingleCacheFile(cache);
+            var cacheText = File.ReadAllText(cacheFile);
+            cacheText.Should().NotContain("\"isTrusted\"");
+            cacheText.Should().NotContain("\"admissionDigest\"");
+            cacheText.Should().NotContain("\"trusted\"");
 
             var second = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
@@ -31,11 +37,191 @@ public sealed class GameCatalogTests
                 .Should().Equal(first.Packs.Select(pack => pack.Id));
             second.Packs.Select(pack => pack.AdmissionDigest)
                 .Should().Equal(first.Packs.Select(pack => pack.AdmissionDigest));
+            second.Packs.Should().OnlyContain(pack => pack.Trusted);
         }
         finally
         {
-            if (Directory.Exists(cache))
-                Directory.Delete(cache, recursive: true);
+            DeleteCache(cache);
+        }
+    }
+
+    [Fact]
+    public void TamperedCacheBodyIsRefusedAndRebuilt()
+    {
+        var cache = TempCacheDirectory();
+        try
+        {
+            var first = PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+            var baseline = first.Find("repo")!;
+            var cacheFile = SingleCacheFile(cache);
+            var root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
+            var documents = root["documents"]!.AsArray();
+            string? tamperedContent = null;
+            foreach (var node in documents)
+            {
+                var entry = node!.AsObject();
+                var content = entry["content"]!.GetValue<string>();
+                var pack = JsonNode.Parse(content)!.AsObject();
+                if (pack["id"]!.GetValue<string>() != "repo")
+                    continue;
+                pack["displayName"] = "Tampered";
+                tamperedContent = pack.ToJsonString();
+                entry["content"] = tamperedContent;
+                entry["trusted"] = true;
+                entry["admissionDigest"] = SHA256Hex(tamperedContent);
+                break;
+            }
+            tamperedContent.Should().NotBeNull();
+            root["isTrusted"] = true;
+            root["errors"] = new JsonArray();
+            File.WriteAllText(cacheFile, root.ToJsonString());
+
+            var reloaded = PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+
+            reloaded.IsTrusted.Should().BeTrue();
+            reloaded.Errors.Should().BeEmpty();
+            var repo = reloaded.Find("repo")!;
+            repo.DisplayName.Should().Be(baseline.DisplayName);
+            repo.AdmissionDigest.Should().Be(baseline.AdmissionDigest);
+            File.ReadAllText(cacheFile).Should().NotContain("Tampered");
+            root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
+            root["schema"]!.GetValue<int>().Should().Be(2);
+            root.ContainsKey("isTrusted").Should().BeFalse();
+        }
+        finally
+        {
+            DeleteCache(cache);
+        }
+    }
+
+    [Fact]
+    public void TamperedCacheCannotAddAnUnindexedPack()
+    {
+        var cache = TempCacheDirectory();
+        try
+        {
+            PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+            var cacheFile = SingleCacheFile(cache);
+            var root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
+            var documents = root["documents"]!.AsArray();
+            var repoEntry = documents
+                .Select(node => node!.AsObject())
+                .Single(entry => JsonNode.Parse(entry["content"]!.GetValue<string>())!
+                    .AsObject()["id"]!.GetValue<string>() == "repo");
+            var forged = JsonNode.Parse(repoEntry["content"]!.GetValue<string>())!.AsObject();
+            forged["id"] = "evil";
+            forged["displayName"] = "Evil";
+            forged["game"]!.AsObject()["storageKey"] = "evil";
+            documents.Add(new JsonObject
+            {
+                ["name"] = "Re.Module.Recipes.packs.evil.json",
+                ["content"] = forged.ToJsonString(),
+                ["trusted"] = true,
+            });
+            root["isTrusted"] = true;
+            File.WriteAllText(cacheFile, root.ToJsonString());
+
+            var reloaded = PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+
+            reloaded.IsTrusted.Should().BeTrue();
+            reloaded.Errors.Should().BeEmpty();
+            reloaded.Find("evil").Should().BeNull();
+            reloaded.FindRegistration("evil").Should().BeNull();
+            File.ReadAllText(cacheFile).Should().NotContain("\"evil\"");
+        }
+        finally
+        {
+            DeleteCache(cache);
+        }
+    }
+
+    [Fact]
+    public void LegacyRegistrationCacheCannotGrantTrust()
+    {
+        var cache = TempCacheDirectory();
+        try
+        {
+            Directory.CreateDirectory(cache);
+            var mvid = typeof(RecipesModule).Assembly.ManifestModule.ModuleVersionId.ToString("n");
+            var registrationFile = Path.Combine(cache, "packs-" + mvid + ".reg.json");
+            File.WriteAllText(registrationFile, $$"""
+                {
+                  "schema": 1,
+                  "mvid": "{{mvid}}",
+                  "isTrusted": true,
+                  "errors": [],
+                  "packs": [
+                    {
+                      "id": "evil",
+                      "version": "9.9.9",
+                      "displayName": "Evil",
+                      "ecosystemId": "steam",
+                      "family": "bepinex-thunderstore/v1",
+                      "sourceKind": "thunderstore",
+                      "sourceCommunity": "evil",
+                      "storageKey": "evil",
+                      "steamAppId": 1,
+                      "trusted": true,
+                      "admissionDigest": "{{new string('a', 64)}}",
+                      "external": false
+                    }
+                  ]
+                }
+                """);
+
+            var catalog = PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+
+            catalog.IsTrusted.Should().BeTrue();
+            catalog.Errors.Should().BeEmpty();
+            catalog.FindRegistration("evil").Should().BeNull();
+            catalog.Packs.Should().NotContain(pack => pack.Id == "evil");
+            File.Exists(registrationFile).Should().BeFalse(
+                "obsolete trust-carrying cache files are discarded");
+            File.Exists(SingleCacheFile(cache)).Should().BeTrue();
+        }
+        finally
+        {
+            DeleteCache(cache);
+        }
+    }
+
+    [Fact]
+    public void LegacyFullCacheCannotGrantTrust()
+    {
+        var cache = TempCacheDirectory();
+        try
+        {
+            Directory.CreateDirectory(cache);
+            var mvid = typeof(RecipesModule).Assembly.ManifestModule.ModuleVersionId.ToString("n");
+            var cacheFile = Path.Combine(cache, "packs-" + mvid + ".json");
+            File.WriteAllText(cacheFile, $$"""
+                {
+                  "schema": 1,
+                  "mvid": "{{mvid}}",
+                  "isTrusted": true,
+                  "errors": [],
+                  "packs": []
+                }
+                """);
+
+            var catalog = PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+
+            catalog.IsTrusted.Should().BeTrue();
+            catalog.Errors.Should().BeEmpty();
+            catalog.Find("repo").Should().NotBeNull();
+            var root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
+            root["schema"]!.GetValue<int>().Should().Be(2);
+            root.ContainsKey("isTrusted").Should().BeFalse();
+        }
+        finally
+        {
+            DeleteCache(cache);
         }
     }
 
@@ -151,6 +337,22 @@ public sealed class GameCatalogTests
         share.GameId.Should().Be("eco:repo");
         (await share.ListTargetsAsync()).Should().BeEmpty();
     }
+
+    private static string TempCacheDirectory() =>
+        Path.Combine(Path.GetTempPath(), "recipes-packs-" + Guid.NewGuid().ToString("n"));
+
+    private static string SingleCacheFile(string cache) =>
+        Directory.GetFiles(cache, "packs-*.json")
+            .Single(file => !file.EndsWith(".reg.json", StringComparison.Ordinal));
+
+    private static void DeleteCache(string cache)
+    {
+        if (Directory.Exists(cache))
+            Directory.Delete(cache, recursive: true);
+    }
+
+    private static string SHA256Hex(string content) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private static RecipeCommandSource Source(PackageGameCatalog catalog)
     {

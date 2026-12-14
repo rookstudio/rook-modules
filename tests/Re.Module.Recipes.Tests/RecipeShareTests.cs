@@ -147,6 +147,42 @@ public sealed class RecipeShareTests
     }
 
     [Fact]
+    public async Task InvalidAttachmentsAreRejectedBeforeAnyProfileWrite()
+    {
+        using var fixture = Fixture.Create();
+        fixture.Profiles.Save(new ProfileDocument([]) { Name = Profile });
+        var share = fixture.Share();
+        var capture = await share.CaptureAsync(new ShareCaptureRequest(
+            fixture.Target(Profile), "Shared", null, null, IncludeUserFiles: false));
+        var baseDocument = Document(capture, fixture.Pack, Profile);
+        var digest = new string('0', 64);
+        var cases = new ShareAttachment[]
+        {
+            new("BepInEx/config/bad.cfg", digest, 3, "not-base64"),
+            new("BepInEx/config/bad.cfg", digest, 3, "AQID"),
+            new("BepInEx/config/bad.cfg", new string('0', 64), 2, "AQID"),
+            new("plugins/bad.dll", digest, 3, "AQID"),
+        };
+        for (var index = 0; index < cases.Length; index++)
+        {
+            var target = "invalid-" + index;
+            var document = baseDocument with { Attachments = [cases[index]] };
+            var error = await Assert.ThrowsAsync<ShareException>(() =>
+                share.ApplyAsync(new ShareApplyRequest(
+                    document,
+                    $"{fixture.Pack.Id}/{target}",
+                    AllowNetwork: false,
+                    AllowWrite: true,
+                    AllowUserData: true,
+                    Replace: false,
+                    Force: false,
+                    LocalTargetName: null)));
+            error.Code.Should().Be(ShareCodes.InvalidProfile);
+            Directory.Exists(fixture.Layout.ProfileRoot(target)).Should().BeFalse();
+        }
+    }
+
+    [Fact]
     public async Task PackWithoutLocalContentClaimsNoTargetsAndRefusesCapture()
     {
         using var fixture = Fixture.Create();

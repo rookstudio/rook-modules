@@ -1,7 +1,7 @@
 {
   "schemaVersion": 3,
   "kind": "extension",
-  "version": "0.1.0-pre",
+  "version": "0.1.1-pre",
   "id": "proton",
   "assembly": "Re.Module.Proton.dll",
   "entry": "Re.Module.Proton.ProtonModule",

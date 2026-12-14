@@ -49,10 +49,13 @@ internal static class PackFeedLayout
     public static string ActiveDirectory(string dataRoot)
     {
         var (state, _) = ReadState(dataRoot);
-        if (state?.Active is { } active
-            && TryGeneration(dataRoot, active, out var generation))
+        if (state?.Active is { } active)
         {
-            return generation;
+            // A valid state pointer that names a missing generation must not silently fall back
+            // to the unversioned legacy feed: that would be an unrecorded pack rollback.
+            return TryGeneration(dataRoot, active, out var generation)
+                ? generation
+                : Path.Combine(Root(dataRoot), ".empty");
         }
 
         var root = Root(dataRoot);
@@ -67,11 +70,8 @@ internal static class PackFeedLayout
     public static string? ActiveGeneration(string dataRoot)
     {
         var (state, _) = ReadState(dataRoot);
-        if (state?.Active is { } active
-            && TryGeneration(dataRoot, active, out _))
-        {
-            return active;
-        }
+        if (state?.Active is { } active)
+            return TryGeneration(dataRoot, active, out _) ? active : null;
 
         var root = Root(dataRoot);
         var index = Path.Combine(root, "index.json");

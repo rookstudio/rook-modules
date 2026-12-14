@@ -125,12 +125,46 @@ public sealed class ContentProfiles : IContentProfiles
     {
         ArgumentNullException.ThrowIfNull(change);
         var previous = ActiveName;
+        var effective = WithActivation(change, _layout, TryRead(change.ProfileName));
         var oldManifest = _options.MergeContent ? ReadMergeManifest(previous) : null;
-        await _writer.ApplyAsync(WithActivation(change), ct).ConfigureAwait(false);
-        if (_options.MergeContent
-            && string.Equals(ActiveName, change.ProfileName, StringComparison.Ordinal))
+        var activeAfter = WritesActiveMarker(effective)
+            ? change.ProfileName
+            : previous;
+        var reconcile = _options.MergeContent
+            && string.Equals(activeAfter, change.ProfileName, StringComparison.Ordinal);
+        string? mergeRoot = null;
+        IReadOnlyList<(string Relative, FileTargetSnapshot Snapshot)>? mergeSnapshots = null;
+        if (reconcile)
         {
-            ReconcileMerged(previous, change.ProfileName, oldManifest);
+            var plan = BuildMergePlan(change.ProfileName, oldManifest, effective);
+            if (plan is { HasChanges: true })
+            {
+                mergeRoot = plan.Game;
+                mergeSnapshots = await CommitMergePlanAsync(plan, ct).ConfigureAwait(false);
+            }
+        }
+        try
+        {
+            await _writer.ApplyAsync(effective, ct).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            if (mergeSnapshots is not null && mergeRoot is not null)
+            {
+                try
+                {
+                    await FileTargetSnapshots.RestoreAsync(
+                        mergeRoot, null, mergeSnapshots).ConfigureAwait(false);
+                }
+                catch (Exception rollbackError)
+                {
+                    throw new AggregateException(
+                        "The profile change failed and its game merge rollback did not complete.",
+                        error,
+                        rollbackError);
+                }
+            }
+            throw;
         }
     }
 
@@ -298,21 +332,45 @@ public sealed class ContentProfiles : IContentProfiles
         EnsureProfileDirectories(name);
         var document = TryRead(name)
             ?? throw new InvalidDataException($"Profile '{name}' is not readable JSON.");
-        var activation = ActivationWrites(document);
-        if (activation.Count > 0)
-            Apply(new ProfileChange(name, activation, []));
         var previous = ActiveName;
+        var activation = ActivationWrites(document);
+        var writes = new List<ProfileFileWrite>(activation.Count + 1);
+        writes.AddRange(activation);
+        writes.Add(new ProfileFileWrite(
+            ProfileChange.ActiveProfileTarget,
+            Encoding.UTF8.GetBytes(name + Environment.NewLine)));
+        var change = new ProfileChange(name, writes, []);
         var adopted = new List<string>();
         var warnings = new List<string>();
-        if (!_options.MergeContent)
+        if (_options.MergeContent)
         {
-            Directory.CreateDirectory(Path.Combine(game, _contentRoot));
-            foreach (var content in _contentDirectories)
+            // ApplyAsync reconciles the game tree before the writer publishes the derived files
+            // and the active marker, and rolls the game back if the writer fails.
+            Apply(change);
+        }
+        else
+        {
+            var rollbackLinks = PrepareAndApplyLinks(game, name, adopt, adopted, warnings);
+            try
             {
-                LinkContent(game, name, content, adopt, adopted, warnings);
+                Apply(change);
+            }
+            catch (Exception activationError)
+            {
+                try
+                {
+                    rollbackLinks();
+                }
+                catch (Exception rollbackError)
+                {
+                    throw new AggregateException(
+                        $"Activating profile '{name}' failed and its links were not fully restored.",
+                        activationError,
+                        rollbackError);
+                }
+                throw;
             }
         }
-        WriteActive(name);
         return new ProfileResult(
             new ProfileSummary(
                 name,
@@ -372,31 +430,203 @@ public sealed class ContentProfiles : IContentProfiles
         ValidateDocument(document, document.Name);
         var targetName = string.IsNullOrWhiteSpace(name) ? document.Name : name.Trim();
         ValidateName(targetName);
-        var root = _layout.ProfileRoot(targetName);
-        if (Directory.Exists(root) && !overwrite)
+        var existing = CheckImportTarget(targetName, overwrite);
+        return Task.Run(() => ImportFilesCoreAsync(
+                targetName,
+                document,
+                [],
+                existing,
+                includeSeed: false,
+                CancellationToken.None))
+            .GetAwaiter()
+            .GetResult();
+    }
+
+    /// <summary>Imports a profile document and its owned files by staging a complete replacement
+    /// directory and swapping it into place. A failure leaves the previous profile untouched.</summary>
+    /// <param name="name">The target profile name.</param>
+    /// <param name="document">The profile document to store.</param>
+    /// <param name="files">Launcher-relative profile file writes, all under the target profile.</param>
+    /// <param name="overwrite">Whether an existing inactive profile may be replaced.</param>
+    /// <param name="includeSeed">Whether the family's seed files are written before the supplied files.</param>
+    /// <param name="ct">Cancellation for the operation.</param>
+    /// <returns>The imported profile's summary.</returns>
+    public async Task<ProfileSummary> ImportFilesAsync(
+        string name,
+        ProfileDocument document,
+        IReadOnlyList<ProfileFileWrite> files,
+        bool overwrite,
+        bool includeSeed,
+        CancellationToken ct)
+    {
+        ValidateName(name);
+        ValidateDocument(document, name);
+        ArgumentNullException.ThrowIfNull(files);
+        var existing = CheckImportTarget(name, overwrite);
+        return await ImportFilesCoreAsync(
+            name, document, files, existing, includeSeed, ct).ConfigureAwait(false);
+    }
+
+    private bool CheckImportTarget(string name, bool overwrite)
+    {
+        var root = _layout.ProfileRoot(name);
+        var exists = Directory.Exists(root);
+        if (exists && !overwrite)
         {
             throw new InvalidOperationException(
-                $"Profile '{targetName}' already exists. Re-run with --overwrite to replace it.");
+                $"Profile '{name}' already exists. Re-run with --overwrite to replace it.");
         }
-        if (Directory.Exists(root)
-            && string.Equals(ActiveName, targetName, StringComparison.Ordinal))
+        if (exists && string.Equals(ActiveName, name, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"Profile '{targetName}' is active. Switch profiles before importing over it.");
+                $"Profile '{name}' is active. Switch profiles before importing over it.");
         }
-        if (Directory.Exists(root))
-            Directory.Delete(root, recursive: true);
-        EnsureProfileDirectories(targetName);
-        Apply(new ProfileChange(
-            targetName,
-            [ProfileDocument(targetName, document with { Name = targetName })],
-            []));
-        return new ProfileSummary(
-            targetName,
-            string.Equals(ActiveName, targetName, StringComparison.Ordinal),
-            document.Packages.Count,
-            document.Packages.Count(package => package.Enabled),
-            root);
+        if (exists && IsLink(root))
+        {
+            throw new InvalidOperationException(
+                $"Profile '{name}' is a symbolic link; refusing to replace it.");
+        }
+        return exists;
+    }
+
+    private async Task<ProfileSummary> ImportFilesCoreAsync(
+        string name,
+        ProfileDocument document,
+        IReadOnlyList<ProfileFileWrite> files,
+        bool existed,
+        bool includeSeed,
+        CancellationToken ct)
+    {
+        var prefix = $"profiles/{name}/";
+        var writes = new List<ProfileFileWrite>(
+            files.Count + (includeSeed ? 2 : 1));
+        if (includeSeed)
+            writes.AddRange(_options.SeedWrites?.Invoke(name) ?? []);
+        foreach (var file in files)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            var relative = PathSafety.Relative(file.RelativePath);
+            if (!relative.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"'{relative}' is outside profile '{name}'.");
+            }
+            writes.Add(new ProfileFileWrite(relative, file.Content));
+        }
+        writes.Add(ProfileDocument(name, document with { Name = name }));
+        var change = new ProfileChange(name, writes, []);
+        Directory.CreateDirectory(_layout.LauncherRoot);
+        var stagingBase = Path.Combine(
+            _layout.LauncherRoot, ".profile-staging-" + Guid.NewGuid().ToString("N"));
+        var preserveStaging = false;
+        try
+        {
+            var stageLayout = new LoaderLayout(stagingBase, _layout.GameDirectory);
+            var effective = WithActivation(change, stageLayout, previous: null);
+            Directory.CreateDirectory(stagingBase);
+            EnsureProfileDirectoriesOnly(stageLayout.ProfileRoot(name));
+            using (var set = new ConfinedFileSet(stagingBase))
+            {
+                var staged = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                foreach (var write in effective.Writes)
+                {
+                    var relative = PathSafety.Relative(write.RelativePath);
+                    if (!relative.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException(
+                            $"'{relative}' is outside profile '{name}'.");
+                    }
+                    staged[relative] = write.Content;
+                }
+                foreach (var (relative, content) in staged)
+                    set.Write(relative, content);
+                await set.CommitAsync(ct).ConfigureAwait(false);
+            }
+            var stagedRoot = stageLayout.ProfileRoot(name);
+            if (!File.Exists(Path.Combine(stagedRoot, "profile.json")))
+            {
+                throw new InvalidDataException(
+                    $"The staged profile '{name}' did not produce profile.json.");
+            }
+            Directory.CreateDirectory(_layout.ProfilesRoot);
+            var root = _layout.ProfileRoot(name);
+            var nowExists = Directory.Exists(root);
+            if (nowExists && !existed)
+            {
+                throw new InvalidOperationException(
+                    $"Profile '{name}' already exists. Re-run with --overwrite to replace it.");
+            }
+            if (nowExists && string.Equals(ActiveName, name, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Profile '{name}' is active. Switch profiles before importing over it.");
+            }
+            if (nowExists && IsLink(root))
+            {
+                throw new InvalidOperationException(
+                    $"Profile '{name}' is a symbolic link; refusing to replace it.");
+            }
+            if (nowExists)
+            {
+                var backup = Path.Combine(stagingBase, "previous");
+                Directory.Move(root, backup);
+                try
+                {
+                    Directory.Move(stagedRoot, root);
+                }
+                catch (Exception swapError)
+                {
+                    try
+                    {
+                        Directory.Move(backup, root);
+                    }
+                    catch (Exception restoreError)
+                    {
+                        preserveStaging = true;
+                        throw new AggregateException(
+                            $"Replacing profile '{name}' failed and its backup was not restored. "
+                            + $"The previous profile is at '{backup}'.",
+                            swapError,
+                            restoreError);
+                    }
+                    throw;
+                }
+            }
+            else
+            {
+                Directory.Move(stagedRoot, root);
+            }
+            try
+            {
+                Directory.Delete(stagingBase, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException)
+            {
+                // The new profile is already in place; a leftover hidden backup hurts nothing.
+            }
+            var saved = Read(name);
+            return new ProfileSummary(
+                name,
+                string.Equals(ActiveName, name, StringComparison.Ordinal),
+                saved.Packages.Count,
+                saved.Packages.Count(package => package.Enabled),
+                root);
+        }
+        finally
+        {
+            if (!preserveStaging && Directory.Exists(stagingBase))
+            {
+                try
+                {
+                    Directory.Delete(stagingBase, recursive: true);
+                }
+                catch (Exception exception) when (exception is IOException
+                    or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
     }
 
     /// <summary>Enables or disables packages, refusing to orphan enabled dependents without force.</summary>
@@ -800,58 +1030,192 @@ public sealed class ContentProfiles : IContentProfiles
         }
     }
 
-    private void LinkContent(
+    private enum LinkActionKind
+    {
+        Create,
+        ReplaceLink,
+        EmptyDirectory,
+        Adopt,
+        Keep,
+    }
+
+    private sealed record LinkAction(
+        string Content,
+        string Target,
+        string ProfileDirectory,
+        LinkActionKind Kind,
+        string? PreviousLinkTarget,
+        List<(string From, string To)>? Moves = null);
+
+    private Action PrepareAndApplyLinks(
         string game,
         string name,
-        string content,
         bool adopt,
         List<string> adopted,
         List<string> warnings)
     {
-        var profileDirectory = Path.Combine(_layout.ProfileRoot(name), _contentRoot, content);
-        var target = Path.Combine(game, _contentRoot, content);
-        Directory.CreateDirectory(profileDirectory);
-        if (_linker.IsLink(target))
+        var actions = new List<LinkAction>(_contentDirectories.Count);
+        foreach (var content in _contentDirectories)
         {
-            var current = _linker.LinkTarget(target);
-            if (current is not null
-                && string.Equals(
-                    Path.TrimEndingDirectorySeparator(current),
-                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(profileDirectory)),
-                    StringComparison.Ordinal))
+            var profileDirectory = Path.Combine(
+                _layout.ProfileRoot(name), _contentRoot, content);
+            var target = Path.Combine(game, _contentRoot, content);
+            if (_linker.IsLink(target))
             {
-                return;
+                var current = _linker.LinkTarget(target);
+                if (current is not null
+                    && string.Equals(
+                        Path.TrimEndingDirectorySeparator(current),
+                        Path.TrimEndingDirectorySeparator(Path.GetFullPath(profileDirectory)),
+                        StringComparison.Ordinal))
+                {
+                    actions.Add(new LinkAction(
+                        content, target, profileDirectory, LinkActionKind.Keep, current));
+                    continue;
+                }
+                actions.Add(new LinkAction(
+                    content, target, profileDirectory, LinkActionKind.ReplaceLink, current));
             }
-            _linker.RemoveLink(target);
-        }
-        else if (Directory.Exists(target))
-        {
-            var entries = Directory.EnumerateFileSystemEntries(target).Any();
-            if (entries)
+            else if (Directory.Exists(target))
             {
-                if (!adopt && !(_options.IsManagedContentDirectory?.Invoke(target) ?? false))
+                var entries = Directory.EnumerateFileSystemEntries(target).Any();
+                if (entries)
+                {
+                    if (!adopt
+                        && !(_options.IsManagedContentDirectory?.Invoke(target) ?? false))
+                    {
+                        throw new InvalidOperationException(
+                            $"'{target}' already contains files this launcher does not manage. "
+                            + "Re-run with --adopt to move them into the profile first.");
+                    }
+                    actions.Add(new LinkAction(
+                        content,
+                        target,
+                        profileDirectory,
+                        LinkActionKind.Adopt,
+                        null,
+                        []));
+                }
+                else
+                {
+                    actions.Add(new LinkAction(
+                        content, target, profileDirectory, LinkActionKind.EmptyDirectory, null));
+                }
+            }
+            else if (File.Exists(target))
+            {
+                throw new InvalidOperationException(
+                    $"'{target}' is a file, not a directory that can be linked.");
+            }
+            else
+            {
+                actions.Add(new LinkAction(
+                    content, target, profileDirectory, LinkActionKind.Create, null));
+            }
+        }
+
+        var applied = new List<LinkAction>(actions.Count);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(game, _contentRoot));
+            foreach (var action in actions)
+            {
+                Directory.CreateDirectory(action.ProfileDirectory);
+                if (action.Kind == LinkActionKind.Keep)
+                    continue;
+                applied.Add(action);
+                if (action.Kind == LinkActionKind.ReplaceLink)
+                    _linker.RemoveLink(action.Target);
+                else if (action.Kind == LinkActionKind.EmptyDirectory)
+                    Directory.Delete(action.Target);
+                else if (action.Kind == LinkActionKind.Adopt)
+                {
+                    Adopt(
+                        action.Target,
+                        action.ProfileDirectory,
+                        name,
+                        action.Content,
+                        adopted,
+                        warnings,
+                        action.Moves);
+                }
+                _linker.CreateLink(action.Target, action.ProfileDirectory);
+                var verified = _linker.LinkTarget(action.Target);
+                if (verified is null && !Directory.Exists(action.Target))
                 {
                     throw new InvalidOperationException(
-                        $"'{target}' already contains files this launcher does not manage. "
-                        + "Re-run with --adopt to move them into the profile first.");
+                        $"Could not verify the link at '{action.Target}'.");
                 }
-                Adopt(target, profileDirectory, name, content, adopted, warnings);
             }
-            if (Directory.Exists(target) && !Directory.EnumerateFileSystemEntries(target).Any())
-                Directory.Delete(target);
         }
-        else if (File.Exists(target))
+        catch (Exception activationError)
         {
-            throw new InvalidOperationException(
-                $"'{target}' is a file, not a directory that can be linked.");
+            try
+            {
+                RollbackLinks(applied);
+            }
+            catch (Exception rollbackError)
+            {
+                throw new AggregateException(
+                    $"Activating profile '{name}' failed and its links were not fully restored.",
+                    activationError,
+                    rollbackError);
+            }
+            throw;
         }
-        _linker.CreateLink(target, profileDirectory);
-        var verified = _linker.LinkTarget(target);
-        if (verified is null && !Directory.Exists(target))
+        return () => RollbackLinks(applied);
+    }
+
+    private void RollbackLinks(IReadOnlyList<LinkAction> applied)
+    {
+        var errors = new List<Exception>();
+        for (var index = applied.Count - 1; index >= 0; index--)
         {
-            throw new InvalidOperationException(
-                $"Could not verify the link at '{target}'.");
+            var action = applied[index];
+            try
+            {
+                if (_linker.IsLink(action.Target))
+                    _linker.RemoveLink(action.Target);
+                switch (action.Kind)
+                {
+                    case LinkActionKind.ReplaceLink:
+                        if (action.PreviousLinkTarget is not null)
+                            _linker.CreateLink(action.Target, action.PreviousLinkTarget);
+                        break;
+                    case LinkActionKind.EmptyDirectory:
+                        if (!Directory.Exists(action.Target))
+                            Directory.CreateDirectory(action.Target);
+                        break;
+                    case LinkActionKind.Adopt:
+                        Directory.CreateDirectory(action.Target);
+                        if (action.Moves is not null)
+                        {
+                            for (var move = action.Moves.Count - 1; move >= 0; move--)
+                            {
+                                var (from, to) = action.Moves[move];
+                                if (!File.Exists(to))
+                                    continue;
+                                Directory.CreateDirectory(Path.GetDirectoryName(from)!);
+                                File.Move(to, from, overwrite: false);
+                            }
+                            DeleteEmptyDirectories(action.ProfileDirectory);
+                        }
+                        break;
+                    case LinkActionKind.Create:
+                        break;
+                    case LinkActionKind.Keep:
+                        break;
+                }
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException
+                or InvalidOperationException)
+            {
+                errors.Add(exception);
+            }
         }
+        if (errors.Count > 0)
+            throw new AggregateException("Not every activation link was rolled back.", errors);
     }
 
     /// <summary>The game-relative paths the active merged profile currently places. A loader
@@ -929,7 +1293,8 @@ public sealed class ContentProfiles : IContentProfiles
         string profile,
         string content,
         List<string> adopted,
-        List<string> warnings)
+        List<string> warnings,
+        List<(string From, string To)>? moves = null)
     {
         var backupRoot = Path.Combine(
             _layout.LauncherRoot,
@@ -943,12 +1308,14 @@ public sealed class ContentProfiles : IContentProfiles
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Move(file, target);
+                moves?.Add((file, target));
                 adopted.Add($"{content}/{relative.Replace('\\', '/')}");
                 continue;
             }
             var backup = Path.Combine(backupRoot, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
             File.Move(file, backup);
+            moves?.Add((file, backup));
             warnings.Add(
                 $"Kept existing {content}/{relative.Replace('\\', '/')}; the game copy is in "
                 + $"{backup}.");
@@ -1006,10 +1373,30 @@ public sealed class ContentProfiles : IContentProfiles
         }
     }
 
-    private static bool IsLink(string path) =>
-        (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
-        || new FileInfo(path).LinkTarget is not null
-        || new DirectoryInfo(path).LinkTarget is not null;
+    private static bool IsLink(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                return true;
+        }
+        catch (FileNotFoundException)
+        {
+        }
+        catch (DirectoryNotFoundException)
+        {
+        }
+
+        try
+        {
+            return new FileInfo(path).LinkTarget is not null
+                || new DirectoryInfo(path).LinkTarget is not null;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
 
     private void EnsureProfileDirectories(string name)
     {
@@ -1060,7 +1447,10 @@ public sealed class ContentProfiles : IContentProfiles
     /// <summary>Appends family-derived files in the same write as any profile document. That keeps
     /// a load-order or generated loader file in sync with every profile mutation, including the
     /// package service's direct journaled apply.</summary>
-    private ProfileChange WithActivation(ProfileChange change)
+    private ProfileChange WithActivation(
+        ProfileChange change,
+        LoaderLayout layout,
+        ProfileDocument? previous)
     {
         var target = ProfileTarget(change.ProfileName, "profile.json");
         var write = change.Writes.FirstOrDefault(candidate =>
@@ -1106,9 +1496,9 @@ public sealed class ContentProfiles : IContentProfiles
         }
         var materialized = ProfileMaterializer.Materialize(
             change.ProfileName,
-            _layout,
+            layout,
             normalized,
-            TryRead(change.ProfileName),
+            previous,
             pendingFiles,
             pending.Keys.ToHashSet(StringComparer.Ordinal));
         var normalizedWrite = new ProfileFileWrite(
@@ -1202,9 +1592,29 @@ public sealed class ContentProfiles : IContentProfiles
         var path = Path.Combine(_layout.ProfileRoot(profile), MergeManifestRelative);
         if (!File.Exists(path))
             return null;
-        var manifest = SafeFiles.ReadJson<ProfileMergeManifest>(path)
-            ?? throw new InvalidDataException(
+        ProfileMergeManifest? manifest;
+        try
+        {
+            manifest = SafeFiles.ReadJson<ProfileMergeManifest>(path);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException(
+                $"Profile '{profile}' merge manifest is not readable JSON.",
+                exception);
+        }
+        return ValidateMergeManifest(profile, manifest);
+    }
+
+    private static ProfileMergeManifest ValidateMergeManifest(
+        string profile,
+        ProfileMergeManifest? manifest)
+    {
+        if (manifest is null)
+        {
+            throw new InvalidDataException(
                 $"Profile '{profile}' merge manifest is not readable JSON.");
+        }
         if (manifest.Schema != 1 || manifest.Files is null)
         {
             throw new InvalidDataException(
@@ -1230,25 +1640,81 @@ public sealed class ContentProfiles : IContentProfiles
         return manifest;
     }
 
-    private void ReconcileMerged(
-        string? previous,
+    private static bool WritesActiveMarker(ProfileChange change) =>
+        change.Writes.Any(candidate => string.Equals(
+            candidate.RelativePath,
+            ProfileChange.ActiveProfileTarget,
+            StringComparison.Ordinal));
+
+    private ProfileMergeManifest? DesiredMergeManifest(string next, ProfileChange effective)
+    {
+        var manifestTarget = ProfileTarget(next, MergeManifestRelative);
+        var write = effective.Writes.LastOrDefault(candidate => string.Equals(
+            candidate.RelativePath,
+            manifestTarget,
+            StringComparison.Ordinal));
+        if (write is not null)
+        {
+            ProfileMergeManifest? manifest;
+            try
+            {
+                manifest = JsonSerializer.Deserialize<ProfileMergeManifest>(
+                    write.Content,
+                    SafeFiles.JsonOptions);
+            }
+            catch (JsonException exception)
+            {
+                throw new InvalidDataException(
+                    $"Profile '{next}' merge manifest is not readable JSON.",
+                    exception);
+            }
+            return ValidateMergeManifest(next, manifest);
+        }
+        return ReadMergeManifest(next);
+    }
+
+    private sealed record MergeWrite(string Path, byte[]? Bytes, string? SourcePath);
+
+    private sealed record MergePlan(
+        string Game,
+        IReadOnlyList<string> Deletes,
+        IReadOnlyList<MergeWrite> Writes)
+    {
+        public bool HasChanges => Deletes.Count > 0 || Writes.Count > 0;
+    }
+
+    private MergePlan? BuildMergePlan(
         string next,
-        ProfileMergeManifest? oldManifest)
+        ProfileMergeManifest? oldManifest,
+        ProfileChange effective)
     {
         if (_layout.GameDirectory is not { } game || !Directory.Exists(game))
-            return;
-        var desired = ReadMergeManifest(next);
+            return null;
+        var desired = DesiredMergeManifest(next, effective);
         var desiredByPath = (desired?.Files ?? [])
             .ToDictionary(file => file.Path, StringComparer.Ordinal);
         var oldByPath = (oldManifest?.Files ?? [])
             .ToDictionary(file => file.Path, StringComparer.Ordinal);
-        using var set = new ConfinedFileSet(game);
-        var changed = false;
+        var prefix = $"profiles/{next}/";
+        var deleted = effective.Deletes
+            .Select(deletion => deletion.Path)
+            .ToHashSet(StringComparer.Ordinal);
+        var pending = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var write in effective.Writes)
+        {
+            if (!write.RelativePath.StartsWith(prefix, StringComparison.Ordinal)
+                || deleted.Contains(write.RelativePath))
+            {
+                continue;
+            }
+            pending[write.RelativePath[prefix.Length..]] = write.Content;
+        }
+        var deletes = new List<string>();
         foreach (var old in oldByPath.Values)
         {
             if (desiredByPath.ContainsKey(old.Path))
                 continue;
-            var target = Path.Combine(game, old.Path);
+            var target = PathSafety.CombineWithin(game, old.Path);
             if (!File.Exists(target) || IsLink(target))
                 continue;
             if (_options.IsLoaderOwnedFile?.Invoke(old.Path) == true)
@@ -1256,38 +1722,46 @@ public sealed class ContentProfiles : IContentProfiles
             if (!string.Equals(
                     AtomicFile.Sha256File(target), old.Sha256, StringComparison.Ordinal))
                 continue;
-            set.Remove(old.Path);
-            changed = true;
+            deletes.Add(old.Path);
         }
+        var writes = new List<MergeWrite>(desiredByPath.Count);
         foreach (var file in desiredByPath.Values)
         {
-            var source = Path.Combine(_layout.ProfileRoot(next), file.Source);
-            if (!File.Exists(source))
+            pending.TryGetValue(file.Source, out var pendingBytes);
+            string? source = null;
+            if (pendingBytes is null)
             {
-                throw new InvalidDataException(
-                    $"Profile '{next}' merge source '{file.Source}' is missing.");
+                source = PathSafety.CombineWithin(_layout.ProfileRoot(next), file.Source);
+                if (!File.Exists(source))
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{next}' merge source '{file.Source}' is missing.");
+                }
+                if (IsLink(source))
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{next}' merge source '{file.Source}' is a symbolic link.");
+                }
             }
-            var target = Path.Combine(game, file.Path);
+            var target = PathSafety.CombineWithin(game, file.Path);
             if (Directory.Exists(target))
             {
                 throw new InvalidOperationException(
                     $"Cannot merge '{file.Path}': the game path is a directory.");
             }
-            var exists = File.Exists(target);
-            string? currentHash = null;
-            if (exists)
+            if (IsLink(target))
             {
-                if (IsLink(target))
-                {
-                    throw new InvalidOperationException(
-                        $"Cannot merge '{file.Path}': the game path is a link.");
-                }
+                throw new InvalidOperationException(
+                    $"Cannot merge '{file.Path}': the game path is a link.");
+            }
+            if (File.Exists(target))
+            {
                 if (_options.IsLoaderOwnedFile?.Invoke(file.Path) == true)
                 {
                     throw new InvalidOperationException(
                         $"Cannot merge '{file.Path}': it belongs to the installed loader.");
                 }
-                currentHash = AtomicFile.Sha256File(target);
+                var currentHash = AtomicFile.Sha256File(target);
                 if (!string.Equals(currentHash, file.Sha256, StringComparison.Ordinal)
                     && (!oldByPath.TryGetValue(file.Path, out var old)
                         || !string.Equals(currentHash, old.Sha256, StringComparison.Ordinal)))
@@ -1298,12 +1772,58 @@ public sealed class ContentProfiles : IContentProfiles
                 if (string.Equals(currentHash, file.Sha256, StringComparison.Ordinal))
                     continue;
             }
-            using var stream = File.OpenRead(source);
-            set.Write(file.Path, stream);
-            changed = true;
+            writes.Add(new MergeWrite(file.Path, pendingBytes, source));
         }
-        if (changed)
-            set.Commit();
+        return new MergePlan(game, deletes, writes);
+    }
+
+    private async Task<IReadOnlyList<(string Relative, FileTargetSnapshot Snapshot)>>
+        CommitMergePlanAsync(MergePlan plan, CancellationToken ct)
+    {
+        var snapshots = new List<(string Relative, FileTargetSnapshot Snapshot)>(
+            plan.Deletes.Count + plan.Writes.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var relative in plan.Deletes.Concat(plan.Writes.Select(write => write.Path)))
+        {
+            if (seen.Add(relative))
+                snapshots.Add((relative, FileTargetSnapshots.Capture(plan.Game, relative)));
+        }
+        using var set = new ConfinedFileSet(plan.Game);
+        foreach (var relative in plan.Deletes)
+            set.Remove(relative);
+        foreach (var write in plan.Writes)
+        {
+            if (write.Bytes is not null)
+            {
+                set.Write(write.Path, write.Bytes);
+            }
+            else
+            {
+                using var stream = File.OpenRead(write.SourcePath!);
+                set.Write(write.Path, stream);
+            }
+        }
+        try
+        {
+            await set.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception commitError)
+        {
+            try
+            {
+                await FileTargetSnapshots.RestoreAsync(plan.Game, null, snapshots)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception rollbackError)
+            {
+                throw new AggregateException(
+                    "The game merge failed and its rollback did not complete.",
+                    commitError,
+                    rollbackError);
+            }
+            throw;
+        }
+        return snapshots;
     }
 
     private static ProfileFileWrite ProfileDocument(

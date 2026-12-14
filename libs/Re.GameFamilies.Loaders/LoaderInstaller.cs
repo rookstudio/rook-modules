@@ -19,6 +19,9 @@ public sealed class LoaderInstaller
     /// <summary>The launcher-owned file that records an installation in flight.</summary>
     internal const string TransactionFileName = "loader-transaction.json";
 
+    /// <summary>The launcher-owned file that holds the per-game cross-process operation lock.</summary>
+    internal const string LockFileName = "loader-operation.lock";
+
     private readonly LoaderLayout _layout;
     private readonly LoaderOptions _options;
     private readonly Func<bool> _isGameRunning;
@@ -64,9 +67,28 @@ public sealed class LoaderInstaller
     /// <summary>Where an installation in flight is recorded.</summary>
     private string TransactionFile => Path.Combine(_layout.LauncherRoot, TransactionFileName);
 
-    /// <summary>The hidden staging directory inside one game install.</summary>
+    /// <summary>Where the per-game operation lock lives.</summary>
+    internal string LockFile => Path.Combine(_layout.LauncherRoot, LockFileName);
+
+    /// <summary>The hidden staging root inside one game install.</summary>
     internal static string StagingDirectory(string game) =>
         Path.Combine(game, StagingDirectoryName);
+
+    /// <summary>The unique staging directory one transaction owns.</summary>
+    internal static string StagingDirectory(string game, string stagingId)
+    {
+        if (!Guid.TryParseExact(stagingId, "N", out _))
+        {
+            throw new InvalidDataException(
+                $"The loader staging id '{stagingId}' is not a valid operation id.");
+        }
+        return SafeFiles.CombineChecked(StagingDirectory(game), stagingId);
+    }
+
+    private GameOperationLock AcquireOperationLock() => GameOperationLock.Acquire(LockFile);
+
+    private Task<GameOperationLock> AcquireOperationLockAsync(CancellationToken ct) =>
+        GameOperationLock.AcquireAsync(LockFile, ct);
 
     /// <summary>Reconciles an interrupted installation, then reads the current loader state. The
     /// recorded files are hashed and the loader-owned directories are scanned, so a tampered or
@@ -86,9 +108,14 @@ public sealed class LoaderInstaller
                 false);
         }
 
+        using var operation = AcquireOperationLock();
         if (!_isGameRunning())
             Recover(game);
+        return InspectCore(game);
+    }
 
+    private LoaderState InspectCore(string game)
+    {
         var manifest = ReadManifest();
         var manifestPresent = manifest is not null;
         var manifestUsable = manifest is { Files: not null }
@@ -237,18 +264,27 @@ public sealed class LoaderInstaller
                 $"{_options.DisplayName} is running. Close the game before installing the loader.");
         }
 
+        using var operation = await AcquireOperationLockAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (_isGameRunning())
+        {
+            throw new InvalidOperationException(
+                $"{_options.DisplayName} is running. Close the game before installing the loader.");
+        }
         LoaderState current;
         try
         {
-            current = Inspect();
+            Recover(game);
+            current = InspectCore(game);
         }
         catch (InvalidDataException)
         {
             // A saved commit that can no longer be verified cannot be completed. A fresh install
-            // replaces every loader file and record, so discard it and inspect the clean state.
-            DeleteEntry(StagingDirectory(game));
-            DeleteEntry(TransactionFile);
-            current = Inspect();
+            // replaces every loader file and record, so discard only this transaction's staging
+            // and inspect the clean state.
+            DiscardInterrupted(game);
+            Recover(game);
+            current = InspectCore(game);
         }
         if (!force && current.Installed && version is not null
             && string.Equals(current.Version, version, StringComparison.Ordinal))
@@ -359,13 +395,13 @@ public sealed class LoaderInstaller
             .ToList();
         var manifest = new LoaderManifest(written) { Version = version };
         await StageAsync(game, files, manifest, deletions, ct).ConfigureAwait(false);
-        return new LoaderInstallResult(Inspect(), written.Count, deletions.Count, warnings);
+        return new LoaderInstallResult(InspectCore(game), written.Count, deletions.Count, warnings);
     }
 
     /// <summary>Deletes only files that are both on the allowlist and whose hash still matches the
     /// recorded installation. A manifest entry outside the allowlist is left untouched.</summary>
     /// <param name="ct">Cancellation for the manifest removal.</param>
-    public Task<LoaderRemoval> RemoveAsync(CancellationToken ct)
+    public async Task<LoaderRemoval> RemoveAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         ValidateConfiguration();
@@ -374,6 +410,13 @@ public sealed class LoaderInstaller
             throw new InvalidOperationException(
                 $"{_options.DisplayName} is not installed; there is no loader to remove.");
         }
+        if (_isGameRunning())
+        {
+            throw new InvalidOperationException(
+                $"{_options.DisplayName} is running. Close the game before removing the loader.");
+        }
+        using var operation = await AcquireOperationLockAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         if (_isGameRunning())
         {
             throw new InvalidOperationException(
@@ -422,7 +465,7 @@ public sealed class LoaderInstaller
         File.Delete(_layout.LoaderFile);
         if (kept.Count > 0)
             warnings.Add($"Kept {kept.Count} file(s) you changed after installation.");
-        return Task.FromResult(new LoaderRemoval(deleted, kept, warnings));
+        return new LoaderRemoval(deleted, kept, warnings);
     }
 
     /// <summary>Whether the loader's own configuration file exists, for a new profile to copy.</summary>
@@ -465,18 +508,28 @@ public sealed class LoaderInstaller
         IReadOnlyList<LoaderFile> deletions,
         CancellationToken ct)
     {
-        var staging = StagingDirectory(game);
-        DeleteEntry(staging);
-        Directory.CreateDirectory(staging);
-
+        var stagingRoot = StagingDirectory(game);
+        if (IsLink(stagingRoot))
+        {
+            throw new InvalidOperationException(
+                $"The loader staging root '{stagingRoot}' is a symbolic link.");
+        }
+        var stagingId = Guid.NewGuid().ToString("N");
+        var staging = StagingDirectory(game, stagingId);
         var staged = new LoaderTransaction(
             LoaderTransactionPhase.Staged,
             manifest)
         {
             Deletions = deletions,
+            StagingId = stagingId,
         };
+        // The marker records ownership before the unique staging directory exists, so a crash at
+        // any point names exactly the staging tree recovery may delete.
         await SafeFiles.WriteJsonAtomicAsync(TransactionFile, staged, ct)
             .ConfigureAwait(false);
+        if (Directory.Exists(staging) || File.Exists(staging) || IsLink(staging))
+            throw new IOException($"The loader staging directory '{staging}' already exists.");
+        Directory.CreateDirectory(staging);
         using (var stagedFiles = new ConfinedFileSet(staging, _options.SealedRoots))
         {
             foreach (var (relative, content) in files)
@@ -493,12 +546,38 @@ public sealed class LoaderInstaller
             manifest)
         {
             Deletions = deletions,
+            StagingId = stagingId,
         };
         await SafeFiles.WriteJsonAtomicAsync(TransactionFile, commit, ct)
             .ConfigureAwait(false);
         Commit(commit, game);
-        DeleteEntry(staging);
+        DeleteStaging(game, staging, stagingId);
         File.Delete(TransactionFile);
+    }
+
+    private static string StagingFor(string game, LoaderTransaction transaction) =>
+        string.IsNullOrEmpty(transaction.StagingId)
+            ? StagingDirectory(game)
+            : StagingDirectory(game, transaction.StagingId);
+
+    private static void DeleteStaging(string game, string staging, string? stagingId)
+    {
+        DeleteEntry(staging);
+        if (!string.IsNullOrEmpty(stagingId))
+            TryRemoveEmptyDirectory(StagingDirectory(game));
+    }
+
+    private static void TryRemoveEmptyDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path) && !IsLink(path))
+                Directory.Delete(path, recursive: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Another staging directory is still present; leave the root in place.
+        }
     }
 
     /// <summary>Proves the staging directory holds exactly the manifest's file set and that every
@@ -535,41 +614,29 @@ public sealed class LoaderInstaller
     /// forward from the verified staged bytes.</summary>
     private void Recover(string game)
     {
-        var staging = StagingDirectory(game);
-        LoaderTransaction? transaction;
-        try
-        {
-            transaction = SafeFiles.ReadJson<LoaderTransaction>(TransactionFile);
-        }
-        catch (JsonException)
-        {
-            transaction = null;
-        }
-        catch (InvalidDataException)
-        {
-            transaction = null;
-        }
+        var transaction = ReadTransaction();
         if (!Directory.Exists(game))
         {
             // The game tree is gone, so a recorded commit has nowhere to land. Drop the marker so
             // inspection reports the manifest's files as missing instead of throwing.
-            DeleteEntry(staging);
             if (transaction is not null)
+            {
+                DeleteStaging(game, StagingFor(game, transaction), transaction.StagingId);
                 File.Delete(TransactionFile);
+            }
             return;
         }
 
         if (transaction is null)
         {
-            // A crash between creating the staging directory and recording the marker, or after
-            // a finished commit. Either way the game tree is not half-written by a commit.
-            DeleteEntry(staging);
+            // No marker names a staging tree, so nothing here is proven to be ours. Never delete
+            // another attempt's staging directory.
             return;
         }
 
         if (transaction.Phase == LoaderTransactionPhase.Staged)
         {
-            DeleteEntry(staging);
+            DeleteStaging(game, StagingFor(game, transaction), transaction.StagingId);
             File.Delete(TransactionFile);
             return;
         }
@@ -581,8 +648,56 @@ public sealed class LoaderInstaller
         }
 
         Commit(transaction, game);
-        DeleteEntry(staging);
+        DeleteStaging(game, StagingFor(game, transaction), transaction.StagingId);
         File.Delete(TransactionFile);
+    }
+
+    private LoaderTransaction? ReadTransaction()
+    {
+        if (IsLink(TransactionFile))
+        {
+            throw new InvalidDataException(
+                $"The loader transaction '{TransactionFile}' is a symbolic link.");
+        }
+        if (!File.Exists(TransactionFile))
+            return null;
+        try
+        {
+            return SafeFiles.ReadJson<LoaderTransaction>(TransactionFile);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    private void DiscardInterrupted(string game)
+    {
+        LoaderTransaction? transaction;
+        try
+        {
+            transaction = ReadTransaction();
+        }
+        catch (InvalidDataException)
+        {
+            transaction = null;
+        }
+        if (transaction is not null)
+        {
+            try
+            {
+                DeleteStaging(game, StagingFor(game, transaction), transaction.StagingId);
+            }
+            catch (InvalidDataException)
+            {
+                // An unusable staging id cannot name a directory this operation owns.
+            }
+        }
+        DeleteEntry(TransactionFile);
     }
 
     /// <summary>Applies a recorded commit: move every verified staged file into place, remove the
@@ -603,7 +718,7 @@ public sealed class LoaderInstaller
         }
         RequireExactFileSet(manifest.Files.Select(file => file.Path));
 
-        var staging = StagingDirectory(game);
+        var staging = StagingFor(game, transaction);
         using var committed = new ConfinedFileSet(game, _options.SealedRoots);
         foreach (var file in manifest.Files)
         {

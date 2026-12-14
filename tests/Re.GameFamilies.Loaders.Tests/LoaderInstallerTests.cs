@@ -408,6 +408,134 @@ public sealed class LoaderInstallerTests
     }
 
     [Fact]
+    public void Install_serializes_concurrent_operations()
+    {
+        using var fixture = new LoaderFixture();
+        var zip = Pack(extra: null, missing: null);
+
+        var first = fixture.Loader.InstallAsync(zip, "1.0.0", force: true, default);
+        var second = fixture.Loader.InstallAsync(zip, "2.0.0", force: true, default);
+        var results = Task.WhenAll(first, second).GetAwaiter().GetResult();
+
+        Assert.All(results, result => Assert.True(result.State.Installed));
+        var final = fixture.Loader.Inspect();
+        Assert.True(final.Installed, final.Detail);
+        Assert.Equal(LoaderIntegrity.Verified, final.Integrity);
+        Assert.False(Directory.Exists(LoaderInstaller.StagingDirectory(fixture.Game)));
+        Assert.False(File.Exists(Path.Combine(
+            fixture.Launcher,
+            LoaderInstaller.TransactionFileName)));
+    }
+
+    [Fact]
+    public void Install_and_inspect_preserve_an_unowned_staging_directory()
+    {
+        using var fixture = new LoaderFixture();
+        var stagingRoot = LoaderInstaller.StagingDirectory(fixture.Game);
+        var foreign = Path.Combine(stagingRoot, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(foreign);
+        var keep = Path.Combine(foreign, "keep.bin");
+        File.WriteAllText(keep, "keep");
+
+        _ = fixture.Loader.Inspect();
+        var result = fixture.Loader.InstallAsync(
+                Pack(extra: null, missing: null), "1.0.0", force: false, default)
+            .GetAwaiter()
+            .GetResult();
+
+        Assert.True(result.State.Installed);
+        Assert.True(File.Exists(keep));
+        Assert.True(Directory.Exists(foreign));
+    }
+
+    [Fact]
+    public void Inspect_recovers_only_the_staging_directory_owned_by_the_marker()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        var previous = fixture.Loader.ReadManifest();
+        Assert.NotNull(previous);
+        var ownedId = Guid.NewGuid().ToString("N");
+        var owned = LoaderInstaller.StagingDirectory(fixture.Game, ownedId);
+        Directory.CreateDirectory(owned);
+        File.WriteAllText(Path.Combine(owned, "partial.bin"), "partial");
+        var foreign = Path.Combine(
+            LoaderInstaller.StagingDirectory(fixture.Game),
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(foreign);
+        var keep = Path.Combine(foreign, "keep.bin");
+        File.WriteAllText(keep, "keep");
+        var transactionFile = Path.Combine(
+            fixture.Launcher,
+            LoaderInstaller.TransactionFileName);
+        AtomicFile.WriteJson(
+            transactionFile,
+            new LoaderTransaction(LoaderTransactionPhase.Staged, previous)
+            {
+                StagingId = ownedId,
+            },
+            SafeFiles.JsonOptions);
+
+        var state = fixture.Loader.Inspect();
+
+        Assert.True(state.Installed, state.Detail);
+        Assert.Equal("1.0.0", state.Version);
+        Assert.False(Directory.Exists(owned));
+        Assert.True(File.Exists(keep));
+        Assert.False(File.Exists(transactionFile));
+    }
+
+    [Fact]
+    public void Remove_waits_for_the_operation_lock()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        using var held = new FileStream(
+            fixture.Loader.LockFile,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None);
+
+        var removal = fixture.Loader.RemoveAsync(default);
+
+        Assert.False(removal.Wait(TimeSpan.FromMilliseconds(150)));
+        Assert.True(File.Exists(fixture.Layout.LoaderFile));
+        held.Dispose();
+        var result = removal.GetAwaiter().GetResult();
+        Assert.Equal(Allowed.Length, result.Deleted);
+        Assert.False(File.Exists(fixture.Layout.LoaderFile));
+    }
+
+    [Fact]
+    public void Remove_can_be_cancelled_while_the_operation_lock_is_held()
+    {
+        using var fixture = new LoaderFixture();
+        fixture.Loader.InstallAsync(Pack(extra: null, missing: null), "1.0.0", false, default)
+            .GetAwaiter()
+            .GetResult();
+        using var held = new FileStream(
+            fixture.Loader.LockFile,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None);
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(150));
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            fixture.Loader.RemoveAsync(cts.Token).GetAwaiter().GetResult());
+
+        Assert.True(File.Exists(fixture.Layout.LoaderFile));
+        Assert.True(File.Exists(Path.Combine(
+            fixture.Game,
+            "BepInEx",
+            "core",
+            "helper.dll")));
+    }
+
+    [Fact]
     public void Options_refuse_an_empty_allowlist()
     {
         Assert.Throws<ArgumentException>(() =>

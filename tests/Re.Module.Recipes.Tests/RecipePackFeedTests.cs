@@ -137,6 +137,34 @@ public sealed class RecipePackFeedTests
     }
 
     [Fact]
+    public async Task AMissingActiveGenerationDoesNotFallBackToTheLegacyFeed()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var data = DataRoot(root.Path);
+        WriteFeed(data, "recipe-packs", BasePack() with { Version = "9.0.0" });
+        var missing = new string('a', 64);
+        Directory.CreateDirectory(PackFeedLayout.Root(data));
+        File.WriteAllText(
+            PackFeedLayout.StatePath(data),
+            JsonSerializer.Serialize(new PackFeedState(Active: missing)));
+        var manager = new RecipePackFeed(data, admission, RecipeTestProviders.Vocabulary);
+        var next = WriteFeed(root.Path, "feed-v10", BasePack() with { Version = "9.1.0" });
+
+        PackFeedLayout.ActiveGeneration(data).Should().BeNull();
+        PackFeedLayout.ActiveDirectory(data).Should().Be(
+            Path.Combine(PackFeedLayout.Root(data), ".empty"));
+        PackCatalog.LoadExternal(
+                PackFeedLayout.ActiveDirectory(data), admission,
+                RecipeTestProviders.Vocabulary)
+            .Packs.Should().BeEmpty();
+        var update = await manager.UpdateAsync(next, true, true);
+        update.Succeeded.Should().BeFalse();
+        update.Code.Should().Be(RecipeFeedCodes.Invalid);
+        update.Detail.Should().Contain(missing);
+    }
+
+    [Fact]
     public async Task AReleaseArchiveIsExtractedAndAdmitted()
     {
         using var root = new TempRoot();

@@ -5,7 +5,8 @@ namespace Re.GameFamilies.Loaders;
 /// <summary>A standalone profile writer that applies changes directly under the launcher data
 /// root. It writes only inside <c>profiles/&lt;profile&gt;/</c> or the exact <c>active-profile</c>
 /// marker, refuses symlinked parents, replaces files atomically and deletes only regular files.
-/// The production launcher uses its own journaled writer instead.</summary>
+/// A failed commit restores every earlier target to its pre-change state. The production launcher
+/// uses its own journaled writer instead.</summary>
 public sealed class DirectProfileWriter : IProfileWriter
 {
     private readonly string _root;
@@ -44,6 +45,7 @@ public sealed class DirectProfileWriter : IProfileWriter
         }
         foreach (var (relative, content) in staged)
             set.Write(relative, content);
+        var deleted = new List<string>();
         foreach (var deletion in change.Deletes)
         {
             var relative = Target(change.ProfileName, deletion.Path);
@@ -60,8 +62,32 @@ public sealed class DirectProfileWriter : IProfileWriter
                 continue;
             }
             set.Remove(relative);
+            deleted.Add(relative);
         }
-        await set.CommitAsync(ct).ConfigureAwait(false);
+        var snapshots = new List<(string Relative, FileTargetSnapshot Snapshot)>(
+            staged.Count + deleted.Count);
+        foreach (var relative in staged.Keys.Concat(deleted).Distinct(StringComparer.Ordinal))
+            snapshots.Add((relative, FileTargetSnapshots.Capture(_root, relative)));
+        try
+        {
+            await set.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception commitError)
+        {
+            try
+            {
+                await FileTargetSnapshots.RestoreAsync(_root, _seals, snapshots)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception rollbackError)
+            {
+                throw new AggregateException(
+                    "The profile change failed and its rollback did not complete.",
+                    commitError,
+                    rollbackError);
+            }
+            throw;
+        }
     }
 
     private static string Target(string profileName, string relativePath)
@@ -99,8 +125,169 @@ public sealed class DirectProfileWriter : IProfileWriter
     private static bool IsLink(string path)
     {
         if (!File.Exists(path) && !Directory.Exists(path))
-            return new DirectoryInfo(path).LinkTarget is not null;
+            return new DirectoryInfo(path).LinkTarget is not null
+                || new FileInfo(path).LinkTarget is not null;
         return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
-            || new DirectoryInfo(path).LinkTarget is not null;
+            || new DirectoryInfo(path).LinkTarget is not null
+            || new FileInfo(path).LinkTarget is not null;
+    }
+}
+
+/// <summary>The pre-change state of one file target inside a root, used to undo a partially
+/// committed file set.</summary>
+internal sealed record FileTargetSnapshot(
+    bool Existed,
+    bool IsDirectory,
+    bool IsLink,
+    bool LinkIsDirectory,
+    string? LinkTarget,
+    byte[]? Bytes,
+    UnixFileMode? Mode);
+
+internal static class FileTargetSnapshots
+{
+    internal static FileTargetSnapshot Capture(string root, string relative)
+    {
+        var target = PathSafety.CombineWithin(root, relative);
+        var link = new FileInfo(target).LinkTarget ?? new DirectoryInfo(target).LinkTarget;
+        if (link is not null)
+        {
+            var linkIsDirectory = Directory.Exists(target);
+            return new FileTargetSnapshot(
+                Existed: true,
+                IsDirectory: false,
+                IsLink: true,
+                LinkIsDirectory: linkIsDirectory,
+                LinkTarget: link,
+                Bytes: null,
+                Mode: null);
+        }
+        if (Directory.Exists(target))
+        {
+            return new FileTargetSnapshot(
+                Existed: true,
+                IsDirectory: true,
+                IsLink: false,
+                LinkIsDirectory: false,
+                LinkTarget: null,
+                Bytes: null,
+                Mode: null);
+        }
+        if (!File.Exists(target))
+        {
+            return new FileTargetSnapshot(
+                Existed: false,
+                IsDirectory: false,
+                IsLink: false,
+                LinkIsDirectory: false,
+                LinkTarget: null,
+                Bytes: null,
+                Mode: null);
+        }
+        UnixFileMode? mode = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                mode = File.GetUnixFileMode(target);
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException)
+            {
+                mode = null;
+            }
+        }
+        return new FileTargetSnapshot(
+            Existed: true,
+            IsDirectory: false,
+            IsLink: false,
+            LinkIsDirectory: false,
+            LinkTarget: null,
+            Bytes: File.ReadAllBytes(target),
+            Mode: mode);
+    }
+
+    internal static async Task RestoreAsync(
+        string root,
+        IReadOnlyList<string>? seals,
+        IReadOnlyList<(string Relative, FileTargetSnapshot Snapshot)> snapshots)
+    {
+        var errors = new List<Exception>();
+        foreach (var (relative, snapshot) in snapshots)
+        {
+            try
+            {
+                await RestoreOneAsync(root, seals, relative, snapshot).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                errors.Add(exception);
+            }
+        }
+        if (errors.Count > 0)
+            throw new AggregateException("Not every rolled-back target was restored.", errors);
+    }
+
+    private static async Task RestoreOneAsync(
+        string root,
+        IReadOnlyList<string>? seals,
+        string relative,
+        FileTargetSnapshot snapshot)
+    {
+        var target = PathSafety.CombineWithin(root, relative);
+        if (snapshot.IsDirectory)
+            return;
+        if (snapshot.IsLink)
+        {
+            RemoveCurrentEntry(root, seals, relative, target);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            if (snapshot.LinkIsDirectory)
+                Directory.CreateSymbolicLink(target, snapshot.LinkTarget!);
+            else
+                File.CreateSymbolicLink(target, snapshot.LinkTarget!);
+            return;
+        }
+        if (snapshot.Existed)
+        {
+            using var set = new ConfinedFileSet(root, seals);
+            set.Write(relative, snapshot.Bytes!, snapshot.Mode);
+            await set.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+            return;
+        }
+        RemoveCurrentEntry(root, seals, relative, target);
+    }
+
+    private static void RemoveCurrentEntry(
+        string root,
+        IReadOnlyList<string>? seals,
+        string relative,
+        string target)
+    {
+        var linked = IsLink(target);
+        if (linked)
+        {
+            if (Directory.Exists(target))
+                Directory.Delete(target);
+            else
+                File.Delete(target);
+            return;
+        }
+        if (!File.Exists(target))
+            return;
+        using var set = new ConfinedFileSet(root, seals);
+        set.Remove(relative);
+        set.Commit();
+    }
+
+    private static bool IsLink(string path)
+    {
+        var fileLink = new FileInfo(path).LinkTarget;
+        if (fileLink is not null)
+            return true;
+        if (new DirectoryInfo(path).LinkTarget is not null)
+            return true;
+        if (!File.Exists(path) && !Directory.Exists(path))
+            return false;
+        return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
     }
 }

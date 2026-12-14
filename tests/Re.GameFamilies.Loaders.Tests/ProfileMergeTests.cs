@@ -95,6 +95,87 @@ public sealed class ProfileMergeTests
         Assert.Equal("built-in", File.ReadAllText(temp.GamePath(BuiltIn)));
     }
 
+    [Fact]
+    public void A_conflicting_activation_keeps_the_previous_marker_and_game_files()
+    {
+        using var temp = new Fixture();
+        var cool = "Northstar/R2Northstar/mods/CoolMod/main.dll";
+        WriteProfileFile(temp, cool, "cool");
+        temp.Save(cool, "cool");
+        temp.Profiles.Activate("default", adopt: false);
+
+        temp.Profiles.Create("bad");
+        var badFile = Path.Combine(
+            temp.Layout.ProfileRoot("bad"), BuiltIn);
+        Directory.CreateDirectory(Path.GetDirectoryName(badFile)!);
+        File.WriteAllText(badFile, "evil");
+        var evilBytes = Encoding.UTF8.GetBytes("evil");
+        temp.Profiles.Save(new ProfileDocument(
+        [
+            new InstalledPackage(
+                "acme",
+                "evil",
+                "1.0.0",
+                [],
+                true,
+                [new ManagedFile(BuiltIn, AtomicFile.Sha256(evilBytes))]),
+        ])
+        {
+            Name = "bad",
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            temp.Profiles.Activate("bad", adopt: false));
+
+        Assert.Contains("installed loader", error.Message, StringComparison.Ordinal);
+        Assert.Equal("default", temp.Profiles.ActiveName);
+        Assert.Equal("cool", File.ReadAllText(temp.GamePath(cool)));
+        Assert.Equal("built-in", File.ReadAllText(temp.GamePath(BuiltIn)));
+    }
+
+    [Fact]
+    public void Saving_an_active_profile_that_conflicts_keeps_the_document_and_game()
+    {
+        using var temp = new Fixture();
+        var cool = "Northstar/R2Northstar/mods/CoolMod/main.dll";
+        WriteProfileFile(temp, cool, "cool");
+        temp.Save(cool, "cool");
+        temp.Profiles.Activate("default", adopt: false);
+        var builtInProfilePath = Path.Combine(
+            temp.Layout.ProfileRoot("default"), BuiltIn);
+        Directory.CreateDirectory(Path.GetDirectoryName(builtInProfilePath)!);
+        File.WriteAllText(builtInProfilePath, "evil");
+        var evilBytes = Encoding.UTF8.GetBytes("evil");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            temp.Profiles.Save(new ProfileDocument(
+            [
+                new InstalledPackage(
+                    "acme",
+                    "cool",
+                    "1.0.0",
+                    [],
+                    true,
+                    [new ManagedFile(cool, AtomicFile.Sha256(Encoding.UTF8.GetBytes("cool")))]),
+                new InstalledPackage(
+                    "acme",
+                    "evil",
+                    "1.0.0",
+                    [],
+                    true,
+                    [new ManagedFile(BuiltIn, AtomicFile.Sha256(evilBytes))]),
+            ])
+            {
+                Name = "default",
+            }));
+
+        var document = temp.Profiles.Read("default");
+        Assert.Single(document.Packages);
+        Assert.Equal("acme/cool", document.Packages[0].Key);
+        Assert.Equal("cool", File.ReadAllText(temp.GamePath(cool)));
+        Assert.Equal("built-in", File.ReadAllText(temp.GamePath(BuiltIn)));
+    }
+
     private static void WriteProfileFile(Fixture fixture, string relative, string text)
     {
         var path = Path.Combine(fixture.Layout.ProfileRoot("default"), relative);

@@ -413,4 +413,248 @@ public sealed class WineDllOverridesTests : IDisposable
         Assert.False(result.Changed);
         Assert.Contains("\"winhttp\"=\"builtin\"", File.ReadAllText(registry));
     }
+
+    [Fact]
+    public void EnsureAndRemoveRefuseASymbolicLinkRegistry()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var target = Path.Combine(_prefix, "outside.reg");
+        var original = """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="builtin"
+            """;
+        File.WriteAllText(target, original);
+        File.CreateSymbolicLink(Path.Combine(_prefix, "user.reg"), target);
+
+        var ensured = WineDllOverrides.Ensure(_prefix, "winhttp", "native,builtin");
+
+        Assert.False(ensured.Succeeded);
+        Assert.Contains("symbolic link", ensured.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(original, File.ReadAllText(target));
+        Assert.Empty(Directory.GetFiles(_prefix, "user.reg.rook-backup-*"));
+        Assert.False(File.Exists(Path.Combine(_prefix, "rook-wine-overrides.json")));
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.False(removed.Succeeded);
+        Assert.Contains("symbolic link", removed.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(original, File.ReadAllText(target));
+    }
+
+    [Fact]
+    public void EnsureAndRemoveRefuseASymbolicLinkReceipt()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var registry = Path.Combine(_prefix, "user.reg");
+        var original = """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="builtin"
+            """;
+        File.WriteAllText(registry, original);
+        var target = Path.Combine(_prefix, "outside-receipt.json");
+        File.WriteAllText(target, "{}");
+        File.CreateSymbolicLink(Path.Combine(_prefix, "rook-wine-overrides.json"), target);
+
+        var ensured = WineDllOverrides.Ensure(_prefix, "winhttp", "native,builtin");
+
+        Assert.False(ensured.Succeeded);
+        Assert.Contains("symbolic link", ensured.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(original, File.ReadAllText(registry));
+        Assert.Equal("{}", File.ReadAllText(target));
+        Assert.Empty(Directory.GetFiles(_prefix, "user.reg.rook-backup-*"));
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.False(removed.Succeeded);
+        Assert.Contains("symbolic link", removed.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(original, File.ReadAllText(registry));
+    }
+
+    [Fact]
+    public void MalformedReceiptFailsClosedWithoutDroppingOwnership()
+    {
+        var registry = Path.Combine(_prefix, "user.reg");
+        File.WriteAllText(registry, """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="builtin"
+            """);
+        var ensured = WineDllOverrides.Ensure(_prefix, "winhttp", "native,builtin");
+        Assert.True(ensured.Succeeded, ensured.Detail);
+        var receipt = Path.Combine(_prefix, "rook-wine-overrides.json");
+        File.WriteAllText(receipt, "{not json");
+        var backups = Directory.GetFiles(_prefix, "user.reg.rook-backup-*").Length;
+
+        var again = WineDllOverrides.Ensure(_prefix, "winhttp", "builtin");
+
+        Assert.False(again.Succeeded);
+        Assert.Contains("receipt", again.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"winhttp\"=\"native,builtin\"", File.ReadAllText(registry));
+        Assert.Equal("{not json", File.ReadAllText(receipt));
+        Assert.Equal(backups, Directory.GetFiles(_prefix, "user.reg.rook-backup-*").Length);
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.False(removed.Succeeded);
+        Assert.Contains("receipt", removed.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"winhttp\"=\"native,builtin\"", File.ReadAllText(registry));
+        Assert.Equal("{not json", File.ReadAllText(receipt));
+        Assert.Equal(backups, Directory.GetFiles(_prefix, "user.reg.rook-backup-*").Length);
+    }
+
+    [Fact]
+    public void RemoveRecoversAnOverrideWhoseReceiptWasNeverWritten()
+    {
+        var registry = Path.Combine(_prefix, "user.reg");
+        var original = """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="builtin"
+            """;
+        File.WriteAllText(registry, original);
+        var backup = Path.Combine(
+            _prefix,
+            "user.reg.rook-backup-20260101000000000-0123456789abcdef0123456789abcdef");
+        File.Copy(registry, backup);
+        File.WriteAllLines(registry, """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="native,builtin"
+            """.Split('\n'));
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.True(removed.Succeeded, removed.Detail);
+        Assert.True(removed.Changed);
+        Assert.Equal(File.ReadAllLines(backup), File.ReadAllLines(registry));
+        Assert.False(File.Exists(Path.Combine(_prefix, "rook-wine-overrides.json")));
+    }
+
+    [Fact]
+    public void RemoveRecoversAnInsertedOverrideWhoseReceiptIsMissing()
+    {
+        var registry = Path.Combine(_prefix, "user.reg");
+        var original = """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            #time=1dd099d5457dd96
+            """;
+        File.WriteAllText(registry, original);
+        var backup = Path.Combine(_prefix, "user.reg.rook-backup-20260101000000000-aaaa");
+        File.Copy(registry, backup);
+        File.WriteAllLines(registry, """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="native,builtin"
+            #time=1dd099d5457dd96
+            """.Split('\n'));
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.True(removed.Succeeded, removed.Detail);
+        Assert.True(removed.Changed);
+        Assert.DoesNotContain("winhttp", File.ReadAllText(registry));
+        Assert.Equal(File.ReadAllLines(backup), File.ReadAllLines(registry));
+    }
+
+    [Fact]
+    public void RemoveCleansAStaleReceiptWhenTheRegistryWriteNeverLanded()
+    {
+        var registry = Path.Combine(_prefix, "user.reg");
+        File.WriteAllText(registry, """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="builtin"
+            """);
+        var ensured = WineDllOverrides.Ensure(_prefix, "winhttp", "native,builtin");
+        Assert.True(ensured.Succeeded, ensured.Detail);
+        var backup = Directory.GetFiles(_prefix, "user.reg.rook-backup-*").Single();
+        File.Copy(backup, registry, overwrite: true);
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.True(removed.Succeeded, removed.Detail);
+        Assert.False(removed.Changed);
+        Assert.Contains("\"winhttp\"=\"builtin\"", File.ReadAllText(registry));
+        Assert.False(File.Exists(Path.Combine(_prefix, "rook-wine-overrides.json")));
+    }
+
+    [Fact]
+    public void EnsureAdoptsOwnershipOfAnUnreceiptedInstalledOverride()
+    {
+        var registry = Path.Combine(_prefix, "user.reg");
+        File.WriteAllText(registry, """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="builtin"
+            """);
+        var backup = Path.Combine(_prefix, "user.reg.rook-backup-20260101000000000-bbbb");
+        File.Copy(registry, backup);
+        File.WriteAllLines(registry, """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="native,builtin"
+            """.Split('\n'));
+
+        var ensured = WineDllOverrides.Ensure(_prefix, "winhttp", "native,builtin");
+
+        Assert.True(ensured.Succeeded, ensured.Detail);
+        Assert.False(ensured.Changed);
+        var receipt = Path.Combine(_prefix, "rook-wine-overrides.json");
+        Assert.True(File.Exists(receipt));
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.True(removed.Succeeded, removed.Detail);
+        Assert.True(removed.Changed);
+        Assert.Equal(File.ReadAllLines(backup), File.ReadAllLines(registry));
+        Assert.False(File.Exists(receipt));
+    }
+
+    [Fact]
+    public void EnsureAndRemoveReplaceTheRegistryAtomicallyAndPreserveMode()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var registry = Path.Combine(_prefix, "user.reg");
+        var original = """
+            WINE REGISTRY Version 2
+            [Software\\Wine\\DllOverrides] 123
+            "winhttp"="builtin"
+            """;
+        File.WriteAllText(registry, original);
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+        File.SetUnixFileMode(registry, mode);
+        using var held = new FileStream(
+            registry,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+        using (var reader = new StreamReader(
+                   held,
+                   System.Text.Encoding.UTF8,
+                   detectEncodingFromByteOrderMarks: true,
+                   leaveOpen: true))
+        {
+            var ensured = WineDllOverrides.Ensure(_prefix, "winhttp", "native,builtin");
+
+            Assert.True(ensured.Succeeded, ensured.Detail);
+            held.Position = 0;
+            Assert.Equal(original, reader.ReadToEnd());
+            Assert.Equal(mode, File.GetUnixFileMode(registry));
+            Assert.Empty(Directory.EnumerateFiles(_prefix)
+                .Where(path => path.EndsWith(".tmp", StringComparison.Ordinal)));
+        }
+
+        var removed = WineDllOverrides.Remove(_prefix, "winhttp");
+
+        Assert.True(removed.Succeeded, removed.Detail);
+        Assert.Equal(mode, File.GetUnixFileMode(registry));
+        Assert.Empty(Directory.EnumerateFiles(_prefix)
+            .Where(path => path.EndsWith(".tmp", StringComparison.Ordinal)));
+    }
 }

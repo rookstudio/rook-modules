@@ -1144,8 +1144,9 @@ Thunderstore → download; shared profile → adapter; user → consent.
   **G2** (manual redirects, pinned origins, caps, response/archive identity, SHA-256), **G3**
   (the share adapter refuses executables, loader cores and launcher control documents and writes
   only bounded, hash-verified config attachments under the family config root), **G4**
-  (signature version 3 binds the manifest declarations the loader acts
-  on and the file set is compared ordinally), **G5** (module revocation is loaded from the verified
+  (signature version 3 and later bind the manifest declarations the loader acts
+  on, version 4 adds the dependency graph, version 5 adds declared platforms, and the file set is
+  compared ordinally), **G5** (module revocation is loaded from the verified
   cache before module admission; a separately shipped pack is checked against pack-level revocation
   through the host admission port), **G6** (family writes use `ConfinedFileSet`; the configured root
   is trusted, every segment below it is opened no-follow, and declared user-data roots are sealed),
