@@ -247,8 +247,9 @@ provider diagnostic; effectful operations are refused until the provider is regi
   script, regex, glob or arbitrary destination.
 - FOMOD and manual mapping are provider responsibilities, but no longer provider boilerplate:
   `ProviderInstallRules` compiles both dialects over the neutral `Re.GameKit` FOMOD planner.
-  `recipe mods plan` exposes the `InstallChoiceGroup`s as data; a GUI still has to render them,
-  answer them and replay the answers as `installChoices`.
+  `recipe mods plan` exposes the `InstallChoiceGroup`s as data. The desktop Add Mod sheet renders
+  them and starts `recipe mods install --choices`; other surfaces still need to answer the same
+  groups and replay the answers as `installChoices`.
 - Profiles materialize one winner per contested path with a per-package shadow store. A winning
   record has an empty `shadowPath`; a losing record keeps its bytes under `.rook/shadow/` and is
   restored when the winner is disabled or removed. The winner is `priority` descending, then later
