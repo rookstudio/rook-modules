@@ -22,12 +22,13 @@ rl recipe loader remove PACK --allow-write
 rl recipe loader verify PACK
 rl recipe mods list PACK [--all]
 rl recipe mods search PACK QUERY [--limit N] --allow-network
-rl recipe mods install PACK PACKAGE[,PACKAGE...] --allow-network --allow-write
+rl recipe mods install PACK PACKAGE[,PACKAGE...] [--choices "group=value;..."] --allow-network --allow-write
 rl recipe mods outdated PACK --allow-network
 rl recipe mods update PACK [PACKAGE[,PACKAGE...]] [--all] --allow-network --allow-write [--yes]
 rl recipe mods remove PACK PACKAGE[,PACKAGE...] --allow-write [--force]
 rl recipe mods enable PACK PACKAGE[,PACKAGE...] [--force] --allow-write [--yes]
 rl recipe mods disable PACK PACKAGE[,PACKAGE...] [--force] --allow-write [--yes]
+rl recipe mods order PACK [--order "PACKAGE,..."] [--allow-write --yes]
 rl recipe profiles list PACK
 rl recipe profiles create PACK NAME --yes
 rl recipe profiles use PACK NAME --yes [--adopt]
@@ -55,9 +56,12 @@ The same card is the platform content target: `IContentGame`, `IContentEdit`, `I
 instance with stable `<source>:Namespace/Name` entry ids. `rl content list/search/plan/install/
 show/enable/disable` and `rl updates ...` therefore use the same resolver and journaled profile
 writer as the `recipe mods` commands; an update installs a newly required dependency in the same
-transaction. Only enabled state is editable — package sources have no active order, so order/sort
-are refused. Backup describes the pack's local launcher layout (profiles, loader manifest and active
-marker), never Steam-owned game files. Captures index Steam's
+transaction. Profile documents use schema 2: each package records its provider install rule, mod
+type and headless install choices, and the profile stores an explicit load order. `recipe mods
+order` and the platform content `ReorderAsync`/`SortAsync` surfaces write that order only when the
+registered loader family declares `SupportsLoadOrder`; a family that does not consume order refuses
+the edit instead of pretending. Backup describes the pack's local launcher layout (profiles, loader
+manifest and active marker), never Steam-owned game files. Captures index Steam's
 `userdata/<account>/760/remote/<appid>/screenshots` folder when it exists. `ISaveGame` and
 `INetplayGame` are not claimed: a data pack has no verified game save root or game endpoint.
 The module advertises `recipe:diagnostics`, `recipe:verify`, `recipe:share`, `recipe:mods.update`,
@@ -70,7 +74,8 @@ The default is effectful only when the embedded digest index matches every pack.
 the packs are covered by the signed module manifest, so an effectful pack is admitted only from a
 verified module build; `RL_RECIPE_EFFECTS=0` is an explicit read-only opt-out. The security
 prerequisites and the remaining gaps are in
-[docs/game-packs.md](../../docs/game-packs.md).
+[docs/game-packs.md](../../docs/game-packs.md); the provider contract and an example install rule
+are in [docs/loader-provider.md](../../docs/loader-provider.md).
 
 Bundled packs live in `packs/`; they are embedded in the module assembly and covered by the module
 signature. The loader allowlist is part of each pack and is enforced exactly. A curated pack may

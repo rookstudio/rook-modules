@@ -30,7 +30,9 @@ library, netplay and optional Discord Rich Presence:
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `loaders` — first-party loader-family providers (BepInEx 5/6 and recursive MelonLoader) that
-  publish the `LoaderFamilyRegistry` recipes resolves primitives through.
+  publish the `LoaderFamilyRegistry` recipes resolves primitives through. A provider supplies
+  compiled install rules, headless choices, mod types and optional activation/order files; adding
+  a loader does not edit Recipes. See `docs/loader-provider.md`.
 - `thunderstore` — the Thunderstore package-source provider: catalog, search, exact resolution and
   verified archives behind the neutral `PackageSourceRegistry`.
 - `recipes` — data-driven game packs for closed families of similar games; pack data names a
@@ -135,6 +137,7 @@ The game-pack runtime is published as the signed `recipes` registry entry:
 ```bash
 rl module registry install recipes
 rl recipe packs list
+rl recipe mods order repo
 rl recipe catalog valheim
 rl recipe status repo
 ```

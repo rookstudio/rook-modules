@@ -73,7 +73,6 @@ In scope for this specification:
 The first implementation slice is in this repository:
 
 - `libs/Re.GameFamilies.Loaders` — provider contract, descriptors, allowlist/digest, profiles,
-  package mapping.
   package mapping, compiled install rules, headless install choices, mod types and activation
   writers. A provider adds a loader dialect without editing Recipes.
 - `libs/Re.GameFamilies.Content` — neutral package-source contract, catalog, resolver models.
