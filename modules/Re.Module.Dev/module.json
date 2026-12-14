@@ -6,7 +6,7 @@
   "id": "dev",
   "assembly": "Re.Module.Dev.dll",
   "entry": "Re.Module.Dev.DevModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "capabilities": [
     "dev:profile",
     "dev:environment",

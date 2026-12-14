@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "accounts.microsoft",
   "assembly": "Re.Module.Accounts.Microsoft.dll",
   "entry": "Re.Module.Accounts.Microsoft.MicrosoftAccountsModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "after": [
     "accounts"
   ],
@@ -14,12 +14,10 @@
   ],
   "capabilities": [
     "accounts:provider",
-    "minecraft:java-session",
-    "command:library",
-    "command:minecraft",
-    "command:hytale",
-    "command:ss14",
-    "command:sunrise"
+    "minecraft:java-session"
   ],
-  "distribution": "registry"
+  "distribution": "registry",
+  "contributes": {
+    "commandRoots": ["library", "minecraft", "hytale", "ss14", "sunrise"]
+  }
 }

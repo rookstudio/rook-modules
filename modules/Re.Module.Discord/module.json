@@ -5,7 +5,7 @@
   "id": "discord",
   "assembly": "Re.Module.Discord.dll",
   "entry": "Re.Module.Discord.DiscordModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "settings": [
     "RL_DISCORD_CLIENT_ID",
     "RELIB_DISCORD_CLIENT_ID",

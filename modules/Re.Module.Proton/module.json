@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "proton",
@@ -8,7 +8,7 @@
   "after": [
     "library.local"
   ],
-  "minHostApi": 3,
+  "minHostApi": 4,
   "settings": [
     "RELIB_STEAM_ROOT",
     "RL_COMPONENTS_CACHE",
@@ -47,12 +47,13 @@
     "proton:discovery",
     "proton:doctor",
     "proton:install",
-    "proton:mapping",
-    "command:proton",
-    "command:library"
+    "proton:mapping"
   ],
   "distribution": "registry",
   "platforms": [
     "linux"
-  ]
+  ],
+  "contributes": {
+    "commandRoots": ["proton", "library"]
+  }
 }

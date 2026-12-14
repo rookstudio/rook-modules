@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "library.import",
@@ -8,7 +8,7 @@
   "after": [
     "library.local"
   ],
-  "minHostApi": 3,
+  "minHostApi": 4,
   "settings": [
     "RL_LUTRIS_DATA",
     "RL_LUTRIS_CONFIG",
@@ -27,8 +27,10 @@
     "library:heroic",
     "library:gog",
     "library:bottles",
-    "library:retroarch",
-    "command:library"
+    "library:retroarch"
   ],
-  "distribution": "registry"
+  "distribution": "registry",
+  "contributes": {
+    "commandRoots": ["library"]
+  }
 }

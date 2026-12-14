@@ -6,7 +6,7 @@
   "id": "loaders",
   "assembly": "Re.Module.Loaders.dll",
   "entry": "Re.Module.Loaders.LoadersModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "capabilities": [
     "loaders:families"
   ]

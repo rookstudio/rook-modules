@@ -91,7 +91,7 @@ public sealed class DevModuleTests
                   "id": "acme.inspect",
                   "assembly": "Acme.Inspect.dll",
                   "entry": "Acme.Inspect.Module",
-                  "minHostApi": 3,
+                  "minHostApi": 4,
                   "capabilities": ["inspect:demo"],
                   "after": ["base"]
                 }
@@ -154,7 +154,7 @@ public sealed class DevModuleTests
           "id": "acme.diff",
           "assembly": "Acme.Diff.dll",
           "entry": "Acme.Diff.Module",
-          "minHostApi": 3
+          "minHostApi": 4
         }
         """;
 
@@ -226,7 +226,7 @@ public sealed class DevModuleTests
         {
             await File.WriteAllTextAsync(
                 Path.Combine(root, "module.json"),
-                CompatManifest(minHostApi: 3, schema: 3, contractVersion: 3));
+                CompatManifest(minHostApi: 4, schema: 3, contractVersion: 4));
             await using var host = await ModuleTestHost.StartAsync(new DevModule());
 
             var compat = await host.RunAsync("dev", "compat", root);
@@ -249,7 +249,7 @@ public sealed class DevModuleTests
         {
             await File.WriteAllTextAsync(
                 Path.Combine(root, "module.json"),
-                CompatManifest(minHostApi: 99, schema: 3, contractVersion: 3));
+                CompatManifest(minHostApi: 99, schema: 3, contractVersion: 4));
             await using var host = await ModuleTestHost.StartAsync(new DevModule());
 
             var compat = await host.RunAsync("dev", "compat", root);
@@ -271,7 +271,7 @@ public sealed class DevModuleTests
         {
             await File.WriteAllTextAsync(
                 Path.Combine(root, "module.json"),
-                CompatManifest(minHostApi: 3, schema: 3, contractVersion: 1));
+                CompatManifest(minHostApi: 4, schema: 3, contractVersion: 1));
             await using var host = await ModuleTestHost.StartAsync(new DevModule());
 
             var compat = await host.RunAsync("dev", "compat", root);
@@ -372,8 +372,8 @@ public sealed class DevModuleTests
                   "id": "acme.compat.game",
                   "assembly": "Acme.Compat.Game.dll",
                   "entry": "Acme.Compat.Game.Module",
-                  "minHostApi": 3,
-                  "contractVersion": 3,
+                  "minHostApi": 4,
+                  "contractVersion": 4,
                   "contributes": {
                     "games": [{ "id": "eco:acme-compat", "name": "Acme Compat" }]
                   }

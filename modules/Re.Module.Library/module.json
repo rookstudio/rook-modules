@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "settings": [],
   "capabilities": [
     "library:catalog",
@@ -13,8 +13,10 @@
     "library:launch",
     "library:sessions",
     "library:playtime",
-    "library:organize",
-    "command:library"
+    "library:organize"
   ],
-  "distribution": "bundled"
+  "distribution": "bundled",
+  "contributes": {
+    "commandRoots": ["library"]
+  }
 }

@@ -804,10 +804,10 @@ them. An official module key is refused from a developer shell unless `RL_RELEAS
 set; CI sets that acknowledgement implicitly and the release job runs in the protected `production`
 environment.
 
-Every module here builds against host contract 3 (`ModuleContract.Version` 3; packages version
-0.1.0-pre, assembly 3.0.0.0) and declares `"minHostApi": 3`. An older-contract binary is refused at
+Every module here builds against host contract 4 (`ModuleContract.Version` 4; packages version
+0.1.0-pre, assembly 4.0.0.0) and declares `"minHostApi": 4`. An older-contract binary is refused at
 admission (its PE reference is checked before load), so a release on this line requires rebuilding
-the module against contract 3.
+the module against contract 4.
 
 The `Modules` workflow builds and tests every provider, runs the four sidecar unit tests, builds both
 netplay sidecars and packages every archive on push. A `modules-v*` tag runs the `Modules Release`

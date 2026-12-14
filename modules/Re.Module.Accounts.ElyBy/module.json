@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "accounts.elyby",
   "assembly": "Re.Module.Accounts.ElyBy.dll",
   "entry": "Re.Module.Accounts.ElyBy.ElyByAccountsModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "after": [
     "accounts"
   ],
@@ -14,12 +14,10 @@
   ],
   "capabilities": [
     "accounts:provider",
-    "minecraft:elyby-session",
-    "command:library",
-    "command:minecraft",
-    "command:hytale",
-    "command:ss14",
-    "command:sunrise"
+    "minecraft:elyby-session"
   ],
-  "distribution": "registry"
+  "distribution": "registry",
+  "contributes": {
+    "commandRoots": ["library", "minecraft", "hytale", "ss14", "sunrise"]
+  }
 }

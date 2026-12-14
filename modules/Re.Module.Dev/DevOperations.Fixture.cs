@@ -75,7 +75,7 @@ internal sealed partial class DevOperations
                 ["id"] = DevFixtures.ModuleId,
                 ["assembly"] = "Re.Module.Dev.Fixtures.dll",
                 ["entry"] = "Re.Module.Dev.Fixtures.DevFixtureModule",
-                ["minHostApi"] = 3,
+                ["minHostApi"] = 4,
                 ["capabilities"] = new JsonArray(
                     "fixture:fake-game",
                     "fixture:content",

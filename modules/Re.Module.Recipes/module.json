@@ -1,12 +1,12 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "extension",
   "distribution": "registry",
   "version": "0.9.0-pre",
   "id": "recipes",
   "assembly": "Re.Module.Recipes.dll",
   "entry": "Re.Module.Recipes.RecipesModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "after": [
     "loaders",
     "thunderstore"
@@ -32,8 +32,9 @@
     "recipe:update",
     "recipe:backup",
     "recipe:captures",
-    "recipe:feed",
-    "command:recipe",
-    "command:library"
-  ]
+    "recipe:feed"
+  ],
+  "contributes": {
+    "commandRoots": ["recipe", "library"]
+  }
 }

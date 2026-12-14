@@ -6,7 +6,7 @@
   "id": "thunderstore",
   "assembly": "Re.Module.Thunderstore.dll",
   "entry": "Re.Module.Thunderstore.ThunderstoreModule",
-  "minHostApi": 3,
+  "minHostApi": 4,
   "capabilities": [
     "thunderstore:source"
   ]
