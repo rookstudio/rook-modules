@@ -273,6 +273,7 @@ public sealed class NorthstarProvider : ILoaderFamilyProvider
         ],
         ProfileContentRoot = "Northstar/R2Northstar",
         ProfileContentDirectories = ["mods", "plugins"],
+        MergeProfileContent = true,
     };
 
     /// <inheritdoc />

@@ -25,4 +25,13 @@ public sealed record ContentProfileOptions
     /// They are rewritten on create, activation and every profile save; a family that needs no
     /// derived file leaves this empty.</summary>
     public Func<ProfileDocument, IReadOnlyList<ProfileFileWrite>>? ActivationWrites { get; init; }
+
+    /// <summary>Whether activation overlays individual profile files into the game content
+    /// directories instead of linking a whole directory. A loader that ships built-in mods under
+    /// the same directory needs this mode; a whole-directory link would hide them.</summary>
+    public bool MergeContent { get; init; }
+
+    /// <summary>Whether one game-relative path belongs to the installed loader. A merge refuses
+    /// to overwrite such a file, so a user package can never replace a loader built-in.</summary>
+    public Func<string, bool>? IsLoaderOwnedFile { get; init; }
 }

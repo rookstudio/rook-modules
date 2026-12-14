@@ -295,6 +295,16 @@ public sealed record ProfileFileMaterialization(
     IReadOnlyList<ProfileFileWrite> Writes,
     IReadOnlyList<ManagedFile> Deletes);
 
+/// <summary>The durable record of the files a merged profile placed into the game tree. It lets a
+/// later activation remove only bytes this profile still owns and never a loader built-in or a
+/// user-edited file.</summary>
+internal sealed record ProfileMergeManifest(
+    int Schema,
+    IReadOnlyList<ProfileMergeFile> Files);
+
+/// <summary>One file a merged profile placed into the game.</summary>
+internal sealed record ProfileMergeFile(string Path, string Sha256, string Source);
+
 /// <summary>Resolves a profile document into exactly one materialized winner per contested target
 /// path. A loser's bytes are written to its shadow path; a winner's bytes are read from its shadow
 /// when it has one. Bytes that no owner placed are never deleted or overwritten.</summary>

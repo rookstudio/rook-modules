@@ -53,6 +53,11 @@ launcher and runtime under `Northstar/`, so the preloader is the usability gate 
 root is empty. `launch.default` may be `loader`; without the loader the runtime falls back to the
 pack's platform game executable when one exists.
 
+A family whose loader ships built-in files under the same directory as user content sets
+`LoaderFamily.MergeProfileContent = true`. Activation then copies each enabled package file into
+the game tree instead of linking the whole directory. The profile stores a merge manifest, removes
+only bytes it still owns, refuses a loader-built-in target, and leaves a user-edited copy in place.
+
 ## Install rule chain
 
 A rule is compiled provider code:

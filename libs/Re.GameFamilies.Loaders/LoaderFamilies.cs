@@ -50,6 +50,11 @@ public sealed record LoaderFamily(
     /// pretend to order a family that does not declare this capability.</summary>
     public bool SupportsLoadOrder { get; init; }
 
+    /// <summary>Whether profile activation overlays files instead of linking whole content
+    /// directories. Set for a loader that ships built-in files under the same directories as user
+    /// packages, so activation never hides the built-ins.</summary>
+    public bool MergeProfileContent { get; init; }
+
     /// <summary>Writes loader-owned profile files derived from the profile document, such as a
     /// load-order file. The runtime applies these on create, activation and every profile write;
     /// a family with no derived file leaves this empty.</summary>

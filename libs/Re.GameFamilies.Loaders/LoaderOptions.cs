@@ -156,6 +156,10 @@ public sealed class LoaderOptions
     /// directory. Empty when the pack declares no separate user-data root.</summary>
     public IReadOnlyList<string> SealedRoots { get; init; } = [];
 
+    /// <summary>Game-relative files another owner, such as a merged profile, placed under the
+    /// loader roots. Inspection ignores them instead of reporting them as loader extras.</summary>
+    public Func<string, bool>? IsManagedExtra { get; init; }
+
     private static string NormalizeOne(string value, string parameter)
     {
         if (!PathSafety.TryRelative(value, out var path))

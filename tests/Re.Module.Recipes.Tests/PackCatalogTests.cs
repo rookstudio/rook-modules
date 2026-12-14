@@ -206,6 +206,21 @@ public sealed class PackCatalogTests
     }
 
     [Fact]
+    public void NorthstarPackUsesMergedProfileContent()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
+        catalog.Errors.Should().BeEmpty();
+        var northstar = catalog.Find("northstar");
+        northstar.Should().NotBeNull();
+        RecipeTestProviders.Vocabulary.IsEffectfulSupported(northstar!).Should().BeTrue();
+        northstar!.Launch.Default.Should().Be("loader");
+        northstar.Loader.Launcher.Should().Be("Northstar/NorthstarLauncher.exe");
+        northstar.Profile.Primitive.Should().Be("northstar.content-profile");
+        RecipeTestProviders.Families.Require("northstar.loader")
+            .MergeProfileContent.Should().BeTrue();
+    }
+
+    [Fact]
     public void WebfishingPackUsesTheGdWeaveProxy()
     {
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);

@@ -141,7 +141,8 @@ public sealed class LoaderInstaller
                 .ToHashSet(StringComparer.Ordinal);
             extra = UnknownFiles(game, managed)
                 .Where(relative => !IsUnderLink(game, relative)
-                    && !IsLink(SafeCombine(game, relative)))
+                    && !IsLink(SafeCombine(game, relative))
+                    && !(_options.IsManagedExtra?.Invoke(relative) ?? false))
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(relative => relative, StringComparer.Ordinal)
                 .ToList();
@@ -305,7 +306,9 @@ public sealed class LoaderInstaller
                 : file.Path)
             .Append(ManagedConfigPath)
             .ToHashSet(StringComparer.Ordinal);
-        var unknown = UnknownFiles(game, managed);
+        var unknown = UnknownFiles(game, managed)
+            .Where(relative => !(_options.IsManagedExtra?.Invoke(relative) ?? false))
+            .ToList();
         if (unknown.Count > 0 && !force)
         {
             var sample = string.Join(", ", unknown.Take(3));

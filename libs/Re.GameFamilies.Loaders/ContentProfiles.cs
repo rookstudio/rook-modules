@@ -121,8 +121,18 @@ public sealed class ContentProfiles : IContentProfiles
     /// <summary>Applies a resolved set of profile files through the writer.</summary>
     /// <param name="change">The files to place and remove.</param>
     /// <param name="ct">Cancellation for the operation.</param>
-    public Task ApplyAsync(ProfileChange change, CancellationToken ct) =>
-        _writer.ApplyAsync(WithActivation(change), ct);
+    public async Task ApplyAsync(ProfileChange change, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var previous = ActiveName;
+        var oldManifest = _options.MergeContent ? ReadMergeManifest(previous) : null;
+        await _writer.ApplyAsync(WithActivation(change), ct).ConfigureAwait(false);
+        if (_options.MergeContent
+            && string.Equals(ActiveName, change.ProfileName, StringComparison.Ordinal))
+        {
+            ReconcileMerged(previous, change.ProfileName, oldManifest);
+        }
+    }
 
     /// <summary>The profile currently recorded as active, or null when none is recorded.</summary>
     public string? ActiveName
@@ -294,10 +304,13 @@ public sealed class ContentProfiles : IContentProfiles
         var previous = ActiveName;
         var adopted = new List<string>();
         var warnings = new List<string>();
-        Directory.CreateDirectory(Path.Combine(game, _contentRoot));
-        foreach (var content in _contentDirectories)
+        if (!_options.MergeContent)
         {
-            LinkContent(game, name, content, adopt, adopted, warnings);
+            Directory.CreateDirectory(Path.Combine(game, _contentRoot));
+            foreach (var content in _contentDirectories)
+            {
+                LinkContent(game, name, content, adopt, adopted, warnings);
+            }
         }
         WriteActive(name);
         return new ProfileResult(
@@ -841,6 +854,50 @@ public sealed class ContentProfiles : IContentProfiles
         }
     }
 
+    /// <summary>The game-relative paths the active merged profile currently places. A loader
+    /// inspector uses this to distinguish profile-managed files from unrecorded extras.</summary>
+    public static IReadOnlySet<string> MergedPaths(LoaderLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        if (!File.Exists(layout.ActiveProfileFile))
+            return new HashSet<string>(StringComparer.Ordinal);
+        var profile = File.ReadAllText(layout.ActiveProfileFile).Trim();
+        if (string.IsNullOrWhiteSpace(profile))
+            return new HashSet<string>(StringComparer.Ordinal);
+        var path = Path.Combine(layout.ProfileRoot(profile), MergeManifestRelative);
+        if (!File.Exists(path))
+            return new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            var manifest = SafeFiles.ReadJson<ProfileMergeManifest>(path);
+            return (manifest?.Files ?? [])
+                .Where(file => file is not null && !string.IsNullOrWhiteSpace(file.Path))
+                .Select(file => file.Path)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception exception) when (exception is IOException or JsonException
+            or InvalidDataException)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>Whether one game-relative file belongs to the installed loader manifest. Merged
+    /// profiles use this to refuse replacing a loader built-in.</summary>
+    public static bool IsLoaderManagedFile(
+        LoaderLayout layout,
+        LoaderInstaller loader,
+        string relativePath)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(loader);
+        if (layout.GameDirectory is null)
+            return false;
+        var manifest = loader.ReadManifest();
+        return manifest?.Files?.Any(file => file is not null
+            && string.Equals(file.Path, relativePath, StringComparison.Ordinal)) == true;
+    }
+
     /// <summary>Whether every file under <paramref name="target"/> belongs to the installed
     /// loader manifest. A family uses this to adopt an existing game directory without explicit
     /// consent; unmanaged files still require <c>--adopt</c>.</summary>
@@ -996,9 +1053,7 @@ public sealed class ContentProfiles : IContentProfiles
     }
 
     private void Apply(ProfileChange change) =>
-        Task.Run(() => _writer.ApplyAsync(
-                WithActivation(change),
-                CancellationToken.None))
+        Task.Run(() => ApplyAsync(change, CancellationToken.None))
             .GetAwaiter()
             .GetResult();
 
@@ -1070,6 +1125,21 @@ public sealed class ContentProfiles : IContentProfiles
             if (known.Add(extra.RelativePath))
                 writes.Add(extra);
         }
+        if (_options.MergeContent)
+        {
+            var mergeTarget = ProfileTarget(change.ProfileName, MergeManifestRelative);
+            var mergeWrite = new ProfileFileWrite(
+                mergeTarget,
+                JsonSerializer.SerializeToUtf8Bytes(
+                    MergeManifest(materialized.Document),
+                    SafeFiles.JsonOptions));
+            var existing = writes.FindIndex(candidate =>
+                string.Equals(candidate.RelativePath, mergeTarget, StringComparison.Ordinal));
+            if (existing >= 0)
+                writes[existing] = mergeWrite;
+            else if (known.Add(mergeTarget))
+                writes.Add(mergeWrite);
+        }
         if (_options.ActivationWrites is not null)
         {
             var activationDocument = materialized.Document with
@@ -1092,6 +1162,148 @@ public sealed class ContentProfiles : IContentProfiles
             .Select(group => group.First())
             .ToArray();
         return change with { Writes = writes, Deletes = deletes };
+    }
+
+    private const string MergeManifestRelative = ".rook/merge.json";
+
+    private ProfileMergeManifest MergeManifest(ProfileDocument document)
+    {
+        var entries = new List<ProfileMergeFile>();
+        foreach (var (path, winner) in ProfileFileOwners.Winners(document, enabledOnly: true))
+        {
+            if (!IsContentPath(path))
+                continue;
+            var file = winner.Files.First(candidate =>
+                string.Equals(candidate.Path, path, StringComparison.Ordinal));
+            var source = file.ShadowPath.Length > 0 ? file.ShadowPath : path;
+            entries.Add(new ProfileMergeFile(path, file.Sha256, source));
+        }
+        entries.Sort((left, right) => string.CompareOrdinal(left.Path, right.Path));
+        return new ProfileMergeManifest(1, entries);
+    }
+
+    private bool IsContentPath(string path)
+    {
+        foreach (var content in _contentDirectories)
+        {
+            var prefix = _contentRoot.Length == 0
+                ? content + "/"
+                : _contentRoot + "/" + content + "/";
+            if (path.StartsWith(prefix, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    private ProfileMergeManifest? ReadMergeManifest(string? profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile))
+            return null;
+        var path = Path.Combine(_layout.ProfileRoot(profile), MergeManifestRelative);
+        if (!File.Exists(path))
+            return null;
+        var manifest = SafeFiles.ReadJson<ProfileMergeManifest>(path)
+            ?? throw new InvalidDataException(
+                $"Profile '{profile}' merge manifest is not readable JSON.");
+        if (manifest.Schema != 1 || manifest.Files is null)
+        {
+            throw new InvalidDataException(
+                $"Profile '{profile}' merge manifest has an unsupported schema.");
+        }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in manifest.Files)
+        {
+            if (file is null || file.Path is null || file.Source is null
+                || !PathSafety.TryRelative(file.Path, out var pathNormalized)
+                || !string.Equals(pathNormalized, file.Path, StringComparison.Ordinal)
+                || file.Path.Contains('\\', StringComparison.Ordinal)
+                || !PathSafety.TryRelative(file.Source, out var sourceNormalized)
+                || !string.Equals(sourceNormalized, file.Source, StringComparison.Ordinal)
+                || file.Source.Contains('\\', StringComparison.Ordinal)
+                || !IsSha256(file.Sha256)
+                || !seen.Add(file.Path))
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' merge manifest contains an invalid entry.");
+            }
+        }
+        return manifest;
+    }
+
+    private void ReconcileMerged(
+        string? previous,
+        string next,
+        ProfileMergeManifest? oldManifest)
+    {
+        if (_layout.GameDirectory is not { } game || !Directory.Exists(game))
+            return;
+        var desired = ReadMergeManifest(next);
+        var desiredByPath = (desired?.Files ?? [])
+            .ToDictionary(file => file.Path, StringComparer.Ordinal);
+        var oldByPath = (oldManifest?.Files ?? [])
+            .ToDictionary(file => file.Path, StringComparer.Ordinal);
+        using var set = new ConfinedFileSet(game);
+        var changed = false;
+        foreach (var old in oldByPath.Values)
+        {
+            if (desiredByPath.ContainsKey(old.Path))
+                continue;
+            var target = Path.Combine(game, old.Path);
+            if (!File.Exists(target) || IsLink(target))
+                continue;
+            if (_options.IsLoaderOwnedFile?.Invoke(old.Path) == true)
+                continue;
+            if (!string.Equals(
+                    AtomicFile.Sha256File(target), old.Sha256, StringComparison.Ordinal))
+                continue;
+            set.Remove(old.Path);
+            changed = true;
+        }
+        foreach (var file in desiredByPath.Values)
+        {
+            var source = Path.Combine(_layout.ProfileRoot(next), file.Source);
+            if (!File.Exists(source))
+            {
+                throw new InvalidDataException(
+                    $"Profile '{next}' merge source '{file.Source}' is missing.");
+            }
+            var target = Path.Combine(game, file.Path);
+            if (Directory.Exists(target))
+            {
+                throw new InvalidOperationException(
+                    $"Cannot merge '{file.Path}': the game path is a directory.");
+            }
+            var exists = File.Exists(target);
+            string? currentHash = null;
+            if (exists)
+            {
+                if (IsLink(target))
+                {
+                    throw new InvalidOperationException(
+                        $"Cannot merge '{file.Path}': the game path is a link.");
+                }
+                if (_options.IsLoaderOwnedFile?.Invoke(file.Path) == true)
+                {
+                    throw new InvalidOperationException(
+                        $"Cannot merge '{file.Path}': it belongs to the installed loader.");
+                }
+                currentHash = AtomicFile.Sha256File(target);
+                if (!string.Equals(currentHash, file.Sha256, StringComparison.Ordinal)
+                    && (!oldByPath.TryGetValue(file.Path, out var old)
+                        || !string.Equals(currentHash, old.Sha256, StringComparison.Ordinal)))
+                {
+                    throw new InvalidOperationException(
+                        $"Cannot merge '{file.Path}': a file outside this profile is in the way.");
+                }
+                if (string.Equals(currentHash, file.Sha256, StringComparison.Ordinal))
+                    continue;
+            }
+            using var stream = File.OpenRead(source);
+            set.Write(file.Path, stream);
+            changed = true;
+        }
+        if (changed)
+            set.Commit();
     }
 
     private static ProfileFileWrite ProfileDocument(

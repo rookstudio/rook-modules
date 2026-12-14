@@ -344,6 +344,7 @@ internal sealed partial class RecipeRuntime
             .Concat(pack.Loader.ExtraRoots)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+        var merged = ContentProfiles.MergedPaths(layout);
         return new LoaderInstaller(
             layout,
             new LoaderOptions(
@@ -360,6 +361,7 @@ internal sealed partial class RecipeRuntime
                 ConfigRelativePath = family?.ConfigRelativePath ?? string.Empty,
                 IsGameRunning = () => running || IsRunning(pack),
                 SealedRoots = SealedRoots(pack),
+                IsManagedExtra = path => merged.Contains(path),
             });
     }
 
@@ -398,6 +400,9 @@ internal sealed partial class RecipeRuntime
                 : null,
             IsManagedContentDirectory = target =>
                 ContentProfiles.IsLoaderManagedDirectory(layout, loader, target),
+            MergeContent = family?.MergeProfileContent ?? false,
+            IsLoaderOwnedFile = path =>
+                ContentProfiles.IsLoaderManagedFile(layout, loader, path),
             ActivationWrites = family?.ActivationWrites,
         };
         return new ContentProfiles(
