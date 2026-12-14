@@ -20,6 +20,9 @@ internal sealed record RecipePackagePin(
     /// <summary>The provider plan hash recorded for this package, empty when no rule computed
     /// one. Update and share replay it with the package's own choices.</summary>
     public string InstallPlanHash { get; init; } = string.Empty;
+
+    /// <summary>The materialization priority carried through a share or update.</summary>
+    public int Priority { get; init; }
 }
 
 /// <summary>The stable outcome of a mod lifecycle operation. <see cref="Code"/> is null for a
@@ -674,6 +677,7 @@ internal sealed class RecipePackageService
                     Enabled = current.Enabled,
                     Choices = current.InstallChoices,
                     InstallPlanHash = current.InstallPlanHash,
+                    Priority = current.Priority,
                 }
                 : pin)
             .ToArray();
@@ -824,21 +828,21 @@ internal sealed class RecipePackageService
             var effectiveChoices = pin.Choices.Count > 0
                 ? ParseChoiceLines(pin.Choices)
                 : choices;
-            var plan = PlanPackage(
+            var installPlan = PlanPackage(
                 family,
                 download.Bytes,
                 version,
                 pack.Profile.Variant,
                 effectiveChoices,
                 warnings);
-            if (plan.NeedsChoice)
+            if (installPlan.NeedsChoice)
             {
                 return RecipePackageChange.Failed(
                     RecipePackageCodes.InstallPlan,
                     $"{version.Key} {version.Version} needs explicit install choices: "
-                    + string.Join(", ", plan.Choices.Select(group => group.Id)));
+                    + string.Join(", ", installPlan.Choices.Select(group => group.Id)));
             }
-            var files = plan.Files;
+            var files = installPlan.Files;
             if (files.Count == 0)
             {
                 warnings.Add($"{version.Key} {version.Version} contained no installable files.");
@@ -857,10 +861,11 @@ internal sealed class RecipePackageService
                 pin.Enabled,
                 owned)
             {
-                InstallRule = plan.RuleId,
-                ModType = plan.ModType,
+                InstallRule = installPlan.RuleId,
+                ModType = installPlan.ModType,
                 InstallChoices = ChoiceLines(effectiveChoices),
-                InstallPlanHash = plan.PlanHash,
+                InstallPlanHash = installPlan.PlanHash,
+                Priority = pin.Priority,
             }, files));
         }
         var pinnedKeys = prepared
@@ -925,77 +930,29 @@ internal sealed class RecipePackageService
                 }
             }
         }
-        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var package in retained)
+        var nextPackages = retained
+            .Concat(prepared.Select(item => item.Package))
+            .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var pending = prepared.ToDictionary(
+            item => item.Package.Key,
+            item => item.Files,
+            StringComparer.OrdinalIgnoreCase);
+        var plan = PlanProfileFiles(
+            profileName,
+            context.Layout,
+            document,
+            nextPackages,
+            pending,
+            family.ConfigRoots);
+        var writes = new List<ProfileFileWrite>(plan.Writes)
         {
-            foreach (var file in package.Files)
-                owners[file.Path] = package.Key;
-        }
-        var writePaths = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (package, files) in prepared)
-        {
-            foreach (var file in files)
-            {
-                if (owners.TryGetValue(file.Path, out var owner))
-                {
-                    return RecipePackageChange.Failed(
-                        RecipePackageCodes.PackageCollision,
-                        $"{package.Key} and {owner} both write '{file.Path}' into "
-                        + $"'{profileName}'.");
-                }
-                if (!writePaths.Add(file.Path))
-                {
-                    return RecipePackageChange.Failed(
-                        RecipePackageCodes.PackageCollision,
-                        $"More than one package writes '{file.Path}' into '{profileName}'.");
-                }
-                owners[file.Path] = package.Key;
-            }
-        }
-
-        var deletes = new Dictionary<string, ManagedFile>(StringComparer.Ordinal);
-        foreach (var previous in document.Packages)
-        {
-            if (!replace && !pinnedKeys.Contains(previous.Key))
-                continue;
-            foreach (var file in previous.Files)
-            {
-                if (writePaths.Contains(file.Path)
-                    || !FileMatches(context.Layout, profileName, file))
-                {
-                    continue;
-                }
-                var target = $"profiles/{profileName}/{file.Path}";
-                deletes[target] = new ManagedFile(target, file.Sha256);
-            }
-        }
-
-        var writes = new List<ProfileFileWrite>();
-        foreach (var (_, files) in prepared)
-        {
-            foreach (var file in files)
-            {
-                var target = Path.Combine(
-                    context.Layout.ProfileRoot(profileName), file.Path);
-                if (!(IsConfig(family.ConfigRoots, file.Path) && File.Exists(target)))
-                {
-                    writes.Add(new ProfileFileWrite(
-                        $"profiles/{profileName}/{file.Path}", file.Content));
-                }
-            }
-        }
-        var updated = document with
-        {
-            Packages = retained
-                .Concat(prepared.Select(item => item.Package))
-                .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
-                .ToArray(),
+            new(
+                $"profiles/{profileName}/profile.json",
+                JsonSerializer.SerializeToUtf8Bytes(plan.Document, AtomicFile.JsonOptions)),
         };
-        writes.Add(new ProfileFileWrite(
-            $"profiles/{profileName}/profile.json",
-            JsonSerializer.SerializeToUtf8Bytes(updated, AtomicFile.JsonOptions)));
         await profiles.ApplyAsync(
-            new ProfileChange(profileName, writes, deletes.Values.ToArray()), ct)
+            new ProfileChange(profileName, writes, plan.Deletes), ct)
             .ConfigureAwait(false);
         return new RecipePackageChange(
             true,
@@ -1003,6 +960,43 @@ internal sealed class RecipePackageService
             $"Applied {prepared.Count} package(s) to '{profileName}'.",
             prepared.Select(item => item.Package.Key).ToArray(),
             warnings);
+    }
+
+    /// <summary>Resolves the next package set into winner and shadow writes without touching the
+    /// filesystem. An existing config target is left in place, so a user edit survives an update.</summary>
+    internal static ProfileFileMaterialization PlanProfileFiles(
+        string profileName,
+        LoaderLayout layout,
+        ProfileDocument previous,
+        IReadOnlyList<InstalledPackage> packages,
+        IReadOnlyDictionary<string, IReadOnlyList<PackageFile>> pending,
+        IReadOnlyList<string> configRoots)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(packages);
+        ArgumentNullException.ThrowIfNull(pending);
+        var next = new ProfileDocument(packages) { Name = profileName };
+        next = next with { LoadOrder = ProfileOrder.Reconcile(next, previous.LoadOrder) };
+        var pendingFiles = new Dictionary<(string PackageKey, string Path), byte[]>();
+        var preserveTargets = new HashSet<(string PackageKey, string Path)>();
+        foreach (var (key, files) in pending)
+        {
+            foreach (var file in files)
+            {
+                pendingFiles[(key, file.Path)] = file.Content;
+                var target = Path.Combine(layout.ProfileRoot(profileName), file.Path);
+                if (IsConfig(configRoots, file.Path) && File.Exists(target))
+                    preserveTargets.Add((key, file.Path));
+            }
+        }
+        return ProfileMaterializer.Materialize(
+            profileName,
+            layout,
+            next,
+            previous,
+            pendingFiles,
+            preserveTargets: preserveTargets);
     }
 
     internal static LoaderInstallPlan PlanPackage(
@@ -1112,17 +1106,6 @@ internal sealed class RecipePackageService
             || string.Equals(package.Name, value, StringComparison.OrdinalIgnoreCase)
             || string.Equals(
                 package.FullVersion, value, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool FileMatches(
-        LoaderLayout layout,
-        string profileName,
-        ManagedFile file)
-    {
-        var path = Path.Combine(layout.ProfileRoot(profileName), file.Path);
-        return File.Exists(path)
-            && string.Equals(
-                AtomicFile.Sha256File(path), file.Sha256, StringComparison.Ordinal);
     }
 
     /// <summary>Compares the semantic versions a package source uses: three numeric components and an

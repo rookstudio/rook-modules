@@ -279,7 +279,7 @@ public sealed class RecipePackageServiceTests
     }
 
     [Fact]
-    public async Task ApplyExactRejectsCollidingDestinationsAndWritesNoPackageFiles()
+    public async Task ApplyExactShadowsAContestedPathAndMaterializesOneWinner()
     {
         using var root = new TempRoot();
         using var http = new HttpClient();
@@ -302,12 +302,64 @@ public sealed class RecipePackageServiceTests
             replace: true,
             CancellationToken.None);
 
-        change.Succeeded.Should().BeFalse();
-        change.Code.Should().Be(RecipePackageCodes.PackageCollision);
-        var path = Path.Combine(
-            runtime.InspectContext(pack).Layout.ProfileRoot("shared"),
-            "BepInEx/patchers/shared.dll");
-        File.Exists(path).Should().BeFalse();
+        change.Succeeded.Should().BeTrue(change.Detail);
+        var context = runtime.InspectContext(pack);
+        var document = context.Profiles.Read("shared");
+        var first = document.Packages.Single(package => package.Key == "One/First");
+        var second = document.Packages.Single(package => package.Key == "Two/Second");
+        const string target = "BepInEx/patchers/shared.dll";
+        second.Files.Single().ShadowPath.Should().BeEmpty();
+        first.Files.Single().ShadowPath.Should().Be(
+            ProfileFileOwners.ShadowPath(first, target));
+        var profileRoot = context.Layout.ProfileRoot("shared");
+        File.ReadAllText(Path.Combine(profileRoot, target)).Should().Be("two");
+        File.ReadAllText(Path.Combine(profileRoot, first.Files.Single().ShadowPath))
+            .Should().Be("one");
+    }
+
+    [Fact]
+    public async Task DisablingTheWinnerRestoresTheShadowedLoserAndReenablingRestoresIt()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var runtime = RecipeTestRuntime.Create(root.Path, http);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var client = new FakeThunderstoreClient()
+            .Add("One", "First", "1.0.0",
+                RecipeTestRuntime.Archive(("patchers/shared.dll", "one")))
+            .Add("Two", "Second", "1.0.0",
+                RecipeTestRuntime.Archive(("patchers/shared.dll", "two")));
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+        (await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [
+                new RecipePackagePin("One", "First", "1.0.0", true),
+                new RecipePackagePin("Two", "Second", "1.0.0", true),
+            ],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var context = runtime.InspectContext(pack);
+        var target = Path.Combine(
+            context.Layout.ProfileRoot("shared"), "BepInEx/patchers/shared.dll");
+
+        var disabled = await service.SetEnabledAsync(
+            pack, ["Two/Second"], enabled: false, force: true, CancellationToken.None);
+        disabled.Succeeded.Should().BeTrue(disabled.Detail);
+        File.ReadAllText(target).Should().Be("one");
+        var document = context.Profiles.Read("shared");
+        document.Packages.Single(package => package.Key == "One/First")
+            .Files.Single().ShadowPath.Should().BeEmpty();
+
+        var enabled = await service.SetEnabledAsync(
+            pack, ["Two/Second"], enabled: true, force: false, CancellationToken.None);
+        enabled.Succeeded.Should().BeTrue(enabled.Detail);
+        File.ReadAllText(target).Should().Be("two");
+
+        var removed = context.Profiles.Remove(["Two/Second"], force: true);
+        removed.Removed.Should().Contain("Two/Second");
+        File.ReadAllText(target).Should().Be("one");
     }
 
     [Fact]

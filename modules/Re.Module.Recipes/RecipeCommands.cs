@@ -418,10 +418,6 @@ internal sealed class RecipeCommandSource(
         var document = profiles.Read(profileName);
         var existing = document.Packages.ToDictionary(
             package => package.Key, StringComparer.OrdinalIgnoreCase);
-        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var package in document.Packages)
-            foreach (var file in package.Files)
-                owners[file.Path] = package.Key;
 
         var warnings = new List<string>(resolution.Warnings);
         if (runtime.EnsureWineRuntime(pack, status) is { } wine
@@ -474,48 +470,11 @@ internal sealed class RecipeCommandSource(
                 warnings.Add($"{version.Key} contained no installable files.");
                 continue;
             }
-            foreach (var file in files)
-            {
-                if (owners.TryGetValue(file.Path, out var owner)
-                    && !string.Equals(owner, version.Key, StringComparison.OrdinalIgnoreCase))
-                {
-                    return RecipeActionResult.Failed(
-                        $"{version.Key} and {owner} both write '{file.Path}' into the active "
-                        + "profile. Remove one of them before installing.");
-                }
-                owners[file.Path] = version.Key;
-            }
             prepared.Add((version, files));
         }
 
-        var writes = new List<ProfileFileWrite>();
-        var deletes = new List<ManagedFile>();
         foreach (var (version, files) in prepared)
         {
-            if (existing.TryGetValue(version.Key, out var previous))
-            {
-                foreach (var file in previous.Files)
-                {
-                    if (files.Any(candidate => string.Equals(
-                            candidate.Path, file.Path, StringComparison.Ordinal)))
-                        continue;
-                    var path = Path.Combine(layout.ProfileRoot(profileName), file.Path);
-                    if (File.Exists(path)
-                        && string.Equals(
-                            FileHash(path), file.Sha256, StringComparison.Ordinal))
-                    {
-                        deletes.Add(new ManagedFile(
-                            $"profiles/{profileName}/{file.Path}", file.Sha256));
-                    }
-                }
-            }
-            var owned = new List<ManagedFile>();
-            foreach (var file in files)
-            {
-                writes.Add(new ProfileFileWrite(
-                    $"profiles/{profileName}/{file.Path}", file.Content));
-                owned.Add(new ManagedFile(file.Path, FileHash(file.Content)));
-            }
             existing[version.Key] = new InstalledPackage(
                 version.Namespace,
                 version.Name,
@@ -524,7 +483,8 @@ internal sealed class RecipeCommandSource(
                     .Select(dependency => dependency.Specification)
                     .ToArray(),
                 true,
-                owned)
+                files.Select(file => new ManagedFile(
+                    file.Path, FileHash(file.Content))).ToArray())
             {
                 InstallRule = installRules.GetValueOrDefault(version.Key, string.Empty),
                 ModType = modTypes.GetValueOrDefault(version.Key, string.Empty),
@@ -532,13 +492,28 @@ internal sealed class RecipeCommandSource(
                 InstallPlanHash = planHashes.GetValueOrDefault(version.Key, string.Empty),
             };
         }
-        var updated = document with { Packages = existing.Values.ToArray() };
-        writes.Add(new ProfileFileWrite(
-            $"profiles/{profileName}/profile.json",
-            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
-                updated, Re.GameKit.AtomicFile.JsonOptions)));
+        var packages = existing.Values
+            .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var profilePlan = RecipePackageService.PlanProfileFiles(
+            profileName,
+            layout,
+            document,
+            packages,
+            prepared.ToDictionary(
+                item => item.Version.Key,
+                item => item.Files,
+                StringComparer.OrdinalIgnoreCase),
+            family.ConfigRoots);
+        var writes = new List<ProfileFileWrite>(profilePlan.Writes)
+        {
+            new(
+                $"profiles/{profileName}/profile.json",
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+                    profilePlan.Document, Re.GameKit.AtomicFile.JsonOptions)),
+        };
         await profiles.ApplyAsync(
-            new ProfileChange(profileName, writes, deletes), ct).ConfigureAwait(false);
+            new ProfileChange(profileName, writes, profilePlan.Deletes), ct).ConfigureAwait(false);
         return new RecipeModChangeView(
             true,
             prepared.Count,
@@ -1073,7 +1048,7 @@ internal sealed class RecipeCommandSource(
             var decoded = archive.DecodeFiles();
             var writes = decoded
                 .Select(file => new ProfileFileWrite(
-                    $"profiles/{name}/{file.Key}", file.Value))
+                    $"profiles/{name}/{file.Path}", file.Bytes))
                 .ToList();
             var document = new ProfileDocument(archive.Packages!)
             {

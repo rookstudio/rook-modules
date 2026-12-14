@@ -61,15 +61,15 @@
       "id": "a-dance-of-fire-and-ice",
       "displayName": "A Dance of Fire and Ice",
       "community": "a-dance-of-fire-and-ice",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 977950,
       "loader": "umm",
       "executables": [
         "A Dance of Fire and Ice.exe"
       ],
       "dataFolder": "A Dance of Fire and Ice_Data",
-      "packId": null
+      "packId": "a-dance-of-fire-and-ice"
     },
     {
       "id": "a-gentlemens-dispute",
@@ -502,8 +502,8 @@
       "id": "backpack-hero",
       "displayName": "Backpack Hero",
       "community": "backpack-hero",
-      "support": "catalog",
-      "reason": "install-rules",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 1970580,
       "loader": "melonloader",
       "executables": [
@@ -511,7 +511,7 @@
         "linux.x86_64"
       ],
       "dataFolder": "Backpack Hero_Data",
-      "packId": null
+      "packId": "backpack-hero"
     },
     {
       "id": "bad-north",
@@ -3475,15 +3475,15 @@
       "id": "palworld",
       "displayName": "Palworld",
       "community": "palworld",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 1623730,
       "loader": "shimloader",
       "executables": [
         "Palworld.exe"
       ],
       "dataFolder": "Pal",
-      "packId": null
+      "packId": "palworld"
     },
     {
       "id": "panicore",

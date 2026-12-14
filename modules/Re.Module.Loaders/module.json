@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "extension",
   "distribution": "registry",
-  "version": "0.3.1-pre",
+  "version": "0.3.2-pre",
   "id": "loaders",
   "assembly": "Re.Module.Loaders.dll",
   "entry": "Re.Module.Loaders.LoadersModule",

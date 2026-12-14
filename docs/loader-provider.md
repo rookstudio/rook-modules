@@ -143,7 +143,14 @@ The profile document adds:
       "modType": "example.mod",
       "installChoices": ["variant=b"],
       "installPlanHash": "9f2c...",
-      "files": []
+      "priority": 0,
+      "files": [
+        {
+          "path": "BepInEx/plugins/Example/shared.dll",
+          "sha256": "9f2c...",
+          "shadowPath": ".rook/shadow/Author-Second/BepInEx/plugins/Example/shared.dll"
+        }
+      ]
     }
   ]
 }
@@ -153,6 +160,17 @@ Schema 1 is read and normalized in memory; a schema other than 1 or 2 is refused
 complete over the enabled packages when non-empty. `SetLoadOrder` refuses a disabled package, a
 duplicate and a list that omits an enabled package. Enabling, disabling or removing a package
 reconciles the stored order and never leaves a stale key.
+
+Two packages may record the same target path. While at least one owner is enabled, exactly one
+record is the materialized winner and has an empty `shadowPath`; every other record keeps its
+bytes at the deterministic
+`.rook/shadow/<Namespace-Name>/<target>` path, which is never linked into the game. The winner is
+chosen by `priority` descending, then the effective load order, later wins (declaration order is
+the fallback). `ContentProfiles` materializes that winner on every profile write: it places the
+winner's bytes at the target (reading its shadow when the record has one), captures a displaced
+winner into its shadow so a later toggle restores it, and leaves a target in place when every
+owner is disabled. A user-edited target is left in place and never deleted. Profile export carries `priority` and `shadowPath`; profile share carries
+`priority` but re-downloads package bytes instead of shipping shadows.
 
 An activation writer receives the profile with a complete effective order and returns
 `ProfileFileWrite` entries in the same journaled write as `profile.json`. A loader that consumes
@@ -197,11 +215,11 @@ provider diagnostic; effectful operations are refused until the provider is regi
   `ProviderInstallRules` compiles both dialects over the neutral `Re.GameKit` FOMOD planner.
   Recipes does not route a package through a generic FOMOD UI; a surface answers the
   `InstallChoiceGroup`s and replays them as `installChoices`.
-- Profiles refuse two packages claiming one path. That is a deliberate ownership decision, not a
-  missing detector: the profile writer has no journaled shadow store, so silently choosing a
-  winner would destroy the loser's bytes. The generic deployment engine has an opt-in
-  highest-priority-wins policy for compiled adapters; Recipes profiles keep the strict refusal
-  until a shadow/rollback store exists. Load order is package order, not a file-override rule.
+- Profiles materialize one winner per contested path with a per-package shadow store. A winning
+  record has an empty `shadowPath`; a losing record keeps its bytes under `.rook/shadow/` and is
+  restored when the winner is disabled or removed. The winner is `priority` descending, then later
+  load order. The store only deletes bytes it placed: a target whose digest does not match the
+  recorded winner is kept. Load order settles ties; it is not a per-file override language.
 - Mod types are recorded metadata. Deployment is still the family profile layout; a future
   deployment engine can route by `ModType`.
 - The family libraries are module-owned projects. A third-party provider currently references the

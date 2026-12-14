@@ -486,13 +486,37 @@ public sealed class ContentProfiles : IContentProfiles
         var removed = new List<string>();
         var kept = new List<string>();
         var warnings = new List<string>();
-        var deletes = new List<ManagedFile>();
+        var deletes = new Dictionary<string, ManagedFile>(StringComparer.Ordinal);
         var root = _layout.ProfileRoot(name);
+        var winners = ProfileFileOwners.Winners(document, enabledOnly: true);
         foreach (var package in document.Packages.Where(package => targets.Any(target =>
                      string.Equals(target.Key, package.Key, StringComparison.OrdinalIgnoreCase))))
         {
             foreach (var file in package.Files)
             {
+                if (file.ShadowPath.Length > 0)
+                {
+                    var shadow = SafeFiles.CombineChecked(root, file.ShadowPath);
+                    if (File.Exists(shadow) && !IsLink(shadow)
+                        && string.Equals(
+                            SafeFiles.Sha256(shadow), file.Sha256, StringComparison.Ordinal))
+                    {
+                        var relative = ProfileTarget(name, file.ShadowPath);
+                        deletes.TryAdd(relative, new ManagedFile(relative, file.Sha256));
+                    }
+                    else if (File.Exists(shadow) && !IsLink(shadow))
+                    {
+                        warnings.Add(
+                            $"Kept changed shadow {file.ShadowPath} from {package.Key}.");
+                    }
+                }
+                if (!winners.TryGetValue(file.Path, out var winner)
+                    || !string.Equals(
+                        winner.Key, package.Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    // A loser's bytes live in its shadow; the target belongs to the winner.
+                    continue;
+                }
                 var path = SafeFiles.CombineChecked(root, file.Path);
                 if (!File.Exists(path))
                     continue;
@@ -507,8 +531,8 @@ public sealed class ContentProfiles : IContentProfiles
                         file.Sha256,
                         StringComparison.Ordinal))
                 {
-                    deletes.Add(new ManagedFile(
-                        ProfileTarget(name, file.Path), file.Sha256));
+                    var relative = ProfileTarget(name, file.Path);
+                    deletes.TryAdd(relative, new ManagedFile(relative, file.Sha256));
                 }
                 else
                 {
@@ -538,7 +562,7 @@ public sealed class ContentProfiles : IContentProfiles
         Apply(new ProfileChange(
             name,
             [ProfileDocument(name, normalized)],
-            deletes));
+            deletes.Values.ToArray()));
         DeleteEmptyDirectories(root);
         return new RemoveResult(removed, forced, kept, warnings);
     }
@@ -553,7 +577,11 @@ public sealed class ContentProfiles : IContentProfiles
                 $"Profile '{profile}' schema {document.SchemaVersion} is not 1 or 2.");
         }
         var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // A target may be recorded by more than one package only when exactly one record has no
+        // shadow. Counting empty shadows catches a duplicate without a shadow record while still
+        // reading a schema 1 or schema 2 document whose paths are unique.
+        var targets = new Dictionary<string, int>(StringComparer.Ordinal);
+        var shadows = new HashSet<string>(StringComparer.Ordinal);
         foreach (var package in document.Packages)
         {
             if (package is null)
@@ -590,6 +618,7 @@ public sealed class ContentProfiles : IContentProfiles
                 throw new InvalidDataException(
                     $"Profile '{profile}' package '{package.Key}' has null install metadata.");
             }
+            var packagePaths = new HashSet<string>(StringComparer.Ordinal);
             var choices = new HashSet<string>(StringComparer.Ordinal);
             foreach (var choice in package.InstallChoices)
             {
@@ -619,11 +648,48 @@ public sealed class ContentProfiles : IContentProfiles
                     throw new InvalidDataException(
                         $"Profile '{profile}' has an invalid hash for '{file.Path}'.");
                 }
-                if (!files.Add(file.Path))
+                if (file.ShadowPath is null)
                 {
                     throw new InvalidDataException(
-                        $"Profile '{profile}' owns '{file.Path}' more than once.");
+                        $"Profile '{profile}' has a null shadow for '{file.Path}'.");
                 }
+                if (!packagePaths.Add(file.Path))
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{profile}' package '{package.Key}' owns '{file.Path}' "
+                        + "more than once.");
+                }
+                var emptyShadow = file.ShadowPath.Length == 0;
+                targets[file.Path] = targets.GetValueOrDefault(file.Path)
+                    + (emptyShadow ? 1 : 0);
+                if (!emptyShadow)
+                {
+                    if (!PathSafety.TryRelative(file.ShadowPath, out var shadow)
+                        || !string.Equals(shadow, file.ShadowPath, StringComparison.Ordinal)
+                        || file.ShadowPath.Contains('\\', StringComparison.Ordinal)
+                        || !string.Equals(
+                            file.ShadowPath,
+                            ProfileFileOwners.ShadowPath(package, file.Path),
+                            StringComparison.Ordinal))
+                    {
+                        throw new InvalidDataException(
+                            $"Profile '{profile}' owns an unsafe shadow '{file.ShadowPath}' "
+                            + $"for '{file.Path}'.");
+                    }
+                    if (!shadows.Add(file.ShadowPath))
+                    {
+                        throw new InvalidDataException(
+                            $"Profile '{profile}' reuses shadow '{file.ShadowPath}'.");
+                    }
+                }
+            }
+        }
+        foreach (var (path, empty) in targets)
+        {
+            if (empty > 1)
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' owns '{path}' more than once without a shadow copy.");
             }
         }
         var order = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -958,27 +1024,64 @@ public sealed class ContentProfiles : IContentProfiles
             Name = change.ProfileName,
             LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
         };
+        var pending = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var candidate in change.Writes)
+            pending[candidate.RelativePath] = candidate.Content;
+        var pendingFiles = new Dictionary<(string PackageKey, string Path), byte[]>();
+        foreach (var package in normalized.Packages)
+        {
+            foreach (var file in package.Files)
+            {
+                if (pending.TryGetValue(
+                    ProfileTarget(change.ProfileName, file.Path), out var bytes))
+                {
+                    pendingFiles[(package.Key, file.Path)] = bytes;
+                }
+            }
+        }
+        var materialized = ProfileMaterializer.Materialize(
+            change.ProfileName,
+            _layout,
+            normalized,
+            TryRead(change.ProfileName),
+            pendingFiles,
+            pending.Keys.ToHashSet(StringComparer.Ordinal));
         var normalizedWrite = new ProfileFileWrite(
             write.RelativePath,
-            JsonSerializer.SerializeToUtf8Bytes(normalized, SafeFiles.JsonOptions));
+            JsonSerializer.SerializeToUtf8Bytes(materialized.Document, SafeFiles.JsonOptions));
         var writes = change.Writes
             .Select(candidate => ReferenceEquals(candidate, write) ? normalizedWrite : candidate)
             .ToList();
-        if (_options.ActivationWrites is null)
-            return change with { Writes = writes };
         var known = writes
             .Select(candidate => candidate.RelativePath)
             .ToHashSet(StringComparer.Ordinal);
-        var activationDocument = normalized with
+        foreach (var extra in materialized.Writes)
         {
-            LoadOrder = ProfileOrder.Effective(normalized),
-        };
-        var extra = ActivationWrites(activationDocument)
-            .Where(candidate => known.Add(candidate.RelativePath))
+            if (known.Add(extra.RelativePath))
+                writes.Add(extra);
+        }
+        if (_options.ActivationWrites is not null)
+        {
+            var activationDocument = materialized.Document with
+            {
+                LoadOrder = ProfileOrder.Effective(materialized.Document),
+            };
+            var extra = ActivationWrites(activationDocument)
+                .Where(candidate => known.Add(candidate.RelativePath))
+                .ToArray();
+            if (extra.Length > 0)
+                writes.AddRange(extra);
+        }
+        var written = writes
+            .Select(candidate => candidate.RelativePath)
+            .ToHashSet(StringComparer.Ordinal);
+        var deletes = change.Deletes
+            .Concat(materialized.Deletes)
+            .Where(deletion => !written.Contains(deletion.Path))
+            .GroupBy(deletion => deletion.Path, StringComparer.Ordinal)
+            .Select(group => group.First())
             .ToArray();
-        return extra.Length == 0
-            ? change with { Writes = writes }
-            : change with { Writes = [.. writes, .. extra] };
+        return change with { Writes = writes, Deletes = deletes };
     }
 
     private static ProfileFileWrite ProfileDocument(

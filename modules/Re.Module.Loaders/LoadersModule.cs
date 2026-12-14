@@ -154,7 +154,7 @@ public sealed class ClassicMelonLoaderProvider : ILoaderFamilyProvider
     public const string Variant = "classic";
 
     /// <summary>The preloader file relative to the game directory.</summary>
-    public const string PreloaderRelativePath = "MelonLoader/MelonLoader.dll";
+    public const string PreloaderRelativePath = "MelonLoader/Dependencies/Bootstrap.dll";
 
     /// <summary>The classic MelonLoader descriptor.</summary>
     public LoaderFamily Family { get; } = new(
@@ -200,7 +200,7 @@ public sealed class UnityModManagerProvider : ILoaderFamilyProvider
     public const string ProfilePrimitiveId = "umm.content-profile";
 
     /// <summary>The preloader file relative to the game directory.</summary>
-    public const string PreloaderRelativePath = "UnityModManager/UnityModManager.dll";
+    public const string PreloaderRelativePath = "UMM/Core/UnityModManager.dll";
 
     /// <summary>The UnityModManager descriptor.</summary>
     public LoaderFamily Family { get; } = new(
@@ -210,7 +210,7 @@ public sealed class UnityModManagerProvider : ILoaderFamilyProvider
         null,
         "Unity Mod Manager",
         PreloaderRelativePath,
-        ["UnityModManager", "Mods"],
+        ["UMM", "doorstop_libs", "Mods"],
         ["Log.txt"],
         [],
         (zip, packageNamespace, packageName, _, warnings) =>
@@ -246,11 +246,8 @@ public sealed class NorthstarProvider : ILoaderFamilyProvider
     /// <summary>The pack-selectable profile primitive.</summary>
     public const string ProfilePrimitiveId = "northstar.content-profile";
 
-    /// <summary>The root-level marker the provider owns and a pack must allowlist.</summary>
-    public const string MarkerRelativePath = "Northstar.dll";
-
     /// <summary>The runtime assembly the launcher loads, relative to the game directory.</summary>
-    public const string PreloaderRelativePath = MarkerRelativePath;
+    public const string PreloaderRelativePath = "Northstar/R2Northstar/Northstar.dll";
 
     /// <summary>The Northstar descriptor.</summary>
     public LoaderFamily Family { get; } = new(
@@ -264,8 +261,7 @@ public sealed class NorthstarProvider : ILoaderFamilyProvider
         [],
         [],
         (zip, _, _, _, warnings) =>
-            ExtendedLoaderMappings.MapFixedRoots(
-                zip, ["mods", "plugins"], "Northstar", null, warnings) ?? [])
+            ExtendedLoaderMappings.MapNorthstar(zip, warnings) ?? [])
     {
         InstallRules =
         [
@@ -273,17 +269,10 @@ public sealed class NorthstarProvider : ILoaderFamilyProvider
                 "northstar.archive",
                 "northstar.mod",
                 100,
-                (zip, _, warnings) => ExtendedLoaderMappings.PlanFixedRoots(
-                    zip,
-                    ["mods", "plugins"],
-                    "Northstar",
-                    null,
-                    "northstar.archive",
-                    "northstar.mod",
-                    warnings)),
+                ExtendedLoaderMappings.PlanNorthstar),
         ],
         ProfileContentRoot = "Northstar",
-        ProfileContentDirectories = ["mods", "plugins"],
+        ProfileContentDirectories = ["R2Northstar/mods", "R2Northstar/plugins"],
     };
 
     /// <inheritdoc />
@@ -304,7 +293,7 @@ public sealed class GDWeaveProvider : ILoaderFamilyProvider
     public const string ProfilePrimitiveId = "gdweave.content-profile";
 
     /// <summary>The loader assembly, relative to the game directory.</summary>
-    public const string PreloaderRelativePath = "GDWeave.dll";
+    public const string PreloaderRelativePath = "GDWeave/core/GDWeave.dll";
 
     /// <summary>The GDWeave descriptor.</summary>
     public LoaderFamily Family { get; } = new(
@@ -358,7 +347,7 @@ public sealed class ShimloaderProvider : ILoaderFamilyProvider
     public const string ProfilePrimitiveId = "shimloader.content-profile";
 
     /// <summary>The loader assembly, relative to the game directory.</summary>
-    public const string PreloaderRelativePath = "Shimloader.dll";
+    public const string PreloaderRelativePath = "UE4SS/UE4SS.dll";
 
     /// <summary>The Shimloader descriptor.</summary>
     public LoaderFamily Family { get; } = new(
@@ -368,12 +357,12 @@ public sealed class ShimloaderProvider : ILoaderFamilyProvider
         null,
         "Shimloader",
         PreloaderRelativePath,
-        ["Shimloader"],
+        ["UE4SS"],
         [],
         [],
         (zip, _, _, _, warnings) =>
             ExtendedLoaderMappings.MapFixedRoots(
-                zip, ["mods"], "Shimloader", null, warnings) ?? [])
+                zip, ["Mods"], string.Empty, null, warnings) ?? [])
     {
         InstallRules =
         [
@@ -383,15 +372,15 @@ public sealed class ShimloaderProvider : ILoaderFamilyProvider
                 100,
                 (zip, _, warnings) => ExtendedLoaderMappings.PlanFixedRoots(
                     zip,
-                    ["mods"],
-                    "Shimloader",
+                    ["Mods"],
+                    string.Empty,
                     null,
                     "shimloader.archive",
                     "shimloader.mod",
                     warnings)),
         ],
-        ProfileContentRoot = "Shimloader",
-        ProfileContentDirectories = ["mods"],
+        ProfileContentRoot = string.Empty,
+        ProfileContentDirectories = ["Mods"],
     };
 
     /// <inheritdoc />
@@ -471,6 +460,29 @@ internal static class ExtendedLoaderMappings
             : new LoaderInstallPlan("umm.archive", "umm.mod", UmmFiles(files), [], []);
     }
 
+    internal static IReadOnlyList<PackageFile>? MapNorthstar(
+        byte[] zip,
+        ICollection<string> warnings) =>
+        MapReplacedRoots(
+            zip,
+            [
+                ("mods", "Northstar/R2Northstar/mods"),
+                ("plugins", "Northstar/R2Northstar/plugins"),
+            ],
+            warnings);
+
+    internal static LoaderInstallPlan? PlanNorthstar(
+        byte[] zip,
+        LoaderInstallRequest request,
+        ICollection<string> warnings)
+    {
+        _ = request;
+        var files = MapNorthstar(zip, warnings);
+        return files is null
+            ? null
+            : new LoaderInstallPlan("northstar.archive", "northstar.mod", files, [], []);
+    }
+
     private static IReadOnlyList<PackageFile> UmmFiles(IReadOnlyList<PackageFile> files) =>
         files
             .Select(file => file.Path.StartsWith("Mods/", StringComparison.Ordinal)
@@ -478,6 +490,67 @@ internal static class ExtendedLoaderMappings
                     ? file
                     : new PackageFile("Mods/" + file.Path, file.Content))
             .ToArray();
+
+    private static IReadOnlyList<PackageFile>? MapReplacedRoots(
+        byte[] zip,
+        IReadOnlyList<(string Source, string Target)> mappings,
+        ICollection<string> warnings)
+    {
+        ArgumentNullException.ThrowIfNull(zip);
+        ArgumentNullException.ThrowIfNull(mappings);
+        ArgumentNullException.ThrowIfNull(warnings);
+        var entries = ArchiveReader.Read(zip);
+        ArchiveReader.RequireFiles(entries);
+        var selected = new List<(ArchiveEntryData Entry, string Path)>();
+        foreach (var entry in entries)
+        {
+            if (entry.IsDirectory || ArchiveReader.IsRootDocumentation(entry.Path))
+                continue;
+            foreach (var (source, target) in mappings)
+            {
+                if (entry.Path.Length > source.Length
+                    && entry.Path.StartsWith(source + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    selected.Add((
+                        entry,
+                        target + "/" + entry.Path[(source.Length + 1)..]));
+                    break;
+                }
+            }
+        }
+        if (selected.Count == 0)
+        {
+            warnings.Add("The archive has no files for this loader's declared roots.");
+            return null;
+        }
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var folded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (entry, path) in selected)
+        {
+            if (!PathSafety.TryRelative(path, out var normalized)
+                || !string.Equals(normalized, path, StringComparison.Ordinal)
+                || path.Contains('\\', StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    $"'{entry.Path}' maps to a path outside the profile.");
+            }
+            if (!folded.Add(path))
+            {
+                throw new InvalidDataException(
+                    $"'{entry.Path}' maps to '{path}', which differs only by case from another "
+                    + "entry; the profile is not portable to Windows.");
+            }
+            if (!files.TryAdd(path, entry.Content))
+            {
+                throw new InvalidDataException(
+                    $"'{entry.Path}' maps to '{path}', which another entry already owns.");
+            }
+        }
+        return files
+            .Select(pair => new PackageFile(pair.Key, pair.Value))
+            .OrderBy(file => file.Path, StringComparer.Ordinal)
+            .ToArray();
+    }
 
     internal static LoaderInstallPlan? PlanFixedRoots(
         byte[] zip,
@@ -517,9 +590,11 @@ internal static class ExtendedLoaderMappings
             throw new ArgumentException(directoryReason, nameof(rootDllDirectory));
         }
         if (destinationRoot.Length > 0
-            && !PathSafety.TryFileStem(destinationRoot, 128, out var rootReason))
+            && (!PathSafety.TryRelative(destinationRoot, out var rootReason)
+                || !string.Equals(rootReason, destinationRoot, StringComparison.Ordinal)))
         {
-            throw new ArgumentException(rootReason, nameof(destinationRoot));
+            throw new ArgumentException(
+                $"destination root '{destinationRoot}' is not confined", nameof(destinationRoot));
         }
 
         var entries = ArchiveReader.Read(zip);

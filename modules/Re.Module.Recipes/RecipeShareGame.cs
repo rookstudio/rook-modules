@@ -126,6 +126,7 @@ internal sealed class RecipeShareGame(
                 InstallRule = package.InstallRule,
                 InstallChoices = package.InstallChoices,
                 InstallPlanHash = package.InstallPlanHash,
+                Priority = package.Priority,
             });
         }
 
@@ -321,6 +322,7 @@ internal sealed class RecipeShareGame(
                 {
                     Choices = package.InstallChoices,
                     InstallPlanHash = package.InstallPlanHash,
+                    Priority = package.Priority,
                 }).ToArray(),
                 request.Replace,
                 ct).ConfigureAwait(false);
@@ -1030,4 +1032,7 @@ internal sealed record RecipeSharePackage(
     /// <summary>The provider plan hash recorded with the package, empty when no rule computed
     /// one.</summary>
     public string InstallPlanHash { get; init; } = string.Empty;
+
+    /// <summary>The materialization priority the source profile recorded.</summary>
+    public int Priority { get; init; }
 }

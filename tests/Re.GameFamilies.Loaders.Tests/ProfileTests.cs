@@ -146,6 +146,165 @@ public sealed class ProfileTests
     }
 
     [Fact]
+    public void Save_materializes_the_priority_winner_and_shadows_the_loser()
+    {
+        using var temp = new TempDirectory();
+        var layout = new LoaderLayout(temp.Combine("launcher"), temp.Combine("game"));
+        var profiles = Build(layout, out _);
+        profiles.Create("default");
+        const string relative = "BepInEx/plugins/shared.dll";
+        var winnerBytes = Encoding.UTF8.GetBytes("winner");
+        var loserBytes = Encoding.UTF8.GetBytes("loser");
+        var alpha = new InstalledPackage(
+            "acme", "alpha", "1.0.0", [], true,
+            [new ManagedFile(relative, AtomicFile.Sha256(winnerBytes))
+            {
+                ShadowPath = ProfileFileOwners.ShadowPath(
+                    new InstalledPackage("acme", "alpha", "1.0.0", [], true, []),
+                    relative),
+            }])
+        {
+            Priority = 10,
+        };
+        var beta = new InstalledPackage(
+            "acme", "beta", "1.0.0", [], true,
+            [new ManagedFile(relative, AtomicFile.Sha256(loserBytes))]);
+        WriteProfileFile(layout, "default", alpha.Files[0].ShadowPath, "winner");
+        File.WriteAllText(
+            Path.Combine(layout.ProfileRoot("default"), relative), "original");
+
+        profiles.Save(new ProfileDocument([alpha, beta]) { Name = "default" });
+
+        var saved = profiles.Read("default");
+        var savedAlpha = saved.Packages.Single(package => package.Key == "acme/alpha");
+        var savedBeta = saved.Packages.Single(package => package.Key == "acme/beta");
+        Assert.Equal(string.Empty, savedAlpha.Files.Single().ShadowPath);
+        Assert.Equal(
+            ProfileFileOwners.ShadowPath(savedBeta, relative),
+            savedBeta.Files.Single().ShadowPath);
+        Assert.Equal(
+            "winner",
+            File.ReadAllText(Path.Combine(layout.ProfileRoot("default"), relative)));
+    }
+
+    [Fact]
+    public void Save_uses_the_effective_load_order_as_the_tiebreaker()
+    {
+        using var temp = new TempDirectory();
+        var layout = new LoaderLayout(temp.Combine("launcher"), temp.Combine("game"));
+        var profiles = Build(layout, out _);
+        profiles.Create("default");
+        const string relative = "BepInEx/plugins/shared.dll";
+        var alphaBytes = Encoding.UTF8.GetBytes("alpha");
+        var betaBytes = Encoding.UTF8.GetBytes("beta");
+        var alpha = new InstalledPackage(
+            "acme", "alpha", "1.0.0", [], true,
+            [new ManagedFile(relative, AtomicFile.Sha256(alphaBytes))
+            {
+                ShadowPath = ProfileFileOwners.ShadowPath(
+                    new InstalledPackage("acme", "alpha", "1.0.0", [], true, []),
+                    relative),
+            }]);
+        var beta = new InstalledPackage(
+            "acme", "beta", "1.0.0", [], true,
+            [new ManagedFile(relative, AtomicFile.Sha256(betaBytes))]);
+        WriteProfileFile(layout, "default", alpha.Files[0].ShadowPath, "alpha");
+        File.WriteAllText(
+            Path.Combine(layout.ProfileRoot("default"), relative), "original");
+
+        profiles.Save(new ProfileDocument([alpha, beta])
+        {
+            Name = "default",
+            LoadOrder = ["acme/beta", "acme/alpha"],
+        });
+
+        var saved = profiles.Read("default");
+        Assert.Equal(
+            string.Empty,
+            saved.Packages.Single(package => package.Key == "acme/alpha")
+                .Files.Single().ShadowPath);
+        Assert.False(string.IsNullOrEmpty(saved.Packages
+            .Single(package => package.Key == "acme/beta").Files.Single().ShadowPath));
+        Assert.Equal(
+            "alpha",
+            File.ReadAllText(Path.Combine(layout.ProfileRoot("default"), relative)));
+    }
+
+    [Fact]
+    public void Remove_keeps_a_user_edited_winner_target_and_restores_the_loser()
+    {
+        using var temp = new TempDirectory();
+        var layout = new LoaderLayout(temp.Combine("launcher"), temp.Combine("game"));
+        var profiles = Build(layout, out _);
+        profiles.Create("default");
+        const string relative = "BepInEx/plugins/shared.dll";
+        var betaShadow = ProfileFileOwners.ShadowPath(
+            new InstalledPackage("acme", "beta", "1.0.0", [], true, []),
+            relative);
+        var alpha = new InstalledPackage(
+            "acme", "alpha", "1.0.0", [], true,
+            [new ManagedFile(relative, AtomicFile.Sha256(Encoding.UTF8.GetBytes("alpha")))])
+        {
+            Priority = 10,
+        };
+        var beta = new InstalledPackage(
+            "acme", "beta", "1.0.0", [], true,
+            [new ManagedFile(relative, AtomicFile.Sha256(Encoding.UTF8.GetBytes("beta")))
+            {
+                ShadowPath = betaShadow,
+            }]);
+        WriteProfileFile(layout, "default", betaShadow, "beta");
+        var target = Path.Combine(layout.ProfileRoot("default"), relative);
+        File.WriteAllText(target, "user-edit");
+        profiles.Save(new ProfileDocument([alpha, beta]) { Name = "default" });
+
+        var removed = profiles.Remove(["acme/alpha"], force: true);
+
+        Assert.Contains(relative, removed.Kept);
+        Assert.Equal("user-edit", File.ReadAllText(target));
+        var remaining = Assert.Single(profiles.Read("default").Packages);
+        Assert.Equal("acme/beta", remaining.Key);
+        Assert.False(string.IsNullOrEmpty(remaining.Files.Single().ShadowPath));
+    }
+
+    [Fact]
+    public void Save_rejects_duplicate_paths_without_a_shadow_record()
+    {
+        using var temp = new TempDirectory();
+        var layout = new LoaderLayout(temp.Combine("launcher"), temp.Combine("game"));
+        var profiles = Build(layout, out _);
+        profiles.Create("default");
+        const string relative = "BepInEx/plugins/shared.dll";
+        var digest = new string('a', 64);
+
+        var document = new ProfileDocument(
+        [
+            new InstalledPackage(
+                "acme", "alpha", "1.0.0", [], true,
+                [new ManagedFile(relative, digest)]),
+            new InstalledPackage(
+                "acme", "beta", "1.0.0", [], true,
+                [new ManagedFile(relative, digest)]),
+        ])
+        {
+            Name = "default",
+        };
+
+        Assert.Throws<InvalidDataException>(() => profiles.Save(document));
+    }
+
+    private static void WriteProfileFile(
+        LoaderLayout layout,
+        string profile,
+        string relative,
+        string text)
+    {
+        var path = Path.Combine(layout.ProfileRoot(profile), relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    [Fact]
     public void Read_rejects_a_profile_path_that_escapes_the_profile()
     {
         using var temp = new TempDirectory();

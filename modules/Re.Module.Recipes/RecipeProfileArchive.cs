@@ -51,7 +51,19 @@ internal sealed record RecipeProfileArchive
                     throw new InvalidDataException(
                         $"Package '{package.Key}' owns an unsafe path '{file.Path}'.");
                 }
-                var path = PathSafety.CombineWithin(layout.ProfileRoot(profileName), relative);
+                var storage = relative;
+                if (file.ShadowPath.Length > 0)
+                {
+                    if (!PathSafety.TryRelative(file.ShadowPath, out var shadow)
+                        || !string.Equals(shadow, file.ShadowPath, StringComparison.Ordinal)
+                        || !ProfileFileOwners.IsShadowPath(shadow))
+                    {
+                        throw new InvalidDataException(
+                            $"Package '{package.Key}' owns an unsafe shadow '{file.ShadowPath}'.");
+                    }
+                    storage = shadow;
+                }
+                var path = PathSafety.CombineWithin(layout.ProfileRoot(profileName), storage);
                 if (!File.Exists(path))
                 {
                     throw new InvalidDataException(
@@ -77,7 +89,8 @@ internal sealed record RecipeProfileArchive
                 files.Add(new RecipeProfileArchiveFile(
                     relative,
                     digest,
-                    Convert.ToBase64String(bytes)));
+                    Convert.ToBase64String(bytes),
+                    file.ShadowPath));
             }
         }
 
@@ -87,19 +100,26 @@ internal sealed record RecipeProfileArchive
             PackId = pack.Id,
             Family = pack.Family,
             Name = profileName,
-            Files = files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray(),
+            Files = files
+                .OrderBy(file => file.Path, StringComparer.Ordinal)
+                .ThenBy(file => file.ShadowPath, StringComparer.Ordinal)
+                .ToArray(),
             Packages = document.Packages.OrderBy(package => package.Key, StringComparer.Ordinal).ToArray(),
             LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
         };
     }
 
-    /// <summary>The decoded files, keyed by their validated relative path. A caller uses this only
-    /// after <see cref="Validate"/> returned no errors.</summary>
-    public IReadOnlyDictionary<string, byte[]> DecodeFiles()
+    /// <summary>The decoded files with the profile-relative storage path each one writes. A winner
+    /// writes its target path and a loser writes its shadow path. A caller uses this only after
+    /// <see cref="Validate"/> returned no errors.</summary>
+    public IReadOnlyList<(string Path, byte[] Bytes)> DecodeFiles()
     {
-        var decoded = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var decoded = new List<(string Path, byte[] Bytes)>(Files?.Count ?? 0);
         foreach (var file in Files ?? [])
-            decoded[file.Path] = Convert.FromBase64String(file.Data);
+        {
+            var storage = string.IsNullOrEmpty(file.ShadowPath) ? file.Path : file.ShadowPath;
+            decoded.Add((storage, Convert.FromBase64String(file.Data)));
+        }
         return decoded;
     }
 
@@ -126,7 +146,7 @@ internal sealed record RecipeProfileArchive
         if (Files.Count > MaximumFiles)
             errors.Add($"archive carries more than {MaximumFiles} files");
 
-        var byPath = new Dictionary<string, RecipeProfileArchiveFile>(StringComparer.Ordinal);
+        var byStorage = new Dictionary<(string Path, string ShadowPath), RecipeProfileArchiveFile>();
         long total = 0;
         foreach (var file in Files)
         {
@@ -142,7 +162,17 @@ internal sealed record RecipeProfileArchive
                 errors.Add($"archive path '{file.Path}' is not a normalized relative path");
                 continue;
             }
-            if (!byPath.TryAdd(relative, file))
+            var shadowPath = file.ShadowPath ?? string.Empty;
+            if (shadowPath.Length > 0
+                && (!PathSafety.TryRelative(shadowPath, out var shadow)
+                    || !string.Equals(shadow, shadowPath, StringComparison.Ordinal)
+                    || shadowPath.Contains('\\', StringComparison.Ordinal)
+                    || !ProfileFileOwners.IsShadowPath(shadowPath)))
+            {
+                errors.Add($"archive shadow '{shadowPath}' is not a normalized relative path");
+                continue;
+            }
+            if (!byStorage.TryAdd((relative, shadowPath), file))
             {
                 errors.Add($"archive path '{relative}' appears twice");
                 continue;
@@ -184,7 +214,8 @@ internal sealed record RecipeProfileArchive
         }
 
         var packageKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var owned = new HashSet<string>(StringComparer.Ordinal);
+        var owned = new HashSet<(string Path, string ShadowPath)>();
+        var targetOwners = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var package in Packages)
         {
             if (package is null)
@@ -205,14 +236,16 @@ internal sealed record RecipeProfileArchive
             }
             foreach (var file in package.Files ?? [])
             {
-                if (file is null || !byPath.TryGetValue(file.Path, out var archived))
+                var shadowPath = file?.ShadowPath ?? string.Empty;
+                if (file is null
+                    || !byStorage.TryGetValue((file.Path, shadowPath), out var archived))
                 {
                     errors.Add(
                         $"package '{package.Key}' owns '{file?.Path}', which the archive does not "
                         + "carry");
                     continue;
                 }
-                if (!owned.Add(file.Path))
+                if (!owned.Add((file.Path, shadowPath)))
                 {
                     errors.Add($"file '{file.Path}' is owned by more than one package");
                     continue;
@@ -222,11 +255,31 @@ internal sealed record RecipeProfileArchive
                     errors.Add(
                         $"package '{package.Key}' records a different digest for '{file.Path}'");
                 }
+                if (shadowPath.Length > 0
+                    && !string.Equals(
+                        shadowPath,
+                        ProfileFileOwners.ShadowPath(package, file.Path),
+                        StringComparison.Ordinal))
+                {
+                    errors.Add(
+                        $"package '{package.Key}' records an unsafe shadow for '{file.Path}'");
+                    continue;
+                }
+                targetOwners[file.Path] = targetOwners.GetValueOrDefault(file.Path)
+                    + (shadowPath.Length == 0 ? 1 : 0);
             }
         }
 
-        foreach (var path in byPath.Keys.Where(path => !owned.Contains(path)))
-            errors.Add($"archive file '{path}' is not owned by any package");
+        foreach (var key in byStorage.Keys.Where(key => !owned.Contains(key)))
+            errors.Add($"archive file '{key.Path}' is not owned by any package");
+        foreach (var (path, empty) in targetOwners)
+        {
+            if (empty > 1)
+            {
+                errors.Add(
+                    $"archive owns '{path}' more than once without a shadow copy");
+            }
+        }
         if (LoadOrder is { } loadOrder)
         {
             var seenOrder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -247,8 +300,13 @@ internal sealed record RecipeProfileArchive
         && value.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 }
 
-/// <summary>One owned file inside a portable profile archive.</summary>
-internal sealed record RecipeProfileArchiveFile(string Path, string Sha256, string Data);
+/// <summary>One owned file inside a portable profile archive. <see cref="ShadowPath"/> is empty
+/// for a winner and names the storage path of a loser's bytes.</summary>
+internal sealed record RecipeProfileArchiveFile(
+    string Path,
+    string Sha256,
+    string Data,
+    string ShadowPath = "");
 
 internal static class RecipeProfileArchiveJson
 {

@@ -155,8 +155,8 @@ public sealed class ExtendedLoaderProviderTests
         Assert.Equal(
             new[]
             {
-                "Northstar/mods/CoolMod/mod.json",
-                "Northstar/plugins/Native.dll",
+                "Northstar/R2Northstar/mods/CoolMod/mod.json",
+                "Northstar/R2Northstar/plugins/Native.dll",
             },
             plan.Files.Select(file => file.Path).ToArray());
     }
@@ -185,7 +185,7 @@ public sealed class ExtendedLoaderProviderTests
 
         Assert.Equal("shimloader.archive", plan.RuleId);
         Assert.Equal(
-            new[] { "Shimloader/mods/CoolMod/mod.json" },
+            new[] { "Mods/CoolMod/mod.json" },
             plan.Files.Select(file => file.Path).ToArray());
     }
 
@@ -222,36 +222,36 @@ public sealed class ExtendedLoaderProviderTests
         "melonloader-classic/v1",
         "melonloader.classic-profile",
         "classic",
-        "MelonLoader/MelonLoader.dll",
+        "MelonLoader/Dependencies/Bootstrap.dll",
         "MelonLoader")]
     [InlineData(
         "umm.loader",
         "umm/v1",
         "umm.content-profile",
         null,
-        "UnityModManager/UnityModManager.dll",
-        "UnityModManager")]
+        "UMM/Core/UnityModManager.dll",
+        "UMM")]
     [InlineData(
         "northstar.loader",
         "northstar/v1",
         "northstar.content-profile",
         null,
-        "Northstar.dll",
+        "Northstar/R2Northstar/Northstar.dll",
         "Northstar")]
     [InlineData(
         "gdweave.loader",
         "gdweave/v1",
         "gdweave.content-profile",
         null,
-        "GDWeave.dll",
+        "GDWeave/core/GDWeave.dll",
         "GDWeave")]
     [InlineData(
         "shimloader.loader",
         "shimloader/v1",
         "shimloader.content-profile",
         null,
-        "Shimloader.dll",
-        "Shimloader")]
+        "UE4SS/UE4SS.dll",
+        "UE4SS")]
     public void Descriptors_declare_their_loader_facts(
         string primitive,
         string family,
