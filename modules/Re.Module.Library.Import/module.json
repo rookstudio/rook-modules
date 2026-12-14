@@ -27,7 +27,8 @@
     "library:heroic",
     "library:gog",
     "library:bottles",
-    "library:retroarch"
+    "library:retroarch",
+    "command:library"
   ],
   "distribution": "registry"
 }

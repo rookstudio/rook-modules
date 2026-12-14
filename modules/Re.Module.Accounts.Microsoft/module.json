@@ -14,7 +14,12 @@
   ],
   "capabilities": [
     "accounts:provider",
-    "minecraft:java-session"
+    "minecraft:java-session",
+    "command:library",
+    "command:minecraft",
+    "command:hytale",
+    "command:ss14",
+    "command:sunrise"
   ],
   "distribution": "registry"
 }

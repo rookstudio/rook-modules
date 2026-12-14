@@ -47,7 +47,9 @@
     "proton:discovery",
     "proton:doctor",
     "proton:install",
-    "proton:mapping"
+    "proton:mapping",
+    "command:proton",
+    "command:library"
   ],
   "distribution": "registry",
   "platforms": [

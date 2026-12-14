@@ -12,7 +12,8 @@
     "library:profiles",
     "library:scan",
     "library:export",
-    "library:doctor"
+    "library:doctor",
+    "command:library"
   ],
   "distribution": "bundled"
 }

@@ -16,7 +16,9 @@
     "steam:launch",
     "steam:workshop",
     "steam:artwork",
-    "steam:doctor"
+    "steam:doctor",
+    "command:steam",
+    "command:library"
   ],
   "distribution": "registry"
 }

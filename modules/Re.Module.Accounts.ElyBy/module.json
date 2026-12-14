@@ -14,7 +14,12 @@
   ],
   "capabilities": [
     "accounts:provider",
-    "minecraft:elyby-session"
+    "minecraft:elyby-session",
+    "command:library",
+    "command:minecraft",
+    "command:hytale",
+    "command:ss14",
+    "command:sunrise"
   ],
   "distribution": "registry"
 }

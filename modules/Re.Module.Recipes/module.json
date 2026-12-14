@@ -32,6 +32,8 @@
     "recipe:update",
     "recipe:backup",
     "recipe:captures",
-    "recipe:feed"
+    "recipe:feed",
+    "command:recipe",
+    "command:library"
   ]
 }

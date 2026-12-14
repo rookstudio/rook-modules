@@ -15,7 +15,8 @@
   ],
   "capabilities": [
     "library:installer",
-    "library:install-state"
+    "library:install-state",
+    "command:library"
   ],
   "distribution": "registry"
 }
