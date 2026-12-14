@@ -19,6 +19,9 @@ jobs:
       RespectRoot: ${{ github.workspace }}/respect
       ReLibAuthMicrosoftRoot: ${{ github.workspace }}/libs/ReLib
       ReLibAuthElyByRoot: ${{ github.workspace }}/libs/ReLib
+      RL_REQUIRE_WINE: "1"
+      RL_WINE: /usr/bin/wine
+      RL_WINE_EVIDENCE: ${{ github.workspace }}/artifacts/wine-prefix/evidence.json
     steps:
       - uses: actions/checkout@v4
 
@@ -60,8 +63,24 @@ jobs:
       - name: Install cargo-xwin
         run: cargo install cargo-xwin --version 0.24.2 --locked
 
+      - name: Install Wine for the Proton prefix test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends wine
+
+      - name: Record Wine version
+        run: |
+          mkdir -p artifacts/wine-prefix
+          wine --version | tee artifacts/wine-prefix/wine-version.txt
+
       - name: Run gate
         run: ./gate.sh
+
+      - name: Upload Wine prefix evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine-prefix-evidence
+          path: artifacts/wine-prefix/
+          if-no-files-found: warn
 
       - name: Build netplay sidecars
         run: |

@@ -58,6 +58,11 @@ jobs:
       - name: Run module tests
         run: dotnet test tests/Re.Module.Netplay.Tests/Re.Module.Netplay.Tests.csproj --configuration Release --nologo
 
+      - name: Test the loader and recipe runtime on Windows
+        run: |
+          dotnet test tests/Re.GameFamilies.Loaders.Tests/Re.GameFamilies.Loaders.Tests.csproj --configuration Release --nologo
+          dotnet test tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj --configuration Release --nologo
+
       - name: Run native library discovery and path tests
         run: >-
           dotnet test tests/Re.Module.Library.Tests/Re.Module.Library.Tests.csproj
