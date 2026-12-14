@@ -453,7 +453,7 @@ internal sealed class RecipeCommandSource(
                 {
                     return RecipeActionResult.Failed(
                         $"{version.Key} {version.Version} needs explicit install choices: "
-                        + string.Join(", ", plan.Choices.Select(group => group.Id)),
+                        + RecipePackageService.ChoiceDescription(plan.Choices),
                         RecipePackageCodes.InstallPlan);
                 }
                 files = plan.Files;

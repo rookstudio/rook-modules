@@ -840,7 +840,7 @@ internal sealed class RecipePackageService
                 return RecipePackageChange.Failed(
                     RecipePackageCodes.InstallPlan,
                     $"{version.Key} {version.Version} needs explicit install choices: "
-                    + string.Join(", ", installPlan.Choices.Select(group => group.Id)));
+                    + ChoiceDescription(installPlan.Choices));
             }
             var files = installPlan.Files;
             if (files.Count == 0)
@@ -1048,6 +1048,14 @@ internal sealed class RecipePackageService
                 .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => $"{pair.Key}={pair.Value}")
                 .ToArray();
+
+    internal static string ChoiceDescription(IReadOnlyList<InstallChoiceGroup> groups) =>
+        string.Join(
+            ", ",
+            groups.Select(group =>
+                $"{group.Id} [{(group.Multiple ? "multiple" : "one")}: "
+                + string.Join("|", group.Options.Select(option => option.Id))
+                + "]"));
 
     private static async Task<RecipePackageChange> GuardAsync(
         Func<Task<RecipePackageChange>> action)

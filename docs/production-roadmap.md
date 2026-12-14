@@ -30,8 +30,8 @@ What is signed now:
 - `rook-registry/revocations.json` is signed by the revocation key.
 - A production-key gate signs the bundled `accounts` and `sharing` modules and `SHA256SUMS`.
 - `artifacts/update.json` is signed by the update key and names the signed CLI and desktop archives.
-- The full 17-registry set, including `loaders` 0.3.2-pre and `recipes` 0.6.1-pre, is published as
-  `registry-v2026-12-14.4`; the child registries, root index, recipe-pack feed and
+- The full 17-registry set, including `loaders` 0.3.2-pre and `recipes` 0.6.2-pre, is published as
+  `registry-v2026-12-14.5`; the child registries, root index, recipe-pack feed and
   `revocations.json` verify against the embedded anchors, and a fresh-root public install resolves
   the three provider modules with a fresh revocation list.
 

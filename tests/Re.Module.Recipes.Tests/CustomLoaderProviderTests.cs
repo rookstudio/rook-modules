@@ -91,6 +91,7 @@ public sealed class CustomLoaderProviderTests
         first.Succeeded.Should().BeFalse();
         first.Code.Should().Be(RecipePackageCodes.InstallPlan);
         first.Detail.Should().Contain("variant");
+        first.Detail.Should().Contain("a|b");
 
         var second = await service.ApplyExactAsync(
             runtimePack,
