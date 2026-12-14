@@ -37,4 +37,8 @@ public interface IContentProfiles
     /// <summary>Enables or disables packages, refusing to orphan enabled dependents without
     /// <paramref name="force"/>.</summary>
     ToggleResult SetEnabled(IReadOnlyList<string> tokens, bool enabled, bool force);
+
+    /// <summary>Replaces the active profile's explicit load order; every enabled package must be
+    /// named exactly once.</summary>
+    IReadOnlyList<string> SetLoadOrder(IReadOnlyList<string> entryIds);
 }

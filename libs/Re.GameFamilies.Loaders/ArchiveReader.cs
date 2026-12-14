@@ -4,13 +4,13 @@ namespace Re.GameFamilies.Loaders;
 
 /// <summary>Reads zip archives through <see cref="Archives"/> and applies the loader and package
 /// mapping rules. Nothing here touches the filesystem.</summary>
-internal static class ArchiveReader
+public static class ArchiveReader
 {
     private const int FileTypeMask = 0xF000;
     private const int RegularFile = 0x8000;
     private const int DirectoryFile = 0x4000;
 
-    internal static IReadOnlyList<ArchiveEntryData> Read(
+    public static IReadOnlyList<ArchiveEntryData> Read(
         byte[] bytes,
         ArchiveLimits? limits = null)
     {
@@ -40,7 +40,7 @@ internal static class ArchiveReader
 
     /// <summary>Rejects entries whose Unix mode names anything but a regular file or a directory.
     /// Zip archives written without a mode report zero and are accepted.</summary>
-    internal static void RequireFiles(IReadOnlyList<ArchiveEntryData> entries)
+    public static void RequireFiles(IReadOnlyList<ArchiveEntryData> entries)
     {
         foreach (var entry in entries)
         {
@@ -58,7 +58,7 @@ internal static class ArchiveReader
     }
 
     /// <summary>Strips a wrapper prefix from entries under it, leaving other entries untouched.</summary>
-    internal static IReadOnlyList<ArchiveEntryData> StripPrefix(
+    public static IReadOnlyList<ArchiveEntryData> StripPrefix(
         IReadOnlyList<ArchiveEntryData> entries,
         string wrapper)
     {
@@ -75,7 +75,7 @@ internal static class ArchiveReader
 
     /// <summary>Root-level loader pack documentation that a pack may carry but the loader must not
     /// own.</summary>
-    internal static bool IsRootDocumentation(string path) =>
+    public static bool IsRootDocumentation(string path) =>
         !path.Contains('/', StringComparison.Ordinal)
         && (path.Equals("README.md", StringComparison.OrdinalIgnoreCase)
             || path.Equals("CHANGELOG.md", StringComparison.OrdinalIgnoreCase)

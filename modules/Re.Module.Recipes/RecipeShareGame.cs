@@ -120,14 +120,22 @@ internal sealed class RecipeShareGame(
                     + $"'{package.Key}'.");
             }
             entries.Add(new RecipeSharePackage(
-                package.Namespace, package.Name, package.Version, package.Enabled));
+                package.Namespace, package.Name, package.Version, package.Enabled)
+            {
+                ModType = package.ModType,
+                InstallRule = package.InstallRule,
+                InstallChoices = package.InstallChoices,
+            });
         }
 
         var notes = new List<string>();
         IReadOnlyList<ShareAttachment> attachments = request.IncludeUserFiles
             ? CaptureConfigs(context.Layout, profileName, notes)
             : [];
-        var payload = new RecipeSharePayload(PayloadSchema, pack.Id, profileName, entries);
+        var payload = new RecipeSharePayload(PayloadSchema, pack.Id, profileName, entries)
+        {
+            LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
+        };
         var sourceKind = SourceKind;
         var manifest = new ShareContentManifest(
             entries.Select(entry => new ShareContentEntry(
@@ -308,7 +316,10 @@ internal sealed class RecipeShareGame(
                 pack,
                 profileName,
                 selected.Select(package => new RecipePackagePin(
-                    package.Namespace, package.Name, package.Version, package.Enabled)).ToArray(),
+                    package.Namespace, package.Name, package.Version, package.Enabled)
+                {
+                    Choices = package.InstallChoices,
+                }).ToArray(),
                 request.Replace,
                 ct).ConfigureAwait(false);
             if (!change.Succeeded)
@@ -328,6 +339,25 @@ internal sealed class RecipeShareGame(
         else if (!existed)
         {
             context.Profiles.Create(profileName);
+        }
+        if (request.Replace && payload.LoadOrder.Count > 0)
+        {
+            var selectedKeys = selected
+                .Select(package => package.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (payload.LoadOrder.All(selectedKeys.Contains))
+            {
+                try
+                {
+                    _ = context.Profiles.SetLoadOrder(payload.LoadOrder);
+                }
+                catch (Exception exception) when (exception is IOException
+                    or InvalidDataException
+                    or InvalidOperationException)
+                {
+                    warnings.Add("Load order was not applied: " + exception.Message);
+                }
+            }
         }
         applied.Insert(0, $"profile:{profileName}:{(existed ? "reused" : "created")}");
 
@@ -676,6 +706,31 @@ internal sealed class RecipeShareGame(
                     $"The recipes share payload has an unsafe or duplicate package "
                     + $"'{package?.Key}'.");
             }
+            foreach (var choice in package.InstallChoices)
+            {
+                var parts = choice.Split('=', 2);
+                if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
+                {
+                    throw new ShareException(
+                        ShareCodes.InvalidProfile,
+                        $"The recipes share payload has an invalid install choice on "
+                        + $"'{package.Key}'.");
+                }
+            }
+        }
+        if (payload.LoadOrder is { } order)
+        {
+            var seenOrder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in order)
+            {
+                if (!seen.Contains(key) || !seenOrder.Add(key))
+                {
+                    throw new ShareException(
+                        ShareCodes.InvalidProfile,
+                        $"The recipes share payload has an unknown or duplicate load-order "
+                        + $"entry '{key}'.");
+                }
+            }
         }
         return payload;
     }
@@ -944,7 +999,11 @@ internal sealed record RecipeSharePayload(
     int Schema,
     string PackId,
     string ProfileName,
-    IReadOnlyList<RecipeSharePackage> Packages);
+    IReadOnlyList<RecipeSharePackage> Packages)
+{
+    /// <summary>The profile's explicit load order, when the family records one.</summary>
+    public IReadOnlyList<string> LoadOrder { get; init; } = [];
+}
 
 /// <summary>One exact package identity and the enabled state the profile recorded.</summary>
 internal sealed record RecipeSharePackage(
@@ -956,4 +1015,13 @@ internal sealed record RecipeSharePackage(
     /// <summary>The canonical <c>Namespace/Name</c> key.</summary>
     [JsonIgnore]
     public string Key => $"{Namespace}/{Name}";
+
+    /// <summary>Provider mod type, when the source profile recorded one.</summary>
+    public string ModType { get; init; } = string.Empty;
+
+    /// <summary>Provider install rule, when the source profile recorded one.</summary>
+    public string InstallRule { get; init; } = string.Empty;
+
+    /// <summary>Recorded headless install answers, as group=value lines.</summary>
+    public IReadOnlyList<string> InstallChoices { get; init; } = [];
 }

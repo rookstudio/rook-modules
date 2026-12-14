@@ -19,4 +19,9 @@ public sealed record ContentProfileOptions
     /// <summary>Whether an existing game directory belongs to the loader and may be adopted
     /// without explicit consent.</summary>
     public Func<string, bool>? IsManagedContentDirectory { get; init; }
+
+    /// <summary>Loader-owned files derived from the profile document, such as a load-order file.
+    /// They are rewritten on create, activation and every profile save; a family that needs no
+    /// derived file leaves this empty.</summary>
+    public Func<ProfileDocument, IReadOnlyList<ProfileFileWrite>>? ActivationWrites { get; init; }
 }

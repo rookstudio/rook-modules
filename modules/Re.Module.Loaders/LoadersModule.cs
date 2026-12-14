@@ -26,6 +26,20 @@ public sealed class BepInEx5LoaderProvider : ILoaderFamilyProvider
             BepInExPackageMapper.Map(zip, packageNamespace, packageName, warnings))
     {
         LogLevelPattern = @"^\s*\[(?<level>Fatal|Error|Warn|Warning|Info|Debug|Message)\s*:",
+        InstallRules =
+        [
+            new LoaderInstallRule(
+                "bepinex.package",
+                "bepinex.plugin",
+                100,
+                (zip, request, warnings) => new LoaderInstallPlan(
+                    "bepinex.package",
+                    "bepinex.plugin",
+                    BepInExPackageMapper.Map(
+                        zip, request.Namespace, request.Name, warnings),
+                    [],
+                    [])),
+        ],
         ProfileContentRoot = "BepInEx",
         ProfileContentDirectories = ["plugins", "config", "patchers", "monomod"],
         ConfigRelativePath = "BepInEx/config/BepInEx.cfg",
@@ -53,6 +67,20 @@ public sealed class BepInEx6LoaderProvider : ILoaderFamilyProvider
             BepInExPackageMapper.Map(zip, packageNamespace, packageName, warnings))
     {
         LogLevelPattern = @"^\s*\[(?<level>Fatal|Error|Warn|Warning|Info|Debug|Message)\s*:",
+        InstallRules =
+        [
+            new LoaderInstallRule(
+                "bepinex.package",
+                "bepinex.plugin",
+                100,
+                (zip, request, warnings) => new LoaderInstallPlan(
+                    "bepinex.package",
+                    "bepinex.plugin",
+                    BepInExPackageMapper.Map(
+                        zip, request.Namespace, request.Name, warnings),
+                    [],
+                    [])),
+        ],
         ProfileContentRoot = "BepInEx",
         ProfileContentDirectories = ["plugins", "config", "patchers", "monomod"],
         ConfigRelativePath = "BepInEx/config/BepInEx.cfg",
@@ -80,6 +108,24 @@ public sealed class MelonLoaderProvider : ILoaderFamilyProvider
             MelonLoaderPackageMapper.Map(
                 zip, packageNamespace, packageName, variant, warnings))
     {
+        InstallRules =
+        [
+            new LoaderInstallRule(
+                "melonloader.recursive",
+                "melonloader.mod",
+                100,
+                (zip, request, warnings) => new LoaderInstallPlan(
+                    "melonloader.recursive",
+                    "melonloader.mod",
+                    MelonLoaderPackageMapper.Map(
+                        zip,
+                        request.Namespace,
+                        request.Name,
+                        request.Variant,
+                        warnings),
+                    [],
+                    [])),
+        ],
         ProfileContentRoot = string.Empty,
         ProfileContentDirectories = ["Mods", "UserData"],
         ConfigRelativePath = string.Empty,

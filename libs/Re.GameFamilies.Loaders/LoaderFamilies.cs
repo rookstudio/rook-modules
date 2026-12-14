@@ -1,3 +1,4 @@
+using Re.GameKit;
 using Re.Product;
 
 namespace Re.GameFamilies.Loaders;
@@ -39,6 +40,131 @@ public sealed record LoaderFamily(
     /// <summary>The loader configuration file a new profile copies, relative to the game and
     /// profile root. Empty when the family has no seed file.</summary>
     public string ConfigRelativePath { get; init; } = string.Empty;
+
+    /// <summary>Compiled install rules for this family, tried by priority before the legacy
+    /// <see cref="Map"/> fallback. A provider adds a new archive dialect or mod type here without
+    /// changing Recipes; a pack never carries an install rule.</summary>
+    public IReadOnlyList<LoaderInstallRule> InstallRules { get; init; } = [];
+
+    /// <summary>Whether the family consumes an explicit profile load order. A surface must not
+    /// pretend to order a family that does not declare this capability.</summary>
+    public bool SupportsLoadOrder { get; init; }
+
+    /// <summary>Writes loader-owned profile files derived from the profile document, such as a
+    /// load-order file. The runtime applies these on create, activation and every profile write;
+    /// a family with no derived file leaves this empty.</summary>
+    public Func<ProfileDocument, IReadOnlyList<ProfileFileWrite>>? ActivationWrites { get; init; }
+
+    /// <summary>Plans one package archive through the compiled rule chain, falling back to the
+    /// legacy mapper. The returned plan is path-checked; a plan with choices and no files means
+    /// the caller must answer them explicitly.</summary>
+    /// <param name="zip">The exact package archive bytes.</param>
+    /// <param name="packageNamespace">The package owner.</param>
+    /// <param name="packageName">The package name.</param>
+    /// <param name="version">The exact package version.</param>
+    /// <param name="variant">The pack's profile variant.</param>
+    /// <param name="choices">Explicit headless answers, or null when none are known.</param>
+    /// <param name="warnings">Receives non-fatal mapping notes.</param>
+    public LoaderInstallPlan PlanInstall(
+        byte[] zip,
+        string packageNamespace,
+        string packageName,
+        string version,
+        string variant,
+        IReadOnlyDictionary<string, string>? choices,
+        ICollection<string> warnings)
+    {
+        ArgumentNullException.ThrowIfNull(zip);
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageNamespace);
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageName);
+        ArgumentNullException.ThrowIfNull(warnings);
+        var request = new LoaderInstallRequest(
+            packageNamespace,
+            packageName,
+            version ?? string.Empty,
+            variant ?? string.Empty,
+            choices ?? EmptyChoices);
+        foreach (var rule in InstallRules.OrderByDescending(rule => rule.Priority))
+        {
+            var proposed = rule.TryPlan(zip, request, warnings);
+            if (proposed is null)
+                continue;
+            return ValidatePlan(proposed, rule, warnings);
+        }
+
+        var files = Map(zip, packageNamespace, packageName, variant ?? string.Empty, warnings);
+        return ValidatePlan(
+            new LoaderInstallPlan(
+                Primitive,
+                Primitive,
+                files,
+                [],
+                []),
+            null,
+            warnings);
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> EmptyChoices =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    private LoaderInstallPlan ValidatePlan(
+        LoaderInstallPlan plan,
+        LoaderInstallRule? rule,
+        ICollection<string> warnings)
+    {
+        if (plan.Files is null || plan.Choices is null || plan.Warnings is null)
+        {
+            throw new LoaderInstallPlanException(
+                LoaderInstallPlanException.InvalidPlan,
+                $"Loader plan '{plan.RuleId}' is missing files, choices or warnings.");
+        }
+        if (plan.Files.Count > 0 && plan.Choices.Count > 0)
+        {
+            throw new LoaderInstallPlanException(
+                LoaderInstallPlanException.InvalidPlan,
+                $"Loader plan '{plan.RuleId}' returns files and unresolved choices together.");
+        }
+        foreach (var warning in plan.Warnings)
+            warnings.Add(warning);
+        if (plan.NeedsChoice)
+        {
+            return plan with
+            {
+                RuleId = string.IsNullOrWhiteSpace(plan.RuleId) ? rule?.Id ?? Primitive : plan.RuleId,
+                ModType = string.IsNullOrWhiteSpace(plan.ModType) ? rule?.ModType ?? Primitive : plan.ModType,
+            };
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new List<PackageFile>(plan.Files.Count);
+        foreach (var file in plan.Files)
+        {
+            if (file is null || file.Content is null
+                || !PathSafety.TryRelative(file.Path, out var normalized)
+                || !string.Equals(normalized, file.Path, StringComparison.Ordinal)
+                || file.Path.Contains('\\', StringComparison.Ordinal))
+            {
+                throw new LoaderInstallPlanException(
+                    LoaderInstallPlanException.InvalidPlan,
+                    $"Loader plan '{plan.RuleId}' contains an unsafe path '{file?.Path}'.");
+            }
+            if (!seen.Add(file.Path))
+            {
+                throw new LoaderInstallPlanException(
+                    LoaderInstallPlanException.InvalidPlan,
+                    $"Loader plan '{plan.RuleId}' writes '{file.Path}' more than once.");
+            }
+            files.Add(file);
+        }
+        return plan with
+        {
+            RuleId = string.IsNullOrWhiteSpace(plan.RuleId) ? rule?.Id ?? Primitive : plan.RuleId,
+            ModType = string.IsNullOrWhiteSpace(plan.ModType) ? rule?.ModType ?? Primitive : plan.ModType,
+            Files = files,
+            Choices = [],
+            Warnings = [],
+        };
+    }
 }
 
 /// <summary>One compiled loader-family contribution. A provider module assembles its descriptors

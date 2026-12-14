@@ -59,6 +59,7 @@ internal sealed class RecipeCommandSource(
                 .ConfigureAwait(false),
             "recipe/recipe.mods.disable" => await ModsToggleAsync(invocation, false, ct)
                 .ConfigureAwait(false),
+            "recipe/recipe.mods.order" => ModsOrder(invocation),
             "recipe/recipe.profiles.list" => ProfilesList(invocation),
             "recipe/recipe.profiles.create" => ProfilesCreate(invocation),
             "recipe/recipe.profiles.use" => ProfilesUse(invocation),
@@ -297,7 +298,10 @@ internal sealed class RecipeCommandSource(
                     package.Name,
                     package.Version,
                     package.Enabled,
-                    package.Files.Count))
+                    package.Files.Count,
+                    package.ModType,
+                    package.InstallRule,
+                    package.InstallChoices))
                 .ToArray();
         }
         catch (Exception exception) when (exception is IOException
@@ -306,6 +310,26 @@ internal sealed class RecipeCommandSource(
         {
             return RecipeActionResult.Failed(exception.Message);
         }
+    }
+
+    private static IReadOnlyDictionary<string, string>? ParseChoices(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+        var choices = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in text.Split(';', StringSplitOptions.RemoveEmptyEntries
+            | StringSplitOptions.TrimEntries))
+        {
+            var split = entry.Split('=', 2);
+            if (split.Length != 2
+                || string.IsNullOrWhiteSpace(split[0])
+                || string.IsNullOrWhiteSpace(split[1])
+                || !choices.TryAdd(split[0].Trim(), split[1].Trim()))
+            {
+                return null;
+            }
+        }
+        return choices.Count == 0 ? null : choices;
     }
 
     private async Task<object> ModsInstallAsync(
@@ -323,6 +347,16 @@ internal sealed class RecipeCommandSource(
         var tokens = SplitPackages(Text(invocation.Values, "packages"));
         if (tokens.Count == 0)
             return RecipeActionResult.Failed("Name at least one package.");
+        var choicesText = Text(invocation.Values, "choices");
+        IReadOnlyDictionary<string, string>? choices = null;
+        if (!string.IsNullOrWhiteSpace(choicesText))
+        {
+            choices = ParseChoices(choicesText);
+            if (choices is null)
+                return RecipeActionResult.Failed(
+                    "Install choices must be a semicolon-separated group=value list.",
+                    RecipePackageCodes.Argument);
+        }
         var context = runtime.InspectContext(pack, ct);
         var status = context.Status;
         if (!status.Installed)
@@ -394,6 +428,8 @@ internal sealed class RecipeCommandSource(
             && (!wine.Succeeded || wine.Changed))
             warnings.Add("Wine runtime: " + wine.Detail);
         var prepared = new List<(PackageVersion Version, IReadOnlyList<PackageFile> Files)>();
+        var installRules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var modTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var version in resolution.Versions)
         {
             if (IsLoader(pack, version.Namespace, version.Name))
@@ -409,12 +445,23 @@ internal sealed class RecipeCommandSource(
             try
             {
                 var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
-                files = await Task.Run(() => family.Map(
+                var plan = await Task.Run(() => RecipePackageService.PlanPackage(
+                    family,
                     download.Bytes,
-                    version.Namespace,
-                    version.Name,
+                    version,
                     pack.Profile.Variant,
+                    choices,
                     warnings), ct).ConfigureAwait(false);
+                if (plan.NeedsChoice)
+                {
+                    return RecipeActionResult.Failed(
+                        $"{version.Key} {version.Version} needs explicit install choices: "
+                        + string.Join(", ", plan.Choices.Select(group => group.Id)),
+                        RecipePackageCodes.InstallPlan);
+                }
+                files = plan.Files;
+                installRules[version.Key] = plan.RuleId;
+                modTypes[version.Key] = plan.ModType;
             }
             catch (Exception exception) when (IsPackageFailure(exception))
             {
@@ -475,7 +522,12 @@ internal sealed class RecipeCommandSource(
                     .Select(dependency => dependency.Specification)
                     .ToArray(),
                 true,
-                owned);
+                owned)
+            {
+                InstallRule = installRules.GetValueOrDefault(version.Key, string.Empty),
+                ModType = modTypes.GetValueOrDefault(version.Key, string.Empty),
+                InstallChoices = RecipePackageService.ChoiceLines(choices),
+            };
         }
         var updated = document with { Packages = existing.Values.ToArray() };
         writes.Add(new ProfileFileWrite(
@@ -664,6 +716,83 @@ internal sealed class RecipeCommandSource(
         var service = new RecipePackageService(runtime, clients);
         return await service.SetEnabledAsync(
             pack, tokens, enabled, Flag(invocation.Values, "force"), ct).ConfigureAwait(false);
+    }
+
+    private object ModsOrder(DynamicCommandInvocation invocation)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        var family = runtime.LoaderFamily(pack);
+        if (family is null)
+        {
+            return RecipeActionResult.Failed(
+                $"Pack '{pack.Id}' names loader primitive '{pack.Loader.Primitive}', but no "
+                + "loader-family provider is registered for it.",
+                RecipePackageCodes.Provider);
+        }
+        if (!family.SupportsLoadOrder)
+        {
+            return RecipeActionResult.Failed(
+                $"{family.Label} does not consume an explicit load order.",
+                RecipePackageCodes.EditUnsupported);
+        }
+        try
+        {
+            var context = runtime.InspectContext(pack);
+            var profiles = context.Profiles;
+            var profileName = profiles.ActiveName;
+            var requested = Text(invocation.Values, "order");
+            if (string.IsNullOrWhiteSpace(requested))
+            {
+                if (profileName is null)
+                    return new RecipeOrderView(pack.Id, null, []);
+                var document = profiles.Read(profileName);
+                return new RecipeOrderView(
+                    pack.Id,
+                    profileName,
+                    OrderRows(pack, document));
+            }
+            if (!Flag(invocation.Values, "allow-write"))
+                return RecipeActionResult.Failed("Changing the load order needs --allow-write.");
+            if (!Flag(invocation.Values, "yes"))
+                return RecipeActionResult.Failed("Changing the load order needs --yes.");
+            profileName ??= profiles.EnsureDefaultActive();
+            var tokens = SplitPackages(requested);
+            if (tokens.Count == 0)
+                return RecipeActionResult.Failed("Name at least one package in the order.");
+            _ = profiles.SetLoadOrder(tokens);
+            return new RecipeOrderView(pack.Id, profileName, OrderRows(
+                pack, profiles.Read(profileName)));
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
+    }
+
+    private static IReadOnlyList<RecipeOrderRow> OrderRows(GamePack pack, ProfileDocument document)
+    {
+        var byKey = document.Packages
+            .Where(package => !RecipePackageService.IsLoader(
+                pack, package.Namespace, package.Name))
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        return ProfileOrder.Effective(document)
+            .Where(byKey.ContainsKey)
+            .Select((key, index) =>
+            {
+                var package = byKey[key];
+                return new RecipeOrderRow(
+                    index,
+                    package.Key,
+                    package.Version,
+                    package.ModType,
+                    package.InstallRule);
+            })
+            .ToArray();
     }
 
     /// <summary>Refuses a resolution that asks for a loader identity the pack does not pin. Exact
@@ -943,7 +1072,13 @@ internal sealed class RecipeCommandSource(
                 .Select(file => new ProfileFileWrite(
                     $"profiles/{name}/{file.Key}", file.Value))
                 .ToList();
-            var document = new ProfileDocument(archive.Packages!) { Name = name };
+            var document = new ProfileDocument(archive.Packages!)
+            {
+                Name = name,
+                LoadOrder = ProfileOrder.Reconcile(
+                    new ProfileDocument(archive.Packages!),
+                    archive.LoadOrder),
+            };
             writes.Add(new ProfileFileWrite(
                 $"profiles/{name}/profile.json",
                 System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
@@ -1203,6 +1338,7 @@ internal sealed class RecipeCommandSource(
         Decl("recipe/recipe.mods.install", "Install packages and their dependencies", "recipe.mod-change@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("packages", "Comma-separated package specs"),
+            OptionDecl("choices", "Headless install answers as group=value; separated by semicolons"),
             FlagDecl("allow-network", "Allow package-source requests"),
             FlagDecl("allow-write", "Allow writing profile files")),
         Decl("recipe/recipe.mods.remove", "Remove packages from the active profile", "recipe.mod-change@1",
@@ -1239,6 +1375,12 @@ internal sealed class RecipeCommandSource(
             FlagDecl("force", "Also disable dependent packages"),
             FlagDecl("allow-write", "Allow writing the profile"),
             FlagDecl("yes", "Confirm the change", ParamEffect.Write)),
+        Decl("recipe/recipe.mods.order", "Show or replace the active profile load order",
+            "recipe.mod-order@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            OptionDecl("order", "Comma-separated complete enabled package order"),
+            FlagDecl("allow-write", "Allow writing the profile"),
+            FlagDecl("yes", "Confirm the order", ParamEffect.Write)),
         Decl("recipe/recipe.loader.verify", "Verify the installed loader's files", "recipe.loader-verify@1",
             Arg("id", "Pack id", completer: "recipe.pack-id")),
         Decl("recipe/recipe.profiles.list", "List profiles", "recipe.profile-list@1",
@@ -1586,7 +1728,36 @@ internal sealed record RecipeModRow(
     string Name,
     string Version,
     bool Enabled,
-    int Files);
+    int Files,
+    string ModType,
+    string InstallRule,
+    IReadOnlyList<string> InstallChoices);
+
+internal sealed record RecipeOrderRow(
+    int Index,
+    string Key,
+    string Version,
+    string ModType,
+    string InstallRule);
+
+internal sealed record RecipeOrderView(
+    string Pack,
+    string? Profile,
+    IReadOnlyList<RecipeOrderRow> Order) : IPresentableResult
+{
+    public IReadOnlyList<ResultField> Describe() =>
+        Order.Count == 0
+            ? [new ResultField("Order", "No enabled package has a load-order position.")]
+            :
+            [
+                .. Order.Select(row => new ResultField(
+                    row.Index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    $"{row.Key} {row.Version}"
+                    + (string.IsNullOrWhiteSpace(row.ModType)
+                        ? string.Empty
+                        : $" [{row.ModType}]"))),
+            ];
+}
 
 internal sealed record RecipeModChangeView(
     bool Succeeded,

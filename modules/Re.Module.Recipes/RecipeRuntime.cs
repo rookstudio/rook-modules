@@ -391,6 +391,7 @@ internal sealed partial class RecipeRuntime
                 : null,
             IsManagedContentDirectory = target =>
                 ContentProfiles.IsLoaderManagedDirectory(layout, loader, target),
+            ActivationWrites = family?.ActivationWrites,
         };
         return new ContentProfiles(
             layout,
@@ -885,7 +886,17 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
     }
 
     /// <inheritdoc />
-    public ContentEditView Edits => new(Enabled: true);
+    public ContentEditView Edits
+    {
+        get
+        {
+            var supportsOrder = runtime.LoaderFamily(pack)?.SupportsLoadOrder == true;
+            return new ContentEditView(
+                Enabled: true,
+                Order: supportsOrder,
+                Sort: supportsOrder);
+        }
+    }
 
     /// <inheritdoc />
     public Task<IReadOnlyList<ContentProfile>> ListProfilesAsync(
@@ -920,20 +931,14 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
     /// <inheritdoc />
     public Task<ContentProfile> ReorderAsync(
         ContentOrderRequest request,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return Task.FromException<ContentProfile>(RecipeContent.UnsupportedEdit("order"));
-    }
+        CancellationToken ct = default) =>
+        RecipeContent.ReorderAsync(runtime, pack, request, _failure, ct);
 
     /// <inheritdoc />
     public Task<ContentProfile> SortAsync(
         ContentSortRequest request,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return Task.FromException<ContentProfile>(RecipeContent.UnsupportedEdit("sort"));
-    }
+        CancellationToken ct = default) =>
+        RecipeContent.SortAsync(runtime, pack, request, _failure, ct);
 
     /// <inheritdoc />
     public Task<ContentUpdateCheck> CheckAsync(

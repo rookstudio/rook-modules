@@ -215,8 +215,7 @@ internal static class RecipeContent
             change.Warnings);
     }
 
-    /// <summary>Toggles installed package ids in the active profile. Order and sort are not
-    /// exposed because package sources have no active order primitive.</summary>
+    /// <summary>Toggles installed package ids in the active profile.</summary>
     public static async Task<ContentProfile> SetEnabledAsync(
         RecipeRuntime runtime,
         GamePack pack,
@@ -262,13 +261,147 @@ internal static class RecipeContent
         return Profile(runtime, pack);
     }
 
-    /// <summary>Source profiles have no active order; a surface sees the edit as unsupported
-    /// instead of a no-op that claims a write.</summary>
-    public static ContentCapabilityException UnsupportedEdit(string operation) =>
-        new(
-            ContentErrorCodes.EditUnsupported,
-            $"Recipe packs do not expose a content {operation}; the package source has no active "
-            + "order.");
+    /// <summary>Replaces the active profile's load order after the loader family declares that it
+    /// consumes one. The order must name every enabled package exactly once.</summary>
+    public static Task<ContentProfile> ReorderAsync(
+        RecipeRuntime runtime,
+        GamePack pack,
+        ContentOrderRequest request,
+        string? failure,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        if (failure is not null)
+            throw new ContentCapabilityException(ContentErrorCodes.Unresolvable, failure);
+        if (!request.Confirmed)
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.ConsentRequired,
+                "Changing the recipe load order writes the profile; re-run with --yes.");
+        }
+        ValidateInstance(request.InstanceId);
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            throw new ContentCapabilityException(ContentErrorCodes.Unresolvable, refusal);
+        var family = runtime.LoaderFamily(pack)
+            ?? throw new ContentCapabilityException(
+                ContentErrorCodes.EditUnsupported,
+                $"Pack '{pack.Id}' has no loader-family provider.");
+        if (!family.SupportsLoadOrder)
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.EditUnsupported,
+                $"{family.Label} does not consume an explicit load order.");
+        }
+        var (_, profiles) = ReadContext(runtime, pack);
+        var profileName = profiles.ActiveName
+            ?? throw new ContentCapabilityException(
+                ContentErrorCodes.NoInstance,
+                "No profile is active; create or select one first.");
+        var tokens = request.EntryIds
+            .Select(id => EntryToken(runtime, pack, id))
+            .ToArray();
+        try
+        {
+            _ = profiles.SetLoadOrder(tokens);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            throw new ContentCapabilityException(ContentErrorCodes.InvalidPackage, exception.Message);
+        }
+        return Task.FromResult(Profile(runtime, pack));
+    }
+
+    /// <summary>Computes a deterministic dependency-first order for the active profile. It is a
+    /// stable sort over the family's order, not a game-specific masterlist; a cycle is refused.</summary>
+    public static Task<ContentProfile> SortAsync(
+        RecipeRuntime runtime,
+        GamePack pack,
+        ContentSortRequest request,
+        string? failure,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        if (failure is not null)
+            throw new ContentCapabilityException(ContentErrorCodes.Unresolvable, failure);
+        if (!request.Confirmed)
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.ConsentRequired,
+                "Sorting the recipe load order writes the profile; re-run with --yes.");
+        }
+        ValidateInstance(request.InstanceId);
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            throw new ContentCapabilityException(ContentErrorCodes.Unresolvable, refusal);
+        var family = runtime.LoaderFamily(pack)
+            ?? throw new ContentCapabilityException(
+                ContentErrorCodes.EditUnsupported,
+                $"Pack '{pack.Id}' has no loader-family provider.");
+        if (!family.SupportsLoadOrder)
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.EditUnsupported,
+                $"{family.Label} does not consume an explicit load order.");
+        }
+        var (_, profiles) = ReadContext(runtime, pack);
+        var profileName = profiles.ActiveName
+            ?? throw new ContentCapabilityException(
+                ContentErrorCodes.NoInstance,
+                "No profile is active; create or select one first.");
+        var document = profiles.Read(profileName);
+        var enabled = document.Packages
+            .Where(package => package.Enabled)
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        var preferred = ProfileOrder.Effective(document);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>(enabled.Count);
+        void Visit(string key)
+        {
+            if (visited.Contains(key))
+                return;
+            if (!visiting.Add(key))
+            {
+                throw new ContentCapabilityException(
+                    ContentErrorCodes.InvalidPackage,
+                    $"The active profile has a dependency cycle at '{key}'.");
+            }
+            if (enabled.TryGetValue(key, out var package))
+            {
+                foreach (var text in package.Dependencies)
+                {
+                    var dependency = PackageDependency.Parse(text);
+                    if (dependency.Key is { } dependencyKey && enabled.ContainsKey(dependencyKey))
+                        Visit(dependencyKey);
+                }
+            }
+            visiting.Remove(key);
+            visited.Add(key);
+            order.Add(key);
+        }
+        foreach (var key in preferred)
+            Visit(key);
+        try
+        {
+            _ = profiles.SetLoadOrder(order);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            throw new ContentCapabilityException(ContentErrorCodes.InvalidPackage, exception.Message);
+        }
+        return Task.FromResult(Profile(runtime, pack));
+    }
 
     /// <summary>Reads the active profile against the provider without touching the loader or
     /// writing a recovery file.</summary>
@@ -540,27 +673,48 @@ internal static class RecipeContent
         ProfileDocument document)
     {
         var descriptor = RequireDescriptor(runtime, pack);
-        return document.Packages
+        var byKey = document.Packages
             .Where(package => !RecipePackageService.IsLoader(
                 pack, package.Namespace, package.Name))
-            .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(package => new ContentEntry(
-                $"{descriptor.PackageIdPrefix}{package.Namespace}/{package.Name}",
-                package.Name,
-                ContentKinds.Mod,
-                package.Version,
-                descriptor.Kind,
-                package.Enabled,
-                Pinned: true)
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        var ordered = new List<string>(byKey.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in ProfileOrder.Effective(document))
+        {
+            if (byKey.ContainsKey(key) && seen.Add(key))
+                ordered.Add(key);
+        }
+        foreach (var key in byKey.Keys.Order(StringComparer.OrdinalIgnoreCase))
+        {
+            if (seen.Add(key))
+                ordered.Add(key);
+        }
+        return ordered
+            .Select((key, index) =>
             {
-                Dependencies = Dependencies(runtime, pack, package.Dependencies),
-                Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+                var package = byKey[key];
+                return new ContentEntry(
+                    $"{descriptor.PackageIdPrefix}{package.Namespace}/{package.Name}",
+                    package.Name,
+                    ContentKinds.Mod,
+                    package.Version,
+                    descriptor.Kind,
+                    package.Enabled,
+                    Pinned: true)
                 {
-                    ["namespace"] = package.Namespace,
-                    ["name"] = package.Name,
-                    ["fullName"] = package.FullName,
-                    ["fileCount"] = package.Files.Count.ToString(CultureInfo.InvariantCulture),
-                },
+                    Dependencies = Dependencies(runtime, pack, package.Dependencies),
+                    Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["namespace"] = package.Namespace,
+                        ["name"] = package.Name,
+                        ["fullName"] = package.FullName,
+                        ["fileCount"] = package.Files.Count.ToString(CultureInfo.InvariantCulture),
+                        ["loadOrder"] = index.ToString(CultureInfo.InvariantCulture),
+                        ["modType"] = package.ModType,
+                        ["installRule"] = package.InstallRule,
+                        ["installChoices"] = string.Join(';', package.InstallChoices),
+                    },
+                };
             })
             .ToArray();
     }

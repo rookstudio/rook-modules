@@ -221,8 +221,10 @@ public sealed class RecipePackageServiceTests
         change.Succeeded.Should().BeTrue(change.Detail);
         var context = runtime.InspectContext(pack);
         var document = context.Profiles.Read("shared");
-        document.Packages.Should().ContainSingle().Which.FullVersion
-            .Should().Be("Author-Mod-1.0.0");
+        var package = document.Packages.Should().ContainSingle().Which;
+        package.FullVersion.Should().Be("Author-Mod-1.0.0");
+        package.ModType.Should().Be("bepinex.plugin");
+        package.InstallRule.Should().Be("bepinex.package");
         var file = Path.Combine(
             context.Layout.ProfileRoot("shared"), "BepInEx/plugins/Author-Mod/mod.dll");
         File.ReadAllText(file).Should().Be("version-one");

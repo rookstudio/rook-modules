@@ -10,8 +10,8 @@ support and version semantics are in
 
 ## Current state
 
-As of 2026-12-08, the existing official role keys were checked against the embedded anchors and
-used to sign the central artifacts. The public fingerprints are:
+As of 2026-12-14, the replacement official role keys were checked against the embedded anchors
+and used to sign the central artifacts. The public fingerprints are:
 
 | Role | Public-key SHA-256 |
 |---|---|
@@ -30,6 +30,10 @@ What is signed now:
 - `rook-registry/revocations.json` is signed by the revocation key.
 - A production-key gate signs the bundled `accounts` and `sharing` modules and `SHA256SUMS`.
 - `artifacts/update.json` is signed by the update key and names the signed CLI and desktop archives.
+- The full 17-registry set, including `loaders` 0.2.0-pre and `recipes` 0.5.0-pre, is staged and
+  signed; the child registries, root index and `revocations.json` verify against the embedded
+  anchors, and a fresh-root install resolves the three provider modules with a fresh revocation
+  list.
 
 The production gate was run with `RL_REQUIRE_SIGNED_MODULES=1`, the official module key and the
 official update key. A pinned launcher using only embedded anchors verified the registry, verified

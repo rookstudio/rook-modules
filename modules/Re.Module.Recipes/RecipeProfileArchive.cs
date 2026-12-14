@@ -26,6 +26,7 @@ internal sealed record RecipeProfileArchive
     public string Name { get; init; } = string.Empty;
     public IReadOnlyList<RecipeProfileArchiveFile>? Files { get; init; }
     public IReadOnlyList<InstalledPackage>? Packages { get; init; }
+    public IReadOnlyList<string>? LoadOrder { get; init; }
 
     /// <summary>Builds the archive from one profile on disk. A missing or changed owned file
     /// refuses the export rather than producing an archive that lies about its contents.</summary>
@@ -88,6 +89,7 @@ internal sealed record RecipeProfileArchive
             Name = profileName,
             Files = files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray(),
             Packages = document.Packages.OrderBy(package => package.Key, StringComparer.Ordinal).ToArray(),
+            LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
         };
     }
 
@@ -225,6 +227,18 @@ internal sealed record RecipeProfileArchive
 
         foreach (var path in byPath.Keys.Where(path => !owned.Contains(path)))
             errors.Add($"archive file '{path}' is not owned by any package");
+        if (LoadOrder is { } loadOrder)
+        {
+            var seenOrder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in loadOrder)
+            {
+                if (!packageKeys.Contains(key) || !seenOrder.Add(key))
+                {
+                    errors.Add(
+                        $"archive load order names an unknown or duplicate package '{key}'");
+                }
+            }
+        }
         return errors;
     }
 

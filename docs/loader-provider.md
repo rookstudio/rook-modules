@@ -1,0 +1,166 @@
+# Loader providers and install plans
+
+Status: **current for the compiled provider contract**. Owner: rook-modules. Read next:
+[game-packs.md](game-packs.md), [../modules/Re.Module.Recipes/README.md](../modules/Re.Module.Recipes/README.md),
+[../../rook/workspace/provider-roadmap.md](../../rook/workspace/provider-roadmap.md).
+
+A game pack selects a loader primitive. A loader provider owns what that primitive means: the
+loader archive allowlist, the profile shape, the archive-to-profile install plan, the mod type, the
+log and config facts, and any generated profile files such as a load-order document. Recipes never
+switches on a family name; it resolves the primitive through `LoaderFamilyRegistry`.
+
+This is the extension point for arbitrary loaders. Adding a loader does not edit Recipes, the pack
+schema, or the official generator. It adds a provider module and packs that name its primitives.
+
+## Contract
+
+`Re.GameFamilies.Loaders` exposes the provider surface in `LoaderFamilies.cs` and
+`PackageInstallPlan.cs`.
+
+| Member | Meaning |
+|---|---|
+| `LoaderFamily.Primitive` / `.Family` / `.ProfilePrimitive` | Pack-selectable ids. The registry rejects a duplicate primitive and keeps the conflict visible. |
+| `Preloader`, `BaseRoots`, `LogPaths`, `ConfigRoots` | Exact loader-owned facts. A pack's allowlist must include the preloader and stay inside the declared roots. |
+| `ProfileContentRoot`, `ProfileContentDirectories`, `ConfigRelativePath` | The profile shape and the config file a new profile seeds. |
+| `InstallRules` | Ordered compiled rules that claim an archive and return a `LoaderInstallPlan`. |
+| `Map` | Legacy fallback for a provider that predates rules. New providers should supply a rule. |
+| `ActivationWrites` | Family-owned profile files derived from the profile document, such as a load-order file. |
+| `SupportsLoadOrder` | Whether the family consumes an explicit order. A surface refuses order edits when false. |
+
+`ILoaderFamilyProvider.ContractVersion` is checked at registration. An unknown version is a typed
+`LoaderFamilyRejection`, not a half-read provider; the registry keeps the rejection visible through
+`PackVocabulary.ProviderErrors()`.
+
+## Install rule chain
+
+A rule is compiled provider code:
+
+```csharp
+new LoaderInstallRule(
+    "example.standard",
+    "example.mod",
+    priority: 100,
+    (zip, request, warnings) =>
+    {
+        var entries = ArchiveReader.Read(zip);
+        if (!entries.Any(entry => entry.Path.EndsWith("/manifest.json", StringComparison.Ordinal)))
+            return null; // this archive is not my dialect
+
+        if (!request.Choices.TryGetValue("variant", out var variant))
+        {
+            return new LoaderInstallPlan(
+                "example.standard",
+                "example.mod",
+                [],
+                [new InstallChoiceGroup(
+                    "variant",
+                    "Loader variant",
+                    [new InstallChoiceOption("a", "Variant A"),
+                     new InstallChoiceOption("b", "Variant B")])],
+                []);
+        }
+
+        return new LoaderInstallPlan(
+            "example.standard",
+            "example.mod",
+            [new PackageFile($"Example/Mods/{request.Name}-{variant}.dll", bytes)],
+            [],
+            []);
+    });
+```
+
+Rules run by `Priority` descending, then declaration order. The first non-null proposal wins.
+Returning `null` means "not my archive"; returning a proposal means "I own this package". The
+runtime refuses a proposal that writes an unsafe relative path, writes the same path twice, or
+returns files and unresolved choices together.
+
+A plan with choices and no files is a request for explicit headless answers. `recipe mods install`
+takes them as a semicolon-separated `group=value` list:
+
+```text
+rl recipe mods install pack Author/Mod --choices "variant=b" --allow-network --allow-write
+```
+
+The exact answers are stored with the installed package as `installChoices`; a profile export,
+profile share, update and reinstall can replay them without a UI. The plan's `RuleId`, `ModType`
+and answers are persisted in the profile document (schema 2). They are metadata, not a second
+path or a pack rule language.
+
+## Profile schema 2
+
+The profile document adds:
+
+```json
+{
+  "schemaVersion": 2,
+  "name": "default",
+  "loadOrder": ["Author/First", "Author/Second"],
+  "packages": [
+    {
+      "namespace": "Author",
+      "name": "First",
+      "version": "1.0.0",
+      "enabled": true,
+      "installRule": "example.standard",
+      "modType": "example.mod",
+      "installChoices": ["variant=b"],
+      "files": []
+    }
+  ]
+}
+```
+
+Schema 1 is read and normalized in memory; a schema other than 1 or 2 is refused. `loadOrder` is
+complete over the enabled packages when non-empty. `SetLoadOrder` refuses a disabled package, a
+duplicate and a list that omits an enabled package. Enabling, disabling or removing a package
+reconciles the stored order and never leaves a stale key.
+
+An activation writer receives the profile with a complete effective order and returns
+`ProfileFileWrite` entries in the same journaled write as `profile.json`. A loader that consumes
+`Plugins.txt`, `ModsConfig.xml` or another order file renders it here; Recipes does not know the
+format.
+
+`recipe mods order PACK` prints the active order. Set it with `--order` and both `--allow-write`
+and `--yes`:
+
+```text
+rl recipe mods order pack
+rl recipe mods order pack --order "Author/First,Author/Second" --allow-write --yes
+```
+
+The platform `IContentEdit` path implements `ReorderAsync` and `SortAsync` only when the family
+declares `SupportsLoadOrder`. Sort is dependency-first and deterministic; a cycle is refused.
+`ContentEditView.Order`/`.Sort` expose the capability so a GUI does not invent an order action.
+
+## Adding a loader
+
+1. Create a module under `rook-modules/modules/Re.Module.<Loader>` with
+   `[assembly: LauncherModuleContract(ModuleContract.Version)]` and `minHostApi: 3`.
+2. Reference `Re.GameFamilies.Loaders` (and `Re.Module.Sdk` for the module surface). The family
+   library is module-owned; the launcher base does not reference it.
+3. Implement `ILoaderFamilyProvider`, register it from `Register(IModuleBuilder)` with
+   `builder.Services.Provide(LoaderFamilyRegistry.FromProviders(...))` or merge into the existing
+   registry for a multi-provider module.
+4. Add a pack whose `family`, `loader.primitive`, `profile.primitive` and `requires.primitives`
+   match the descriptor. The pack still carries only data: the loader archive pin, allowlist,
+   roots, profile shape values and launch mode.
+5. Add provider tests: rule selection, a choice-required plan followed by an answered plan, unsafe
+   path refusal, profile shape, and any activation file.
+
+No Recipes change is required. A pack whose provider module is absent stays visible with a
+provider diagnostic; effectful operations are refused until the provider is registered.
+
+## Current limits
+
+- The pack schema remains data-only. A provider compiles its rules; a pack cannot carry a rule,
+  script, regex, glob or arbitrary destination.
+- FOMOD, manual mapping and vendor installers are provider responsibilities. The platform has a
+  neutral archive/FOMOD planner in `Re.GameKit`, but Recipes does not yet route a package through
+  a generic FOMOD UI; a provider that needs it must ship the plan/choice path and tests.
+- File conflicts between two packages are refused. The pack/profile contract does not yet have a
+  per-file winner or priority rule; load order is package order, not a file-override engine.
+- Mod types are recorded metadata. Deployment is still the family profile layout; a future
+  deployment engine can route by `ModType`.
+- The family libraries are module-owned projects. A third-party provider currently references the
+  provider contract project (or a local package feed); a published family-contract NuGet feed is
+  not yet part of the SDK release. Do not describe the current line as a stable third-party ABI.

@@ -112,7 +112,7 @@ public sealed class ContentProfiles : IContentProfiles
     /// <param name="change">The files to place and remove.</param>
     /// <param name="ct">Cancellation for the operation.</param>
     public Task ApplyAsync(ProfileChange change, CancellationToken ct) =>
-        _writer.ApplyAsync(change, ct);
+        _writer.ApplyAsync(WithActivation(change), ct);
 
     /// <summary>The profile currently recorded as active, or null when none is recorded.</summary>
     public string? ActiveName
@@ -229,7 +229,12 @@ public sealed class ContentProfiles : IContentProfiles
         var document = SafeFiles.ReadJson<ProfileDocument>(path)
             ?? throw new InvalidDataException($"Profile '{name}' is not readable JSON.");
         ValidateDocument(document, name);
-        return document with { Name = name };
+        return document with
+        {
+            SchemaVersion = 2,
+            Name = name,
+            LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
+        };
     }
 
     /// <summary>Replaces one profile document atomically.</summary>
@@ -240,9 +245,14 @@ public sealed class ContentProfiles : IContentProfiles
         ValidateName(document.Name);
         ValidateDocument(document, document.Name);
         EnsureProfileDirectories(document.Name);
+        var normalized = document with
+        {
+            SchemaVersion = 2,
+            LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
+        };
         Apply(new ProfileChange(
             document.Name,
-            [ProfileDocument(document.Name, document)],
+            [ProfileDocument(document.Name, normalized)],
             []));
     }
 
@@ -266,6 +276,11 @@ public sealed class ContentProfiles : IContentProfiles
         if (!File.Exists(_layout.ProfileFile(name)))
             throw new FileNotFoundException($"Profile '{name}' does not exist.");
         EnsureProfileDirectories(name);
+        var document = TryRead(name)
+            ?? throw new InvalidDataException($"Profile '{name}' is not readable JSON.");
+        var activation = ActivationWrites(document);
+        if (activation.Count > 0)
+            Apply(new ProfileChange(name, activation, []));
         var previous = ActiveName;
         var adopted = new List<string>();
         var warnings = new List<string>();
@@ -275,7 +290,6 @@ public sealed class ContentProfiles : IContentProfiles
             LinkContent(game, name, content, adopt, adopted, warnings);
         }
         WriteActive(name);
-        var document = TryRead(name);
         return new ProfileResult(
             new ProfileSummary(
                 name,
@@ -516,9 +530,14 @@ public sealed class ContentProfiles : IContentProfiles
                     : package)
                 .ToArray(),
         };
+        var normalized = updated with
+        {
+            SchemaVersion = 2,
+            LoadOrder = ProfileOrder.Reconcile(updated, updated.LoadOrder),
+        };
         Apply(new ProfileChange(
             name,
-            [ProfileDocument(name, updated)],
+            [ProfileDocument(name, normalized)],
             deletes));
         DeleteEmptyDirectories(root);
         return new RemoveResult(removed, forced, kept, warnings);
@@ -528,6 +547,11 @@ public sealed class ContentProfiles : IContentProfiles
     {
         if (document.Packages is null)
             throw new InvalidDataException($"Profile '{profile}' has no package list.");
+        if (document.SchemaVersion is not (1 or 2))
+        {
+            throw new InvalidDataException(
+                $"Profile '{profile}' schema {document.SchemaVersion} is not 1 or 2.");
+        }
         var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var package in document.Packages)
@@ -560,6 +584,26 @@ public sealed class ContentProfiles : IContentProfiles
                 throw new InvalidDataException(
                     $"Profile '{profile}' package '{package.Key}' has no file list.");
             }
+            if (package.InstallRule is null || package.ModType is null
+                || package.InstallChoices is null)
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' package '{package.Key}' has null install metadata.");
+            }
+            var choices = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var choice in package.InstallChoices)
+            {
+                if (string.IsNullOrWhiteSpace(choice)
+                    || choice.Contains('\n', StringComparison.Ordinal)
+                    || choice.Contains('\r', StringComparison.Ordinal)
+                    || !choice.Contains('=', StringComparison.Ordinal)
+                    || !choices.Add(choice))
+                {
+                    throw new InvalidDataException(
+                        $"Profile '{profile}' package '{package.Key}' has an invalid install "
+                        + "choice; expected one unique group=value line.");
+                }
+            }
             foreach (var file in package.Files)
             {
                 if (file is null
@@ -582,7 +626,65 @@ public sealed class ContentProfiles : IContentProfiles
                 }
             }
         }
+        var order = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (document.LoadOrder is null)
+        {
+            throw new InvalidDataException($"Profile '{profile}' has a null load order.");
+        }
+        foreach (var key in document.LoadOrder)
+        {
+            if (!packages.Contains(key) || !order.Add(key))
+            {
+                throw new InvalidDataException(
+                    $"Profile '{profile}' load order names an unknown or duplicate package "
+                    + $"'{key}'.");
+            }
+        }
     }
+
+    /// <summary>Replaces the active profile's load order. Every named package must be enabled and
+    /// every enabled package must be named; a family without the capability refuses this at the
+    /// runtime instead of pretending the order has an effect.</summary>
+    /// <param name="entryIds">Enabled package keys, full names or unique bare names.</param>
+    /// <returns>The stored order.</returns>
+    public IReadOnlyList<string> SetLoadOrder(IReadOnlyList<string> entryIds)
+    {
+        ArgumentNullException.ThrowIfNull(entryIds);
+        var name = EnsureDefaultActive();
+        var document = Read(name);
+        var matched = entryIds
+            .Select(token => PackageMatcher.Match(document, token))
+            .GroupBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
+        if (matched.Length != entryIds.Count)
+        {
+            throw new InvalidOperationException(
+                "The load order names a package more than once.");
+        }
+        if (matched.Any(package => !package.Enabled))
+        {
+            throw new InvalidOperationException(
+                "A disabled package cannot be part of the active load order.");
+        }
+        var enabled = document.Packages
+            .Where(package => package.Enabled)
+            .Select(package => package.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in matched)
+            enabled.Remove(package.Key);
+        if (enabled.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The load order must name every enabled package exactly once.");
+        }
+        var order = matched.Select(package => package.Key).ToArray();
+        Save(document with { LoadOrder = order });
+        return order;
+    }
+
+    private IReadOnlyList<ProfileFileWrite> ActivationWrites(ProfileDocument document) =>
+        _options.ActivationWrites?.Invoke(document) ?? [];
 
     private static bool IsSha256(string value) =>
         value.Length == 64
@@ -818,9 +920,66 @@ public sealed class ContentProfiles : IContentProfiles
     }
 
     private void Apply(ProfileChange change) =>
-        Task.Run(() => _writer.ApplyAsync(change, CancellationToken.None))
+        Task.Run(() => _writer.ApplyAsync(
+                WithActivation(change),
+                CancellationToken.None))
             .GetAwaiter()
             .GetResult();
+
+    /// <summary>Appends family-derived files in the same write as any profile document. That keeps
+    /// a load-order or generated loader file in sync with every profile mutation, including the
+    /// package service's direct journaled apply.</summary>
+    private ProfileChange WithActivation(ProfileChange change)
+    {
+        var target = ProfileTarget(change.ProfileName, "profile.json");
+        var write = change.Writes.FirstOrDefault(candidate =>
+            string.Equals(candidate.RelativePath, target, StringComparison.Ordinal));
+        if (write is null)
+            return change;
+        ProfileDocument? document;
+        try
+        {
+            document = JsonSerializer.Deserialize<ProfileDocument>(
+                write.Content,
+                SafeFiles.JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return change;
+        }
+        if (document is null)
+            return change;
+
+        // A direct journaled apply (the package service, a share import) may not have reconciled
+        // the order after changing packages. Store the same order the family will render.
+        var normalized = document with
+        {
+            SchemaVersion = 2,
+            Name = change.ProfileName,
+            LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
+        };
+        var normalizedWrite = new ProfileFileWrite(
+            write.RelativePath,
+            JsonSerializer.SerializeToUtf8Bytes(normalized, SafeFiles.JsonOptions));
+        var writes = change.Writes
+            .Select(candidate => ReferenceEquals(candidate, write) ? normalizedWrite : candidate)
+            .ToList();
+        if (_options.ActivationWrites is null)
+            return change with { Writes = writes };
+        var known = writes
+            .Select(candidate => candidate.RelativePath)
+            .ToHashSet(StringComparer.Ordinal);
+        var activationDocument = normalized with
+        {
+            LoadOrder = ProfileOrder.Effective(normalized),
+        };
+        var extra = ActivationWrites(activationDocument)
+            .Where(candidate => known.Add(candidate.RelativePath))
+            .ToArray();
+        return extra.Length == 0
+            ? change with { Writes = writes }
+            : change with { Writes = [.. writes, .. extra] };
+    }
 
     private static ProfileFileWrite ProfileDocument(
         string name,

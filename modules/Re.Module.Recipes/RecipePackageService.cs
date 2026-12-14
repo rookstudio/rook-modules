@@ -12,7 +12,11 @@ internal sealed record RecipePackagePin(
     string Namespace,
     string Name,
     string Version,
-    bool Enabled);
+    bool Enabled)
+{
+    /// <summary>Explicit headless choices recorded for this package, as group=value lines.</summary>
+    public IReadOnlyList<string> Choices { get; init; } = [];
+}
 
 /// <summary>The stable outcome of a mod lifecycle operation. <see cref="Code"/> is null for a
 /// successful change and one of the <see cref="RecipePackageCodes"/> constants otherwise.</summary>
@@ -76,6 +80,8 @@ internal static class RecipePackageCodes
     public const string PackageCollision = "RECIPE_PACKAGE_COLLISION";
     public const string PackageVersion = "RECIPE_PACKAGE_VERSION";
     public const string PackageArchive = "RECIPE_PACKAGE_ARCHIVE";
+    public const string InstallPlan = "RECIPE_INSTALL_PLAN";
+    public const string EditUnsupported = "RECIPE_EDIT_UNSUPPORTED";
     public const string LoaderRequirement = "RECIPE_LOADER_REQUIREMENT";
     public const string LoaderNotInstalled = "RECIPE_LOADER_NOT_INSTALLED";
     public const string LoaderIntegrity = "RECIPE_LOADER_INTEGRITY";
@@ -522,9 +528,10 @@ internal sealed class RecipePackageService
         string profileName,
         IReadOnlyList<RecipePackagePin> packages,
         bool replace,
-        CancellationToken ct) =>
+        CancellationToken ct,
+        IReadOnlyDictionary<string, string>? choices = null) =>
         GuardAsync(() => ApplyExactCoreAsync(
-            pack, profileName, packages, replace, providedClient: null, ct));
+            pack, profileName, packages, replace, providedClient: null, choices, ct));
 
     private async Task<RecipePackageChange> UpdateCoreAsync(
         GamePack pack,
@@ -660,8 +667,16 @@ internal sealed class RecipePackageService
                 ? pin with { Enabled = current.Enabled }
                 : pin)
             .ToArray();
+        var replayChoices = pins
+            .Select(pin => document.Packages.FirstOrDefault(package =>
+                string.Equals(package.Key, $"{pin.Namespace}/{pin.Name}", StringComparison.OrdinalIgnoreCase)))
+            .FirstOrDefault(package => package?.InstallChoices.Count > 0)
+            ?.InstallChoices
+            .Select(line => line.Split('=', 2))
+            .Where(parts => parts.Length == 2)
+            .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.Ordinal);
         var applied = await ApplyExactCoreAsync(
-                pack, profileName, pins, replace: false, client, ct)
+                pack, profileName, pins, replace: false, client, replayChoices, ct)
             .ConfigureAwait(false);
         if (!applied.Succeeded)
         {
@@ -728,6 +743,7 @@ internal sealed class RecipePackageService
         IReadOnlyList<RecipePackagePin> packages,
         bool replace,
         IPackageSource? providedClient,
+        IReadOnlyDictionary<string, string>? choices,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(profileName))
@@ -803,12 +819,24 @@ internal sealed class RecipePackageService
                     + $"{pin.Namespace}/{pin.Name}@{pin.Version}.");
             }
             var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
-            var files = family.Map(
+            var effectiveChoices = pin.Choices.Count > 0
+                ? ParseChoiceLines(pin.Choices)
+                : choices;
+            var plan = PlanPackage(
+                family,
                 download.Bytes,
-                version.Namespace,
-                version.Name,
+                version,
                 pack.Profile.Variant,
+                effectiveChoices,
                 warnings);
+            if (plan.NeedsChoice)
+            {
+                return RecipePackageChange.Failed(
+                    RecipePackageCodes.InstallPlan,
+                    $"{version.Key} {version.Version} needs explicit install choices: "
+                    + string.Join(", ", plan.Choices.Select(group => group.Id)));
+            }
+            var files = plan.Files;
             if (files.Count == 0)
             {
                 warnings.Add($"{version.Key} {version.Version} contained no installable files.");
@@ -825,7 +853,12 @@ internal sealed class RecipePackageService
                     .Select(dependency => dependency.Specification)
                     .ToArray(),
                 pin.Enabled,
-                owned), files));
+                owned)
+            {
+                InstallRule = plan.RuleId,
+                ModType = plan.ModType,
+                InstallChoices = ChoiceLines(effectiveChoices),
+            }, files));
         }
         var pinnedKeys = prepared
             .Select(item => item.Package.Key)
@@ -968,6 +1001,56 @@ internal sealed class RecipePackageService
             prepared.Select(item => item.Package.Key).ToArray(),
             warnings);
     }
+
+    internal static LoaderInstallPlan PlanPackage(
+        LoaderFamily family,
+        byte[] bytes,
+        PackageVersion version,
+        string variant,
+        IReadOnlyDictionary<string, string>? choices,
+        ICollection<string> warnings)
+    {
+        ArgumentNullException.ThrowIfNull(family);
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(version);
+        try
+        {
+            return family.PlanInstall(
+                bytes,
+                version.Namespace,
+                version.Name,
+                version.Version,
+                variant,
+                choices,
+                warnings);
+        }
+        catch (LoaderInstallPlanException exception)
+        {
+            throw new InvalidOperationException(exception.Message, exception);
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string>? ParseChoiceLines(
+        IReadOnlyList<string> lines)
+    {
+        var choices = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            var parts = line.Split('=', 2);
+            if (parts.Length == 2 && parts[0].Length > 0 && parts[1].Length > 0)
+                choices[parts[0]] = parts[1];
+        }
+        return choices.Count == 0 ? null : choices;
+    }
+
+    internal static IReadOnlyList<string> ChoiceLines(
+        IReadOnlyDictionary<string, string>? choices) =>
+        choices is null || choices.Count == 0
+            ? []
+            : choices
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => $"{pair.Key}={pair.Value}")
+                .ToArray();
 
     private static async Task<RecipePackageChange> GuardAsync(
         Func<Task<RecipePackageChange>> action)

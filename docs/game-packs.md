@@ -74,6 +74,8 @@ The first implementation slice is in this repository:
 
 - `libs/Re.GameFamilies.Loaders` — provider contract, descriptors, allowlist/digest, profiles,
   package mapping.
+  package mapping, compiled install rules, headless install choices, mod types and activation
+  writers. A provider adds a loader dialect without editing Recipes.
 - `libs/Re.GameFamilies.Content` — neutral package-source contract, catalog, resolver models.
 - `libs/Re.GameFamilies.Thunderstore` — Thunderstore client/resolver behind the neutral source
   contract.
@@ -93,7 +95,7 @@ The first implementation slice is in this repository:
   the committed snapshot, loader pins, generator state and reviewed overrides.
 - Packs: 316 embedded packs (314 generated, R.E.P.O. and Valheim curated). Generated packs cover
   278 BepInEx 5/6 games and 36 recursive MelonLoader games; classic MelonLoader needs
-  per-community install rules and stays catalog-only (`install-rules`).
+  per-community install rules and has no compiled provider yet (`install-rules`).
 
 Effectful operations (loader install/remove, profile writes, package installs, Steam handoff) are
 enabled only when the signed embedded `packs/index.json` matches every pack's id, version and
@@ -459,6 +461,40 @@ the files the compiled module recorded.
 Upstream `r2modman[].internalFolderName` is **not** the Rook `storageKey`; it is reference data
 (`REPO`, `Valheim`) and does not control the launcher's state path.
 
+### 6.7 Profile document version 2
+
+The loader family still owns the profile shape. The durable profile document adds provider install
+metadata and an optional explicit order:
+
+```json
+{
+  "schemaVersion": 2,
+  "name": "default",
+  "loadOrder": ["Author/First", "Author/Second"],
+  "packages": [
+    {
+      "namespace": "Author",
+      "name": "First",
+      "version": "1.0.0",
+      "dependencies": [],
+      "enabled": true,
+      "files": [],
+      "installRule": "bepinex.package",
+      "modType": "bepinex.plugin",
+      "installChoices": []
+    }
+  ]
+}
+```
+
+Schema 1 is read and normalized to schema 2. Unknown schemas are refused. `loadOrder` is empty or
+complete over the enabled packages; `SetLoadOrder` refuses a missing, extra or duplicate entry.
+`installChoices` is a sorted `group=value` list recorded from the exact headless plan, so a profile
+export/share/update can replay it. `installRule` and `modType` are provider metadata; they are not
+paths and not pack fields. A family that declares `SupportsLoadOrder` receives the complete order
+in its `ActivationWrites` and can render its own `Plugins.txt`, `ModsConfig.xml` or equivalent in
+the same journaled write as `profile.json`.
+
 ### 6.6 Versioning
 
 - `schema` is an integer. A breaking change increments it; the runtime refuses unknown values.
@@ -494,6 +530,11 @@ First-party families are listed here. The runtime allows any family and source k
 
 The runtime MUST contain no family-specific game names. Family code lives in
 `Re.GameFamilies.*`; family schema definitions live with the runtime but are data/validation only.
+
+“Any family registered by a provider” is executable through the provider contract: a family supplies
+its preloader, owned roots, profile shape, archive allowlist facts and a compiled install-rule chain.
+The provide guide and an example rule are in [loader-provider.md](loader-provider.md). A new family
+still needs a provider module and packs; the pack schema does not grow an install-rule language.
 
 ---
 
@@ -542,8 +583,8 @@ The runtime MUST contain no family-specific game names. Family code lives in
 - Owns `Mods/` and `UserData/` profile roots, active pointer, adoption, links and ownership hashes.
 - Recursive mapping mirrors r2modman: `UserData/...` becomes
   `UserData/<Namespace-Name>/...`; everything else becomes `Mods/<Namespace-Name>/...`.
-- Classic MelonLoader needs per-community install rules and is refused as `install-rules` rather
-  than approximated.
+- Classic MelonLoader needs per-community install rules and is refused as `install-rules` until a
+  provider supplies those rules; it is not approximated by the recursive mapper.
 
 ### 8.4 `thunderstore.source`
 
@@ -727,12 +768,13 @@ rl recipe loader remove <id> --allow-write
 rl recipe loader verify <id>
 rl recipe mods list <id> [--all]
 rl recipe mods search <id> <query> [--limit <n>] --allow-network
-rl recipe mods install <id> <packages> --allow-network --allow-write
+rl recipe mods install <id> <packages> [--choices "group=value;..."] --allow-network --allow-write
 rl recipe mods outdated <id> --allow-network
 rl recipe mods update <id> [<packages>] [--all] --allow-network --allow-write [--yes]
 rl recipe mods remove <id> <packages> --allow-write [--force]
 rl recipe mods enable <id> <packages> [--force] --allow-write [--yes]
 rl recipe mods disable <id> <packages> [--force] --allow-write [--yes]
+rl recipe mods order <id> [--order "PACKAGE,..."] [--allow-write --yes]
 rl recipe profiles list <id>
 rl recipe profiles create <id> <name> --yes
 rl recipe profiles use <id> <name> --yes [--adopt]
@@ -935,9 +977,10 @@ public sealed record DynamicCommandDiagnostic(
   active profile. `rl content ...` and `rl updates ...` use the same shared Thunderstore resolver
   and journaled profile writer as `rl recipe mods ...`; an update installs a newly required
   dependency in the same transaction, and exact dependency versions and loader requirements are
-  checked before any write. Only enabled state is editable; Thunderstore has no active order, so
-  order/sort refuse with `content.edit-unsupported`. The platform sees one `install` content
-  instance per pack, so a multi-pack command must name `--game`.
+  checked before any write. Enabled state is always editable; order/sort is exposed only when the
+  loader family declares `SupportsLoadOrder`. A family without a consumed order refuses with
+  `content.edit-unsupported` instead of writing a meaningless list. The platform sees one `install`
+  content instance per pack, so a multi-pack command must name `--game`.
 - `IBackupGame` describes the pack's local launcher layout (profiles, loader manifest and active
   marker) as bundled local content; the Steam-owned game install is never claimed. `ICaptureSource`
   declares Steam's `userdata/<account>/760/remote/<appid>/screenshots` roots when they exist.
@@ -1039,7 +1082,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G4 | v2 signature does not cover `module.json`; case-insensitive file set | High | Yes | `rook` | v3 or signed pack index anchored outside module; ordinal file set |
 | G5 | Revocation feed not checked at load | Medium/High | Yes | `rook` | Signed local snapshot checked before load/install/rollback |
 | G6 | Lexical path containment + symlink/TOCTOU; direct writes bypass seals | Medium/High | Yes | `rook` / family library | Kernel/`LocalRealm` no-follow; staging; seals on every write |
-| G7 | Thunderstore install rules as raw data would be a placement DSL | High design | Yes (schema) | family library | Fixed BepInEx mapping; future families compiled |
+| G7 | Thunderstore install rules as raw data would be a placement DSL | High design | Yes (schema) | family library | Compiled provider install rules; the pack schema still carries no rule language |
 | G8 | One provider for all packs loses family on one exception | Medium | No | runtime | Per-pack provider/catch + diagnostic |
 | G9 | Duplicate game id static module vs pack silently shadows | Medium | Yes | `rook` composition | Composition-level conflict refusal |
 | G10 | No dynamic command bridge (`rl <game>`) | Feature | No | `rook` | Optional service bridge in parallel |
@@ -1051,7 +1094,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G16 | Profile import file ownership not validated | Medium | No (import is local) | runtime/family | Validate paths/hashes/links/seals |
 | G17 | Pack runtime uses a different launcher data key/profile/loader document than the compiled module | High | Yes for migration/parity | runtime/family | Reuse `repo`/`valheim` keys and the same documents; add migration parity test |
 | G18 | A pack had no `IContentUpdate`/`IContentGame` object; platform content UI could not see or apply it | Closed | No | runtime | Closed: the card now maps the active profile onto `IContentGame`, `IContentEdit`, `IContentApply` and `IContentUpdate` with the shared resolver and profile writer |
-| G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | New compiled loader families/primitives; catalog-only until then |
+| G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | **Partially closed:** the loader-provider contract now has compiled install rules, headless choices, mod types and activation writers, so a new family is a provider module rather than a Recipes edit. Classic MelonLoader and the named catalog-only families still need their own providers and pins. |
 | G20 | No netplay typed primitive or server browser for packs | Feature | No | runtime/family | Add `INetplayGame` per pack only with a typed primitive and 3-game evidence |
 | G21 | Packs have no verified game save root; captures cover Steam screenshots only | Medium (saves) / closed (captures) | No | runtime | Captures read Steam's documented `userdata/.../screenshots`; add a save root only with a family-verified source |
 | G22 | Pack update/rollback had no lifecycle; a feed refresh was restart-scoped | Closed | No | runtime | Closed: immutable signed generations with a `feed.json` pointer, `check/update/rollback`, re-admission before activation and monotonic updates; restart still applies by design |
@@ -1081,10 +1124,12 @@ Thunderstore → download; shared profile → adapter; user → consent.
   **G18** is closed by the platform content/update adapters, **G21** captures are closed by the
   Steam screenshot roots, and **G22** is closed by signed feed generations with check/update/
   rollback.
-- Deferred by decision: **G19** (classic MelonLoader install rules and other loader families stay
-  catalog-only), **G20** (netplay) and **G21** game save roots (there is no verified save path, so
-  no save adapter is invented). Each needs a new typed primitive or platform seam; none is a pack
-  field.
+- Partially closed: **G19**. The provider contract now carries compiled install rules, explicit
+  headless choices, mod type and activation files, and a family declares whether it consumes a load
+  order. A new loader is still a separate provider module with exact pins and tests; classic
+  MelonLoader and the named catalog-only families are not shipped yet. Deferred: **G20** (netplay)
+  and **G21** game save roots (there is no verified save path, so no save adapter is invented). Each
+  needs a new typed primitive or platform seam; none is a pack field.
 - Closed by decision, not by a new code path: **G13** (data-only package kind). The runtime stays one
   signed `recipes` extension. A separately shipped feed is signed pack data under
   `<data>/recipe-packs/` with a detached `index.sig`; it is not a new module/package kind and cannot
@@ -1187,6 +1232,10 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 - Launch modes closed; share payload `recipes/profile-v1` valid, netplay absent.
 - Required primitives/runtime version.
 - Pack index digest; tampered pack; unlisted pack; case-variant file.
+- Loader install rules by priority; a choice-required plan followed by an answered plan; unsafe or
+  duplicate plan paths refused; legacy mapper fallback.
+- Profile schema 1 normalization; schema 2 load order complete over enabled packages; stale order
+  reconciliation on direct apply and package toggles; activation file rewritten atomically.
 
 ### 16.2 Security
 
@@ -1215,6 +1264,8 @@ non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
 - Pack validation doctor probe.
 - Offline start with bundled packs; signed index; no network in status.
 - One bad pack diagnostic card.
+- A custom non-BepInEx provider through the real package service: choices, persisted rule/mod type,
+  install files and the activation order file.
 - Windows/macOS path/case/link tests where applicable.
 
 ### 16.5 Acceptance criteria
