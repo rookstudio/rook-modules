@@ -19,7 +19,8 @@ public sealed class GameCatalogTests
         {
             var first = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
-            Directory.GetFiles(cache, "packs-*.json").Should().ContainSingle();
+            Directory.GetFiles(cache, "packs-*.json").Should().HaveCount(2,
+                "the full pack body and the compact registration view are separate cache files");
 
             var second = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
@@ -135,6 +136,20 @@ public sealed class GameCatalogTests
         var view = result.Should().BeOfType<RecipeCatalogView>().Subject;
         view.Games.Should().BeEmpty();
         view.Errors.Should().Equal("catalog resource missing");
+    }
+
+    [Fact]
+    public async Task RegistrationAdapterResolvesPackBodiesByPackId()
+    {
+        using var root = new RecipeCapabilitiesTests.TempRoot();
+        using var http = new HttpClient();
+        var runtime = RecipeTestRuntime.Create(root.Path, http);
+        var registration = runtime.Registrations.Single(entry => entry.Id == "repo");
+        var share = new RecipeShareGame(runtime, registration);
+        Directory.CreateDirectory(runtime.LayoutRoot(registration.StorageKey));
+
+        share.GameId.Should().Be("eco:repo");
+        (await share.ListTargetsAsync()).Should().BeEmpty();
     }
 
     private static RecipeCommandSource Source(PackageGameCatalog catalog)

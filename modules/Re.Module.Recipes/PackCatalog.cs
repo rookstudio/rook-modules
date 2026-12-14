@@ -10,22 +10,74 @@ namespace Re.Module.Recipes;
 /// not a reason to hide the other packs. The embedded digest index binds every effectful pack to
 /// bytes covered by the module signature; a missing, stale or mismatched index makes the catalog
 /// read-only.</summary>
+internal sealed record PackRegistration(
+    string Id,
+    string Version,
+    string DisplayName,
+    string EcosystemId,
+    string Family,
+    string SourceKind,
+    string SourceCommunity,
+    string StorageKey,
+    uint? SteamAppId,
+    bool Trusted,
+    string? AdmissionDigest,
+    bool External)
+{
+    public static PackRegistration From(GamePack pack) => new(
+        pack.Id,
+        pack.Version,
+        pack.DisplayName,
+        pack.EcosystemId,
+        pack.Family,
+        pack.Source.Kind,
+        pack.Source.Community,
+        pack.Game.StorageKey,
+        pack.Game.Stores.Count > 0 ? pack.Game.Stores[0].AppId : null,
+        pack.Trusted,
+        pack.AdmissionDigest,
+        pack.External);
+}
+
 internal sealed class PackCatalog
 {
-    private readonly Dictionary<string, GamePack> _byId;
+    private readonly IReadOnlyList<GamePack>? _packs;
+    private readonly Lazy<IReadOnlyList<GamePack>>? _lazyPacks;
+    private readonly Dictionary<string, PackRegistration> _registrations;
+    private Dictionary<string, GamePack>? _byId;
 
     private PackCatalog(
         IReadOnlyList<GamePack> packs,
         IReadOnlyList<string> errors,
         bool isTrusted)
     {
-        Packs = packs;
+        _packs = packs;
         Errors = errors;
         IsTrusted = isTrusted;
         _byId = packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
+        Registrations = packs.Select(PackRegistration.From).ToArray();
+        _registrations = Registrations.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
     }
 
-    public IReadOnlyList<GamePack> Packs { get; }
+    private PackCatalog(
+        IReadOnlyList<PackRegistration> registrations,
+        IReadOnlyList<string> errors,
+        bool isTrusted,
+        Func<IReadOnlyList<GamePack>> loadPacks)
+    {
+        Registrations = registrations;
+        Errors = errors;
+        IsTrusted = isTrusted;
+        _registrations = registrations.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
+        _lazyPacks = new Lazy<IReadOnlyList<GamePack>>(
+            loadPacks, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>Registration-only metadata read without materializing every pack. Startup uses
+    /// this to decide which packs have local content; full pack documents are parsed on demand.</summary>
+    public IReadOnlyList<PackRegistration> Registrations { get; }
+
+    public IReadOnlyList<GamePack> Packs => _packs ?? _lazyPacks!.Value;
 
     public IReadOnlyList<string> Errors { get; }
 
@@ -33,8 +85,12 @@ internal sealed class PackCatalog
     /// id, version and SHA-256 exactly. The module signature covers both files.</summary>
     public bool IsTrusted { get; }
 
+    public PackRegistration? FindRegistration(string id) =>
+        _registrations.TryGetValue(id, out var pack) ? pack : null;
+
     public GamePack? Find(string id) =>
-        _byId.TryGetValue(id, out var pack) ? pack : null;
+        (_byId ??= Packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal))
+        .TryGetValue(id, out var pack) ? pack : null;
 
     public static PackCatalog LoadEmbedded(
         Assembly assembly,
@@ -47,10 +103,29 @@ internal sealed class PackCatalog
         var cacheFile = cacheDirectory is null
             ? null
             : Path.Combine(cacheDirectory, "packs-" + mvid + ".json");
+        var registrationFile = cacheDirectory is null
+            ? null
+            : Path.Combine(cacheDirectory, "packs-" + mvid + ".reg.json");
         if (cacheFile is not null
+            && registrationFile is not null
+            && vocabulary.ProviderErrors().Count == 0
+            && TryReadRegistrationCache(registrationFile, mvid, out var registrations))
+        {
+            return new PackCatalog(
+                registrations!,
+                [],
+                isTrusted: true,
+                () => LoadFullPacks(assembly, cacheFile, registrationFile, vocabulary));
+        }
+
+        // Upgrade path: an older run left only the full cache. Parse it once, then publish the
+        // compact registration view so subsequent commands skip the full document.
+        if (cacheFile is not null
+            && registrationFile is not null
             && vocabulary.ProviderErrors().Count == 0
             && TryReadCache(cacheFile, mvid, out var cached))
         {
+            WriteRegistrationCache(registrationFile, mvid, cached!);
             return cached!;
         }
 
@@ -75,13 +150,109 @@ internal sealed class PackCatalog
             .ToArray();
         var catalog = Load(documents, indexJson, requireIndex: true, vocabulary);
         if (cacheFile is not null
+            && registrationFile is not null
             && catalog.IsTrusted
             && catalog.Errors.Count == 0
             && vocabulary.ProviderErrors().Count == 0)
         {
             WriteCache(cacheFile, mvid, catalog);
+            WriteRegistrationCache(registrationFile, mvid, catalog);
         }
         return catalog;
+    }
+
+    /// <summary>Materializes the full catalog from the cache only when a command needs pack
+    /// bodies. A corrupt full cache falls back to the embedded resources and is rebuilt next run.</summary>
+    private static IReadOnlyList<GamePack> LoadFullPacks(
+        Assembly assembly,
+        string cacheFile,
+        string registrationFile,
+        PackVocabulary vocabulary)
+    {
+        var mvid = assembly.ManifestModule.ModuleVersionId.ToString("n");
+        try
+        {
+            var document = AtomicFile.ReadJson<PackCacheDocument>(cacheFile);
+            if (document is { Schema: 1, Packs: not null }
+                && string.Equals(document.Mvid, mvid, StringComparison.Ordinal)
+                && document.IsTrusted)
+            {
+                return document.Packs
+                    .Select(entry => entry.Pack with
+                    {
+                        Trusted = entry.Trusted,
+                        AdmissionDigest = entry.AdmissionDigest,
+                        External = entry.External,
+                    })
+                    .ToArray();
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or JsonException)
+        {
+            TryDeleteCache(cacheFile);
+            TryDeleteCache(registrationFile);
+        }
+
+        var rebuilt = LoadEmbedded(assembly, vocabulary, cacheDirectory: null);
+        if (rebuilt.IsTrusted && rebuilt.Errors.Count == 0)
+        {
+            WriteCache(cacheFile, mvid, rebuilt);
+            WriteRegistrationCache(registrationFile, mvid, rebuilt);
+        }
+        return rebuilt.Packs;
+    }
+
+    private static bool TryReadRegistrationCache(
+        string path, string mvid, out IReadOnlyList<PackRegistration>? registrations)
+    {
+        registrations = null;
+        try
+        {
+            if (!File.Exists(path))
+                return false;
+            var document = AtomicFile.ReadJson<PackRegistrationCacheDocument>(path);
+            if (document is not { Schema: 1, Packs: not null }
+                || !string.Equals(document.Mvid, mvid, StringComparison.Ordinal)
+                || !document.IsTrusted)
+            {
+                return false;
+            }
+            registrations = document.Packs;
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or JsonException)
+        {
+            TryDeleteCache(path);
+            return false;
+        }
+    }
+
+    private static void WriteRegistrationCache(
+        string path, string mvid, PackCatalog catalog)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path)!;
+            Directory.CreateDirectory(directory);
+            var document = new PackRegistrationCacheDocument(
+                1, mvid, catalog.IsTrusted, catalog.Errors, catalog.Registrations);
+            AtomicFile.WriteJson(path, document);
+            var stale = Directory.EnumerateFiles(directory, "packs-*.reg.json")
+                .Select(file => new FileInfo(file))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .Skip(2)
+                .ToArray();
+            foreach (var file in stale)
+                TryDeleteCache(file.FullName);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The full cache remains usable; the next run recomputes the registration view.
+        }
     }
 
     private static bool TryReadCache(
@@ -134,6 +305,7 @@ internal sealed class PackCatalog
                     pack, pack.Trusted, pack.AdmissionDigest, pack.External)).ToArray());
             AtomicFile.WriteJson(path, document);
             var stale = Directory.EnumerateFiles(directory, "packs-*.json")
+                .Where(file => !file.EndsWith(".reg.json", StringComparison.Ordinal))
                 .Select(file => new FileInfo(file))
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .Skip(2)
@@ -165,6 +337,13 @@ internal sealed class PackCatalog
         bool IsTrusted,
         IReadOnlyList<string>? Errors,
         IReadOnlyList<PackCacheEntry>? Packs);
+
+    private sealed record PackRegistrationCacheDocument(
+        int Schema,
+        string Mvid,
+        bool IsTrusted,
+        IReadOnlyList<string>? Errors,
+        IReadOnlyList<PackRegistration>? Packs);
 
     private sealed record PackCacheEntry(
         GamePack Pack,
@@ -468,6 +647,10 @@ internal sealed class PackCatalog
     {
         ArgumentNullException.ThrowIfNull(embedded);
         ArgumentNullException.ThrowIfNull(external);
+        // The common profile has no external feed. Returning the embedded catalog untouched keeps
+        // its full pack bodies lazy until a command actually needs one.
+        if (external.Registrations.Count == 0 && external.Errors.Count == 0)
+            return embedded;
         var packs = embedded.Packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
         var errors = new List<string>(embedded.Errors);
         errors.AddRange(external.Errors);

@@ -45,7 +45,7 @@ public sealed class RecipesModule : ILauncherModule
             admission,
             vocabulary);
         var catalog = PackCatalog.Combine(embedded, external);
-        var allowEffects = catalog.Packs.Any(pack => pack.Trusted)
+        var allowEffects = catalog.Registrations.Any(pack => pack.Trusted)
             && vocabulary.ProviderErrors().Count == 0
             && !string.Equals(
                 options.Setting("RL_RECIPE_EFFECTS"), "0", StringComparison.Ordinal);
@@ -67,7 +67,7 @@ public sealed class RecipesModule : ILauncherModule
         else
             services.Provide<IDynamicCommandSource>(source);
         builder.AddDoctorProbe(new RecipeDoctorProbe(runtime));
-        foreach (var pack in runtime.Packs)
+        foreach (var pack in runtime.Registrations)
             builder.AddShareGame(new RecipeShareGame(runtime, pack));
         if (registry is not null)
         {

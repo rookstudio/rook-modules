@@ -16,11 +16,46 @@ namespace Re.Module.Recipes;
 /// package primitive, writes the selected config attachments under the family's config roots and
 /// activates the profile. Identity and transport belong to the sharing core; this adapter only
 /// names what belongs to the pack.</summary>
-internal sealed class RecipeShareGame(
-    RecipeRuntime runtime,
-    GamePack pack,
-    RecipePackageService? packages = null) : IShareGame
+internal sealed class RecipeShareGame : IShareGame
 {
+    private readonly RecipeRuntime runtime;
+    private readonly RecipePackageService? packages;
+    private readonly string _gameId;
+    private readonly string _packId;
+    private readonly string _displayName;
+    private readonly PackRegistration? _registration;
+    private GamePack? _pack;
+
+    public RecipeShareGame(
+        RecipeRuntime runtime,
+        GamePack pack,
+        RecipePackageService? packages = null)
+    {
+        this.runtime = runtime;
+        this.packages = packages;
+        _pack = pack;
+        _gameId = pack.EcosystemId;
+        _packId = pack.Id;
+        _displayName = pack.DisplayName;
+        _registration = PackRegistration.From(pack);
+    }
+
+    public RecipeShareGame(
+        RecipeRuntime runtime,
+        PackRegistration registration,
+        RecipePackageService? packages = null)
+    {
+        this.runtime = runtime;
+        this.packages = packages;
+        _gameId = registration.EcosystemId;
+        _packId = registration.Id;
+        _displayName = registration.DisplayName;
+        _registration = registration;
+    }
+
+    // Full pack bodies are materialized only when a target/capture/apply method needs them.
+    private GamePack pack => _pack ??= runtime.RequirePack(_packId);
+
     /// <summary>The payload schema this adapter writes and the only one it accepts.</summary>
     public const string PayloadKind = "recipes/profile-v1";
 
@@ -50,15 +85,19 @@ internal sealed class RecipeShareGame(
     private string SourceKind => runtime.SourceDescriptor(pack)?.Kind ?? pack.Source.Kind;
 
     /// <inheritdoc />
-    public string GameId => pack.EcosystemId;
+    public string GameId => _gameId;
 
     /// <inheritdoc />
-    public string DisplayName => pack.DisplayName;
+    public string DisplayName => _displayName;
 
     /// <inheritdoc />
     public Task<IReadOnlyList<ShareLocalTarget>> ListTargetsAsync(
         CancellationToken ct = default)
     {
+        // The registration view can answer the common "not installed" case without materializing
+        // the pack body; only a pack with local content needs its full loader/profile document.
+        if (_registration is { } registration && !runtime.HasLocalContent(registration))
+            return Task.FromResult<IReadOnlyList<ShareLocalTarget>>([]);
         if (!runtime.HasLocalContent(pack))
             return Task.FromResult<IReadOnlyList<ShareLocalTarget>>([]);
         try

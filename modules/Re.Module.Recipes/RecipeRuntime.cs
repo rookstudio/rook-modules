@@ -114,9 +114,9 @@ internal sealed partial class RecipeRuntime
         _gameCatalog = new Lazy<PackageGameCatalog>(
             () => gameCatalog ?? PackageGameCatalog.Combine(vocabulary.Sources.Catalogs),
             LazyThreadSafetyMode.ExecutionAndPublication);
-        _appIds = catalog.Packs
-            .Where(pack => pack.Game.Stores.Count > 0)
-            .Select(pack => pack.Game.Stores[0].AppId)
+        _appIds = catalog.Registrations
+            .Where(pack => pack.SteamAppId is not null)
+            .Select(pack => pack.SteamAppId!.Value)
             .Distinct()
             .ToArray();
     }
@@ -137,6 +137,13 @@ internal sealed partial class RecipeRuntime
     public bool AllowEffects { get; }
 
     public IReadOnlyList<GamePack> Packs => Catalog.Packs;
+
+    public IReadOnlyList<PackRegistration> Registrations => Catalog.Registrations;
+
+    /// <summary>Materializes one pack body by id; startup and catalogue-only status paths do not
+    /// pay for the other packs.</summary>
+    public GamePack RequirePack(string id) =>
+        Catalog.Find(id) ?? throw new InvalidOperationException($"Pack '{id}' is not in the catalog.");
 
     /// <summary>Returns why this pack may not mutate local state, or null when effects are
     /// allowed. Both the embedded index trust and the pack's own effectful-family declaration
@@ -198,6 +205,11 @@ internal sealed partial class RecipeRuntime
     public SteamEnvironment? Discover(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
+        return Discover();
+    }
+
+    public SteamEnvironment? Discover()
+    {
         lock (_steamGate)
         {
             var now = DateTimeOffset.UtcNow;
@@ -312,7 +324,10 @@ internal sealed partial class RecipeRuntime
     }
 
     public string LayoutRoot(GamePack pack) =>
-        Path.Combine(_paths.Data, pack.Game.StorageKey);
+        LayoutRoot(pack.Game.StorageKey);
+
+    public string LayoutRoot(string storageKey) =>
+        Path.Combine(_paths.Data, storageKey);
 
     /// <summary>A cheap probe for the status projection: Steam already reports the app installed,
     /// or this pack has a launcher layout from a loader/profile. It deliberately does not read
@@ -320,10 +335,22 @@ internal sealed partial class RecipeRuntime
     public bool HasLocalContent(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        if (Directory.Exists(LayoutRoot(pack)))
+        return HasLocalContent(pack.Game.StorageKey, pack.Game.Stores.Count > 0
+            ? pack.Game.Stores[0].AppId
+            : null);
+    }
+
+    public bool HasLocalContent(PackRegistration pack)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        return HasLocalContent(pack.StorageKey, pack.SteamAppId);
+    }
+
+    private bool HasLocalContent(string storageKey, uint? appId)
+    {
+        if (Directory.Exists(LayoutRoot(storageKey)))
             return true;
-        return pack.Game.Stores.Count > 0
-            && Discover(pack)?.FindApp(pack.Game.Stores[0].AppId) is { FullyInstalled: true };
+        return appId is { } id && Discover()?.FindApp(id) is { FullyInstalled: true };
     }
 
     public LoaderLayout Layout(GamePack pack, SteamApp? app) => new(
@@ -784,21 +811,22 @@ internal sealed class RecipeGameStatusProvider(RecipeRuntime runtime) : IGameSta
     public async Task<IReadOnlyList<IGameStatus>> ListAsync(CancellationToken ct = default)
     {
         var games = new List<IGameStatus>();
-        foreach (var pack in runtime.Packs)
+        foreach (var registration in runtime.Registrations)
         {
             ct.ThrowIfCancellationRequested();
             try
             {
                 // Status is an action list, not a catalogue: a pack with no Steam install and no
                 // launcher layout cannot have a next step yet. `rl recipe catalog` still lists it.
-                if (runtime.HasLocalContent(pack))
-                    games.Add(new RecipeGameStatus(runtime, pack));
+                if (!runtime.HasLocalContent(registration))
+                    continue;
+                games.Add(new RecipeGameStatus(runtime, runtime.RequirePack(registration.Id)));
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 // One unreadable pack must not hide every other card. The failed pack keeps a
                 // diagnostic card so the surface can name what is wrong and the family survives.
-                games.Add(RecipeGameStatus.Failed(pack, exception.Message));
+                games.Add(RecipeGameStatus.Failed(registration, exception.Message));
             }
         }
         await Task.CompletedTask.ConfigureAwait(false);
@@ -1027,6 +1055,14 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
 
     internal static RecipeGameStatus Failed(GamePack pack, string message) =>
         new(pack, runtime: null!, message);
+
+    internal static RecipeGameStatus Failed(PackRegistration pack, string message) =>
+        new(new GamePack
+        {
+            Id = pack.Id,
+            DisplayName = pack.DisplayName,
+            Family = pack.Family,
+        }, runtime: null!, message);
 
     private RecipeGameStatus(GamePack pack, RecipeRuntime runtime, string failure)
         : this(runtime, pack) => _failure = failure;
