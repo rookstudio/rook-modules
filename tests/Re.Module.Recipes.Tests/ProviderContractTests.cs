@@ -92,6 +92,51 @@ public sealed class ProviderContractTests
         catalog.IsTrusted.Should().BeFalse();
     }
 
+    [Fact]
+    public void A_provider_contract_mismatch_is_a_diagnostic_not_a_half_read_registry()
+    {
+        var family = new LoaderFamily(
+            "future.loader",
+            "future/v1",
+            "future.profile",
+            null,
+            "Future loader",
+            "Future/preloader.dll",
+            ["Future"],
+            ["Future/loader.log"],
+            ["Future/config"],
+            (_, _, _, _, _) => []);
+        var descriptor = new PackageSourceDescriptor(
+            "future-store",
+            "future-store.source",
+            "future-ecosystem",
+            "Future store",
+            "Package metadata",
+            "https://store.example.invalid",
+            "future-catalog",
+            []);
+        var families = LoaderFamilyRegistry.FromProviders(
+            "test",
+            new LoaderFamilyProvider([family], contractVersion: 2));
+        var sources = PackageSourceRegistry.FromProviders(
+            "test",
+            new SourceProvider(descriptor, contractVersion: 2));
+        var vocabulary = new PackVocabulary(families, sources);
+
+        families.All.Should().BeEmpty();
+        sources.Descriptors.Should().BeEmpty();
+        families.Rejections.Should().ContainSingle()
+            .Which.Primitive.Should().Be("future.loader");
+        sources.Rejections.Should().ContainSingle()
+            .Which.Kind.Should().Be("future-store");
+        vocabulary.ProviderErrors().Should().Contain(error =>
+            error.Contains("future.loader", StringComparison.Ordinal)
+            && error.Contains("contract 2", StringComparison.Ordinal));
+        vocabulary.ProviderErrors().Should().Contain(error =>
+            error.Contains("future-store", StringComparison.Ordinal)
+            && error.Contains("contract 2", StringComparison.Ordinal));
+    }
+
     private static GamePack Pack(
         string sourceKind,
         string sourcePrimitive,
@@ -162,16 +207,24 @@ public sealed class ProviderContractTests
         };
     }
 
-    private sealed class LoaderFamilyProvider(IReadOnlyList<LoaderFamily> families)
+    private sealed class LoaderFamilyProvider(
+        IReadOnlyList<LoaderFamily> families,
+        int contractVersion = LoaderFamilyRegistry.SupportedContractVersion)
         : ILoaderFamilyProvider
     {
         public IReadOnlyList<LoaderFamily> Families { get; } = families;
+
+        public int ContractVersion => contractVersion;
     }
 
-    private sealed class SourceProvider(PackageSourceDescriptor descriptor)
+    private sealed class SourceProvider(
+        PackageSourceDescriptor descriptor,
+        int contractVersion = PackageSourceRegistry.SupportedContractVersion)
         : IPackageSourceProvider
     {
         public PackageSourceDescriptor Descriptor { get; } = descriptor;
+
+        public int ContractVersion => contractVersion;
 
         public PackageGameCatalog Catalog { get; } = PackageGameCatalog.Empty();
 

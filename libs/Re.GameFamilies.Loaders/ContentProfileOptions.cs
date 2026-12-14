@@ -6,12 +6,12 @@ namespace Re.GameFamilies.Loaders;
 public sealed record ContentProfileOptions
 {
     /// <summary>The content directory under both the game and the profile; empty means the game or
-    /// profile root itself.</summary>
-    public string ContentRoot { get; init; } = "BepInEx";
+    /// profile root itself. The family must supply the value.</summary>
+    public string ContentRoot { get; init; } = string.Empty;
 
-    /// <summary>The directories linked into the game; tokens, not paths.</summary>
-    public IReadOnlyList<string> ContentDirectories { get; init; } =
-        ["plugins", "config", "patchers", "monomod"];
+    /// <summary>The directories linked into the game; tokens, not paths. The family must supply at
+    /// least one directory.</summary>
+    public IReadOnlyList<string> ContentDirectories { get; init; } = [];
 
     /// <summary>Writes a new profile seeds from the installed loader, when it has a seed.</summary>
     public Func<string, IReadOnlyList<ProfileFileWrite>>? SeedWrites { get; init; }

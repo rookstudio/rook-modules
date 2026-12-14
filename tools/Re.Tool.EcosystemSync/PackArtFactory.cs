@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
-using Re.Module.Recipes;
+using Re.GameFamilies.Recipes;
 
 namespace Re.Tool.EcosystemSync;
 

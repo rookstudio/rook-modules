@@ -4,7 +4,7 @@ using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Content;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
-using Re.Module.Recipes;
+using Re.GameFamilies.Recipes;
 
 namespace Re.Tool.EcosystemSync;
 
@@ -264,7 +264,7 @@ internal sealed class Gateway : IDisposable
         LoaderArchiveContent content;
         try
         {
-            content = LoaderArchive.Read(bytes, hint, family.Preloader);
+            content = LoaderArchive.Read(bytes, family.Preloader, hint);
         }
         catch (InvalidDataException)
         {

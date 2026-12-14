@@ -93,6 +93,21 @@ public sealed class RecipeModuleTests
                     Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
                 });
 
+            var families = host.Services.Find<Re.GameFamilies.Loaders.LoaderFamilyRegistry>();
+            families.Should().NotBeNull();
+            families!.All.Select(family => family.Primitive)
+                .Should().Contain(["bepinex5.loader", "bepinex6.loader", "melonloader.loader"]);
+            families.Entries.Should().OnlyContain(entry =>
+                entry.Owner == "loaders"
+                && entry.Metadata.ContractVersion
+                    == Re.GameFamilies.Loaders.LoaderFamilyRegistry.SupportedContractVersion);
+            var sources = host.Services.Find<Re.GameFamilies.Content.PackageSourceRegistry>();
+            sources.Should().NotBeNull();
+            sources!.Descriptors.Should().ContainSingle(descriptor => descriptor.Kind == "thunderstore");
+            sources.Entries.Should().OnlyContain(entry =>
+                entry.Owner == "thunderstore"
+                && entry.Metadata.ContractVersion
+                    == Re.GameFamilies.Content.PackageSourceRegistry.SupportedContractVersion);
             var catalog = await host.RunAsync("recipe", "catalog", "valheim");
             catalog.ExitCode.Should().Be(0, catalog.StandardError + catalog.StandardOutput);
             catalog.StandardOutput.Should().Contain("Valheim");

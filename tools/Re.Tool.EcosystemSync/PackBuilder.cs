@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
 using Re.GameKit;
-using Re.Module.Recipes;
+using Re.GameFamilies.Recipes;
 
 namespace Re.Tool.EcosystemSync;
 

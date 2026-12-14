@@ -8,9 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Re.Product" />
+    <Using Include="Re.GameFamilies.Recipes" />
     <InternalsVisibleTo Include="Re.Module.Recipes.Tests" />
-    <InternalsVisibleTo Include="Re.Tool.EcosystemSync" />
-    <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
@@ -22,6 +21,7 @@
     <ProjectReference Include="$(CoreRoot)\src\Re.Contracts.Commands\Re.Contracts.Commands.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Vocab.Core\Re.Vocab.Core.csproj" />
     <ProjectReference Include="..\..\libs\Re.GameFamilies.Content\Re.GameFamilies.Content.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.Recipes\Re.GameFamilies.Recipes.csproj" />
     <ProjectReference Include="..\..\libs\Re.GameFamilies.Loaders\Re.GameFamilies.Loaders.csproj" />
   </ItemGroup>
   <ItemGroup>

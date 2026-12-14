@@ -5,16 +5,16 @@ using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
 using Re.GameKit;
 
-namespace Re.Module.Recipes;
+namespace Re.GameFamilies.Recipes;
 
 /// <summary>A closed game pack: data that selects compiled primitives and carries no executable
 /// behavior. The model refuses unknown JSON fields and every field is checked before a pack can
 /// contribute a card or a command.</summary>
-internal sealed record GamePack
+public sealed record GamePack
 {
     public const string KindName = "game-pack";
-    internal const int SupportedSchema = 1;
-    internal const int SupportedRuntime = 1;
+    public const int SupportedSchema = 1;
+    public const int SupportedRuntime = 1;
 
     private static readonly string[] SharedPrimitives =
     [
@@ -304,23 +304,23 @@ internal sealed record GamePack
         return errors;
     }
 
-    internal static bool IsSlug(string value) =>
+    public static bool IsSlug(string value) =>
         value.Length is > 0 and <= 64
         && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
 
-    internal static bool IsFileStem(string value) =>
+    public static bool IsFileStem(string value) =>
         value.Length is > 0 and <= 128
         && value is not "." and not ".."
         && value.IndexOfAny(['/', '\\', ':', '\0']) < 0
         && !value.Any(char.IsControl)
         && string.Equals(value, value.Trim(), StringComparison.Ordinal);
 
-    internal static bool IsVersion(string value) =>
+    public static bool IsVersion(string value) =>
         Regex.IsMatch(value, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$");
 
     /// <summary>The closed pack primitive vocabulary: the loader facts of every descriptor plus
     /// the source facts of every registered package source.</summary>
-    internal static IReadOnlySet<string> KnownPrimitives(
+    public static IReadOnlySet<string> KnownPrimitives(
         IEnumerable<LoaderFamily> families,
         IEnumerable<PackageSourceDescriptor> sources)
     {
@@ -338,27 +338,27 @@ internal sealed record GamePack
     }
 
     /// <summary>A pack family is supported exactly when a loader descriptor names it.</summary>
-    internal static bool IsSupportedFamily(
+    public static bool IsSupportedFamily(
         string family,
         IEnumerable<LoaderFamily> families) =>
         families.Any(candidate =>
             string.Equals(candidate.Family, family, StringComparison.Ordinal));
 }
 
-internal sealed record PackUpstream
+public sealed record PackUpstream
 {
     public string Source { get; init; } = string.Empty;
     public string Revision { get; init; } = string.Empty;
     public string Label { get; init; } = string.Empty;
 }
 
-internal sealed record PackRequires
+public sealed record PackRequires
 {
     public int MinRuntime { get; init; }
     public IReadOnlyList<string> Primitives { get; init; } = [];
 }
 
-internal sealed record PackGame
+public sealed record PackGame
 {
     public IReadOnlyList<PackStore> Stores { get; init; } = [];
     public IReadOnlyList<string> ProcessNames { get; init; } = [];
@@ -409,19 +409,19 @@ internal sealed record PackGame
         PathSafety.TryFileStem(value, 128, out _);
 }
 
-internal sealed record PackStore
+public sealed record PackStore
 {
     public string Kind { get; init; } = string.Empty;
     public uint AppId { get; init; }
 }
 
-internal sealed record PackSource
+public sealed record PackSource
 {
     public string Kind { get; init; } = string.Empty;
     public string Community { get; init; } = string.Empty;
 }
 
-internal sealed record PackLoader
+public sealed record PackLoader
 {
     public string Primitive { get; init; } = string.Empty;
     public PackLoaderPackage Package { get; init; } = new();
@@ -546,7 +546,7 @@ internal sealed record PackLoader
         "unstripped_corlib",
     ];
 
-    internal static bool IsExtraRoot(string value) =>
+    public static bool IsExtraRoot(string value) =>
         ReviewedExtraRoots.Contains(value, StringComparer.Ordinal)
         || Regex.IsMatch(value, "^[0-9]{4}\\.[0-9]+\\.[0-9]+$");
 
@@ -555,7 +555,7 @@ internal sealed record PackLoader
         && roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal));
 }
 
-internal sealed record PackLoaderPackage
+public sealed record PackLoaderPackage
 {
     public string Owner { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
@@ -563,7 +563,7 @@ internal sealed record PackLoaderPackage
     public string Sha256 { get; init; } = string.Empty;
 }
 
-internal sealed record PackProfile
+public sealed record PackProfile
 {
     public string Primitive { get; init; } = string.Empty;
 
@@ -573,14 +573,14 @@ internal sealed record PackProfile
     public string Variant { get; init; } = string.Empty;
 }
 
-internal sealed record PackStorage
+public sealed record PackStorage
 {
     public string Primitive { get; init; } = string.Empty;
     public string Company { get; init; } = string.Empty;
     public string Product { get; init; } = string.Empty;
 }
 
-internal sealed record PackLaunch
+public sealed record PackLaunch
 {
     public string Default { get; init; } = string.Empty;
     public IReadOnlyList<string> Modes { get; init; } = [];
@@ -590,7 +590,7 @@ internal sealed record PackLaunch
 /// <summary>The one signed pack-art primitive: a 32x32 RGBA PNG carried as data inside the signed
 /// pack. A surface that can draw renders the cached file; a surface that cannot skips it. There is
 /// no remote image URL and no pack-supplied path.</summary>
-internal sealed record PackArt
+public sealed record PackArt
 {
     public const string KindName = "png32/v1";
     public const int ExpectedSize = 32;
@@ -661,7 +661,7 @@ internal sealed record PackArt
 
 /// <summary>The shared strict reader for pack documents. Unknown members are refused, so a
 /// misspelled field cannot silently select a default primitive.</summary>
-internal static class GamePackJson
+public static class GamePackJson
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {

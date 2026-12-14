@@ -278,7 +278,12 @@ public sealed class ProfileTests
             "Sample",
             "LoaderPack",
             ["proxy.dll"],
-            ["proxy.dll", "BepInEx/core/BepInEx.Preloader.dll"]);
+            ["proxy.dll", "BepInEx/core/BepInEx.Preloader.dll"],
+            ["BepInEx"])
+        {
+            PreloaderRelativePath = "BepInEx/core/BepInEx.Preloader.dll",
+            ConfigRelativePath = "BepInEx/config/BepInEx.cfg",
+        };
         var loader = new LoaderInstaller(layout, options);
         linker = new FakeProfileLinker();
         return new ContentProfiles(

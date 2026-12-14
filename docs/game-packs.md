@@ -77,6 +77,9 @@ The first implementation slice is in this repository:
 - `libs/Re.GameFamilies.Content` — neutral package-source contract, catalog, resolver models.
 - `libs/Re.GameFamilies.Thunderstore` — Thunderstore client/resolver behind the neutral source
   contract.
+- `libs/Re.GameFamilies.Recipes` — public data-only pack contract (`GamePack`, its records,
+  `PackVocabulary`, strict JSON options). The runtime and the generator share it; neither reads
+  Recipes internals.
 - `modules/Re.Module.Loaders` — first-party BepInEx 5/6 and recursive MelonLoader providers.
 - `modules/Re.Module.Thunderstore` — first-party package-source provider and generated catalog.
 - `modules/Re.Module.Recipes` — provider-driven strict embedded packs, live cards, `install`
@@ -84,7 +87,8 @@ The first implementation slice is in this repository:
   `rl recipe ...` commands. It names no loader family or package source.
 - `rook-core`/`rook` — `IDynamicCommandSource` and the Respect command bridge.
 - `tools/Re.Tool.EcosystemSync` — the pinned-snapshot generator that turns the Thunderstore
-  ecosystem schema into the pack supply, the game catalog and loader pins.
+  ecosystem schema into the pack supply, the game catalog and loader pins. It references
+  `Re.GameFamilies.Recipes`, not `Re.Module.Recipes`.
 - `modules/Re.Module.Thunderstore/catalog/games.json` — the generated catalog of every Thunderstore game plus
   the committed snapshot, loader pins, generator state and reviewed overrides.
 - Packs: 316 embedded packs (314 generated, R.E.P.O. and Valheim curated). Generated packs cover

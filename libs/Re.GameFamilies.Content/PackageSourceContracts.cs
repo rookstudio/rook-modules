@@ -30,6 +30,10 @@ public interface IPackageSourceProvider
     /// <summary>The source family this provider contributes.</summary>
     PackageSourceDescriptor Descriptor { get; }
 
+    /// <summary>The provider contract version this contribution was compiled against. The
+    /// registry accepts only <see cref="PackageSourceRegistry.SupportedContractVersion"/>.</summary>
+    int ContractVersion => PackageSourceRegistry.SupportedContractVersion;
+
     /// <summary>The game catalog this source publishes, independent of one community.</summary>
     PackageGameCatalog Catalog { get; }
 
@@ -277,15 +281,28 @@ public sealed record PackageDownload(
     long Size,
     string SourceUrl);
 
+/// <summary>One package-source provider refused before registration because its contract is not
+/// the one this registry implements.</summary>
+public sealed record PackageSourceRejection(
+    string Owner,
+    string Kind,
+    int ExpectedContractVersion,
+    int ActualContractVersion);
+
 /// <summary>The registered package-source providers. Registration is keyed by source kind, so a
 /// duplicate is refused before it can shadow another source, and both owner and conflict
 /// diagnostics stay visible.</summary>
 public sealed class PackageSourceRegistry
 {
+    /// <summary>The only provider contract this registry reads. A provider compiled against a
+    /// different version is refused rather than partially interpreted.</summary>
+    public const int SupportedContractVersion = 1;
+
     private readonly ProviderRegistry<string, IPackageSourceProvider> _providers =
         new(StringComparer.Ordinal, ProviderConflictPolicy.FirstWins);
     private readonly Dictionary<string, ProviderRegistration<string, IPackageSourceProvider>>
         _handles = new(StringComparer.Ordinal);
+    private readonly List<PackageSourceRejection> _rejections = [];
 
     /// <summary>Creates an empty registry. A composition fills it from providers.</summary>
     public PackageSourceRegistry()
@@ -298,6 +315,10 @@ public sealed class PackageSourceRegistry
 
     /// <summary>Duplicate decisions that were kept rather than thrown.</summary>
     public IReadOnlyList<ProviderConflict<string>> Conflicts => _providers.Conflicts;
+
+    /// <summary>Providers refused before registration because their contract is not the one this
+    /// registry implements.</summary>
+    public IReadOnlyList<PackageSourceRejection> Rejections => _rejections.ToArray();
 
     /// <summary>Every registered descriptor in registration order.</summary>
     public IReadOnlyList<PackageSourceDescriptor> Descriptors =>
@@ -314,10 +335,22 @@ public sealed class PackageSourceRegistry
         var descriptor = provider.Descriptor
             ?? throw new ArgumentException("A package source provider needs a descriptor.", nameof(provider));
         ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.Kind);
+        if (provider.ContractVersion != SupportedContractVersion)
+        {
+            _rejections.Add(new PackageSourceRejection(
+                owner ?? "host",
+                descriptor.Kind,
+                SupportedContractVersion,
+                provider.ContractVersion));
+            return false;
+        }
         var registration = _providers.Register(
             descriptor.Kind,
             provider,
-            new ProviderMetadata(Description: descriptor.DisplayName),
+            new ProviderMetadata(
+                Contract: "package-source",
+                ContractVersion: SupportedContractVersion,
+                Description: descriptor.DisplayName),
             owner);
         if (!registration.IsActive)
             return false;

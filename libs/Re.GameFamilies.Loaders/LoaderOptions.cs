@@ -14,16 +14,17 @@ public sealed class LoaderOptions
     /// <param name="loaderName">The archive wrapper directory stripped during install.</param>
     /// <param name="topLevelFiles">Root-level files the loader owns beside the game executable.</param>
     /// <param name="allowedPaths">The complete set of files the loader may write.</param>
-    /// <param name="allowedRoots">The directories a loader may own beyond top-level files;
-    /// defaults to BepInEx and doorstop_libs for the BepInEx family. A BepInEx 6 IL2CPP pack adds
-    /// dotnet; a MelonLoader pack declares MelonLoader; a reviewed corlib pack adds its own
-    /// root.</param>
+    /// <param name="allowedRoots">The directories a loader may own beyond top-level files. The
+    /// family must declare them: a BepInEx 5 pack passes BepInEx and doorstop_libs, a BepInEx 6
+    /// IL2CPP pack adds dotnet, a MelonLoader pack declares MelonLoader, a reviewed corlib pack
+    /// adds its own root. Empty is accepted only when every allowed path is a top-level
+    /// file.</param>
     public LoaderOptions(
         string displayName,
         string loaderName,
         IReadOnlyList<string> topLevelFiles,
         IReadOnlyList<string> allowedPaths,
-        IReadOnlyCollection<string>? allowedRoots = null)
+        IReadOnlyCollection<string> allowedRoots)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
         ArgumentNullException.ThrowIfNull(loaderName);
@@ -106,23 +107,25 @@ public sealed class LoaderOptions
     /// <summary>Whether the game is currently running. Defaults to never running.</summary>
     public Func<bool> IsGameRunning { get; init; } = static () => false;
 
-    /// <summary>The preloader file every loader pack must contain.</summary>
-    public string PreloaderRelativePath { get; init; } = "BepInEx/core/BepInEx.Preloader.dll";
+    /// <summary>The preloader file every loader pack must contain. The family must supply it; an
+    /// empty value is refused.</summary>
+    public string PreloaderRelativePath { get; init; } = string.Empty;
 
-    /// <summary>The loader configuration file a new profile copies.</summary>
-    public string ConfigRelativePath { get; init; } = "BepInEx/config/BepInEx.cfg";
+    /// <summary>The loader configuration file a new profile copies. Empty when the family has no
+    /// seed file.</summary>
+    public string ConfigRelativePath { get; init; } = string.Empty;
 
     /// <summary>Directories no loader write or deletion may touch, such as the game's own save
     /// directory. Empty when the pack declares no separate user-data root.</summary>
     public IReadOnlyList<string> SealedRoots { get; init; } = [];
 
     private static string[] NormalizeRoots(
-        IReadOnlyCollection<string>? roots,
+        IReadOnlyCollection<string> roots,
         string parameter)
     {
-        var source = roots is { Count: > 0 } ? roots : ["BepInEx", "doorstop_libs"];
+        ArgumentNullException.ThrowIfNull(roots, parameter);
         var values = new List<string>();
-        foreach (var root in source)
+        foreach (var root in roots)
         {
             var value = (root ?? string.Empty).Trim().TrimEnd('/');
             if (value.Length == 0

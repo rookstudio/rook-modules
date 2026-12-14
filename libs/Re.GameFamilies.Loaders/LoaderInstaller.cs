@@ -26,7 +26,8 @@ public sealed class LoaderInstaller
 
     /// <summary>Creates a loader over one layout and one closed pack declaration.</summary>
     /// <param name="layout">The launcher and game directories.</param>
-    /// <param name="options">The pack's display name, wrapper and exact allowlist.</param>
+    /// <param name="options">The pack's display name, wrapper, exact allowlist and required
+    /// preloader.</param>
     public LoaderInstaller(LoaderLayout layout, LoaderOptions options)
     {
         ArgumentNullException.ThrowIfNull(layout);
@@ -38,6 +39,20 @@ public sealed class LoaderInstaller
             path => path,
             path => path,
             StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(options.PreloaderRelativePath))
+        {
+            throw new ArgumentException(
+                "The loader preloader path is required.",
+                nameof(options));
+        }
+        var preloader = Normalize(options.PreloaderRelativePath);
+        if (!_allowed.ContainsKey(preloader))
+        {
+            throw new ArgumentException(
+                $"The preloader path '{options.PreloaderRelativePath}' is not on the loader "
+                + "allowlist.",
+                nameof(options));
+        }
     }
 
     /// <summary>The layout this loader writes into.</summary>
@@ -675,13 +690,6 @@ public sealed class LoaderInstaller
 
     private void ValidateConfiguration()
     {
-        var preloader = Normalize(_options.PreloaderRelativePath);
-        if (!_allowed.ContainsKey(preloader))
-        {
-            throw new InvalidOperationException(
-                $"The preloader path '{_options.PreloaderRelativePath}' is not on the loader "
-                + "allowlist.");
-        }
         if (!string.IsNullOrWhiteSpace(_options.ConfigRelativePath))
             _ = Normalize(_options.ConfigRelativePath);
     }

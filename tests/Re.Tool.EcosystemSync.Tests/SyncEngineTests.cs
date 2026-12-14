@@ -1,7 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Re.GameFamilies.Content;
-using Re.Module.Recipes;
+using Re.GameFamilies.Recipes;
 
 namespace Re.Tool.EcosystemSync.Tests;
 

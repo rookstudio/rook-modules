@@ -6,6 +6,9 @@
   <Folder Name="/libs/Re.GameFamilies.Loaders/">
     <Project Path="libs/Re.GameFamilies.Loaders/Re.GameFamilies.Loaders.csproj" />
   </Folder>
+  <Folder Name="/libs/Re.GameFamilies.Recipes/">
+    <Project Path="libs/Re.GameFamilies.Recipes/Re.GameFamilies.Recipes.csproj" />
+  </Folder>
   <Folder Name="/libs/Re.GameFamilies.Thunderstore/">
     <Project Path="libs/Re.GameFamilies.Thunderstore/Re.GameFamilies.Thunderstore.csproj" />
   </Folder>
@@ -77,6 +80,7 @@
     <Project Path="tests/Re.Module.Accounts.Tests/Re.Module.Accounts.Tests.csproj" />
     <Project Path="tests/Re.Module.Discord.Tests/Re.Module.Discord.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Loaders.Tests/Re.GameFamilies.Loaders.Tests.csproj" />
+    <Project Path="tests/Re.GameFamilies.Recipes.Tests/Re.GameFamilies.Recipes.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Thunderstore.Tests/Re.GameFamilies.Thunderstore.Tests.csproj" />
     <Project Path="tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj" />
     <Project Path="tests/Re.Tool.EcosystemSync.Tests/Re.Tool.EcosystemSync.Tests.csproj" />

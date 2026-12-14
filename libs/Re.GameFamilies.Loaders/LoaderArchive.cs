@@ -19,25 +19,24 @@ public sealed record LoaderArchiveContent(
 /// refuses an archive whose layout the installed loader would later refuse.</summary>
 public static class LoaderArchive
 {
-    /// <summary>The preloader every usable BepInEx 5 loader archive must carry.</summary>
-    public const string PreloaderPath = "BepInEx/core/BepInEx.Preloader.dll";
-
     /// <summary>Reads the archive through <paramref name="rootFolder"/>. When the wrapper is
     /// omitted it is derived from the archive: one non-documentation root folder means wrapped;
     /// several roots or a top-level file mean the package is unwrapped. An explicit empty wrapper
     /// means unwrapped.</summary>
     /// <param name="zip">The complete loader package bytes.</param>
+    /// <param name="preloader">The preloader the family requires; it must be present in the
+    /// archive.</param>
     /// <param name="rootFolder">The wrapper folder the package uses, or null to derive it.</param>
-    /// <param name="preloader">The preloader the family requires; defaults to the BepInEx 5 path.
-    /// A BepInEx 6 pack passes <c>BepInEx/core/BepInEx.Preloader.Core.dll</c>.</param>
+    /// <exception cref="ArgumentException"><paramref name="preloader"/> is empty.</exception>
     /// <exception cref="InvalidDataException">The archive is not a regular-file zip, carries an
     /// entry outside the wrapper, or lacks the required preloader.</exception>
     public static LoaderArchiveContent Read(
         byte[] zip,
-        string? rootFolder = null,
-        string? preloader = null)
+        string preloader,
+        string? rootFolder = null)
     {
         ArgumentNullException.ThrowIfNull(zip);
+        ArgumentException.ThrowIfNullOrWhiteSpace(preloader);
         var entries = ArchiveReader.Read(zip);
         ArchiveReader.RequireFiles(entries);
         // null derives the wrapper; an explicit empty wrapper means the package is unwrapped.
@@ -99,7 +98,7 @@ public static class LoaderArchive
                     : $"Loader archive has no files under the '{wrapper}' wrapper.");
         }
         var allowed = files.Order(StringComparer.Ordinal).ToArray();
-        var required = string.IsNullOrWhiteSpace(preloader) ? PreloaderPath : preloader;
+        var required = preloader.Trim();
         if (!allowed.Contains(required, StringComparer.Ordinal))
         {
             throw new InvalidDataException(

@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Re.GameFamilies.Content;
-using Re.Module.Recipes;
+using Re.GameFamilies.Recipes;
 using Re.Module.Thunderstore;
 
 namespace Re.Tool.EcosystemSync;

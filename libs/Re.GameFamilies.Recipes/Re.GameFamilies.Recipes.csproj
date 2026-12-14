@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Re.GameFamilies.Recipes</AssemblyName>
+    <RootNamespace>Re.GameFamilies.Recipes</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <PackageDescription>Public data-only game-pack contract: schema, validation, JSON options and the provider vocabulary shared by the recipes runtime and the ecosystem generator.</PackageDescription>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+    <ProjectReference Include="..\Re.GameFamilies.Content\Re.GameFamilies.Content.csproj" />
+    <ProjectReference Include="..\Re.GameFamilies.Loaders\Re.GameFamilies.Loaders.csproj" />
+  </ItemGroup>
+</Project>

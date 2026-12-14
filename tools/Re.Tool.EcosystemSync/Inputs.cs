@@ -2,7 +2,7 @@ using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Content;
 using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
-using Re.Module.Recipes;
+using Re.GameFamilies.Recipes;
 
 namespace Re.Tool.EcosystemSync;
 

@@ -34,6 +34,8 @@ public sealed class ContentProfiles : IContentProfiles
             layout,
             new ContentProfileOptions
             {
+                ContentRoot = "BepInEx",
+                ContentDirectories = ["plugins", "config", "patchers", "monomod"],
                 SeedWrites = profile =>
                 {
                     var config = loader.ConfigPath();

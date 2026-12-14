@@ -11,7 +11,7 @@
     <InternalsVisibleTo Include="Re.Tool.EcosystemSync.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\modules\Re.Module.Recipes\Re.Module.Recipes.csproj" />
+    <ProjectReference Include="..\..\libs\Re.GameFamilies.Recipes\Re.GameFamilies.Recipes.csproj" />
     <ProjectReference Include="..\..\modules\Re.Module.Loaders\Re.Module.Loaders.csproj" />
     <ProjectReference Include="..\..\modules\Re.Module.Thunderstore\Re.Module.Thunderstore.csproj" />
     <ProjectReference Include="..\..\libs\Re.GameFamilies.Content\Re.GameFamilies.Content.csproj" />

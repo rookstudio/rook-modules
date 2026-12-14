@@ -1,11 +1,11 @@
 using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
 
-namespace Re.Module.Recipes;
+namespace Re.GameFamilies.Recipes;
 
 /// <summary>The provider catalog every pack is validated against. It is the one place recipes
 /// reads loader and package-source facts; a missing provider becomes a diagnostic.</summary>
-internal sealed record PackVocabulary(
+public sealed record PackVocabulary(
     LoaderFamilyRegistry Families,
     PackageSourceRegistry Sources)
 {
@@ -44,6 +44,20 @@ internal sealed record PackVocabulary(
             errors.Add("No loader-family provider is registered; loader primitives cannot be resolved.");
         if (Sources.Descriptors.Count == 0)
             errors.Add("No package-source provider is registered; source kinds cannot be resolved.");
+        foreach (var rejection in Families.Rejections)
+        {
+            errors.Add(
+                $"Loader-family provider '{rejection.Primitive}' from '{rejection.Owner}' "
+                + $"requires contract {rejection.ActualContractVersion}; this host reads "
+                + $"{rejection.ExpectedContractVersion}.");
+        }
+        foreach (var rejection in Sources.Rejections)
+        {
+            errors.Add(
+                $"Package-source provider '{rejection.Kind}' from '{rejection.Owner}' "
+                + $"requires contract {rejection.ActualContractVersion}; this host reads "
+                + $"{rejection.ExpectedContractVersion}.");
+        }
         return errors;
     }
 }

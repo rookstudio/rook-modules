@@ -411,7 +411,7 @@ public sealed class LoaderInstallerTests
     public void Options_refuse_an_empty_allowlist()
     {
         Assert.Throws<ArgumentException>(() =>
-            new LoaderOptions("Sample", "Pack", [], []));
+            new LoaderOptions("Sample", "Pack", [], [], []));
     }
 
     [Fact]
@@ -421,7 +421,8 @@ public sealed class LoaderInstallerTests
             "Sample",
             "Pack",
             ["proxy.dll"],
-            ["proxy.dll", "proxy.dll"]));
+            ["proxy.dll", "proxy.dll"],
+            []));
     }
 
     [Fact]
@@ -431,7 +432,8 @@ public sealed class LoaderInstallerTests
             "Sample",
             "Pack",
             ["proxy.dll"],
-            ["proxy.dll", "Game.exe"]));
+            ["proxy.dll", "Game.exe"],
+            []));
     }
 
     [Fact]
@@ -441,7 +443,8 @@ public sealed class LoaderInstallerTests
             "Sample",
             "Pack",
             ["proxy.dll", "doorstop.ini"],
-            ["proxy.dll"]));
+            ["proxy.dll"],
+            []));
     }
 
     [Fact]
@@ -451,7 +454,8 @@ public sealed class LoaderInstallerTests
             "Sample",
             "Pack",
             ["Game.exe"],
-            ["Game.exe"]));
+            ["Game.exe"],
+            []));
     }
 
     private static byte[] Pack(string? extra, string? missing, bool skipExtra = false)
@@ -489,8 +493,11 @@ public sealed class LoaderInstallerTests
                 "Sample",
                 "LoaderPack",
                 TopLevel,
-                Allowed)
+                Allowed,
+                ["BepInEx", "doorstop_libs"])
             {
+                PreloaderRelativePath = "BepInEx/core/BepInEx.Preloader.dll",
+                ConfigRelativePath = "BepInEx/config/BepInEx.cfg",
                 IsGameRunning = () => isGameRunning,
             };
             Loader = new LoaderInstaller(Layout, _options);
@@ -530,7 +537,8 @@ public sealed class LoaderOptionsTests
             "Loader",
             "Pack",
             ["winhttp.dll"],
-            ["dotnet/hostpolicy.dll", "winhttp.dll"]);
+            ["dotnet/hostpolicy.dll", "winhttp.dll"],
+            []);
 
         Assert.Throws<ArgumentException>(create);
     }
@@ -542,8 +550,89 @@ public sealed class LoaderOptionsTests
             "Loader",
             string.Empty,
             ["winhttp.dll"],
-            ["BepInEx/core/BepInEx.Preloader.dll", "winhttp.dll"]);
+            ["BepInEx/core/BepInEx.Preloader.dll", "winhttp.dll"],
+            ["BepInEx"]);
 
         Assert.Equal(string.Empty, options.LoaderName);
+    }
+
+    [Fact]
+    public void A_custom_family_supplies_every_path_without_bepinex_defaults()
+    {
+        using var temp = new TempDirectory();
+        var launcher = temp.Combine("launcher");
+        var game = temp.Combine("game");
+        Directory.CreateDirectory(launcher);
+        Directory.CreateDirectory(game);
+        var layout = new LoaderLayout(launcher, game);
+        var options = new LoaderOptions(
+            "Northstar",
+            string.Empty,
+            ["launcher.dll"],
+            ["Northstar/core/Northstar.dll", "launcher.dll"],
+            ["Northstar"])
+        {
+            PreloaderRelativePath = "Northstar/core/Northstar.dll",
+            ConfigRelativePath = "Northstar/config.cfg"
+        };
+        var loader = new LoaderInstaller(layout, options);
+        var zip = TestArchives.Zip(
+            ("Northstar/core/Northstar.dll", "loader"),
+            ("launcher.dll", "proxy"));
+
+        var result = loader.InstallAsync(zip, "1.0.0", force: false, default)
+            .GetAwaiter()
+            .GetResult();
+
+        Assert.True(result.State.Installed);
+        Assert.Equal(["Northstar"], options.AllowedRoots);
+        Assert.Equal("Northstar/core/Northstar.dll", options.PreloaderRelativePath);
+        Assert.True(File.Exists(Path.Combine(game, "Northstar/core/Northstar.dll")));
+        Assert.True(File.Exists(Path.Combine(game, "launcher.dll")));
+
+        var family = new LoaderFamily(
+            "northstar.loader",
+            "northstar-thunderstore/v1",
+            "northstar.content-profile",
+            null,
+            "Northstar",
+            "Northstar/core/Northstar.dll",
+            ["Northstar"],
+            ["Northstar/latest.log"],
+            ["Northstar/config"],
+            (_, _, _, _, _) => [])
+        {
+            ProfileContentRoot = "Northstar",
+            ProfileContentDirectories = ["mods"],
+            ConfigRelativePath = "Northstar/config.cfg",
+        };
+        var profiles = new ContentProfiles(
+            layout,
+            new ContentProfileOptions
+            {
+                ContentRoot = family.ProfileContentRoot,
+                ContentDirectories = family.ProfileContentDirectories,
+            },
+            new DirectProfileWriter(layout));
+
+        Assert.Equal("default", profiles.EnsureDefaultActive());
+        Assert.True(Directory.Exists(
+            Path.Combine(layout.ProfileRoot("default"), "Northstar", "mods")));
+    }
+
+    [Fact]
+    public void RefusesAnEmptyPreloader()
+    {
+        var options = new LoaderOptions(
+            "Loader",
+            "Pack",
+            ["proxy.dll"],
+            ["proxy.dll"],
+            []);
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            _ = new LoaderInstaller(new LoaderLayout("launcher", "game"), options));
+
+        Assert.Contains("preloader", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 }
