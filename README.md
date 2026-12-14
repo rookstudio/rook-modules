@@ -31,8 +31,8 @@ library, netplay and optional Discord Rich Presence:
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
 - `loaders` — first-party loader-family providers that publish the `LoaderFamilyRegistry` recipes
   resolves primitives through. BepInEx 5/6 and recursive MelonLoader have generated game packs;
-  classic MelonLoader, UnityModManager and Shimloader have curated packs, while Northstar and
-  GDWeave ship compiled descriptors and install rules without a reviewed pack. A provider supplies
+  all five compiled families now have curated packs: classic MelonLoader, UnityModManager,
+  Shimloader, Northstar and GDWeave. A provider supplies
   compiled install rules, headless choices, mod types and optional activation/order files; adding
   a loader does not edit Recipes, and a later provider module merges into the existing registry.
   See `docs/loader-provider.md` and the family table in `docs/game-packs.md`.
@@ -41,7 +41,7 @@ library, netplay and optional Discord Rich Presence:
 - `recipes` — data-driven game packs for closed families of similar games; pack data names a
   registered loader family and package source instead of compiling either in. One extension loads signed packs and contributes live cards and
   `rl recipe ...` commands. The generated supply covers every Thunderstore game the family can
-  install (314 generated packs plus curated R.E.P.O. and Valheim, 316 total) and lists all 412
+  install (314 generated packs plus 19 curated packs, 333 total) and lists all 412
   games with their support reason; `scripts/ecosystem-refresh.sh` refreshes it from the pinned
   schema and `gate.sh` rejects a hand-edited or stale supply. Every generated pack carries a signed
   32×32 PNG identicon; reviewed sprites under `catalog/art/<pack-id>.png` replace them without a

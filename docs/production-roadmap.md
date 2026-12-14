@@ -85,8 +85,9 @@ Done:
 ### P2 — effectful v1
 
 The Thunderstore supply closed PR-3 and PR-10: `tools/Re.Tool.EcosystemSync` generates 314 packs
-(BepInEx 5/6 and recursive MelonLoader) plus the 412-game catalog from the pinned schema, gives
-every generated pack a signed sprite, and `gate.sh` refuses a hand-edited or stale supply. Close
+(BepInEx 5/6 and recursive MelonLoader) plus the 412-game catalog from the pinned schema, validates
+the 19 curated packs, gives every generated pack a signed sprite, and `gate.sh` refuses a
+hand-edited or stale supply. Close
 the remaining PR-2 migration. The pack runtime must not write or launch based only on
 `RL_RECIPE_EFFECTS`; the signed pack index and revocation state are the admission gate. The old
 `repo`/`valheim` fixture proves migration parity.
