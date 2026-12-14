@@ -80,6 +80,7 @@ internal sealed partial class RecipeRuntime
     private readonly IPackAdmission? _admission;
     private readonly IGameStatusRegistry? _games;
     private readonly Func<GamePack, IPackageSource>? _sourceFactory;
+    private readonly Lazy<PackageGameCatalog> _gameCatalog;
     private readonly uint[] _appIds;
     private readonly object _steamGate = new();
     private SteamEnvironment? _steam;
@@ -102,13 +103,17 @@ internal sealed partial class RecipeRuntime
         _options = options ?? throw new ArgumentNullException(nameof(options));
         Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         Vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
-        GameCatalog = gameCatalog ?? PackageGameCatalog.Combine(vocabulary.Sources.Catalogs);
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _processes = processes;
         AllowEffects = allowEffects;
         _admission = admission;
         _games = games;
         _sourceFactory = sourceFactory;
+        // A provider catalog is only needed by `rl recipe catalog`. Combining it at registration
+        // would parse every source's embedded document for commands that never read it.
+        _gameCatalog = new Lazy<PackageGameCatalog>(
+            () => gameCatalog ?? PackageGameCatalog.Combine(vocabulary.Sources.Catalogs),
+            LazyThreadSafetyMode.ExecutionAndPublication);
         _appIds = catalog.Packs
             .Where(pack => pack.Game.Stores.Count > 0)
             .Select(pack => pack.Game.Stores[0].AppId)
@@ -125,8 +130,9 @@ internal sealed partial class RecipeRuntime
     /// separately shipped feed.</summary>
     internal IPackAdmission? Admission => _admission;
 
-    /// <summary>Every game the registered source catalogs know, with its pack support.</summary>
-    public PackageGameCatalog GameCatalog { get; }
+    /// <summary>Every game the registered source catalogs know, with its pack support. Combined
+    /// lazily because only the catalog surface reads it.</summary>
+    public PackageGameCatalog GameCatalog => _gameCatalog.Value;
 
     public bool AllowEffects { get; }
 

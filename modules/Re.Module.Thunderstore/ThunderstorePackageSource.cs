@@ -8,6 +8,9 @@ namespace Re.Module.Thunderstore;
 /// consumer sees only the contract.</summary>
 public sealed class ThunderstorePackageSourceProvider : IPackageSourceProvider
 {
+    private readonly PackageGameCatalog? _catalog;
+    private readonly Lazy<PackageGameCatalog>? _embeddedCatalog;
+
     /// <summary>The one Thunderstore descriptor the generator and the module share.</summary>
     public static PackageSourceDescriptor DefaultDescriptor { get; } = new(
         "thunderstore",
@@ -23,10 +26,14 @@ public sealed class ThunderstorePackageSourceProvider : IPackageSourceProvider
             new("cdn", "https://gcdn.thunderstore.io", "Download the exact package archives."),
         ]);
 
-    /// <summary>Creates a provider with the embedded game catalog.</summary>
+    /// <summary>Creates a provider with the embedded game catalog. Parsing is deferred until a
+    /// surface asks for the catalog: registering the source must not pay for a document that
+    /// only `recipe catalog` reads.</summary>
     public ThunderstorePackageSourceProvider()
-        : this(DefaultDescriptor, LoadEmbeddedCatalog())
     {
+        Descriptor = DefaultDescriptor;
+        _embeddedCatalog = new Lazy<PackageGameCatalog>(
+            LoadEmbeddedCatalog, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>Creates a provider with an explicit catalog, used by the generator and tests.</summary>
@@ -35,14 +42,14 @@ public sealed class ThunderstorePackageSourceProvider : IPackageSourceProvider
         PackageGameCatalog catalog)
     {
         Descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
-        Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
     }
 
     /// <inheritdoc />
     public PackageSourceDescriptor Descriptor { get; }
 
     /// <inheritdoc />
-    public PackageGameCatalog Catalog { get; }
+    public PackageGameCatalog Catalog => _catalog ?? _embeddedCatalog!.Value;
 
     /// <inheritdoc />
     public IPackageSource? Open(string community)
