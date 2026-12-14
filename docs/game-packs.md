@@ -86,8 +86,8 @@ The first implementation slice is in this repository:
   `PackVocabulary`, strict JSON options). The runtime and the generator share it; neither reads
   Recipes internals.
 - `modules/Re.Module.Loaders` — first-party BepInEx 5/6, recursive and classic MelonLoader,
-  UnityModManager, Northstar, GDWeave and Shimloader descriptors. The last five ship primitives
-  and install rules only; no loader pin or game pack is attached.
+  UnityModManager, Northstar, GDWeave and Shimloader descriptors. They ship primitives and install
+  rules; the curated game pins live in `Re.Module.Recipes`, not in the provider module.
 - `modules/Re.Module.Thunderstore` — first-party package-source provider and generated catalog.
 - `modules/Re.Module.Recipes` — provider-driven strict embedded packs, live cards, `install`
   instances with diagnostics/verify/share, platform content/update/backup/capture adapters, and
