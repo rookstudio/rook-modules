@@ -91,12 +91,20 @@ internal static partial class WineDllOverrides
     {
         value = null;
         var key = $"\"{dll}\"=";
+        var entered = false;
         for (var i = 0; i < lines.Count; i++)
         {
-            var line = lines[i].TrimStart();
-            if (!line.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+            var trimmed = lines[i].TrimStart();
+            if (trimmed.StartsWith('['))
+            {
+                if (entered)
+                    break;
+                entered = IsTargetSection(trimmed, Section);
                 continue;
-            var raw = line[key.Length..].Trim();
+            }
+            if (!entered || !trimmed.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var raw = trimmed[key.Length..].Trim();
             if (raw.Length >= 2 && raw[0] == '"' && raw[^1] == '"')
                 raw = raw[1..^1];
             value = raw;
@@ -105,14 +113,16 @@ internal static partial class WineDllOverrides
         return -1;
     }
 
+    private static bool IsTargetSection(string line, string section)
+    {
+        var trimmed = line.TrimStart();
+        return trimmed.StartsWith(section, StringComparison.Ordinal)
+            && (trimmed.Length == section.Length || char.IsWhiteSpace(trimmed[section.Length]));
+    }
+
     private static List<string> Insert(List<string> lines, string section, string entry)
     {
-        var sectionIndex = lines.FindIndex(line =>
-        {
-            var trimmed = line.TrimStart();
-            return trimmed.StartsWith(section, StringComparison.Ordinal)
-                && (trimmed.Length == section.Length || char.IsWhiteSpace(trimmed[section.Length]));
-        });
+        var sectionIndex = lines.FindIndex(line => IsTargetSection(line, section));
         if (sectionIndex >= 0)
         {
             lines.Insert(sectionIndex + 1, entry);
