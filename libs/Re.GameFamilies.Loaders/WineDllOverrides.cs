@@ -146,7 +146,9 @@ internal static partial class WineDllOverrides
     private static string Backup(string registry)
     {
         var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
-        var path = $"{registry}.rook-backup-{stamp}";
+        // Ensure followed immediately by Remove can land in the same millisecond; a unique suffix
+        // keeps every operation's backup separate instead of failing the second write.
+        var path = $"{registry}.rook-backup-{stamp}-{Guid.NewGuid():n}";
         File.Copy(registry, path, overwrite: false);
         return path;
     }
