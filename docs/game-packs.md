@@ -46,8 +46,11 @@ Shipping an effectful runtime is still gated on the security requirements in §1
 
 In scope for this specification:
 
-- two closed families: `bepinex-thunderstore/v1` (BepInEx 5 and 6) and
+- two effectful families with packs: `bepinex-thunderstore/v1` (BepInEx 5 and 6) and
   `melonloader-thunderstore/v1` (recursive MelonLoader), starting with R.E.P.O. and later Valheim;
+- compiled descriptor-only families for classic MelonLoader, UnityModManager, Northstar, GDWeave
+  and Shimloader: primitives and install rules are shipped, but no game pack, loader pin or live
+  support claim ships with them;
 - shared BepInEx/Thunderstore family libraries;
 - a compiled extension runtime that loads signed packs;
 - dynamic game cards, generic operations and a `rl recipe ...` command tree;
@@ -81,7 +84,9 @@ The first implementation slice is in this repository:
 - `libs/Re.GameFamilies.Recipes` — public data-only pack contract (`GamePack`, its records,
   `PackVocabulary`, strict JSON options). The runtime and the generator share it; neither reads
   Recipes internals.
-- `modules/Re.Module.Loaders` — first-party BepInEx 5/6 and recursive MelonLoader providers.
+- `modules/Re.Module.Loaders` — first-party BepInEx 5/6, recursive and classic MelonLoader,
+  UnityModManager, Northstar, GDWeave and Shimloader descriptors. The last five ship primitives
+  and install rules only; no loader pin or game pack is attached.
 - `modules/Re.Module.Thunderstore` — first-party package-source provider and generated catalog.
 - `modules/Re.Module.Recipes` — provider-driven strict embedded packs, live cards, `install`
   instances with diagnostics/verify/share, platform content/update/backup/capture adapters, and
@@ -93,8 +98,9 @@ The first implementation slice is in this repository:
 - `modules/Re.Module.Thunderstore/catalog/games.json` — the generated catalog of every Thunderstore game plus
   the committed snapshot, loader pins, generator state and reviewed overrides.
 - Packs: 316 embedded packs (314 generated, R.E.P.O. and Valheim curated). Generated packs cover
-  278 BepInEx 5/6 games and 36 recursive MelonLoader games; classic MelonLoader needs
-  per-community install rules and has no compiled provider yet (`install-rules`).
+  278 BepInEx 5/6 games and 36 recursive MelonLoader games. Classic MelonLoader has a compiled
+  descriptor and install rule now, but no loader pin or game pack: its catalog reason stays
+  `install-rules` until a reviewed pin and pack exist.
 
 Effectful operations (loader install/remove, profile writes, package installs, Steam handoff) are
 enabled only when the signed embedded `packs/index.json` matches every pack's id, version and
@@ -363,14 +369,14 @@ profiles, arbitrary install rules.
 | `game.userDataFolder` | Basename/token; used for discovery/evidence, not as a writable path. |
 | `game.storageKey` | Rook-owned launcher data subdirectory key; strict token; runtime computes path. It MUST be stable and MUST match the existing compiled module's key during migration (`repo`, `valheim`). Upstream `internalFolderName` is a reference, not this value. |
 | `source.community` | Community slug interpreted by the registered package source; the source owns base URLs/hosts. |
-| `loader.primitive` | A primitive registered by a loader-family provider. First-party values: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`. |
+| `loader.primitive` | A primitive registered by a loader-family provider. First-party values: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`, plus the descriptor-only `melonloader.classic`, `umm.loader`, `northstar.loader`, `gdweave.loader` and `shimloader.loader` (no pack or pin ships for those five yet). |
 | `loader.package` | Owner/name/version/sha256; curated allowlist; exact version; no latest auto-update. The SHA-256 is of the exact Thunderstore archive. |
 | `loader.rootFolder` | Optional archive wrapper. Omitted/null means the package name, which curated packs use; the empty string means the archive is unwrapped, with files at the root. Generated packs carry the schema's root folder because community reuploads can wrap BepInEx under a different folder (for example `BepInExPack` inside `BepInEx-BepInExPack_Alto`); unwrapped packs carry `""`. |
 | `loader.extraRoots` | Optional sorted list of reviewed loader-owned root directories beyond the primitive's base roots (`mono`, `corlibs`, `mono_fix`, `UnstrippedCorlib`, `unstripped-libs`, `unstripped_corlib`, or a Unity version token). Unknown roots are refused; this is a closed field, not a free-form path list. |
-| `loader.topLevelFiles` | Exact root files the loader owns beside the executable. Must be a subset of `allowedPaths`; `.exe` is refused. |
+| `loader.topLevelFiles` | Exact root files the loader owns beside the executable. Must be a subset of `allowedPaths`; `.exe` is refused. The descriptor-only Northstar, GDWeave and Shimloader preloaders are root files, so a future pack for them lists that DLL here. |
 | `loader.allowedPaths` | Complete file allowlist; every archive file after wrapper stripping and root-document filtering must match exactly. Paths are normalized, ordinal, and confined to top-level files, the registered descriptor's base roots, or reviewed `extraRoots`. |
-| `profile.primitive` | The profile primitive named by the registered loader-family descriptor. First-party values: `bepinex.content-profile`, `melonloader.content-profile`. |
-| `profile.variant` | The variant named by the registered descriptor (`recursive` for classic MelonLoader 0.7+). A family that needs per-community install rules is refused as `install-rules` until it ships a provider. |
+| `profile.primitive` | The profile primitive named by the registered loader-family descriptor. First-party values: `bepinex.content-profile`, `melonloader.content-profile`, `melonloader.classic-profile`, `umm.content-profile`, `northstar.content-profile`, `gdweave.content-profile` and `shimloader.content-profile`. |
+| `profile.variant` | The variant named by the registered descriptor (`recursive` for MelonLoader 0.7+, `classic` for classic MelonLoader). A descriptor-only family still needs a reviewed loader pin and pack; a family with no provider is refused as `install-rules`. |
 | `storage` | Optional. `null` means the pack makes no save-data claim; it is the generated default because the ecosystem schema does not publish Unity company/product. When present, `primitive` is `unity.local-low` in v1 and `requires.primitives` MUST list `unity.local-low`. |
 | `storage.primitive` | Closed enum; `unity.local-low` in v1. |
 | `storage.company` / `product` | Single path tokens (no `/`, `\`, `..`, NUL); runtime composes the absolute path. Only verified values belong here (curated packs and `catalog/overrides.json` storage entries). |
@@ -520,6 +526,11 @@ First-party families are listed here. The runtime allows any family and source k
 |---|---|---|---|
 | `bepinex-thunderstore/v1` | First | 278 generated games, plus R.E.P.O. and Valheim | Steam, BepInEx 5/6 loader, Thunderstore, BepInEx profile, Steam/direct launch |
 | `melonloader-thunderstore/v1` | Second | 36 generated recursive MelonLoader games | Steam, MelonLoader 0.7+ loader, Thunderstore, recursive `Mods`/`UserData` profile, Steam launch |
+| `melonloader-classic/v1` | Descriptor only; no pack or pin | None shipped | `melonloader.classic` loader, `melonloader.classic-profile` with variant `classic`, `Mods`/`UserData` roots |
+| `umm/v1` | Descriptor only; no pack or pin | None shipped | `umm.loader`, `umm.content-profile`, `Mods` root and root-DLL install rule |
+| `northstar/v1` | Descriptor only; no pack or pin | None shipped | `northstar.loader`, `northstar.content-profile`, `mods`/`plugins` install rule |
+| `gdweave/v1` | Descriptor only; no pack or pin | None shipped | `gdweave.loader`, `gdweave.content-profile`, `GDWeave/mods` install rule |
+| `shimloader/v1` | Descriptor only; no pack or pin | None shipped | `shimloader.loader`, `shimloader.content-profile`, `Shimloader/mods` install rule |
 | `steam-workshop-enabled/v1` | Later | Terraria (tModLoader + Workshop) | Steam, Workshop download/wait, enabled-list activation, profile set, Steam launch |
 | `local-loadorder/v1` | Later | RimWorld | Local discovery, direct launch, local mod scan, load-order profile, share load-order |
 | `steam-pak/v1` | Not near-term | DRG | Compiled UE4 pak/hook integrator; not data |
@@ -582,8 +593,27 @@ still needs a provider module and packs; the pack schema does not grow an instal
 - Owns `Mods/` and `UserData/` profile roots, active pointer, adoption, links and ownership hashes.
 - Recursive mapping mirrors r2modman: `UserData/...` becomes
   `UserData/<Namespace-Name>/...`; everything else becomes `Mods/<Namespace-Name>/...`.
-- Classic MelonLoader needs per-community install rules and is refused as `install-rules` until a
-  provider supplies those rules; it is not approximated by the recursive mapper.
+- Classic MelonLoader now has its own descriptor and install rule; it is not approximated by the
+  recursive mapper, and no pack or loader pin ships for it yet.
+
+### 8.3c Descriptor-only loader families
+
+These descriptors are compiled in `Re.Module.Loaders` and discovered through the same
+`LoaderFamilyRegistry`. They are not a claim that a game is supported: no reviewed loader archive
+pin, hash, URL or game pack is attached, and the generated catalog keeps their games behind the
+existing support reasons.
+
+| Primitive | Profile primitive | Roots and install rule |
+|---|---|---|
+| `melonloader.classic` | `melonloader.classic-profile`, variant `classic` | `MelonLoader`, `Mods`, `UserData`; preserves an explicit `Mods/`/`UserData/` tree and refuses any other variant. |
+| `umm.loader` | `umm.content-profile` | `UnityModManager`, `Mods`; preserves `Mods/` and places root `.dll` files in `Mods/<Namespace-Name>/`. |
+| `northstar.loader` | `northstar.content-profile` | `Northstar`; preserves `mods/` and `plugins/` under the content root. The marker is `Northstar.dll`; `NorthstarLauncher.exe` is launched, not installed as the preloader. |
+| `gdweave.loader` | `gdweave.content-profile` | `GDWeave`; preserves `mods/` under the content root. |
+| `shimloader.loader` | `shimloader.content-profile` | `Shimloader`; preserves `mods/` under the content root. |
+
+The rules reject path escapes and destinations that differ only by case. They do not invent a
+loader version, archive hash, download URL or game pack; a future pack must supply those reviewed
+facts before an effectful install is possible.
 
 ### 8.4 `thunderstore.source`
 
@@ -785,9 +815,9 @@ rl recipe play <id> [--allow-launch] [--args ...]
 
 `rl recipe catalog` lists every Thunderstore game the generated catalog knows (412 at the pinned
 2026-12-08 revision), including games without a pack and the reason: another loader family,
-classic MelonLoader install rules, a custom loader layout, no Steam distribution, missing
-executable or data-folder facts, no loader package, an unlisted community, or an existing compiled
-module. The
+a classic MelonLoader pack/pin that is not shipped, a custom loader layout, no Steam distribution,
+missing executable or data-folder facts, no loader package, an unlisted community, or an existing
+compiled module. The
 filter is a substring over the id and display name; `--support` narrows to one support tier.
 
 Every mutating command keeps fixed effects and shows the resolved package identity, loader
@@ -1093,7 +1123,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G16 | Profile import file ownership not validated | Medium | No (import is local) | runtime/family | Validate paths/hashes/links/seals |
 | G17 | Pack runtime uses a different launcher data key/profile/loader document than the compiled module | High | Yes for migration/parity | runtime/family | Reuse `repo`/`valheim` keys and the same documents; add migration parity test |
 | G18 | A pack had no `IContentUpdate`/`IContentGame` object; platform content UI could not see or apply it | Closed | No | runtime | Closed: the card now maps the active profile onto `IContentGame`, `IContentEdit`, `IContentApply` and `IContentUpdate` with the shared resolver and profile writer |
-| G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | **Partially closed:** the loader-provider contract now has compiled install rules, headless choices, mod types and activation writers, so a new family is a provider module rather than a Recipes edit. Classic MelonLoader and the named catalog-only families still need their own providers and pins. |
+| G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | **Partially closed:** the loader-provider contract has compiled install rules, and descriptors/rules now ship for classic MelonLoader, UnityModManager, Northstar, GDWeave and Shimloader. Recipes resolves them through the real registry without a family switch. Real game packs and reviewed loader pins remain absent, so this is descriptor coverage, not live game support. |
 | G20 | No netplay typed primitive or server browser for packs | Feature | No | runtime/family | Add `INetplayGame` per pack only with a typed primitive and 3-game evidence |
 | G21 | Packs have no verified game save root; captures cover Steam screenshots only | Medium (saves) / closed (captures) | No | runtime | Captures read Steam's documented `userdata/.../screenshots`; add a save root only with a family-verified source |
 | G22 | Pack update/rollback had no lifecycle; a feed refresh was restart-scoped | Closed | No | runtime | Closed: immutable signed generations with a `feed.json` pointer, `check/update/rollback`, re-admission before activation and monotonic updates; restart still applies by design |
@@ -1123,12 +1153,13 @@ Thunderstore → download; shared profile → adapter; user → consent.
   **G18** is closed by the platform content/update adapters, **G21** captures are closed by the
   Steam screenshot roots, and **G22** is closed by signed feed generations with check/update/
   rollback.
-- Partially closed: **G19**. The provider contract now carries compiled install rules, explicit
-  headless choices, mod type and activation files, and a family declares whether it consumes a load
-  order. A new loader is still a separate provider module with exact pins and tests; classic
-  MelonLoader and the named catalog-only families are not shipped yet. Deferred: **G20** (netplay)
-  and **G21** game save roots (there is no verified save path, so no save adapter is invented). Each
-  needs a new typed primitive or platform seam; none is a pack field.
+- Partially closed: **G19**. The provider contract carries compiled install rules, explicit
+  headless choices, mod type and activation files. Classic MelonLoader, UnityModManager, Northstar,
+  GDWeave and Shimloader now have compiled descriptors and install rules discovered through
+  `LoaderFamilyRegistry`, so Recipes needs no edit to resolve them. They still have no reviewed
+  loader pins and no game packs; descriptor coverage is not a live support claim. Deferred: **G20**
+  (netplay) and **G21** game save roots (there is no verified save path, so no save adapter is
+  invented). Each needs a new typed primitive or platform seam; none is a pack field.
 - Closed by decision, not by a new code path: **G13** (data-only package kind). The runtime stays one
   signed `recipes` extension. A separately shipped feed is signed pack data under
   `<data>/recipe-packs/` with a detached `index.sig`; it is not a new module/package kind and cannot
@@ -1141,11 +1172,13 @@ Thunderstore → download; shared profile → adapter; user → consent.
   packs are bound to the signed module index and are usable without an external feed.
 
 Family boundaries the generated catalog states explicitly instead of guessing: classic MelonLoader
-packages that need per-community install rules (`install-rules`), custom loader layouts outside
-the closed roots (`loader-layout`), Northstar/Shimloader/other loader families (`loader`),
-non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader packages
-(`loader-package`), unlisted communities (`unlisted`) and games owned by a compiled module
-(`compiled-module`). Each becomes a future primitive or family, never a pack field.
+games without a reviewed pack and pin (`install-rules`), Northstar/Shimloader/other loader families
+without a reviewed pack and pin (`loader`), custom loader layouts outside the closed roots
+(`loader-layout`), non-Steam games (`store`), missing exe/data facts (`facts`), unresolvable loader
+packages (`loader-package`), unlisted communities (`unlisted`) and games owned by a compiled module
+(`compiled-module`). Those five families now have descriptors, but a descriptor without its own
+pack and pin is still not game support; each remaining boundary becomes data or a new provider,
+never a pack field.
 - `RL_RECIPE_EFFECTS=0` is an explicit read-only opt-out; it is no longer required to enable
   effectful operations for the embedded official packs.
 - Production signing, custody and the cross-repository release gaps are tracked in

@@ -1,7 +1,11 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using FluentAssertions;
+using Re.GameFamilies.Loaders;
+using Re.GameFamilies.Recipes;
 using Re.GameFamilies.Thunderstore;
+using Re.GameKit;
+using Re.Module.Loaders;
 using Re.Module.Sdk;
 using Re.Platform.Local;
 using Re.Product;
@@ -129,11 +133,15 @@ internal static class RecipeTestRuntime
         string root,
         HttpClient http,
         Func<GamePack, IThunderstoreClient>? clientFactory = null,
-        Re.Product.IPackAdmission? admission = null)
+        Re.Product.IPackAdmission? admission = null,
+        LoaderFamilyRegistry? families = null)
     {
+        var vocabulary = families is null
+            ? RecipeTestProviders.Vocabulary
+            : new PackVocabulary(families, RecipeTestProviders.Sources);
         var catalog = PackCatalog.LoadEmbedded(
             typeof(RecipesModule).Assembly,
-            RecipeTestProviders.Vocabulary);
+            vocabulary);
         return new RecipeRuntime(
             new ProductPaths(
                 Path.Combine(root, "data"),
@@ -141,7 +149,7 @@ internal static class RecipeTestRuntime
                 Path.Combine(root, "cache")),
             new ModuleOptions(false, null, new Dictionary<string, string>()),
             catalog,
-            RecipeTestProviders.Vocabulary,
+            vocabulary,
             http,
             processes: null,
             allowEffects: catalog.IsTrusted,
@@ -439,6 +447,116 @@ public sealed class RecipePackageServiceTests
             .Should().BeFalse();
         document.Packages.Single(package => package.Key == "Author/Top").Enabled
             .Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UpdateReplaysEachPackagesOwnChoicesAndPlanHash()
+    {
+        const string fomod = """
+            <config>
+              <moduleName>Choice</moduleName>
+              <installSteps>
+                <installStep name="Main">
+                  <optionalFileGroups>
+                    <group name="variant" type="SelectExactlyOne">
+                      <plugins>
+                        <plugin name="a">
+                          <files><file source="A/a.esp" destination="a.esp" /></files>
+                        </plugin>
+                        <plugin name="b">
+                          <files><file source="B/b.esp" destination="b.esp" /></files>
+                        </plugin>
+                      </plugins>
+                    </group>
+                  </optionalFileGroups>
+                </installStep>
+              </installSteps>
+            </config>
+            """;
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var families = FirstPartyLoaderFamilies.CreateRegistry("recipes-tests");
+        var bepinex = families.Find("bepinex5.loader")!;
+        families.Remove("bepinex5.loader");
+        families.Register(bepinex with
+        {
+            InstallRules =
+            [
+                ProviderInstallRules.FomodInstallRule(
+                    "bepinex.fomod",
+                    "bepinex.plugin",
+                    100,
+                    gameVersion: "1.0",
+                    mapDestination: destination => $"BepInEx/plugins/{destination}"),
+            ],
+        }, "recipes-tests");
+        var firstArchive = RecipeTestRuntime.Archive(
+            ("fomod/ModuleConfig.xml", fomod),
+            ("A/a.esp", "first-a"),
+            ("B/b.esp", "first-b"));
+        var secondArchive = RecipeTestRuntime.Archive(
+            ("fomod/ModuleConfig.xml", fomod),
+            ("A/a.esp", "second-a"),
+            ("B/b.esp", "second-b"));
+        var runtime = RecipeTestRuntime.Create(root.Path, http, families: families);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var client = new FakeThunderstoreClient();
+        client
+            .Add("Author", "First", "1.0.0", firstArchive, latest: false)
+            .Add("Author", "First", "2.0.0", secondArchive)
+            .Add("Author", "Second", "1.0.0", firstArchive, latest: false)
+            .Add("Author", "Second", "2.0.0", secondArchive);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+
+        var apply = await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [
+                new RecipePackagePin("Author", "First", "1.0.0", true)
+                {
+                    Choices = ["variant=a"],
+                },
+                new RecipePackagePin("Author", "Second", "1.0.0", true)
+                {
+                    Choices = ["variant=b"],
+                },
+            ],
+            replace: true,
+            CancellationToken.None);
+        apply.Succeeded.Should().BeTrue(apply.Detail);
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var context = runtime.InspectContext(pack);
+        var profileRoot = context.Layout.ProfileRoot("shared");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/a.esp"))
+            .Should().Be("first-a");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/b.esp"))
+            .Should().Be("first-b");
+
+        var change = await service.UpdateAsync(
+            pack, [], all: true, CancellationToken.None);
+
+        change.Succeeded.Should().BeTrue(change.Detail);
+        var document = runtime.InspectContext(pack).Profiles.Read("shared");
+        var first = document.Packages.Single(package => package.Name == "First");
+        var second = document.Packages.Single(package => package.Name == "Second");
+        first.Version.Should().Be("2.0.0");
+        second.Version.Should().Be("2.0.0");
+        first.InstallChoices.Should().Equal("variant=a");
+        second.InstallChoices.Should().Equal("variant=b");
+        first.InstallPlanHash.Should().Be(ContentFomodPlanner.Plan(
+            secondArchive,
+            "1.0",
+            new ContentInstallChoices(
+                new Dictionary<string, string> { ["variant"] = "a" })).PlanHash);
+        second.InstallPlanHash.Should().Be(ContentFomodPlanner.Plan(
+            secondArchive,
+            "1.0",
+            new ContentInstallChoices(
+                new Dictionary<string, string> { ["variant"] = "b" })).PlanHash);
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/a.esp"))
+            .Should().Be("second-a");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/b.esp"))
+            .Should().Be("second-b");
     }
 
     private sealed class TempRoot : IDisposable

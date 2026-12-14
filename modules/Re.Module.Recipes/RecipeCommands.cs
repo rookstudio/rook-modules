@@ -430,6 +430,7 @@ internal sealed class RecipeCommandSource(
         var prepared = new List<(PackageVersion Version, IReadOnlyList<PackageFile> Files)>();
         var installRules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var modTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var planHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var version in resolution.Versions)
         {
             if (IsLoader(pack, version.Namespace, version.Name))
@@ -462,6 +463,7 @@ internal sealed class RecipeCommandSource(
                 files = plan.Files;
                 installRules[version.Key] = plan.RuleId;
                 modTypes[version.Key] = plan.ModType;
+                planHashes[version.Key] = plan.PlanHash;
             }
             catch (Exception exception) when (IsPackageFailure(exception))
             {
@@ -527,6 +529,7 @@ internal sealed class RecipeCommandSource(
                 InstallRule = installRules.GetValueOrDefault(version.Key, string.Empty),
                 ModType = modTypes.GetValueOrDefault(version.Key, string.Empty),
                 InstallChoices = RecipePackageService.ChoiceLines(choices),
+                InstallPlanHash = planHashes.GetValueOrDefault(version.Key, string.Empty),
             };
         }
         var updated = document with { Packages = existing.Values.ToArray() };

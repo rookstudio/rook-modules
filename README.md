@@ -29,10 +29,13 @@ library, netplay and optional Discord Rich Presence:
   invite, optional per-guest admission, guest reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
   local IPC pipe; optional, game-neutral and independent of Discord login or the Social SDK.
-- `loaders` — first-party loader-family providers (BepInEx 5/6 and recursive MelonLoader) that
-  publish the `LoaderFamilyRegistry` recipes resolves primitives through. A provider supplies
+- `loaders` — first-party loader-family providers that publish the `LoaderFamilyRegistry` recipes
+  resolves primitives through. BepInEx 5/6 and recursive MelonLoader have game packs; classic
+  MelonLoader, UnityModManager, Northstar, GDWeave and Shimloader ship compiled descriptors and
+  install rules only, with no loader pins, hashes, URLs or game packs. A provider supplies
   compiled install rules, headless choices, mod types and optional activation/order files; adding
-  a loader does not edit Recipes. See `docs/loader-provider.md`.
+  a loader does not edit Recipes, and a later provider module merges into the existing registry.
+  See `docs/loader-provider.md` and the family table in `docs/game-packs.md`.
 - `thunderstore` — the Thunderstore package-source provider: catalog, search, exact resolution and
   verified archives behind the neutral `PackageSourceRegistry`.
 - `recipes` — data-driven game packs for closed families of similar games; pack data names a

@@ -33,6 +33,15 @@ public sealed record LoaderInstallPlan(
 {
     /// <summary>Whether the caller must answer <see cref="Choices"/> before applying.</summary>
     public bool NeedsChoice => Files.Count == 0 && Choices.Count > 0;
+
+    /// <summary>The provider's hash of the exact answers and sources that produced
+    /// <see cref="Files"/>. Empty when a rule does not compute one. Recipes records it with the
+    /// installed package so a later replay can detect drift.</summary>
+    public string PlanHash { get; init; } = string.Empty;
+
+    /// <summary>The installer dialect that produced the plan, such as <c>fomod</c> or
+    /// <c>manual</c>. Empty when the rule does not name one; it is metadata, not a path.</summary>
+    public string Installer { get; init; } = string.Empty;
 }
 
 /// <summary>One compiled install rule. Rules are ordered by <see cref="Priority"/> descending,

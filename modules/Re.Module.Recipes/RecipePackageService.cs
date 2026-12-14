@@ -16,6 +16,10 @@ internal sealed record RecipePackagePin(
 {
     /// <summary>Explicit headless choices recorded for this package, as group=value lines.</summary>
     public IReadOnlyList<string> Choices { get; init; } = [];
+
+    /// <summary>The provider plan hash recorded for this package, empty when no rule computed
+    /// one. Update and share replay it with the package's own choices.</summary>
+    public string InstallPlanHash { get; init; } = string.Empty;
 }
 
 /// <summary>The stable outcome of a mod lifecycle operation. <see cref="Code"/> is null for a
@@ -658,25 +662,23 @@ internal sealed class RecipePackageService
         }
 
         // Keep a dependency the person deliberately disabled disabled; a new dependency starts
-        // enabled because the package that requires it starts enabled.
+        // enabled because the package that requires it starts enabled. Replay each existing
+        // package's own answers, never one package's answers for the whole update.
         var existing = document.Packages.ToDictionary(
             package => package.Key, StringComparer.OrdinalIgnoreCase);
         var pins = resolution.Pins
             .Select(pin => existing.TryGetValue(
                     $"{pin.Namespace}/{pin.Name}", out var current)
-                ? pin with { Enabled = current.Enabled }
+                ? pin with
+                {
+                    Enabled = current.Enabled,
+                    Choices = current.InstallChoices,
+                    InstallPlanHash = current.InstallPlanHash,
+                }
                 : pin)
             .ToArray();
-        var replayChoices = pins
-            .Select(pin => document.Packages.FirstOrDefault(package =>
-                string.Equals(package.Key, $"{pin.Namespace}/{pin.Name}", StringComparison.OrdinalIgnoreCase)))
-            .FirstOrDefault(package => package?.InstallChoices.Count > 0)
-            ?.InstallChoices
-            .Select(line => line.Split('=', 2))
-            .Where(parts => parts.Length == 2)
-            .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.Ordinal);
         var applied = await ApplyExactCoreAsync(
-                pack, profileName, pins, replace: false, client, replayChoices, ct)
+                pack, profileName, pins, replace: false, client, choices: null, ct)
             .ConfigureAwait(false);
         if (!applied.Succeeded)
         {
@@ -858,6 +860,7 @@ internal sealed class RecipePackageService
                 InstallRule = plan.RuleId,
                 ModType = plan.ModType,
                 InstallChoices = ChoiceLines(effectiveChoices),
+                InstallPlanHash = plan.PlanHash,
             }, files));
         }
         var pinnedKeys = prepared

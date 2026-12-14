@@ -80,6 +80,7 @@
     <Project Path="tests/Re.Module.Accounts.Tests/Re.Module.Accounts.Tests.csproj" />
     <Project Path="tests/Re.Module.Discord.Tests/Re.Module.Discord.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Loaders.Tests/Re.GameFamilies.Loaders.Tests.csproj" />
+    <Project Path="tests/Re.Module.Loaders.Tests/Re.Module.Loaders.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Recipes.Tests/Re.GameFamilies.Recipes.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Thunderstore.Tests/Re.GameFamilies.Thunderstore.Tests.csproj" />
     <Project Path="tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj" />

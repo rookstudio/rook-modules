@@ -14,8 +14,8 @@ schema, or the official generator. It adds a provider module and packs that name
 
 ## Contract
 
-`Re.GameFamilies.Loaders` exposes the provider surface in `LoaderFamilies.cs` and
-`PackageInstallPlan.cs`.
+`Re.GameFamilies.Loaders` exposes the provider surface in `LoaderFamilies.cs`,
+`PackageInstallPlan.cs` and `ProviderInstallRules.cs`.
 
 | Member | Meaning |
 |---|---|
@@ -74,6 +74,43 @@ Returning `null` means "not my archive"; returning a proposal means "I own this 
 runtime refuses a proposal that writes an unsafe relative path, writes the same path twice, or
 returns files and unresolved choices together.
 
+`ProviderInstallRules` supplies two compiled factories so a provider does not reimplement the
+common dialects:
+
+```csharp
+using Re.GameFamilies.Loaders;
+
+var configured = family with
+{
+    InstallRules =
+    [
+        ProviderInstallRules.FomodInstallRule(
+            "example.fomod",
+            "example.fomod.mod",
+            priority: 200,
+            gameVersion: "1.4.0",
+            mapDestination: destination => $"BepInEx/plugins/Example/{destination}"),
+        ProviderInstallRules.ManualInstallRule(
+            "example.manual",
+            "example.manual.mod",
+            [new ManualInstallMapping("Mod", "BepInEx/plugins")],
+            priority: 10),
+    ],
+};
+```
+
+`FomodInstallRule` claims an archive with `fomod/ModuleConfig.xml`. With no answers it returns the
+FOMOD groups that still need an answer as `InstallChoiceGroup`s; with answers it reads the selected
+sources from the same archive bytes and preserves `LoaderInstallPlan.PlanHash`. It refuses a
+selected source the archive does not carry with `LoaderInstallPlanException.InvalidPlan`. The
+optional destination mapping receives the FOMOD destination and returns a provider-relative
+profile path.
+
+`ManualInstallRule` maps literal archive prefixes to profile-relative target prefixes, skips
+directories and archive-root documentation, and refuses an unsafe target. It returns `null` when
+no entry matches, so it can sit after a more specific rule. Neither factory adds a pack field: the
+mapping is compiled provider code.
+
 A plan with choices and no files is a request for explicit headless answers. `recipe mods install`
 takes them as a semicolon-separated `group=value` list:
 
@@ -82,9 +119,10 @@ rl recipe mods install pack Author/Mod --choices "variant=b" --allow-network --a
 ```
 
 The exact answers are stored with the installed package as `installChoices`; a profile export,
-profile share, update and reinstall can replay them without a UI. The plan's `RuleId`, `ModType`
-and answers are persisted in the profile document (schema 2). They are metadata, not a second
-path or a pack rule language.
+profile share, update and reinstall can replay them without a UI. The plan's `RuleId`, `ModType`,
+answers and `PlanHash` are persisted in the profile document (schema 2). They are metadata, not a
+second path or a pack rule language. Update replays each package's own answers; one package's
+answers are never applied to another.
 
 ## Profile schema 2
 
@@ -104,6 +142,7 @@ The profile document adds:
       "installRule": "example.standard",
       "modType": "example.mod",
       "installChoices": ["variant=b"],
+      "installPlanHash": "9f2c...",
       "files": []
     }
   ]
@@ -154,9 +193,10 @@ provider diagnostic; effectful operations are refused until the provider is regi
 
 - The pack schema remains data-only. A provider compiles its rules; a pack cannot carry a rule,
   script, regex, glob or arbitrary destination.
-- FOMOD, manual mapping and vendor installers are provider responsibilities. The platform has a
-  neutral archive/FOMOD planner in `Re.GameKit`, but Recipes does not yet route a package through
-  a generic FOMOD UI; a provider that needs it must ship the plan/choice path and tests.
+- FOMOD and manual mapping are provider responsibilities, but no longer provider boilerplate:
+  `ProviderInstallRules` compiles both dialects over the neutral `Re.GameKit` FOMOD planner.
+  Recipes does not route a package through a generic FOMOD UI; a surface answers the
+  `InstallChoiceGroup`s and replays them as `installChoices`.
 - File conflicts between two packages are refused. The pack/profile contract does not yet have a
   per-file winner or priority rule; load order is package order, not a file-override engine.
 - Mod types are recorded metadata. Deployment is still the family profile layout; a future

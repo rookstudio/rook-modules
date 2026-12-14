@@ -131,7 +131,9 @@ public sealed class LoaderFamilyTests
                 Version = "1.0.0",
                 Sha256 = new string('a', 64),
             },
-            TopLevelFiles = ["doorstop.ini"],
+            TopLevelFiles = family.Preloader.Contains('/', StringComparison.Ordinal)
+                ? ["doorstop.ini"]
+                : [family.Preloader, "doorstop.ini"],
             AllowedPaths = [family.Preloader, "doorstop.ini"],
         },
         Profile = new PackProfile

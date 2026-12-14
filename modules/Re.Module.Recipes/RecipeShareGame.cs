@@ -125,6 +125,7 @@ internal sealed class RecipeShareGame(
                 ModType = package.ModType,
                 InstallRule = package.InstallRule,
                 InstallChoices = package.InstallChoices,
+                InstallPlanHash = package.InstallPlanHash,
             });
         }
 
@@ -319,6 +320,7 @@ internal sealed class RecipeShareGame(
                     package.Namespace, package.Name, package.Version, package.Enabled)
                 {
                     Choices = package.InstallChoices,
+                    InstallPlanHash = package.InstallPlanHash,
                 }).ToArray(),
                 request.Replace,
                 ct).ConfigureAwait(false);
@@ -1024,4 +1026,8 @@ internal sealed record RecipeSharePackage(
 
     /// <summary>Recorded headless install answers, as group=value lines.</summary>
     public IReadOnlyList<string> InstallChoices { get; init; } = [];
+
+    /// <summary>The provider plan hash recorded with the package, empty when no rule computed
+    /// one.</summary>
+    public string InstallPlanHash { get; init; } = string.Empty;
 }

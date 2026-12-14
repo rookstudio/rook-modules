@@ -40,6 +40,10 @@ public sealed record InstalledPackage(
     /// <summary>Explicit headless answers recorded as <c>group=value</c>, sorted and unique, so a
     /// reinstall or a profile archive can replay the same plan.</summary>
     public IReadOnlyList<string> InstallChoices { get; init; } = [];
+
+    /// <summary>The provider plan hash recorded when this package was installed. Empty for a
+    /// package installed by a provider that does not compute one.</summary>
+    public string InstallPlanHash { get; init; } = string.Empty;
 }
 
 /// <summary>The durable profile document. Only the active profile is linked into the game.</summary>
