@@ -30,8 +30,8 @@ What is signed now:
 - `rook-registry/revocations.json` is signed by the revocation key.
 - A production-key gate signs the bundled `accounts` and `sharing` modules and `SHA256SUMS`.
 - `artifacts/update.json` is signed by the update key and names the signed CLI and desktop archives.
-- The full 17-registry set, including `loaders` 0.4.1-pre and `recipes` 0.7.1-pre, is published as
-  `registry-v2026-12-14.8`; the child registries, root index, recipe-pack feed and
+- The full 17-registry set, including `loaders` 0.4.1-pre and `recipes` 0.7.2-pre, is published as
+  `registry-v2026-12-14.9`; the child registries, root index, recipe-pack feed and
   `revocations.json` verify against the embedded anchors, and a fresh-root public install resolves
   the three provider modules with a fresh revocation list.
 
@@ -54,7 +54,7 @@ Severity is about shipping effectful game packs, not about the launcher starting
 
 | ID | What closed it |
 |---|---|
-| PR-1 | The signed `feed-v2026-12-14.3` pack feed is published on the registry branch, imports through `rl feed install`, and is admitted only through `IPackAdmission` after detached-index signature and pack-level revocation checks. The registry tag path imports the same pinned feed. |
+| PR-1 | The signed `feed-v2026-12-14.4` pack feed is published on the registry branch, imports through `rl feed install`, and is admitted only through `IPackAdmission` after detached-index signature and pack-level revocation checks. The registry tag path imports the same pinned feed. |
 | PR-3 | `catalog/ecosystem.json` pins the schema revision and digest, `catalog/loaders.json` pins every loader archive by version and SHA-256, and `ecosystem-sync check` fails the gate on generated drift. The scheduled [upstream-drift workflow](../.github/workflows/upstream-drift.yml) refreshes and opens or updates one tracking issue. |
 | PR-4 | `MigrationParityTests` migrates the old `repo`/`valheim` documents to the same ids, paths, enabled-mod set and loader state; composition refuses a pack id owned by a compiled module. |
 | PR-6 | `registry-v2026-12-10.1` published immutable package assets, signed index/revocations and the pinned recipe-pack feed; a default client verified the registry and installed from the published URLs. |

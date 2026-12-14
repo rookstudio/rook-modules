@@ -50,7 +50,8 @@ In scope for this specification:
   `melonloader-thunderstore/v1` (recursive MelonLoader), starting with R.E.P.O. and later Valheim;
 - compiled provider families for classic MelonLoader, UnityModManager, Northstar, GDWeave and
   Shimloader: primitives and install rules ship; curated packs cover Backpack Hero, A Dance of
-  Fire and Ice, Palworld, Titanfall 2 (Northstar) and WEBFISHING (GDWeave);
+  Fire and Ice, Palworld and WEBFISHING (GDWeave); Northstar has the loader-launcher schema but no
+  official pack until profile merge preserves its built-in mods;
 - shared BepInEx/Thunderstore family libraries;
 - a compiled extension runtime that loads signed packs;
 - dynamic game cards, generic operations and a `rl recipe ...` command tree;
@@ -369,7 +370,7 @@ profiles, arbitrary install rules.
 | `game.userDataFolder` | Basename/token; used for discovery/evidence, not as a writable path. |
 | `game.storageKey` | Rook-owned launcher data subdirectory key; strict token; runtime computes path. It MUST be stable and MUST match the existing compiled module's key during migration (`repo`, `valheim`). Upstream `internalFolderName` is a reference, not this value. |
 | `source.community` | Community slug interpreted by the registered package source; the source owns base URLs/hosts. |
-| `loader.primitive` | A primitive registered by a loader-family provider. First-party values: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`, plus `melonloader.classic`, `umm.loader`, `northstar.loader`, `gdweave.loader` and `shimloader.loader`. Curated packs cover classic, UMM, Shimloader, Northstar and GDWeave. |
+| `loader.primitive` | A primitive registered by a loader-family provider. First-party values: `bepinex5.loader`, `bepinex6.loader`, `melonloader.loader`, plus `melonloader.classic`, `umm.loader`, `northstar.loader`, `gdweave.loader` and `shimloader.loader`. Curated packs cover classic, UMM, Shimloader and GDWeave; Northstar is schema-only. |
 | `loader.package` | Owner/name/version/sha256; curated allowlist; exact version; no latest auto-update. The SHA-256 is of the exact Thunderstore archive. |
 | `loader.rootFolder` | Optional archive wrapper. Omitted/null means the package name, which curated packs use; the empty string means the archive is unwrapped, with files at the root. Generated packs carry the schema's root folder because community reuploads can wrap BepInEx under a different folder (for example `BepInExPack` inside `BepInEx-BepInExPack_Alto`); unwrapped packs carry `""`. |
 | `loader.extraRoots` | Optional sorted list of reviewed loader-owned root directories beyond the primitive's base roots (`mono`, `corlibs`, `mono_fix`, `UnstrippedCorlib`, `unstripped-libs`, `unstripped_corlib`, or a Unity version token). Unknown roots are refused; this is a closed field, not a free-form path list. |
@@ -529,7 +530,7 @@ First-party families are listed here. The runtime allows any family and source k
 | `melonloader-thunderstore/v1` | Second | 36 generated recursive MelonLoader games | Steam, MelonLoader 0.7+ loader, Thunderstore, recursive `Mods`/`UserData` profile, Steam launch |
 | `melonloader-classic/v1` | Curated pack | Backpack Hero | `melonloader.classic` loader, `melonloader.classic-profile` with variant `classic`, `Mods`/`UserData` roots |
 | `umm/v1` | Curated pack | A Dance of Fire and Ice | `umm.loader`, `umm.content-profile`, `Mods` root and root-DLL install rule |
-| `northstar/v1` | Curated pack | Titanfall 2 | `northstar.loader`, `northstar.content-profile`, `mods`/`plugins` install rule, loader launcher |
+| `northstar/v1` | Descriptor and launcher schema; no official pack | None shipped | `northstar.loader`, `northstar.content-profile`, `mods`/`plugins` install rule, loader launcher |
 | `gdweave/v1` | Curated pack | WEBFISHING | `gdweave.loader`, `gdweave.content-profile`, `GDWeave/mods` install rule |
 | `shimloader/v1` | Curated pack | Palworld | `shimloader.loader`, `shimloader.content-profile`, `Mods` install rule |
 | `steam-workshop-enabled/v1` | Later | Terraria (tModLoader + Workshop) | Steam, Workshop download/wait, enabled-list activation, profile set, Steam launch |
@@ -1128,7 +1129,7 @@ Thunderstore → download; shared profile → adapter; user → consent.
 | G16 | Profile import file ownership not validated | Medium | No (import is local) | runtime/family | Validate paths/hashes/links/seals |
 | G17 | Pack runtime uses a different launcher data key/profile/loader document than the compiled module | High | Yes for migration/parity | runtime/family | Reuse `repo`/`valheim` keys and the same documents; add migration parity test |
 | G18 | A pack had no `IContentUpdate`/`IContentGame` object; platform content UI could not see or apply it | Closed | No | runtime | Closed: the card now maps the active profile onto `IContentGame`, `IContentEdit`, `IContentApply` and `IContentUpdate` with the shared resolver and profile writer |
-| G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | **Partially closed:** compiled install rules and first-party descriptors ship for classic MelonLoader, UnityModManager, Northstar, GDWeave and Shimloader. Curated packs cover Backpack Hero, A Dance of Fire and Ice, Palworld, Titanfall 2 (Northstar) and WEBFISHING (GDWeave) with real loader pins. |
+| G19 | Data packs cannot express classic MelonLoader install rules or other loader families | High design | No | family library | **Partially closed:** compiled install rules and first-party descriptors ship for classic MelonLoader, UnityModManager, Northstar, GDWeave and Shimloader. Curated packs cover Backpack Hero, A Dance of Fire and Ice, Palworld and WEBFISHING (GDWeave) with real loader pins; Northstar needs profile merge because its package ships built-in mods under the profile content directory. |
 | G20 | No netplay typed primitive or server browser for packs | Feature | No | runtime/family | Add `INetplayGame` per pack only with a typed primitive and 3-game evidence |
 | G21 | Packs have no verified game save root; captures cover Steam screenshots only | Medium (saves) / closed (captures) | No | runtime | Captures read Steam's documented `userdata/.../screenshots`; add a save root only with a family-verified source |
 | G22 | Pack update/rollback had no lifecycle; a feed refresh was restart-scoped | Closed | No | runtime | Closed: immutable signed generations with a `feed.json` pointer, `check/update/rollback`, re-admission before activation and monotonic updates; restart still applies by design |
@@ -1163,8 +1164,10 @@ Thunderstore → download; shared profile → adapter; user → consent.
   GDWeave and Shimloader now have compiled descriptors and install rules discovered through
   `LoaderFamilyRegistry`, so Recipes needs no edit to resolve them. Curated packs now cover
   Backpack Hero (classic MelonLoader 0.6.6), A Dance of Fire and Ice (UMM 1.1.0), Palworld
-  (Shimloader 1.1.7), Titanfall 2 (Northstar 1.31.16) and WEBFISHING (GDWeave 2.0.14) with
-  reviewed pins. Deferred: **G20**
+  (Shimloader 1.1.7) and WEBFISHING (GDWeave 2.0.14) with reviewed pins. Northstar's loader
+  launcher schema is implemented and tested but no official pack is published: its package ships
+  built-in mods under `Northstar/R2Northstar/mods`, and directory-link profiles would replace
+  them. Deferred: **G20**
   (netplay) and **G21** game save roots (there is no verified save path, so no save adapter is
   invented). Each needs a new typed primitive or platform seam; none is a pack field.
 - Closed by decision, not by a new code path: **G13** (data-only package kind). The runtime stays one

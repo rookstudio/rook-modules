@@ -3290,8 +3290,8 @@
       "id": "northstar",
       "displayName": "Titanfall 2",
       "community": "northstar",
-      "support": "curated",
-      "reason": null,
+      "support": "catalog",
+      "reason": "loader",
       "steamAppId": 1237970,
       "loader": "northstar",
       "executables": [
@@ -3299,7 +3299,7 @@
         "Titanfall2.exe"
       ],
       "dataFolder": null,
-      "packId": "northstar"
+      "packId": null
     },
     {
       "id": "nuclear-option",

@@ -129,58 +129,77 @@ public sealed class PackCatalogTests
     }
 
     [Fact]
-    public void NorthstarPackLaunchesItsOwnLoader()
+    public void NorthstarSchemaLaunchesItsOwnLoader()
     {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
-        catalog.Errors.Should().BeEmpty();
-        var northstar = catalog.Find("northstar");
-        northstar.Should().NotBeNull();
-        RecipeTestProviders.Vocabulary.IsEffectfulSupported(northstar!).Should().BeTrue();
-        northstar!.Launch.Default.Should().Be("loader");
-        northstar.Loader.Launcher.Should().Be("Northstar/NorthstarLauncher.exe");
-        northstar.Loader.TopLevelFiles.Should().BeEmpty();
-        northstar.Loader.AllowedPaths.Should().Contain("Northstar/R2Northstar/Northstar.dll");
+        var family = RecipeTestProviders.Families.Require("northstar.loader");
+        var pack = ValidPack() with
+        {
+            Family = family.Family,
+            Requires = new PackRequires
+            {
+                MinRuntime = 1,
+                Primitives =
+                [
+                    "steam.discover",
+                    "steam.handoff",
+                    "thunderstore.source",
+                    "northstar.loader",
+                    "northstar.content-profile",
+                    "launch.direct",
+                ],
+            },
+            Game = new PackGame
+            {
+                Stores = [new PackStore { Kind = "steam", AppId = 1237970 }],
+                ProcessNames = ["Titanfall2"],
+                Executables = ["Titanfall2.exe"],
+                UserDataFolder = "Titanfall2",
+                StorageKey = "northstar",
+            },
+            Loader = new PackLoader
+            {
+                Primitive = "northstar.loader",
+                Package = new PackLoaderPackage
+                {
+                    Owner = "northstar",
+                    Name = "Northstar",
+                    Version = "1.31.16",
+                    Sha256 = new string('a', 64),
+                },
+                RootFolder = string.Empty,
+                Launcher = "Northstar/NorthstarLauncher.exe",
+                TopLevelFiles = [],
+                AllowedPaths =
+                [
+                    "Northstar/NorthstarLauncher.exe",
+                    "Northstar/R2Northstar/Northstar.dll",
+                ],
+            },
+            Profile = new PackProfile { Primitive = "northstar.content-profile" },
+            Storage = null,
+            Launch = new PackLaunch { Default = "loader", Modes = ["loader"] },
+        };
+        RecipeTestProviders.Vocabulary.Validate(pack).Should().BeEmpty();
+        pack.Loader.Launcher.Should().Be("Northstar/NorthstarLauncher.exe");
 
         var withLoader = RecipeRuntime.PlanDirect(
-            northstar, "/games/titanfall2", loaderInstalled: true, ["-novid"]);
+            pack, "/games/titanfall2", loaderInstalled: true, ["-novid"]);
         withLoader.Should().NotBeNull();
         withLoader!.Mode.Should().Be("loader");
-        withLoader.Program.Should().Be(Path.Combine("/games/titanfall2", "Northstar/NorthstarLauncher.exe"));
+        withLoader.Program.Should().Be(Path.Combine(
+            "/games/titanfall2", "Northstar/NorthstarLauncher.exe"));
         withLoader.Arguments.Should().Equal("-novid");
 
-        var withoutLoader = RecipeRuntime.PlanDirect(
-            northstar, "/games/titanfall2", loaderInstalled: false);
-        if (OperatingSystem.IsWindows())
+        var undeclared = pack with
         {
-            withoutLoader.Should().NotBeNull();
-            withoutLoader!.Mode.Should().Be("direct");
-            withoutLoader.Program.Should().Contain("Titanfall2.exe");
-        }
-        else
-        {
-            // The pack declares a Windows game executable; a bare Linux host has no direct
-            // target until Steam/Proton supplies one.
-            withoutLoader.Should().BeNull();
-        }
-    }
-
-    [Fact]
-    public void LoaderLauncherMustBeTheDeclaredAllowlistedExecutable()
-    {
-        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
-        var northstar = catalog.Find("northstar")!;
-        RecipeTestProviders.Vocabulary.Validate(northstar).Should().BeEmpty();
-
-        var undeclared = northstar with
-        {
-            Loader = northstar.Loader with { Launcher = "Other.exe" },
+            Loader = pack.Loader with { Launcher = "Other.exe" },
         };
         RecipeTestProviders.Vocabulary.Validate(undeclared).Should().Contain(
             error => error.Contains("not in allowedPaths"));
 
-        var missing = northstar with
+        var missing = pack with
         {
-            Loader = northstar.Loader with { Launcher = null },
+            Loader = pack.Loader with { Launcher = null },
         };
         RecipeTestProviders.Vocabulary.Validate(missing).Should().Contain(
             error => error.Contains("loader launch requires loader.launcher"));
