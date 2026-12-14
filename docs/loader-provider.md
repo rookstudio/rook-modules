@@ -197,8 +197,11 @@ provider diagnostic; effectful operations are refused until the provider is regi
   `ProviderInstallRules` compiles both dialects over the neutral `Re.GameKit` FOMOD planner.
   Recipes does not route a package through a generic FOMOD UI; a surface answers the
   `InstallChoiceGroup`s and replays them as `installChoices`.
-- File conflicts between two packages are refused. The pack/profile contract does not yet have a
-  per-file winner or priority rule; load order is package order, not a file-override engine.
+- Profiles refuse two packages claiming one path. That is a deliberate ownership decision, not a
+  missing detector: the profile writer has no journaled shadow store, so silently choosing a
+  winner would destroy the loser's bytes. The generic deployment engine has an opt-in
+  highest-priority-wins policy for compiled adapters; Recipes profiles keep the strict refusal
+  until a shadow/rollback store exists. Load order is package order, not a file-override rule.
 - Mod types are recorded metadata. Deployment is still the family profile layout; a future
   deployment engine can route by `ModType`.
 - The family libraries are module-owned projects. A third-party provider currently references the
