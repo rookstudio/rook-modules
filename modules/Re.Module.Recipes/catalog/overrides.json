@@ -2,12 +2,24 @@
   "schema": 1,
   "curated": [
     "a-dance-of-fire-and-ice",
+    "astroneer",
     "backpack-hero",
+    "bigfoot",
+    "dread-hunger",
+    "escape-from-playtime",
+    "goat-simulator-3",
+    "grain-rot",
+    "meccha-chameleon",
+    "minos",
     "northstar",
     "palworld",
+    "permafrost",
     "repo",
+    "rv-there-yet",
+    "soulcalibur-vi",
     "valheim",
-    "webfishing"
+    "webfishing",
+    "windrose"
   ],
   "exclude": {
     "hytale": "compiled-module"

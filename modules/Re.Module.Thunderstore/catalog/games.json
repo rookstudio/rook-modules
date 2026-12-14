@@ -418,15 +418,15 @@
       "id": "astroneer",
       "displayName": "Astroneer",
       "community": "astroneer",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 361420,
       "loader": "shimloader",
       "executables": [
         "Astro.exe"
       ],
       "dataFolder": "Astro",
-      "packId": null
+      "packId": "astroneer"
     },
     {
       "id": "atlyss",
@@ -683,15 +683,15 @@
       "id": "bigfoot",
       "displayName": "BIGFOOT",
       "community": "bigfoot",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 509980,
       "loader": "shimloader",
       "executables": [
         "Bigfoot.exe"
       ],
       "dataFolder": "Bigfoot",
-      "packId": null
+      "packId": "bigfoot"
     },
     {
       "id": "block-story",
@@ -1460,15 +1460,15 @@
       "id": "dread-hunger",
       "displayName": "Dread Hunger",
       "community": "dread-hunger",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 1418630,
       "loader": "shimloader",
       "executables": [
         "DreadHunger.exe"
       ],
       "dataFolder": "DreadHunger",
-      "packId": null
+      "packId": "dread-hunger"
     },
     {
       "id": "dredge",
@@ -1615,15 +1615,15 @@
       "id": "escape-from-playtime",
       "displayName": "Escape from Playtime",
       "community": "escape-from-playtime",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 2087540,
       "loader": "shimloader",
       "executables": [
         "EscapeFromPlaytime.exe"
       ],
       "dataFolder": "EscapeFromPlaytime",
-      "packId": null
+      "packId": "escape-from-playtime"
     },
     {
       "id": "everything-is-crab",
@@ -1897,15 +1897,15 @@
       "id": "goat-simulator-3",
       "displayName": "Goat Simulator 3",
       "community": "goat-simulator-3",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 850190,
       "loader": "shimloader",
       "executables": [
         "Goat2.exe"
       ],
       "dataFolder": "Goat2",
-      "packId": null
+      "packId": "goat-simulator-3"
     },
     {
       "id": "goblin-buster",
@@ -1981,15 +1981,15 @@
       "id": "grain-rot",
       "displayName": "Grain Rot",
       "community": "grain-rot",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 4450620,
       "loader": "shimloader",
       "executables": [
         "Helden.exe"
       ],
       "dataFolder": "Helden",
-      "packId": null
+      "packId": "grain-rot"
     },
     {
       "id": "granny-chapter-two",
@@ -2905,15 +2905,15 @@
       "id": "meccha-chameleon",
       "displayName": "MECCHA CHAMELEON",
       "community": "meccha-chameleon",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 4704690,
       "loader": "shimloader",
       "executables": [
         "PenguinHotel.exe"
       ],
       "dataFolder": "Chameleon",
-      "packId": null
+      "packId": "meccha-chameleon"
     },
     {
       "id": "mechanica",
@@ -3040,15 +3040,15 @@
       "id": "minos",
       "displayName": "MINOS",
       "community": "minos",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 3181650,
       "loader": "shimloader",
       "executables": [
         "Minos.exe"
       ],
       "dataFolder": "Minos",
-      "packId": null
+      "packId": "minos"
     },
     {
       "id": "mio-memories-in-orbit",
@@ -3644,15 +3644,15 @@
       "id": "permafrost",
       "displayName": "Permafrost",
       "community": "permafrost",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 2254990,
       "loader": "shimloader",
       "executables": [
         "Permafrost.exe"
       ],
       "dataFolder": "Permafrost",
-      "packId": null
+      "packId": "permafrost"
     },
     {
       "id": "phasmophobia",
@@ -4202,15 +4202,15 @@
       "id": "rv-there-yet",
       "displayName": "RV There Yet?",
       "community": "rv-there-yet",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 3949040,
       "loader": "shimloader",
       "executables": [
         "Ride.exe"
       ],
       "dataFolder": "Ride",
-      "packId": null
+      "packId": "rv-there-yet"
     },
     {
       "id": "sailwind",
@@ -4549,15 +4549,15 @@
       "id": "soulcalibur-vi",
       "displayName": "SOULCALIBUR VI",
       "community": "soulcalibur-vi",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 544750,
       "loader": "shimloader",
       "executables": [
         "SoulcaliburVI.exe"
       ],
       "dataFolder": "SoulcaliburVI",
-      "packId": null
+      "packId": "soulcalibur-vi"
     },
     {
       "id": "soulstone-survivors",
@@ -5631,15 +5631,15 @@
       "id": "windrose",
       "displayName": "Windrose",
       "community": "windrose",
-      "support": "catalog",
-      "reason": "loader",
+      "support": "curated",
+      "reason": null,
       "steamAppId": 3041230,
       "loader": "shimloader",
       "executables": [
         "Windrose.exe"
       ],
       "dataFolder": "R5",
-      "packId": null
+      "packId": "windrose"
     },
     {
       "id": "wizard-of-legend",
