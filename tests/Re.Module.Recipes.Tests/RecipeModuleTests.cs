@@ -1,7 +1,11 @@
 using FluentAssertions;
 using Re.Contracts.Commands;
+using Re.GameFamilies.Content;
+using Re.GameFamilies.Loaders;
+using Re.Module.Loaders;
 using Re.Module.Sdk;
 using Re.Module.Testing;
+using Re.Module.Thunderstore;
 using Re.Platform;
 using Re.Platform.Local;
 
@@ -116,6 +120,85 @@ public sealed class RecipeModuleTests
             validate.ExitCode.Should().Be(0, validate.StandardError + validate.StandardOutput);
             validate.StandardOutput.Should().Contain("valid");
             validate.StandardOutput.Should().NotContain("No loader-family provider");
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WithdrawingAndRestoringProvidersKeepsCardsAndRestoresEffects()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-module-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new HttpClient());
+            services.Provide<IProcessQuery>(new TestProcessQuery());
+            await using var host = await ModuleTestHost.StartAsync(
+                new ILauncherModule[]
+                {
+                    new LoadersModule(),
+                    new ThunderstoreModule(),
+                    new RecipesModule(),
+                },
+                new ModuleTestHostOptions
+                {
+                    Services = services,
+                    Configuration = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["RL_RECIPE_EFFECTS"] = "1",
+                        ["RL_STEAM_ROOT"] = Path.Combine(root, "absent-steam"),
+                    },
+                    Settings = ["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"],
+                });
+            var families = host.Services.Find<LoaderFamilyRegistry>()!;
+            var sources = host.Services.Find<PackageSourceRegistry>()!;
+
+            var before = await host.RunAsync("recipe", "packs", "validate");
+            before.StandardOutput.Should().Contain("valid");
+            before.StandardOutput.Should().NotContain("No loader-family provider");
+
+            foreach (var family in families.All.ToArray())
+                families.Remove(family.Primitive);
+            sources.Remove("thunderstore");
+            families.All.Should().BeEmpty();
+            sources.Descriptors.Should().BeEmpty();
+
+            var cards = await host.RunAsync("recipe", "packs", "list");
+            cards.ExitCode.Should().Be(0, cards.StandardError + cards.StandardOutput);
+            cards.StandardOutput.Should().Contain("R.E.P.O.");
+
+            var withdrawn = await host.RunAsync("recipe", "packs", "validate");
+            withdrawn.StandardOutput.Should().Contain("No loader-family provider is registered");
+            withdrawn.StandardOutput.Should().Contain("No package-source provider is registered");
+
+            var refused = await host.RunAsync(
+                "recipe", "loader", "install", "repo", "--allow-network", "--allow-write");
+            (refused.StandardOutput + refused.StandardError)
+                .Should().Contain("source provider is registered");
+
+            foreach (var provider in FirstPartyLoaderFamilies.Providers)
+                families.Register(provider, "loaders");
+            sources.Register(new ThunderstorePackageSourceProvider(), "thunderstore");
+
+            var restored = await host.RunAsync("recipe", "packs", "validate");
+            restored.StandardOutput.Should().Contain("valid");
+            restored.StandardOutput.Should().NotContain("No loader-family provider");
+            restored.StandardOutput.Should().NotContain("No package-source provider");
+            families.All.Select(family => family.Primitive)
+                .Should().Contain(["bepinex5.loader", "bepinex6.loader", "melonloader.loader"]);
+            sources.Descriptors.Should().ContainSingle(descriptor => descriptor.Kind == "thunderstore");
         }
         finally
         {

@@ -370,6 +370,18 @@ public sealed class PackageSourceRegistry
         return registry;
     }
 
+    /// <summary>Removes one provider by source kind. False when no provider owns it. The module
+    /// generation still owns disposal of a provider it registered through another handle.</summary>
+    public bool Remove(string kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind))
+            return false;
+        if (!_handles.Remove(kind, out var handle))
+            return false;
+        handle.Dispose();
+        return true;
+    }
+
     /// <summary>Finds one provider by source kind, or null.</summary>
     public IPackageSourceProvider? FindProvider(string? kind) =>
         string.IsNullOrWhiteSpace(kind) ? null : _providers.Find(kind);
