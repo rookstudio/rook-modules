@@ -124,7 +124,7 @@ RL_MODULE_SIGNING_KEY=/secure/module-private.pem \
 ```
 
 The producer derives the public key, refuses anything but the official module anchor fingerprint
-(`6d5a2a4fbd0c2f906949a73f08bf959bc15a1f64de37a50506132a61b389fe38`), runs
+(`4d441e2f5f99e67aac00bc0c2cc6d7c5573899c7ac80a1c6434cac9a93ee5dca`), runs
 `publish-pack-feed.py`, verifies `index.sig` and every indexed digest, and writes
 `artifacts/recipe-packs-<tag>.tar.gz` plus `.sha256` for the release. The feed directory itself is
 the launcher-facing `<data>/recipe-packs/` tree; the archive is only the release transport.

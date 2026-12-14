@@ -15,7 +15,7 @@ for needle in \
     "tags: ['modules-v*']" \
     'environment: production' \
     'secrets.MODULE_SIGNING_KEY' \
-    '6d5a2a4fbd0c2f906949a73f08bf959bc15a1f64de37a50506132a61b389fe38' \
+    '4d441e2f5f99e67aac00bc0c2cc6d7c5573899c7ac80a1c6434cac9a93ee5dca' \
     './scripts/package-module.sh' \
     './scripts/package-pack-feed.sh'; do
     grep -qF -- "$needle" "$release" || {

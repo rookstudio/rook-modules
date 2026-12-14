@@ -15,10 +15,10 @@ used to sign the central artifacts. The public fingerprints are:
 
 | Role | Public-key SHA-256 |
 |---|---|
-| Update / release sums | `15ead9c7e70e0d669199c78d3ef378b49cb7deb44971bfb780d889924e0443a5` |
-| Registry and child registries | `f65aea61b6f1f772811a6b1766f0f3ec73e01d98f9007e5d9cd6e03dfb5a074f` |
-| Module manifests | `6d5a2a4fbd0c2f906949a73f08bf959bc15a1f64de37a50506132a61b389fe38` |
-| Revocations | `510f1198f126f43580e2077a1b09242e563329baaf84c099c941a1961df83407` |
+| Update / release sums | `64f1259f2da2c12e68ea52d6bf5d1b06d99bae6d8e3420ead546b15d2bac8a59` |
+| Registry and child registries | `a22393037c961f0c3066d21d07c73ad275f1a38e30c1a3b7bdc5b245454e7f6f` |
+| Module manifests | `4d441e2f5f99e67aac00bc0c2cc6d7c5573899c7ac80a1c6434cac9a93ee5dca` |
+| Revocations | `1531b7d1a51d3df8b67071f4dfff87ff09b58015958d49f3fec1e940febda11e` |
 
 The private halves are held outside the repository. They are ECDSA P-256 keys, one per role; do not
 copy them into a package, a registry document or an artifacts directory.
