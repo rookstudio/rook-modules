@@ -252,7 +252,7 @@ public sealed record GamePack
 
         var modes = new HashSet<string>(StringComparer.Ordinal)
         {
-            "steam-handoff", "direct", "direct-script",
+            "steam-handoff", "direct", "direct-script", "loader",
         };
         if (Launch.Modes is null || Launch.Modes.Count == 0)
         {
@@ -266,6 +266,8 @@ public sealed record GamePack
         }
         if (Launch.Modes is null || !Launch.Modes.Contains(Launch.Default, StringComparer.Ordinal))
             errors.Add($"launch.default '{Launch.Default}' is not in launch.modes");
+        if (Launch.Default == "loader" && string.IsNullOrWhiteSpace(Loader.Launcher))
+            errors.Add("loader launch requires loader.launcher");
         if (!string.IsNullOrEmpty(Launch.Script))
         {
             if (!IsFileStem(Launch.Script))
@@ -286,7 +288,7 @@ public sealed record GamePack
             if (Launch.Default == "steam-handoff"
                 && !Requires.Primitives.Contains("steam.handoff", StringComparer.Ordinal))
                 errors.Add("steam-handoff launch lacks the steam.handoff primitive");
-            if (Launch.Default is "direct" or "direct-script"
+            if (Launch.Default is "direct" or "direct-script" or "loader"
                 && !Requires.Primitives.Contains("launch.direct", StringComparer.Ordinal)
                 && !Requires.Primitives.Contains("launch.direct-script", StringComparer.Ordinal))
                 errors.Add("direct launch lacks a launch primitive");
@@ -440,6 +442,13 @@ public sealed record PackLoader
     public IReadOnlyList<string> TopLevelFiles { get; init; } = [];
     public IReadOnlyList<string> AllowedPaths { get; init; } = [];
 
+    /// <summary>The loader's own executable, relative to the game directory. A loader can own
+    /// exactly one launcher executable; it is the only executable allowed among top-level
+    /// loader files.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Launcher { get; init; }
+
     public IReadOnlyList<string> Validate(LoaderFamilyRegistry families)
     {
         ArgumentNullException.ThrowIfNull(families);
@@ -481,8 +490,6 @@ public sealed record PackLoader
         }
         if (AllowedPaths.Count == 0)
             errors.Add("loader.allowedPaths is empty");
-        if (TopLevelFiles.Count == 0)
-            errors.Add("loader.topLevelFiles is empty");
         if (preloader is not null && AllowedPaths.Count > 0
             && !AllowedPaths.Contains(preloader, StringComparer.Ordinal))
         {
@@ -514,6 +521,30 @@ public sealed record PackLoader
                     $"loader path '{normalized}' is outside the declared loader roots");
             }
         }
+        var launcher = Launcher?.Trim() ?? string.Empty;
+        if (launcher.Length > 0)
+        {
+            if (!PathSafety.TryRelative(launcher, out var launcherPath)
+                || !string.Equals(launcherPath, launcher, StringComparison.Ordinal)
+                || launcher.Contains('\\', StringComparison.Ordinal))
+            {
+                errors.Add($"loader.launcher '{launcher}' is not a normalized relative path");
+            }
+            else if (!launcherPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add($"loader.launcher '{launcherPath}' is not an executable");
+            }
+            else if (!seen.Contains(launcherPath))
+            {
+                errors.Add($"loader.launcher '{launcherPath}' is not in allowedPaths");
+            }
+            else if (!launcherPath.Contains('/', StringComparison.Ordinal)
+                && !TopLevelFiles.Contains(launcherPath, StringComparer.Ordinal))
+            {
+                errors.Add(
+                    $"loader.launcher '{launcherPath}' is a root file that is not a top-level file");
+            }
+        }
         var topSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var top in TopLevelFiles)
         {
@@ -528,7 +559,8 @@ public sealed record PackLoader
                 || !string.Equals(normalized, top, StringComparison.Ordinal)
                 || top.Contains('/', StringComparison.Ordinal))
                 errors.Add($"loader top-level file '{top}' is not a basename");
-            if (top.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            if (top.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(top, launcher, StringComparison.Ordinal))
                 errors.Add($"loader top-level file '{top}' is an executable");
             if (!seen.Contains(top))
                 errors.Add($"loader top-level file '{top}' is not in allowedPaths");

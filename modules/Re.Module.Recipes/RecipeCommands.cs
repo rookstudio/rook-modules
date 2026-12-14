@@ -1088,7 +1088,7 @@ internal sealed class RecipeCommandSource(
         var pack = RequirePack(Text(invocation.Values, "id"));
         if (pack is null)
             return RecipeActionResult.Failed("Name a valid pack id.");
-        if (pack.Launch.Default is not ("steam-handoff" or "direct" or "direct-script"))
+        if (pack.Launch.Default is not ("steam-handoff" or "direct" or "direct-script" or "loader"))
             return RecipeActionResult.Failed(
                 $"Pack '{pack.Id}' defaults to '{pack.Launch.Default}', which this runtime does "
                 + "not implement.");
@@ -1101,7 +1101,7 @@ internal sealed class RecipeCommandSource(
         var warning = status.Loader.Installed
             ? null
             : "The loader is not installed; mods will not load.";
-        if (pack.Launch.Default is "direct" or "direct-script")
+        if (pack.Launch.Default is "direct" or "direct-script" or "loader")
         {
             var plan = RecipeRuntime.PlanDirect(
                 pack, status.GameDirectory, status.Loader.Installed, args);

@@ -31,6 +31,28 @@ schema, or the official generator. It adds a provider module and packs that name
 `LoaderFamilyRejection`, not a half-read provider; the registry keeps the rejection visible through
 `PackVocabulary.ProviderErrors()`.
 
+## Loader launcher and wrapper roots
+
+A loader may ship its own launcher instead of injecting only through a top-level proxy. The pack
+declares that one executable in `loader.launcher`; `LoaderOptions` permits exactly that path to be
+an executable and the runtime starts it when the loader is installed:
+
+```json
+"loader": {
+  "primitive": "northstar.loader",
+  "rootFolder": "",
+  "launcher": "Northstar/NorthstarLauncher.exe",
+  "topLevelFiles": [],
+  "allowedPaths": ["Northstar/NorthstarLauncher.exe", "Northstar/R2Northstar/Northstar.dll"]
+}
+```
+
+The launcher must be in `allowedPaths`, must end in `.exe`, and is the only `.exe` a top-level
+loader file may name. A wrapped loader may have no top-level files at all: Northstar keeps its
+launcher and runtime under `Northstar/`, so the preloader is the usability gate and the archive
+root is empty. `launch.default` may be `loader`; without the loader the runtime falls back to the
+pack's platform game executable when one exists.
+
 ## Install rule chain
 
 A rule is compiled provider code:

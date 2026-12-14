@@ -30,8 +30,8 @@ What is signed now:
 - `rook-registry/revocations.json` is signed by the revocation key.
 - A production-key gate signs the bundled `accounts` and `sharing` modules and `SHA256SUMS`.
 - `artifacts/update.json` is signed by the update key and names the signed CLI and desktop archives.
-- The full 17-registry set, including `loaders` 0.3.2-pre and `recipes` 0.6.2-pre, is published as
-  `registry-v2026-12-14.5`; the child registries, root index, recipe-pack feed and
+- The full 17-registry set, including `loaders` 0.4.0-pre and `recipes` 0.7.0-pre, is published as
+  `registry-v2026-12-14.6`; the child registries, root index, recipe-pack feed and
   `revocations.json` verify against the embedded anchors, and a fresh-root public install resolves
   the three provider modules with a fresh revocation list.
 
@@ -54,7 +54,7 @@ Severity is about shipping effectful game packs, not about the launcher starting
 
 | ID | What closed it |
 |---|---|
-| PR-1 | The signed `feed-v2026-12-14.2` pack feed is published on the registry branch, imports through `rl feed install`, and is admitted only through `IPackAdmission` after detached-index signature and pack-level revocation checks. The registry tag path imports the same pinned feed. |
+| PR-1 | The signed `feed-v2026-12-14.3` pack feed is published on the registry branch, imports through `rl feed install`, and is admitted only through `IPackAdmission` after detached-index signature and pack-level revocation checks. The registry tag path imports the same pinned feed. |
 | PR-3 | `catalog/ecosystem.json` pins the schema revision and digest, `catalog/loaders.json` pins every loader archive by version and SHA-256, and `ecosystem-sync check` fails the gate on generated drift. The scheduled [upstream-drift workflow](../.github/workflows/upstream-drift.yml) refreshes and opens or updates one tracking issue. |
 | PR-4 | `MigrationParityTests` migrates the old `repo`/`valheim` documents to the same ids, paths, enabled-mod set and loader state; composition refuses a pack id owned by a compiled module. |
 | PR-6 | `registry-v2026-12-10.1` published immutable package assets, signed index/revocations and the pinned recipe-pack feed; a default client verified the registry and installed from the published URLs. |
@@ -70,7 +70,8 @@ Done:
 
 - `recipes` is the only official module for the BepInEx + Thunderstore family; R.E.P.O. and Valheim
   are data packs, not compiled modules.
-- Direct and direct-script launch are closed pack primitives; Steam handoff remains available.
+- Direct, direct-script and loader launch are closed pack primitives; Steam handoff remains
+  available. A loader may declare one reviewed launcher executable, as Northstar does.
 - Embedded official packs are bound to `packs/index.json` and the module signature; the index is
   checked in the gate and packaging refuses a stale index. Effectful commands are enabled for the
   matching signed build, with `RL_RECIPE_EFFECTS=0` as a read-only opt-out.

@@ -163,6 +163,21 @@ public sealed class LoaderInstallerGenerationTests
     }
 
     [Fact]
+    public void AcceptsAWrappedLoaderWithNoRootFiles()
+    {
+        var zip = TestArchives.ZipBytes(
+            ("Northstar/NorthstarLauncher.exe", [1]),
+            ("Northstar/R2Northstar/Northstar.dll", [2]));
+
+        var content = LoaderArchive.Read(
+            zip, "Northstar/R2Northstar/Northstar.dll", string.Empty);
+
+        Assert.Equal(string.Empty, content.RootFolder);
+        Assert.Empty(content.TopLevelFiles);
+        Assert.Contains("Northstar/NorthstarLauncher.exe", content.AllowedPaths);
+    }
+
+    [Fact]
     public void RefusesAnEmptyPreloader()
     {
         var zip = TestArchives.ZipBytes(

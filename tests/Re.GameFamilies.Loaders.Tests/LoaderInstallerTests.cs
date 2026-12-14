@@ -437,6 +437,43 @@ public sealed class LoaderInstallerTests
     }
 
     [Fact]
+    public void InstallsAndRemovesAWrappedLoaderWithItsOwnLauncher()
+    {
+        using var temp = new TempDirectory();
+        var game = temp.Combine("game");
+        var launcher = temp.Combine("launcher");
+        Directory.CreateDirectory(game);
+        Directory.CreateDirectory(launcher);
+        var options = new LoaderOptions(
+            "Northstar",
+            string.Empty,
+            [],
+            ["Northstar/NorthstarLauncher.exe", "Northstar/R2Northstar/Northstar.dll"],
+            ["Northstar"],
+            "Northstar/NorthstarLauncher.exe")
+        {
+            PreloaderRelativePath = "Northstar/R2Northstar/Northstar.dll",
+        };
+        var installer = new LoaderInstaller(new LoaderLayout(launcher, game), options);
+        var zip = TestArchives.ZipBytes(
+            ("Northstar/NorthstarLauncher.exe", [1]),
+            ("Northstar/R2Northstar/Northstar.dll", [2]));
+
+        var installed = installer.InstallAsync(zip, "1.0.0", force: false, default)
+            .GetAwaiter().GetResult();
+
+        Assert.True(installed.State.Installed);
+        Assert.True(File.Exists(Path.Combine(game, "Northstar/NorthstarLauncher.exe")));
+        Assert.True(File.Exists(Path.Combine(game, "Northstar/R2Northstar/Northstar.dll")));
+
+        var removed = installer.RemoveAsync(default).GetAwaiter().GetResult();
+
+        Assert.Equal(2, removed.Deleted);
+        Assert.False(File.Exists(Path.Combine(game, "Northstar/NorthstarLauncher.exe")));
+        Assert.False(File.Exists(Path.Combine(game, "Northstar/R2Northstar/Northstar.dll")));
+    }
+
+    [Fact]
     public void Options_refuse_a_top_level_file_outside_the_allowlist()
     {
         Assert.Throws<ArgumentException>(() => new LoaderOptions(
@@ -445,6 +482,20 @@ public sealed class LoaderInstallerTests
             ["proxy.dll", "doorstop.ini"],
             ["proxy.dll"],
             []));
+    }
+
+    [Fact]
+    public void Options_accept_one_declared_loader_launcher()
+    {
+        var options = new LoaderOptions(
+            "Northstar",
+            string.Empty,
+            [],
+            ["Northstar/NorthstarLauncher.exe", "Northstar/R2Northstar/Northstar.dll"],
+            ["Northstar"],
+            "Northstar/NorthstarLauncher.exe");
+
+        Assert.Equal("Northstar/NorthstarLauncher.exe", options.LauncherRelativePath);
     }
 
     [Fact]

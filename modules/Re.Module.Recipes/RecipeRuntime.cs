@@ -351,7 +351,8 @@ internal sealed partial class RecipeRuntime
                 wrapper,
                 pack.Loader.TopLevelFiles,
                 pack.Loader.AllowedPaths,
-                roots)
+                roots,
+                pack.Loader.Launcher)
             {
                 PreloaderRelativePath = family?.Preloader
                     ?? pack.Loader.AllowedPaths.FirstOrDefault()
@@ -454,10 +455,11 @@ internal sealed partial class RecipeRuntime
         return new RecipeContext(status, layout, loader, profiles);
     }
 
-    /// <summary>Builds a direct or direct-script launch without starting anything. The platform
-    /// executable is chosen from the pack: an <c>.exe</c> on Windows, an extensionless binary
-    /// elsewhere. With the loader installed, a declared script becomes the program and the game
-    /// executable its first argument.</summary>
+    /// <summary>Builds a direct, direct-script or loader launch without starting anything. The
+    /// platform executable is chosen from the pack: an <c>.exe</c> on Windows, an extensionless
+    /// binary elsewhere. With the loader installed, a declared script becomes the program and the
+    /// game executable its first argument; a declared loader launcher becomes the program without
+    /// an implicit game argument.</summary>
     /// <summary>The process environment a direct launch may inherit. The launcher's own environment
     /// is not copied: only platform display, locale, home and temp variables survive, plus the
     /// Steam identity the plan supplies. Loader/preload hooks (LD_PRELOAD, BASH_ENV, DYLD_*,
@@ -489,7 +491,8 @@ internal sealed partial class RecipeRuntime
             windows
                 ? candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                 : !candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
-        if (executable is null)
+        var loader = loaderInstalled ? pack.Loader.Launcher : null;
+        if (executable is null && string.IsNullOrEmpty(loader))
             return null;
 
         var extra = arguments ?? [];
@@ -500,19 +503,30 @@ internal sealed partial class RecipeRuntime
             ["SteamGameId"] = appId,
         };
         var script = loaderInstalled ? pack.Launch.Script : null;
-        return string.IsNullOrEmpty(script)
-            ? new RecipeLaunchPlan(
-                "direct",
-                Path.Combine(gameDirectory, executable),
-                [.. extra],
-                gameDirectory,
-                environment)
-            : new RecipeLaunchPlan(
+        if (!string.IsNullOrEmpty(script))
+        {
+            return new RecipeLaunchPlan(
                 "direct-script",
                 Path.Combine(gameDirectory, script),
-                [executable, .. extra],
+                [executable!, .. extra],
                 gameDirectory,
                 environment);
+        }
+        if (!string.IsNullOrEmpty(loader))
+        {
+            return new RecipeLaunchPlan(
+                "loader",
+                Path.Combine(gameDirectory, loader),
+                [.. extra],
+                gameDirectory,
+                environment);
+        }
+        return new RecipeLaunchPlan(
+            "direct",
+            Path.Combine(gameDirectory, executable!),
+            [.. extra],
+            gameDirectory,
+            environment);
     }
 
     private static string Next(

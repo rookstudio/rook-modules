@@ -129,6 +129,77 @@ public sealed class PackCatalogTests
     }
 
     [Fact]
+    public void NorthstarPackLaunchesItsOwnLoader()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
+        catalog.Errors.Should().BeEmpty();
+        var northstar = catalog.Find("northstar");
+        northstar.Should().NotBeNull();
+        RecipeTestProviders.Vocabulary.IsEffectfulSupported(northstar!).Should().BeTrue();
+        northstar!.Launch.Default.Should().Be("loader");
+        northstar.Loader.Launcher.Should().Be("Northstar/NorthstarLauncher.exe");
+        northstar.Loader.TopLevelFiles.Should().BeEmpty();
+        northstar.Loader.AllowedPaths.Should().Contain("Northstar/R2Northstar/Northstar.dll");
+
+        var withLoader = RecipeRuntime.PlanDirect(
+            northstar, "/games/titanfall2", loaderInstalled: true, ["-novid"]);
+        withLoader.Should().NotBeNull();
+        withLoader!.Mode.Should().Be("loader");
+        withLoader.Program.Should().Be(Path.Combine("/games/titanfall2", "Northstar/NorthstarLauncher.exe"));
+        withLoader.Arguments.Should().Equal("-novid");
+
+        var withoutLoader = RecipeRuntime.PlanDirect(
+            northstar, "/games/titanfall2", loaderInstalled: false);
+        if (OperatingSystem.IsWindows())
+        {
+            withoutLoader.Should().NotBeNull();
+            withoutLoader!.Mode.Should().Be("direct");
+            withoutLoader.Program.Should().Contain("Titanfall2.exe");
+        }
+        else
+        {
+            // The pack declares a Windows game executable; a bare Linux host has no direct
+            // target until Steam/Proton supplies one.
+            withoutLoader.Should().BeNull();
+        }
+    }
+
+    [Fact]
+    public void LoaderLauncherMustBeTheDeclaredAllowlistedExecutable()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
+        var northstar = catalog.Find("northstar")!;
+        RecipeTestProviders.Vocabulary.Validate(northstar).Should().BeEmpty();
+
+        var undeclared = northstar with
+        {
+            Loader = northstar.Loader with { Launcher = "Other.exe" },
+        };
+        RecipeTestProviders.Vocabulary.Validate(undeclared).Should().Contain(
+            error => error.Contains("not in allowedPaths"));
+
+        var missing = northstar with
+        {
+            Loader = northstar.Loader with { Launcher = null },
+        };
+        RecipeTestProviders.Vocabulary.Validate(missing).Should().Contain(
+            error => error.Contains("loader launch requires loader.launcher"));
+    }
+
+    [Fact]
+    public void WebfishingPackUsesTheGdWeaveProxy()
+    {
+        var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);
+        var webfishing = catalog.Find("webfishing");
+        webfishing.Should().NotBeNull();
+        RecipeTestProviders.Vocabulary.IsEffectfulSupported(webfishing!).Should().BeTrue();
+        webfishing!.Family.Should().Be("gdweave/v1");
+        webfishing.Loader.TopLevelFiles.Should().Equal("winmm.dll");
+        webfishing.Loader.AllowedPaths.Should().Contain("GDWeave/core/GDWeave.dll");
+        webfishing.Profile.Primitive.Should().Be("gdweave.content-profile");
+    }
+
+    [Fact]
     public void UnknownPackFieldIsRefused()
     {
         const string json = """

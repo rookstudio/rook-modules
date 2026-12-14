@@ -19,12 +19,16 @@ public sealed class LoaderOptions
     /// IL2CPP pack adds dotnet, a MelonLoader pack declares MelonLoader, a reviewed corlib pack
     /// adds its own root. Empty is accepted only when every allowed path is a top-level
     /// file.</param>
+    /// <param name="launcherRelativePath">The one executable the loader itself launches, such as
+    /// Northstar's launcher. It is the only executable a top-level loader file may own; a game
+    /// executable is never accepted here.</param>
     public LoaderOptions(
         string displayName,
         string loaderName,
         IReadOnlyList<string> topLevelFiles,
         IReadOnlyList<string> allowedPaths,
-        IReadOnlyCollection<string> allowedRoots)
+        IReadOnlyCollection<string> allowedRoots,
+        string? launcherRelativePath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
         ArgumentNullException.ThrowIfNull(loaderName);
@@ -38,10 +42,38 @@ public sealed class LoaderOptions
         TopLevelFiles = Normalize(topLevelFiles, nameof(topLevelFiles));
         AllowedPaths = Normalize(allowedPaths, nameof(allowedPaths));
         AllowedRoots = NormalizeRoots(allowedRoots, nameof(allowedRoots));
+        LauncherRelativePath = string.Empty;
         if (AllowedPaths.Count == 0)
             throw new ArgumentException("The loader allowlist is empty.", nameof(allowedPaths));
 
         var topSet = new HashSet<string>(TopLevelFiles, StringComparer.OrdinalIgnoreCase);
+        var launcher = string.IsNullOrWhiteSpace(launcherRelativePath)
+            ? string.Empty
+            : NormalizeOne(launcherRelativePath, nameof(launcherRelativePath));
+        LauncherRelativePath = launcher;
+        if (launcher.Length > 0)
+        {
+            if (!launcher.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Loader launcher '{launcher}' is not an executable.",
+                    nameof(launcherRelativePath));
+            }
+            if (!AllowedPaths.Contains(launcher, StringComparer.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    $"Loader launcher '{launcher}' is not in the allowlist.",
+                    nameof(launcherRelativePath));
+            }
+            if (!launcher.Contains('/', StringComparison.Ordinal)
+                && !topSet.Contains(launcher))
+            {
+                throw new ArgumentException(
+                    $"Loader launcher '{launcher}' is a root file that is not declared as a "
+                    + "top-level loader file.",
+                    nameof(launcherRelativePath));
+            }
+        }
         foreach (var file in TopLevelFiles)
         {
             if (file.Contains('/', StringComparison.Ordinal))
@@ -50,11 +82,12 @@ public sealed class LoaderOptions
                     $"Top-level loader file '{file}' is not a root file.",
                     nameof(topLevelFiles));
             }
-            if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(file, launcher, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException(
-                    $"Top-level loader file '{file}' is an executable; a loader never owns the "
-                    + "game executable.",
+                    $"Top-level loader file '{file}' is an executable; only the declared loader "
+                    + "launcher may be one.",
                     nameof(topLevelFiles));
             }
             if (!AllowedPaths.Contains(file, StringComparer.OrdinalIgnoreCase))
@@ -101,6 +134,10 @@ public sealed class LoaderOptions
     /// <summary>The complete set of files the loader may write.</summary>
     public IReadOnlyList<string> AllowedPaths { get; }
 
+    /// <summary>The one executable the loader launches, or empty when the loader only injects
+    /// through a top-level proxy. It is always in <see cref="AllowedPaths"/>.</summary>
+    public string LauncherRelativePath { get; }
+
     /// <summary>The directories the loader may own, in ordinal order.</summary>
     public IReadOnlyList<string> AllowedRoots { get; }
 
@@ -118,6 +155,13 @@ public sealed class LoaderOptions
     /// <summary>Directories no loader write or deletion may touch, such as the game's own save
     /// directory. Empty when the pack declares no separate user-data root.</summary>
     public IReadOnlyList<string> SealedRoots { get; init; } = [];
+
+    private static string NormalizeOne(string value, string parameter)
+    {
+        if (!PathSafety.TryRelative(value, out var path))
+            throw new ArgumentException($"'{value}' is not a safe relative path.", parameter);
+        return path;
+    }
 
     private static string[] NormalizeRoots(
         IReadOnlyCollection<string> roots,

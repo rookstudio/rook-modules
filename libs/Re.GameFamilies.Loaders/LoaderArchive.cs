@@ -107,11 +107,9 @@ public static class LoaderArchive
         var topLevel = allowed
             .Where(path => !path.Contains('/', StringComparison.Ordinal))
             .ToArray();
-        if (topLevel.Length == 0)
-        {
-            throw new InvalidDataException(
-                "Loader archive has no top-level files beside the game executable.");
-        }
+        // A wrapped loader such as Northstar may own no root files: its launcher and runtime
+        // live under the wrapper directory, and the preloader check above is the usability
+        // gate. An empty top-level set is therefore valid.
         return new LoaderArchiveContent(wrapper, allowed, topLevel);
     }
 
