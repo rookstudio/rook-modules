@@ -66,6 +66,35 @@ public sealed class ThunderstoreCatalogTests
     }
 
     [Fact]
+    public void ParsesTheSameDocumentFromUtf8BytesWithIdenticalDiagnostics()
+    {
+        var fromText = PackageGameCatalog.Parse(Valid, Descriptor);
+        var fromBytes = PackageGameCatalog.Parse(
+            System.Text.Encoding.UTF8.GetBytes(Valid), Descriptor);
+
+        Assert.Empty(fromBytes.Errors);
+        Assert.Equal(fromText.Errors, fromBytes.Errors);
+        Assert.Equal(
+            fromText.Games.Select(game => game.Id),
+            fromBytes.Games.Select(game => game.Id));
+        Assert.Equal(
+            fromText.Games.Select(game => game.Support),
+            fromBytes.Games.Select(game => game.Support));
+
+        var invalid = Valid.Replace(
+            "\"support\": \"catalog\",",
+            "\"support\": \"nonsense\",",
+            StringComparison.Ordinal);
+        var badText = PackageGameCatalog.Parse(invalid, Descriptor);
+        var badBytes = PackageGameCatalog.Parse(
+            System.Text.Encoding.UTF8.GetBytes(invalid), Descriptor);
+        Assert.Equal(badText.Errors, badBytes.Errors);
+        Assert.Equal(
+            badText.Games.Select(game => game.Id),
+            badBytes.Games.Select(game => game.Id));
+    }
+
+    [Fact]
     public void RefusesAnUnknownField()
     {
         var json = Valid.Replace(

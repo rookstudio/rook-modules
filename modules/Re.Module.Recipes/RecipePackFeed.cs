@@ -195,18 +195,21 @@ internal sealed class RecipePackFeed
     private readonly IPackAdmission? _admission;
     private readonly HttpClient? _http;
     private readonly PackVocabulary _vocabulary;
+    private readonly string? _legacyCacheDirectory;
 
     internal RecipePackFeed(
         string dataRoot,
         IPackAdmission? admission,
         PackVocabulary vocabulary,
-        HttpClient? http = null)
+        HttpClient? http = null,
+        string? legacyCacheDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
         _dataRoot = Path.GetFullPath(dataRoot);
         _admission = admission;
         _http = http;
         _vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
+        _legacyCacheDirectory = legacyCacheDirectory;
     }
 
     private const long MaxFeedBytes = 64L * 1024 * 1024;
@@ -560,7 +563,8 @@ internal sealed class RecipePackFeed
     {
         if (_admission is null)
             throw new RecipeFeedException(RecipeFeedCodes.Admission, AdmissionRefusal);
-        var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, _vocabulary);
+        var embedded = PackCatalog.LoadEmbedded(
+            typeof(RecipesModule).Assembly, _vocabulary, _legacyCacheDirectory);
         var external = PackCatalog.LoadExternal(
             PackFeedLayout.ActiveDirectory(_dataRoot), _admission, _vocabulary);
         return PackCatalog.Combine(embedded, external);

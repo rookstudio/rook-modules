@@ -27,11 +27,14 @@ public sealed class DevFixtureModule : ILauncherModule
     }
 }
 
-internal sealed class DevFixtureGame : IGameStatus, IContentGame, IGameVersions, IGameUpdate, IGameVerify
+internal sealed class DevFixtureGame
+    : IGameStatus, IContentGame, IContentConflictKindSource, IGameVersions, IGameUpdate, IGameVerify
 {
     public string Id => "fixture:fake-game";
 
     public string GameId => Id;
+
+    public ContentConflictKindMap ConflictKindMap => ContentConflictKindMap.Default;
 
     public string DisplayName => "Fixture Game";
 

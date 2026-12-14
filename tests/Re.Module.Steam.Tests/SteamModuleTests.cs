@@ -123,9 +123,16 @@ public sealed class SteamModuleTests : IDisposable
         state.InstallState.Should().Be(LauncherGameInstallState.Installed);
         state.InstallDetail.Should().Be("build 26751476");
         state.InstallEvidence!.Source.Should().Be("steam");
-        state.Capabilities.ExternalStore.Should().Be("steam");
+        state.Capabilities.CanLaunch.Should().BeTrue();
+        state.Capabilities.SupervisesProcess.Should().BeFalse();
         state.Capabilities.ManagesInstall.Should().BeFalse();
-        state.Capabilities.ManagesLaunch.Should().BeFalse();
+        state.Capabilities.ExternalStores.Should().Equal("steam");
+        ((IExternalStoreGame)terraria).ExternalStores.Should().Equal("steam");
+        state.OwningStore.Should().Be("steam");
+        state.Source.Should().Be(GameCardSources.Store);
+        state.Kind.Should().Be("store");
+        state.ExternalIdentity.Should().Be(
+            new GameExternalIdentity(GameExternalIdentityKinds.SteamApp, "105600"));
         state.Next.Should().Be("rl steam play 105600 --allow-launch");
     }
 

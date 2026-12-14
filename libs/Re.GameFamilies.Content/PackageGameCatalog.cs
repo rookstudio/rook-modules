@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Re.GameKit;
 
 namespace Re.GameFamilies.Content;
@@ -205,6 +204,33 @@ public sealed class PackageGameCatalog
         {
             return new PackageGameCatalog([], [$"catalog: {exception.Message}"]);
         }
+        return FromDocument(document, descriptor);
+    }
+
+    /// <summary>Parses a catalog document directly from its UTF-8 bytes. Unknown fields are
+    /// refused and diagnostics are identical to <see cref="Parse(string, PackageSourceDescriptor)"/>.</summary>
+    public static PackageGameCatalog Parse(
+        ReadOnlySpan<byte> utf8Json,
+        PackageSourceDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        PackageGameCatalogDocument? document;
+        try
+        {
+            document = JsonSerializer.Deserialize<PackageGameCatalogDocument>(
+                utf8Json, PackageGameCatalogJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            return new PackageGameCatalog([], [$"catalog: {exception.Message}"]);
+        }
+        return FromDocument(document, descriptor);
+    }
+
+    private static PackageGameCatalog FromDocument(
+        PackageGameCatalogDocument? document,
+        PackageSourceDescriptor descriptor)
+    {
         if (document is null)
             return new PackageGameCatalog([], ["catalog: the document is empty."]);
 
@@ -257,10 +283,30 @@ public sealed class PackageGameCatalog
             errors);
     }
 
+    private static bool IsId(string value)
+    {
+        if (value.Length is 0 or > 64)
+            return false;
+        var first = value[0];
+        if (!char.IsAsciiLetterLower(first) && !char.IsAsciiDigit(first))
+            return false;
+        for (var index = 1; index < value.Length; index++)
+        {
+            var character = value[index];
+            if (!char.IsAsciiLetterLower(character)
+                && !char.IsAsciiDigit(character)
+                && character != '-')
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static IReadOnlyList<string> Validate(PackageCatalogGame game)
     {
         var errors = new List<string>();
-        if (!Regex.IsMatch(game.Id, "^[a-z0-9][a-z0-9-]{0,63}$"))
+        if (!IsId(game.Id))
             errors.Add("id is not a lowercase token");
         if (string.IsNullOrWhiteSpace(game.DisplayName) || game.DisplayName.Length > 120
             || game.DisplayName.Any(char.IsControl))

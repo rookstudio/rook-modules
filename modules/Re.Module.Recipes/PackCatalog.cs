@@ -1,8 +1,9 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Re.GameKit;
+using Re.Platform.Local;
 
 namespace Re.Module.Recipes;
 
@@ -41,7 +42,7 @@ internal sealed record PackRegistration(
 
 internal sealed class PackCatalog
 {
-    private readonly Dictionary<string, PackRegistration> _registrations;
+    private Dictionary<string, PackRegistration>? _registrations;
     private Dictionary<string, GamePack>? _byId;
 
     private PackCatalog(
@@ -52,9 +53,7 @@ internal sealed class PackCatalog
         Packs = packs;
         Errors = errors;
         IsTrusted = isTrusted;
-        _byId = packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
         Registrations = packs.Select(PackRegistration.From).ToArray();
-        _registrations = Registrations.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
     }
 
     public IReadOnlyList<PackRegistration> Registrations { get; }
@@ -68,11 +67,22 @@ internal sealed class PackCatalog
     public bool IsTrusted { get; }
 
     public PackRegistration? FindRegistration(string id) =>
-        _registrations.TryGetValue(id, out var pack) ? pack : null;
+        (_registrations ??= Registrations.ToDictionary(
+            pack => pack.Id, StringComparer.Ordinal))
+        .TryGetValue(id, out var pack) ? pack : null;
 
     public GamePack? Find(string id) =>
         (_byId ??= Packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal))
         .TryGetValue(id, out var pack) ? pack : null;
+
+    /// <summary>The one legacy pack-cache directory the recipes module knows about. The cache is
+    /// no longer read or written (the signed embedded resources are the only source and are
+    /// re-validated on every load), but obsolete files are removed in place.</summary>
+    internal static string LegacyCacheDirectory(ProductPaths paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return Path.Combine(paths.Cache, "recipes-packs");
+    }
 
     public static PackCatalog LoadEmbedded(
         Assembly assembly,
@@ -81,14 +91,12 @@ internal sealed class PackCatalog
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(vocabulary);
-        var mvid = assembly.ManifestModule.ModuleVersionId.ToString("n");
-        var cacheFile = cacheDirectory is null
-            ? null
-            : Path.Combine(cacheDirectory, "packs-" + mvid + ".json");
-        if (cacheFile is not null)
+        if (cacheDirectory is not null)
         {
-            // The old registration-only cache stored trust flags directly and is never read.
-            TryDeleteCache(Path.Combine(cacheDirectory!, "packs-" + mvid + ".reg.json"));
+            var mvid = assembly.ManifestModule.ModuleVersionId.ToString("n");
+            // Removed persisted caches are never read; discard the files for this module build.
+            TryDeleteCache(Path.Combine(cacheDirectory, "packs-" + mvid + ".reg.json"));
+            TryDeleteCache(Path.Combine(cacheDirectory, "packs-" + mvid + ".json"));
         }
 
         var resources = assembly.GetManifestResourceNames()
@@ -98,127 +106,15 @@ internal sealed class PackCatalog
             .ToArray();
         var indexName = resources.FirstOrDefault(
             name => name.EndsWith(".packs.index.json", StringComparison.Ordinal));
-        string? indexJson = null;
-        if (indexName is not null)
-        {
-            using var stream = assembly.GetManifestResourceStream(indexName);
-            if (stream is not null)
-                indexJson = ReadText(stream);
-        }
-
-        // Cached pack text is only a performance copy: every document is re-hashed against the
-        // signed embedded index and re-validated exactly like a cold load. A cache never supplies
-        // trust, digests or metadata that the signed resources did not carry.
-        if (cacheFile is not null
-            && indexJson is not null
-            && vocabulary.ProviderErrors().Count == 0
-            && TryReadCache(cacheFile, mvid, indexJson, vocabulary, out var cached))
-        {
-            return cached!;
-        }
-        if (cacheFile is not null && indexJson is null)
-            TryDeleteCache(cacheFile);
-
+        var indexBytes = indexName is null
+            ? null
+            : ReadEmbeddedOrNull(assembly, indexName);
+        var snapshot = vocabulary.CreateValidationSnapshot();
         var documents = resources
             .Where(name => !string.Equals(name, indexName, StringComparison.Ordinal))
             .Select(name => (Name: name, Bytes: ReadEmbedded(assembly, name)))
             .ToArray();
-        var catalog = Load(documents, indexJson, requireIndex: true, vocabulary);
-        if (cacheFile is not null
-            && indexJson is not null
-            && catalog.IsTrusted
-            && catalog.Errors.Count == 0
-            && vocabulary.ProviderErrors().Count == 0)
-        {
-            WriteCache(cacheFile, mvid, documents);
-        }
-        return catalog;
-    }
-
-    private static bool TryReadCache(
-        string path,
-        string mvid,
-        string indexJson,
-        PackVocabulary vocabulary,
-        out PackCatalog? catalog)
-    {
-        catalog = null;
-        try
-        {
-            if (!File.Exists(path))
-                return false;
-            var document = AtomicFile.ReadJson<PackCacheDocument>(path);
-            var cachedDocuments = document?.Documents;
-            if (document is null
-                || document.Schema != CacheSchema
-                || cachedDocuments is null
-                || !string.Equals(document.Mvid, mvid, StringComparison.Ordinal))
-            {
-                TryDeleteCache(path);
-                return false;
-            }
-            var documents = new List<(string Name, byte[] Bytes)>(cachedDocuments.Count);
-            foreach (var entry in cachedDocuments)
-            {
-                var name = entry?.Name;
-                var content = entry?.Content;
-                if (string.IsNullOrWhiteSpace(name) || content is null)
-                {
-                    TryDeleteCache(path);
-                    return false;
-                }
-                documents.Add((name, Encoding.UTF8.GetBytes(content)));
-            }
-            var loaded = Load(documents, indexJson, requireIndex: true, vocabulary);
-            if (!loaded.IsTrusted || loaded.Errors.Count > 0)
-            {
-                TryDeleteCache(path);
-                return false;
-            }
-            catalog = loaded;
-            return true;
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or JsonException)
-        {
-            TryDeleteCache(path);
-            return false;
-        }
-    }
-
-    private static void WriteCache(
-        string path,
-        string mvid,
-        IEnumerable<(string Name, byte[] Bytes)> documents)
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(path)!;
-            Directory.CreateDirectory(directory);
-            var document = new PackCacheDocument(
-                CacheSchema,
-                mvid,
-                documents
-                    .OrderBy(entry => entry.Name, StringComparer.Ordinal)
-                    .Select(entry => new PackCacheEntry(
-                        entry.Name,
-                        Encoding.UTF8.GetString(entry.Bytes)))
-                    .ToArray());
-            AtomicFile.WriteJson(path, document);
-            var stale = Directory.EnumerateFiles(directory, "packs-*.json")
-                .Where(file => !file.EndsWith(".reg.json", StringComparison.Ordinal))
-                .Select(file => new FileInfo(file))
-                .OrderByDescending(file => file.LastWriteTimeUtc)
-                .Skip(2)
-                .ToArray();
-            foreach (var file in stale)
-                TryDeleteCache(file.FullName);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // The parsed catalog remains usable; the next run recomputes it.
-        }
+        return Load(documents, indexBytes, requireIndex: true, snapshot);
     }
 
     private static void TryDeleteCache(string path)
@@ -233,60 +129,62 @@ internal sealed class PackCatalog
         }
     }
 
-    private const int CacheSchema = 2;
-
-    private sealed record PackCacheDocument(
-        int Schema,
-        string Mvid,
-        IReadOnlyList<PackCacheEntry>? Documents);
-
-    private sealed record PackCacheEntry(
-        string Name,
-        string? Content);
-
     /// <summary>Loads pack documents without an index. Exposed to tests so malformed-pack
     /// isolation is exercised without mutating the module assembly; the resulting catalog is
     /// never trusted for effects.</summary>
     internal static PackCatalog LoadDocuments(
         IEnumerable<(string Name, string Json)> documents,
-        PackVocabulary vocabulary) =>
-        Load(
+        PackVocabulary vocabulary)
+    {
+        ArgumentNullException.ThrowIfNull(vocabulary);
+        return Load(
             documents.Select(document => (
                 document.Name,
                 Bytes: Encoding.UTF8.GetBytes(document.Json))),
-            indexJson: null,
+            indexBytes: null,
             requireIndex: false,
-            vocabulary);
+            vocabulary.CreateValidationSnapshot());
+    }
 
     /// <summary>Loads pack documents against an explicit index. Exposed to tests for digest,
     /// version and missing-entry refusals.</summary>
     internal static PackCatalog LoadDocumentsWithIndex(
         IEnumerable<(string Name, string Json)> documents,
         string indexJson,
-        PackVocabulary vocabulary) =>
-        Load(
+        PackVocabulary vocabulary)
+    {
+        ArgumentNullException.ThrowIfNull(vocabulary);
+        return Load(
             documents.Select(document => (
                 document.Name,
                 Bytes: Encoding.UTF8.GetBytes(document.Json))),
-            indexJson,
+            indexBytes: Encoding.UTF8.GetBytes(indexJson),
             requireIndex: true,
-            vocabulary);
+            vocabulary.CreateValidationSnapshot());
+    }
+
+    private sealed record DocumentResult(
+        string Name,
+        GamePack? Pack,
+        string? Digest,
+        string? Error);
 
     private static PackCatalog Load(
         IEnumerable<(string Name, byte[] Bytes)> documents,
-        string? indexJson,
+        byte[]? indexBytes,
         bool requireIndex,
-        PackVocabulary vocabulary)
+        PackValidationSnapshot snapshot)
     {
-        var packs = new List<GamePack>();
+        var documentList = documents as (string Name, byte[] Bytes)[] ?? documents.ToArray();
+        var packs = new List<GamePack>(documentList.Length);
         var errors = new List<string>();
-        var providerErrors = vocabulary.ProviderErrors();
+        var providerErrors = snapshot.ProviderErrors;
         var validateProviders = providerErrors.Count == 0;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var matched = new HashSet<string>(StringComparer.Ordinal);
         PackIndex? index = null;
 
-        if (indexJson is null)
+        if (indexBytes is null)
         {
             if (requireIndex)
                 errors.Add("The signed pack index is missing.");
@@ -295,7 +193,8 @@ internal sealed class PackCatalog
         {
             try
             {
-                index = JsonSerializer.Deserialize<PackIndex>(indexJson, PackIndexJson.Options)
+                index = JsonSerializer.Deserialize<PackIndex>(
+                    indexBytes.AsSpan(), PackIndexJson.Options)
                     ?? throw new InvalidDataException("The pack index is empty.");
                 var validation = index.Validate();
                 if (validation.Count > 0)
@@ -311,61 +210,80 @@ internal sealed class PackCatalog
 
         errors.AddRange(providerErrors);
         var expected = index?.Packs?.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
-        foreach (var (name, bytes) in documents)
+        var results = new DocumentResult[documentList.Length];
+        var parallelOptions = new ParallelOptions
         {
-            string? entrySha = null;
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8),
+        };
+        Parallel.For(0, documentList.Length, parallelOptions, index =>
+        {
+            var (name, bytes) = documentList[index];
             try
             {
-                var json = Encoding.UTF8.GetString(bytes);
-                var pack = JsonSerializer.Deserialize<GamePack>(json, GamePackJson.Options)
+                var pack = JsonSerializer.Deserialize<GamePack>(bytes.AsSpan(), GamePackJson.Options)
                     ?? throw new InvalidDataException("The embedded pack is empty.");
                 var validation = validateProviders
-                    ? vocabulary.Validate(pack)
+                    ? pack.Validate(snapshot)
                     : [];
                 if (validation.Count > 0)
                 {
-                    errors.Add($"{name}: {string.Join("; ", validation)}");
-                    continue;
+                    results[index] = new DocumentResult(
+                        name, null, null, $"{name}: {string.Join("; ", validation)}");
+                    return;
                 }
-                if (!seen.Add(pack.Id))
-                {
-                    errors.Add($"{name}: duplicate pack id '{pack.Id}'.");
-                    continue;
-                }
-                if (expected is not null)
-                {
-                    if (!expected.TryGetValue(pack.Id, out var entry))
-                    {
-                        errors.Add($"{name}: pack '{pack.Id}' is not listed in the signed index.");
-                        continue;
-                    }
-                    matched.Add(pack.Id);
-                    if (!string.Equals(entry.Version, pack.Version, StringComparison.Ordinal))
-                    {
-                        errors.Add($"{name}: pack '{pack.Id}' version '{pack.Version}' does not "
-                            + $"match index version '{entry.Version}'.");
-                        continue;
-                    }
-                    var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
-                    if (!string.Equals(entry.Sha256, digest, StringComparison.Ordinal))
-                    {
-                        errors.Add($"{name}: pack '{pack.Id}' digest does not match the signed index.");
-                        continue;
-                    }
-                    entrySha = digest;
-                }
-                packs.Add(pack with
-                {
-                    Trusted = entrySha is not null,
-                    AdmissionDigest = entrySha,
-                });
+                var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+                results[index] = new DocumentResult(name, pack, digest, null);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // A malformed pack is one diagnostic. A pack must never take down the
                 // catalog or hide the other packs.
-                errors.Add($"{name}: {exception.Message}");
+                results[index] = new DocumentResult(name, null, null, $"{name}: {exception.Message}");
             }
+        });
+
+        foreach (var result in results)
+        {
+            if (result.Error is not null)
+            {
+                errors.Add(result.Error);
+                continue;
+            }
+            var name = result.Name;
+            var pack = result.Pack!;
+            if (!seen.Add(pack.Id))
+            {
+                errors.Add($"{name}: duplicate pack id '{pack.Id}'.");
+                continue;
+            }
+            string? entrySha = null;
+            if (expected is not null)
+            {
+                if (!expected.TryGetValue(pack.Id, out var entry))
+                {
+                    errors.Add($"{name}: pack '{pack.Id}' is not listed in the signed index.");
+                    continue;
+                }
+                matched.Add(pack.Id);
+                if (!string.Equals(entry.Version, pack.Version, StringComparison.Ordinal))
+                {
+                    errors.Add($"{name}: pack '{pack.Id}' version '{pack.Version}' does not "
+                        + $"match index version '{entry.Version}'.");
+                    continue;
+                }
+                var digest = result.Digest!;
+                if (!string.Equals(entry.Sha256, digest, StringComparison.Ordinal))
+                {
+                    errors.Add($"{name}: pack '{pack.Id}' digest does not match the signed index.");
+                    continue;
+                }
+                entrySha = digest;
+            }
+            packs.Add(pack with
+            {
+                Trusted = entrySha is not null,
+                AdmissionDigest = entrySha,
+            });
         }
 
         if (expected is not null)
@@ -377,6 +295,8 @@ internal sealed class PackCatalog
         return Build(packs, errors, isTrusted: expected is not null && errors.Count == 0);
     }
 
+    private static readonly PackCatalog EmptyExternal = new([], [], isTrusted: true);
+
     /// <summary>Loads one separately shipped feed. The host verifies the detached signature over
     /// the exact index bytes before this method trusts any entry; each pack document must match its
     /// indexed digest and identity, and a revoked pack is refused. A missing directory is an empty
@@ -387,10 +307,21 @@ internal sealed class PackCatalog
         PackVocabulary vocabulary)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentNullException.ThrowIfNull(vocabulary);
         if (!Directory.Exists(directory))
-            return new PackCatalog([], [], isTrusted: true);
+            return EmptyExternal;
+        return LoadExternalCore(directory, admission, vocabulary);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static PackCatalog LoadExternalCore(
+        string directory,
+        Re.Product.IPackAdmission? admission,
+        PackVocabulary vocabulary)
+    {
+        var snapshot = vocabulary.CreateValidationSnapshot();
         var errors = new List<string>();
-        var providerErrors = vocabulary.ProviderErrors();
+        var providerErrors = snapshot.ProviderErrors;
         var validateProviders = providerErrors.Count == 0;
         if (admission is null)
         {
@@ -429,7 +360,7 @@ internal sealed class PackCatalog
         try
         {
             index = JsonSerializer.Deserialize<PackIndex>(
-                Encoding.UTF8.GetString(indexBytes), PackIndexJson.Options);
+                indexBytes.AsSpan(), PackIndexJson.Options);
         }
         catch (JsonException exception)
         {
@@ -448,10 +379,15 @@ internal sealed class PackCatalog
             return new PackCatalog([], errors, isTrusted: false);
         }
 
-        var packs = new List<GamePack>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in index.Packs!)
+        var entries = index.Packs!;
+        var results = new ExternalDocumentResult[entries.Count];
+        var parallelOptions = new ParallelOptions
         {
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8),
+        };
+        Parallel.For(0, entries.Count, parallelOptions, position =>
+        {
+            var entry = entries[position];
             var path = Path.Combine(directory, entry.File!);
             byte[] bytes;
             try
@@ -460,10 +396,60 @@ internal sealed class PackCatalog
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                errors.Add($"{entry.Id}: pack file could not be read: {exception.Message}");
-                continue;
+                results[position] = new ExternalDocumentResult(
+                    entry, null, null, null,
+                    $"{entry.Id}: pack file could not be read: {exception.Message}");
+                return;
             }
             var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            if (!string.Equals(digest, entry.Sha256, StringComparison.Ordinal))
+            {
+                results[position] = new ExternalDocumentResult(entry, digest, null, null, null);
+                return;
+            }
+            try
+            {
+                var pack = JsonSerializer.Deserialize<GamePack>(
+                    bytes.AsSpan(), GamePackJson.Options)
+                    ?? throw new InvalidDataException("the pack document is empty");
+                var errorsHere = validateProviders
+                    ? pack.Validate(snapshot)
+                    : [];
+                if (errorsHere.Count > 0)
+                {
+                    results[position] = new ExternalDocumentResult(
+                        entry, digest, null,
+                        $"{entry.Id}: {string.Join("; ", errorsHere)}", null);
+                    return;
+                }
+                if (!string.Equals(pack.Id, entry.Id, StringComparison.Ordinal)
+                    || !string.Equals(pack.Version, entry.Version, StringComparison.Ordinal))
+                {
+                    results[position] = new ExternalDocumentResult(
+                        entry, digest, null,
+                        $"{entry.Id}: pack identity does not match the signed index", null);
+                    return;
+                }
+                results[position] = new ExternalDocumentResult(entry, digest, pack, null, null);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                results[position] = new ExternalDocumentResult(
+                    entry, digest, null, $"{entry.Id}: {exception.Message}", null);
+            }
+        });
+
+        var packs = new List<GamePack>(entries.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var result in results)
+        {
+            var entry = result.Entry;
+            if (result.ReadError is not null)
+            {
+                errors.Add(result.ReadError);
+                continue;
+            }
+            var digest = result.Digest!;
             if (!string.Equals(digest, entry.Sha256, StringComparison.Ordinal))
             {
                 errors.Add($"{entry.Id}: pack digest does not match the signed index");
@@ -474,56 +460,38 @@ internal sealed class PackCatalog
                 errors.Add($"{entry.Id}: {revocation}");
                 continue;
             }
-            try
+            if (result.ParseError is not null)
             {
-                var pack = JsonSerializer.Deserialize<GamePack>(
-                    Encoding.UTF8.GetString(bytes), GamePackJson.Options)
-                    ?? throw new InvalidDataException("the pack document is empty");
-                var errorsHere = validateProviders
-                    ? vocabulary.Validate(pack)
-                    : [];
-                if (errorsHere.Count > 0)
-                {
-                    errors.Add($"{entry.Id}: {string.Join("; ", errorsHere)}");
-                    continue;
-                }
-                if (!string.Equals(pack.Id, entry.Id, StringComparison.Ordinal)
-                    || !string.Equals(pack.Version, entry.Version, StringComparison.Ordinal))
-                {
-                    errors.Add($"{entry.Id}: pack identity does not match the signed index");
-                    continue;
-                }
-                if (!seen.Add(pack.Id))
-                {
-                    errors.Add($"{entry.Id}: duplicate pack id in the external feed");
-                    continue;
-                }
-                if (!string.Equals(pack.Game.StorageKey, pack.Id, StringComparison.Ordinal))
-                {
-                    errors.Add(
-                        $"{entry.Id}: external pack storageKey '{pack.Game.StorageKey}' must "
-                        + "equal its id");
-                    continue;
-                }
-                if (packs.Any(existing => string.Equals(
-                        existing.Game.StorageKey, pack.Game.StorageKey, StringComparison.Ordinal)))
-                {
-                    errors.Add(
-                        $"{entry.Id}: storageKey '{pack.Game.StorageKey}' is already owned by "
-                        + "another external pack");
-                    continue;
-                }
-                packs.Add(pack with
-                {
-                    Trusted = true,
-                    AdmissionDigest = digest,
-                    External = true,
-                });
+                errors.Add(result.ParseError);
+                continue;
             }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
+            var pack = result.Pack!;
+            if (!seen.Add(pack.Id))
             {
-                errors.Add($"{entry.Id}: {exception.Message}");
+                errors.Add($"{entry.Id}: duplicate pack id in the external feed");
+                continue;
             }
+            if (!string.Equals(pack.Game.StorageKey, pack.Id, StringComparison.Ordinal))
+            {
+                errors.Add(
+                    $"{entry.Id}: external pack storageKey '{pack.Game.StorageKey}' must "
+                    + "equal its id");
+                continue;
+            }
+            if (packs.Any(existing => string.Equals(
+                    existing.Game.StorageKey, pack.Game.StorageKey, StringComparison.Ordinal)))
+            {
+                errors.Add(
+                    $"{entry.Id}: storageKey '{pack.Game.StorageKey}' is already owned by "
+                    + "another external pack");
+                continue;
+            }
+            packs.Add(pack with
+            {
+                Trusted = true,
+                AdmissionDigest = digest,
+                External = true,
+            });
         }
 
         return new PackCatalog(
@@ -531,6 +499,13 @@ internal sealed class PackCatalog
             errors,
             isTrusted: errors.Count == 0);
     }
+
+    private sealed record ExternalDocumentResult(
+        PackIndexEntry Entry,
+        string? Digest,
+        GamePack? Pack,
+        string? ParseError,
+        string? ReadError);
 
     /// <summary>Merges an embedded catalog with a separately shipped one. A duplicate id is a
     /// collision, not a silent shadow: only a trusted external pack with a strictly greater
@@ -540,10 +515,16 @@ internal sealed class PackCatalog
     {
         ArgumentNullException.ThrowIfNull(embedded);
         ArgumentNullException.ThrowIfNull(external);
-        // The common profile has no external feed. Returning the embedded catalog untouched keeps
-        // its full pack bodies lazy until a command actually needs one.
-        if (external.Registrations.Count == 0 && external.Errors.Count == 0)
+        // The common profile has no external feed.
+        if (ReferenceEquals(external, EmptyExternal)
+            || (external.Registrations.Count == 0 && external.Errors.Count == 0))
             return embedded;
+        return CombineCore(embedded, external);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static PackCatalog CombineCore(PackCatalog embedded, PackCatalog external)
+    {
         var packs = embedded.Packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal);
         var errors = new List<string>(embedded.Errors);
         errors.AddRange(external.Errors);
@@ -676,14 +657,29 @@ internal sealed class PackCatalog
     {
         using var stream = assembly.GetManifestResourceStream(name)
             ?? throw new InvalidDataException($"The embedded pack resource '{name}' is unavailable.");
+        return ReadAllBytes(stream);
+    }
+
+    private static byte[]? ReadEmbeddedOrNull(Assembly assembly, string name)
+    {
+        using var stream = assembly.GetManifestResourceStream(name);
+        return stream is null ? null : ReadAllBytes(stream);
+    }
+
+    private static byte[] ReadAllBytes(Stream stream)
+    {
+        if (stream.CanSeek)
+        {
+            var remaining = stream.Length - stream.Position;
+            if (remaining is >= 0 and <= int.MaxValue)
+            {
+                var bytes = new byte[(int)remaining];
+                stream.ReadExactly(bytes);
+                return bytes;
+            }
+        }
         using var memory = new MemoryStream();
         stream.CopyTo(memory);
         return memory.ToArray();
-    }
-
-    private static string ReadText(Stream stream)
-    {
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
-        return reader.ReadToEnd();
     }
 }

@@ -36,8 +36,17 @@ public sealed class RecipeCapabilitiesTests
         instance.Facts["packVersion"].Should().Be(pack.Version);
 
         status.Capabilities.ContributesInstances.Should().BeTrue();
-        status.Capabilities.ManagesLaunch.Should().BeFalse();
-        status.Facts["source"].Should().Be("recipe");
+        status.Capabilities.CanLaunch.Should().BeTrue();
+        status.Capabilities.SupervisesProcess.Should().BeFalse();
+        status.Capabilities.ExternalStores.Should().Equal("steam");
+        status.OwningStore.Should().Be("steam");
+        status.Source.Should().Be(GameCardSources.Recipe);
+        status.Kind.Should().Be("recipe");
+        status.ExternalIdentity.Should().Be(
+            new GameExternalIdentity(
+                GameExternalIdentityKinds.SteamApp,
+                pack.Game.Stores[0].AppId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        status.Facts["source"].Should().Be(GameCardSources.Recipe);
         status.Facts["kind"].Should().Be("recipe");
         status.Facts["packId"].Should().Be("repo");
         status.Facts["family"].Should().Be(pack.Family);
@@ -48,7 +57,7 @@ public sealed class RecipeCapabilitiesTests
     }
 
     [Fact]
-    public async Task ADirectPackManagesItsOwnLaunch()
+    public async Task ADirectPackSupervisesItsOwnLaunch()
     {
         using var temp = new TempRoot();
         var runtime = Runtime(temp.Path);
@@ -58,9 +67,47 @@ public sealed class RecipeCapabilitiesTests
 
         var status = await new RecipeGameStatus(runtime, pack).InspectAsync();
 
-        status.Capabilities.ManagesLaunch.Should().BeTrue();
+        status.Capabilities.CanLaunch.Should().BeTrue();
+        status.Capabilities.SupervisesProcess.Should().BeTrue();
         status.Capabilities.ContributesInstances.Should().BeTrue();
+        status.Capabilities.ExternalStores.Should().Equal("steam");
+        status.OwningStore.Should().Be("steam");
+        status.Source.Should().Be(GameCardSources.Recipe);
+        status.Kind.Should().Be("recipe");
         status.Instances.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task APackWithoutASteamStoreDoesNotInventStoreOwnership()
+    {
+        using var temp = new TempRoot();
+        var runtime = Runtime(temp.Path);
+        var pack = runtime.Find("repo")!;
+        var storeless = pack with { Game = pack.Game with { Stores = [] } };
+
+        var status = await new RecipeGameStatus(runtime, storeless).InspectAsync();
+
+        status.Capabilities.CanLaunch.Should().BeTrue();
+        status.Capabilities.ExternalStores.Should().BeEmpty();
+        status.OwningStore.Should().BeNull();
+        status.ExternalIdentity.Should().BeNull();
+        status.Source.Should().Be(GameCardSources.Recipe);
+        status.Kind.Should().Be("recipe");
+        status.Facts["steamAppId"].Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ConflictKindMapCoversEveryEmittedRecipeConflictCode()
+    {
+        var map = RecipeConflictKinds.Map;
+        map.Map(RecipeConflictKinds.Missing).Should().Be(ContentSortConflictKinds.Missing);
+        map.Map(RecipeConflictKinds.Incompatible).Should().Be(ContentSortConflictKinds.Incompatible);
+        map.Map(RecipeConflictKinds.Version).Should().Be(ContentSortConflictKinds.Incompatible);
+        map.Map(RecipeConflictKinds.MissingVersion).Should().Be(ContentSortConflictKinds.Missing);
+        map.Map(RecipeConflictKinds.InvalidPackage).Should().Be(ContentSortConflictKinds.Other);
+        map.Map(RecipeConflictKinds.InvalidPolicy).Should().Be(ContentSortConflictKinds.Other);
+        map.Map(RecipeConflictKinds.Provider).Should().Be(ContentSortConflictKinds.Other);
+        map.Map(RecipeConflictKinds.Unreadable).Should().Be(ContentSortConflictKinds.Other);
     }
 
     [Fact]

@@ -83,6 +83,7 @@ public sealed class DevFixtureTests
     {
         var game = new DevFixtureGame();
 
+        game.ConflictKindMap.Should().NotBeNull();
         var packages = await game.SearchAsync(new ContentQuery());
         var resolution = await game.ResolveAsync(new ContentPlanRequest("fixture", []));
 

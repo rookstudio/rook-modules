@@ -33,11 +33,6 @@ internal static class RecipeDiagnostics
     private const int MaximumTailLines = 5_000;
     private const long MaximumTailBytes = 4L * 1024 * 1024;
 
-    /// <summary>True for null/blank and the one platform instance id this pack exposes.</summary>
-    internal static bool IsKnownInstance(string? instanceId) =>
-        string.IsNullOrWhiteSpace(instanceId)
-        || string.Equals(instanceId, ContentInstanceIds.Single, StringComparison.Ordinal);
-
     /// <summary>The existing loader log files under one game directory, newest first. An absent or
     /// unknown game directory has no sources.</summary>
     internal static IReadOnlyList<DiagnosticSource> Sources(
@@ -74,13 +69,11 @@ internal static class RecipeDiagnostics
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
-        var instanceId = string.IsNullOrWhiteSpace(request.InstanceId)
-            ? ContentInstanceIds.Single
-            : request.InstanceId;
+        var instanceId = RecipeContent.NormalizeInstanceId(request.InstanceId);
         var generated = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         var findings = new List<DiagnosticFinding>();
         var warnings = new List<string>();
-        if (!IsKnownInstance(request.InstanceId))
+        if (!RecipeContent.IsKnownInstance(runtime, pack, request.InstanceId))
             return new DiagnosticReport(pack.EcosystemId, instanceId, generated, findings, warnings);
         if (!string.IsNullOrWhiteSpace(request.SourceId)
             && !string.Equals(request.SourceId, SourceId, StringComparison.Ordinal))

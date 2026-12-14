@@ -27,6 +27,10 @@ public sealed class RecipeShareTests
         ])
         { Name = Profile });
         var share = fixture.Share();
+        share.Should().BeAssignableTo<IShareGamePayloadContract>()
+            .Which.PayloadContract.NormalizedReferences.Should().BeFalse();
+        share.Should().BeAssignableTo<IShareGamePayloadContract>()
+            .Which.PayloadContract.AcceptedGap.Should().Contain("game-owned");
 
         var capture = await share.CaptureAsync(new ShareCaptureRequest(
             fixture.Target(Profile), "Shared", null, null, IncludeUserFiles: false));

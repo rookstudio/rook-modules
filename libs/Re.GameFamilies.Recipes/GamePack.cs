@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
 using Re.GameKit;
@@ -112,6 +111,12 @@ public sealed record GamePack
     {
         ArgumentNullException.ThrowIfNull(families);
         ArgumentNullException.ThrowIfNull(sources);
+        return Validate(PackVocabulary.CreateSnapshot(families, sources));
+    }
+
+    internal IReadOnlyList<string> Validate(PackValidationSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
         var errors = new List<string>();
         if (Upstream is null || Requires is null || Game is null || Source is null
             || Loader is null || Profile is null || Launch is null)
@@ -123,35 +128,55 @@ public sealed record GamePack
             errors.Add($"schema {Schema} is not {SupportedSchema}");
         if (Kind != KindName)
             errors.Add($"kind '{Kind}' is not '{KindName}'");
-        if (!IsSupportedFamily(Family, families.All))
+        if (!snapshot.SupportedFamilies.Contains(Family))
             errors.Add($"family '{Family}' is not a supported family");
-        if (!Regex.IsMatch(Id, "^[a-z0-9][a-z0-9-]{0,63}$"))
+        if (!IsPackId(Id))
             errors.Add($"id '{Id}' is not a lowercase pack id");
         if (!IsVersion(Version))
             errors.Add($"version '{Version}' is not semantic version text");
         if (string.IsNullOrWhiteSpace(DisplayName) || DisplayName.Length > 120
-            || DisplayName.Any(char.IsControl))
+            || HasControl(DisplayName))
             errors.Add("displayName is empty, too long or contains a control character");
         if (Aliases is { Count: > 0 })
         {
-            if (Aliases.Any(alias => string.IsNullOrWhiteSpace(alias) || alias.Length > 64
-                || alias.Any(char.IsControl)))
+            var invalidAlias = false;
+            var seenAliases = new HashSet<string>(StringComparer.Ordinal);
+            var duplicateAlias = false;
+            foreach (var alias in Aliases)
+            {
+                if (alias is null || string.IsNullOrWhiteSpace(alias) || alias.Length > 64
+                    || HasControl(alias))
+                {
+                    invalidAlias = true;
+                    continue;
+                }
+                if (!seenAliases.Add(alias))
+                    duplicateAlias = true;
+            }
+            if (invalidAlias)
                 errors.Add("aliases contain an empty, too long or control-bearing value");
-            if (Aliases.Distinct(StringComparer.Ordinal).Count() != Aliases.Count)
+            if (duplicateAlias)
                 errors.Add("aliases contain a duplicate");
         }
 
-        var sourceDescriptors = sources.Descriptors;
-        var sourceDescriptor = sourceDescriptors.FirstOrDefault(candidate =>
-            string.Equals(candidate.Kind, Source.Kind, StringComparison.Ordinal));
-        if (!sourceDescriptors.Any(candidate =>
-                string.Equals(candidate.UpstreamSource, Upstream.Source, StringComparison.Ordinal))
+        var sourceDescriptors = snapshot.Sources;
+        snapshot.SourceByKind.TryGetValue(Source.Kind, out var sourceDescriptor);
+        var hasUpstreamSource = false;
+        foreach (var candidate in sourceDescriptors)
+        {
+            if (string.Equals(candidate.UpstreamSource, Upstream.Source, StringComparison.Ordinal))
+            {
+                hasUpstreamSource = true;
+                break;
+            }
+        }
+        if (!hasUpstreamSource
             || string.IsNullOrWhiteSpace(Upstream.Revision)
             || string.IsNullOrWhiteSpace(Upstream.Label))
             errors.Add("upstream source/revision/label is incomplete");
         if (Requires.MinRuntime > SupportedRuntime)
             errors.Add($"minRuntime {Requires.MinRuntime} is newer than this runtime");
-        var knownPrimitives = KnownPrimitives(families.All, sourceDescriptors);
+        var knownPrimitives = snapshot.KnownPrimitives;
         if (Requires.Primitives is null || Requires.Primitives.Count == 0)
         {
             errors.Add("requires.primitives is empty");
@@ -170,7 +195,7 @@ public sealed record GamePack
                 $"source.kind '{Source.Kind}' is not a registered package source kind");
         }
         else if (Requires.Primitives is not null
-            && !Requires.Primitives.Contains(sourceDescriptor.Primitive, StringComparer.Ordinal))
+            && !ContainsOrdinal(Requires.Primitives, sourceDescriptor.Primitive))
         {
             errors.Add(
                 $"requires.primitives does not list the source primitive "
@@ -179,15 +204,15 @@ public sealed record GamePack
         if (!IsSlug(Source.Community))
             errors.Add($"source.community '{Source.Community}' is not a community slug");
 
-        errors.AddRange(Loader.Validate(families));
+        errors.AddRange(Loader.Validate(snapshot.FamilyByPrimitive.GetValueOrDefault(Loader.Primitive)));
         if (Requires.Primitives is not null
-            && !Requires.Primitives.Contains(Loader.Primitive, StringComparer.Ordinal))
+            && !ContainsOrdinal(Requires.Primitives, Loader.Primitive))
         {
             errors.Add(
                 $"requires.primitives does not list the loader primitive '{Loader.Primitive}'");
         }
         if (Requires.Primitives is not null
-            && !Requires.Primitives.Contains(Profile.Primitive, StringComparer.Ordinal))
+            && !ContainsOrdinal(Requires.Primitives, Profile.Primitive))
         {
             errors.Add(
                 $"requires.primitives does not list the profile primitive '{Profile.Primitive}'");
@@ -195,12 +220,15 @@ public sealed record GamePack
         var executables = new HashSet<string>(
             Game.Executables ?? [],
             StringComparer.OrdinalIgnoreCase);
-        foreach (var top in Loader.TopLevelFiles ?? [])
+        if (Loader.TopLevelFiles is { Count: > 0 } topLevelFiles)
         {
-            if (executables.Contains(top))
-                errors.Add($"loader top-level file '{top}' is a game executable");
+            foreach (var top in topLevelFiles)
+            {
+                if (executables.Contains(top))
+                    errors.Add($"loader top-level file '{top}' is a game executable");
+            }
         }
-        var loaderFamily = families.Find(Loader.Primitive);
+        var loaderFamily = snapshot.FamilyByPrimitive.GetValueOrDefault(Loader.Primitive);
         if (loaderFamily is null)
         {
             errors.Add($"loader.primitive '{Loader.Primitive}' is not supported");
@@ -241,19 +269,15 @@ public sealed record GamePack
             if (!IsFileStem(storage.Product))
                 errors.Add($"storage.product '{storage.Product}' is not a single path token");
             if (Requires.Primitives is null
-                || !Requires.Primitives.Contains("unity.local-low", StringComparer.Ordinal))
+                || !ContainsOrdinal(Requires.Primitives, "unity.local-low"))
                 errors.Add("storage requires the unity.local-low primitive");
         }
         else if (Requires.Primitives is not null
-            && Requires.Primitives.Contains("unity.local-low", StringComparer.Ordinal))
+            && ContainsOrdinal(Requires.Primitives, "unity.local-low"))
         {
             errors.Add("unity.local-low is listed without a storage block");
         }
 
-        var modes = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "steam-handoff", "direct", "direct-script", "loader",
-        };
         if (Launch.Modes is null || Launch.Modes.Count == 0)
         {
             errors.Add("launch.modes is empty");
@@ -261,10 +285,10 @@ public sealed record GamePack
         else
         {
             foreach (var mode in Launch.Modes)
-                if (!modes.Contains(mode))
+                if (mode is not ("steam-handoff" or "direct" or "direct-script" or "loader"))
                     errors.Add($"unknown launch mode '{mode}'");
         }
-        if (Launch.Modes is null || !Launch.Modes.Contains(Launch.Default, StringComparer.Ordinal))
+        if (Launch.Modes is null || !ContainsOrdinal(Launch.Modes, Launch.Default))
             errors.Add($"launch.default '{Launch.Default}' is not in launch.modes");
         if (Launch.Default == "loader" && string.IsNullOrWhiteSpace(Loader.Launcher))
             errors.Add("loader launch requires loader.launcher");
@@ -272,9 +296,11 @@ public sealed record GamePack
         {
             if (!IsFileStem(Launch.Script))
                 errors.Add($"launch.script '{Launch.Script}' is not a safe basename");
-            if (!(Loader.TopLevelFiles ?? []).Contains(Launch.Script, StringComparer.Ordinal))
+            if (Loader.TopLevelFiles is null
+                || !ContainsOrdinal(Loader.TopLevelFiles, Launch.Script))
                 errors.Add($"launch.script '{Launch.Script}' is not a loader top-level file");
-            if (!(Loader.AllowedPaths ?? []).Contains(Launch.Script, StringComparer.Ordinal))
+            if (Loader.AllowedPaths is null
+                || !ContainsOrdinal(Loader.AllowedPaths, Launch.Script))
                 errors.Add($"launch.script '{Launch.Script}' is not a loader allowed path");
             if (Launch.Default is not ("direct" or "direct-script"))
                 errors.Add("launch.script requires a direct or direct-script launch default");
@@ -286,11 +312,11 @@ public sealed record GamePack
         if (Requires.Primitives is not null)
         {
             if (Launch.Default == "steam-handoff"
-                && !Requires.Primitives.Contains("steam.handoff", StringComparer.Ordinal))
+                && !ContainsOrdinal(Requires.Primitives, "steam.handoff"))
                 errors.Add("steam-handoff launch lacks the steam.handoff primitive");
             if (Launch.Default is "direct" or "direct-script" or "loader"
-                && !Requires.Primitives.Contains("launch.direct", StringComparer.Ordinal)
-                && !Requires.Primitives.Contains("launch.direct-script", StringComparer.Ordinal))
+                && !ContainsOrdinal(Requires.Primitives, "launch.direct")
+                && !ContainsOrdinal(Requires.Primitives, "launch.direct-script"))
                 errors.Add("direct launch lacks a launch primitive");
         }
 
@@ -306,19 +332,120 @@ public sealed record GamePack
         return errors;
     }
 
-    public static bool IsSlug(string value) =>
-        value.Length is > 0 and <= 64
-        && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
+    public static bool IsSlug(string value)
+    {
+        if (value.Length is 0 or > 64)
+            return false;
+        foreach (var character in value)
+        {
+            if (!(char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))
+                return false;
+        }
+        return true;
+    }
 
-    public static bool IsFileStem(string value) =>
-        value.Length is > 0 and <= 128
-        && value is not "." and not ".."
-        && value.IndexOfAny(['/', '\\', ':', '\0']) < 0
-        && !value.Any(char.IsControl)
-        && string.Equals(value, value.Trim(), StringComparison.Ordinal);
+    public static bool IsFileStem(string value)
+    {
+        if (value.Length is 0 or > 128 || value is "." or ".."
+            || !string.Equals(value, value.Trim(), StringComparison.Ordinal))
+            return false;
+        foreach (var character in value)
+        {
+            if (character is '/' or '\\' or ':' or '\0' || char.IsControl(character))
+                return false;
+        }
+        return true;
+    }
 
-    public static bool IsVersion(string value) =>
-        Regex.IsMatch(value, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$");
+    public static bool IsVersion(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return false;
+        var position = 0;
+        for (var part = 0; part < 3; part++)
+        {
+            var start = position;
+            while (position < value.Length && char.IsAsciiDigit(value[position]))
+                position++;
+            if (position == start)
+                return false;
+            if (part == 2)
+                break;
+            if (position >= value.Length || value[position] != '.')
+                return false;
+            position++;
+        }
+        if (position == value.Length)
+            return true;
+        if (value[position] != '-')
+            return false;
+        position++;
+        if (position == value.Length)
+            return false;
+        for (; position < value.Length; position++)
+        {
+            var character = value[position];
+            if (!(char.IsAsciiLetterOrDigit(character) || character is '-' or '.'))
+                return false;
+        }
+        return true;
+    }
+
+    internal static bool IsPackId(string value)
+    {
+        if (value.Length is 0 or > 64
+            || !(char.IsAsciiDigit(value[0]) || char.IsAsciiLetterLower(value[0])))
+            return false;
+        foreach (var character in value)
+        {
+            if (!(char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character)
+                || character == '-'))
+                return false;
+        }
+        return true;
+    }
+
+    internal static bool IsStorageKey(string value) => IsPackId(value);
+
+    internal static bool IsSha256(string value)
+    {
+        if (value.Length != 64)
+            return false;
+        foreach (var character in value)
+        {
+            if (!(char.IsAsciiHexDigit(character)))
+                return false;
+        }
+        return true;
+    }
+
+    internal static bool IsLowerSha256(string value)
+    {
+        if (value.Length != 64)
+            return false;
+        foreach (var character in value)
+        {
+            if (!(char.IsAsciiDigit(character) || character is >= 'a' and <= 'f'))
+                return false;
+        }
+        return true;
+    }
+
+    internal static bool HasControl(string value)
+    {
+        foreach (var character in value)
+            if (char.IsControl(character))
+                return true;
+        return false;
+    }
+
+    internal static bool ContainsOrdinal(IReadOnlyList<string> values, string target)
+    {
+        for (var index = 0; index < values.Count; index++)
+            if (string.Equals(values[index], target, StringComparison.Ordinal))
+                return true;
+        return false;
+    }
 
     /// <summary>The closed pack primitive vocabulary: the loader facts of every descriptor plus
     /// the source facts of every registered package source.</summary>
@@ -402,7 +529,7 @@ public sealed record PackGame
                 errors.Add($"executable '{name}' is not a basename");
         if (!GamePack.IsFileStem(UserDataFolder))
             errors.Add($"userDataFolder '{UserDataFolder}' is not a single path token");
-        if (!Regex.IsMatch(StorageKey, "^[a-z0-9][a-z0-9-]{0,63}$"))
+        if (!GamePack.IsStorageKey(StorageKey))
             errors.Add($"storageKey '{StorageKey}' is not a lowercase token");
         return errors;
     }
@@ -452,22 +579,26 @@ public sealed record PackLoader
     public IReadOnlyList<string> Validate(LoaderFamilyRegistry families)
     {
         ArgumentNullException.ThrowIfNull(families);
+        return Validate(families.Find(Primitive));
+    }
+
+    internal IReadOnlyList<string> Validate(LoaderFamily? descriptor)
+    {
         var errors = new List<string>();
         if (Package is null || AllowedPaths is null || TopLevelFiles is null)
         {
             errors.Add("loader package, allowedPaths or topLevelFiles is missing");
             return errors;
         }
-        var descriptor = families.Find(Primitive);
-        var baseRoots = descriptor?.BaseRoots.ToArray();
+        var baseRoots = descriptor?.BaseRoots;
         if (baseRoots is null)
             errors.Add($"loader.primitive '{Primitive}' is not supported");
         var preloader = descriptor?.Preloader;
         if (!GamePack.IsSlug(Package.Owner) || !GamePack.IsSlug(Package.Name))
             errors.Add("loader package owner/name are not tokens");
-        if (!Regex.IsMatch(Package.Version, "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"))
+        if (!GamePack.IsVersion(Package.Version))
             errors.Add("loader package version is not semantic version text");
-        if (!Regex.IsMatch(Package.Sha256, "^[0-9a-fA-F]{64}$"))
+        if (!GamePack.IsSha256(Package.Sha256))
             errors.Add("loader package sha256 is not 64 hex characters");
         if (RootFolder is { Length: > 0 } && !GamePack.IsFileStem(RootFolder))
             errors.Add($"loader.rootFolder '{RootFolder}' is not a single path token");
@@ -485,18 +616,19 @@ public sealed record PackLoader
             if (previousExtra is not null && string.CompareOrdinal(previousExtra, root) > 0)
                 errors.Add($"loader.extraRoots is not sorted at '{root}'");
             previousExtra = root;
-            if (baseRoots?.Contains(root, StringComparer.Ordinal) == true)
+            if (baseRoots is not null
+                && GamePack.ContainsOrdinal(baseRoots, root))
                 errors.Add($"loader.extraRoots entry '{root}' is already a base root");
         }
         if (AllowedPaths.Count == 0)
             errors.Add("loader.allowedPaths is empty");
         if (preloader is not null && AllowedPaths.Count > 0
-            && !AllowedPaths.Contains(preloader, StringComparer.Ordinal))
+            && !GamePack.ContainsOrdinal(AllowedPaths, preloader))
         {
             errors.Add($"loader.allowedPaths lacks the {Primitive} preloader '{preloader}'");
         }
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(AllowedPaths.Count, StringComparer.Ordinal);
         foreach (var path in AllowedPaths)
         {
             if (path is null)
@@ -513,7 +645,7 @@ public sealed record PackLoader
             }
             if (!seen.Add(normalized))
                 errors.Add($"loader path '{normalized}' is duplicated");
-            if (!TopLevelFiles.Contains(normalized, StringComparer.Ordinal)
+            if (!GamePack.ContainsOrdinal(TopLevelFiles, normalized)
                 && !IsUnderRoot(normalized, baseRoots)
                 && !IsUnderRoot(normalized, extraRoots))
             {
@@ -534,18 +666,18 @@ public sealed record PackLoader
             {
                 errors.Add($"loader.launcher '{launcherPath}' is not an executable");
             }
-            else if (!seen.Contains(launcherPath))
+            if (!seen.Contains(launcherPath))
             {
                 errors.Add($"loader.launcher '{launcherPath}' is not in allowedPaths");
             }
             else if (!launcherPath.Contains('/', StringComparison.Ordinal)
-                && !TopLevelFiles.Contains(launcherPath, StringComparer.Ordinal))
+                && !GamePack.ContainsOrdinal(TopLevelFiles, launcherPath))
             {
                 errors.Add(
                     $"loader.launcher '{launcherPath}' is a root file that is not a top-level file");
             }
         }
-        var topSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var topSeen = new HashSet<string>(TopLevelFiles.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var top in TopLevelFiles)
         {
             if (top is null)
@@ -578,13 +710,53 @@ public sealed record PackLoader
         "unstripped_corlib",
     ];
 
-    public static bool IsExtraRoot(string value) =>
-        ReviewedExtraRoots.Contains(value, StringComparer.Ordinal)
-        || Regex.IsMatch(value, "^[0-9]{4}\\.[0-9]+\\.[0-9]+$");
+    public static bool IsExtraRoot(string value)
+    {
+        if (ReviewedExtraRoots.Contains(value, StringComparer.Ordinal))
+            return true;
+        var first = value.IndexOf('.');
+        if (first != 4)
+            return false;
+        var second = value.IndexOf('.', first + 1);
+        if (second < 0 || second == first + 1 || second == value.Length - 1
+            || value.IndexOf('.', second + 1) >= 0)
+            return false;
+        for (var index = 0; index < value.Length; index++)
+        {
+            if (index == first || index == second)
+                continue;
+            if (!char.IsAsciiDigit(value[index]))
+                return false;
+        }
+        return true;
+    }
 
-    private static bool IsUnderRoot(string path, IEnumerable<string>? roots) =>
-        roots is not null
-        && roots.Any(root => path.StartsWith(root + "/", StringComparison.Ordinal));
+    private static bool IsUnderRoot(string path, IReadOnlyList<string>? roots)
+    {
+        if (roots is null)
+            return false;
+        for (var index = 0; index < roots.Count; index++)
+        {
+            var root = roots[index];
+            if (path.Length > root.Length
+                && path[root.Length] == '/'
+                && path.StartsWith(root, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsUnderRoot(string path, HashSet<string> roots)
+    {
+        foreach (var root in roots)
+        {
+            if (path.Length > root.Length
+                && path[root.Length] == '/'
+                && path.StartsWith(root, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
 }
 
 public sealed record PackLoaderPackage
@@ -641,7 +813,7 @@ public sealed record PackArt
             errors.Add($"art.kind '{Kind}' is not '{KindName}'");
         if (Width != ExpectedSize || Height != ExpectedSize)
             errors.Add($"art size {Width}x{Height} is not {ExpectedSize}x{ExpectedSize}");
-        if (!Regex.IsMatch(Sha256, "^[0-9a-f]{64}$"))
+        if (!GamePack.IsLowerSha256(Sha256))
             errors.Add("art.sha256 is not lowercase SHA-256");
         byte[] bytes;
         try

@@ -34,11 +34,23 @@ public interface IContentProfiles
     /// <summary>Removes packages and their unchanged owned files.</summary>
     RemoveResult Remove(IReadOnlyList<string> tokens, bool force);
 
-    /// <summary>Enables or disables packages, refusing to orphan enabled dependents without
-    /// <paramref name="force"/>.</summary>
+    /// <summary>Enables or disables packages in the active profile, refusing to orphan enabled
+    /// dependents without <paramref name="force"/>.</summary>
     ToggleResult SetEnabled(IReadOnlyList<string> tokens, bool enabled, bool force);
+
+    /// <summary>Enables or disables packages in one named profile, refusing to orphan enabled
+    /// dependents without <paramref name="force"/>.</summary>
+    ToggleResult SetEnabled(
+        string profileName,
+        IReadOnlyList<string> tokens,
+        bool enabled,
+        bool force);
 
     /// <summary>Replaces the active profile's explicit load order; every enabled package must be
     /// named exactly once.</summary>
     IReadOnlyList<string> SetLoadOrder(IReadOnlyList<string> entryIds);
+
+    /// <summary>Replaces one named profile's explicit load order; every enabled package must be
+    /// named exactly once.</summary>
+    IReadOnlyList<string> SetLoadOrder(string profileName, IReadOnlyList<string> entryIds);
 }

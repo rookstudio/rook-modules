@@ -1,5 +1,7 @@
 # Production readiness and next work
 
+Status: current · Owner: rook-modules · Read next: [game-packs.md](game-packs.md), [../../rook/docs/key-custody.md](../../rook/docs/key-custody.md)
+
 This document records the production-signing state and the remaining gaps. The pack-specific
 register is in [game-packs.md](game-packs.md#14-gaps-register); this page tracks the cross-repository
 work needed to ship the one-runtime, data-pack architecture safely.
@@ -47,7 +49,7 @@ Severity is about shipping effectful game packs, not about the launcher starting
 | ID | Gap | Severity | Owner | Exit criterion |
 |---|---|---|---|---|
 | PR-2 | Recipe loader/profile/share writes and `AtomicFile` route through `ConfinedFileSet` on every platform; Linux uses no-follow parent descriptors and the adversarial Linux tests pass. Portable delete and staged-temp cleanup now check parent reparse points, including dangling links, and have Linux-runnable adversarial coverage. Windows/macOS still use path-based checks with a check-to-move race rather than a handle-relative no-follow commit. | High | rook, family library | Replace the portable check-to-move path with a no-follow handle commit and pass adversarial symlink/TOCTOU tests on Windows. |
-| PR-5 | The custody policy, four-role rotation/revocation runbooks, `scripts/check-custody-drill.sh` and protected `environment: production` declarations are in the tree for launcher, modules, games and registry; a gate check rejects a signing job without that environment, a signing secret in another workflow, or an official key used outside CI. `rook-modules`, `rook-registry` and `rook-games` production environments now require Hoxiee and a 10-minute wait timer (self-review allowed because the organization has one member). `rook` production is still shared with unattended SDK publishing; the offline backup and two-person drill remain. | High | release operations | Split the NuGet trusted-publishing environment, configure two-person review on every signing environment, record an offline backup restore and a two-person signed release drill. |
+| PR-5 | The custody policy, four-role rotation/revocation runbooks, `scripts/check-custody-drill.sh` and protected `environment: production` declarations are in the tree for launcher, modules, games and registry; a gate check rejects a signing job without that environment, a signing secret in another workflow, or an official key used outside CI. `rook-modules`, `rook-registry` and `rook-games` production environments require Hoxiee and a 10-minute wait timer (self-review allowed because the organization has one member). The code-side environment split is done: signing jobs keep protected `production`, while `sdk-release.yml` publishes NuGet packages through the dedicated `nuget-production` environment; `scripts/check-nuget-approval.sh` fails if the SDK publish job drops `nuget-production` or reuses `production`, and `scripts/check-release-custody.sh` rejects signing-environment reuse there. Remaining operator work: configure `nuget-production` in repository settings, configure two-person review on every signing environment, record an offline backup restore and run the two-person signed release drill. | High | release operations | Configure `nuget-production` and two-person review on every signing environment, record an offline backup restore and a two-person signed release drill. |
 | PR-7 | Windows and macOS live game flows remain unverified. Linux CI now installs Wine, requires the real Wine round trip, and uploads the evidence; Windows CI runs the loader and recipe suites; macOS CI runs the loader and recipe suites. The Wine override is section-scoped and the Proton `compatdata/<appId>/pfx` path is tested. Live install/update/loader/mods/launch, native game clients, and full path-casing coverage remain open. | High | any | Live install/update/loader/mods/launch smoke on Windows and macOS, plus a Proton prefix test, with recorded artifacts. |
 
 ## Closed since the last review
@@ -103,8 +105,9 @@ Acceptance:
 
 ### P3 — release hardening and custody
 
-PR-6 and PR-9 are closed. Finish PR-5: configure the protected environments with required reviewers
-and a wait timer, record the offline backup, and run the two-person release drill for every role.
+PR-6 and PR-9 are closed. Finish PR-5: configure the protected signing environments and the
+dedicated `nuget-production` trusted-publishing environment with required reviewers and a wait
+timer, record the offline backup, and run the two-person release drill for every role.
 Make the public branch the only source used by default clients.
 
 Acceptance:

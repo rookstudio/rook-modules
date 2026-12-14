@@ -38,7 +38,7 @@ public sealed class RecipesModule : ILauncherModule
         var embedded = PackCatalog.LoadEmbedded(
             typeof(RecipesModule).Assembly,
             vocabulary,
-            Path.Combine(paths.Cache, "recipes-packs"));
+            PackCatalog.LegacyCacheDirectory(paths));
         var admission = services.Find<IPackAdmission>();
         var external = PackCatalog.LoadExternal(
             PackFeedLayout.ActiveDirectory(paths.Data),
@@ -70,14 +70,6 @@ public sealed class RecipesModule : ILauncherModule
         foreach (var pack in runtime.Registrations)
             builder.AddShareGame(new RecipeShareGame(runtime, pack));
         if (registry is not null)
-        {
             registry.AddProvider(new RecipeGameStatusProvider(runtime));
-        }
-        else
-        {
-            // A host older than the live registry still gets one card per valid pack.
-            foreach (var pack in runtime.Packs)
-                builder.AddGame(new RecipeGameStatus(runtime, pack));
-        }
     }
 }

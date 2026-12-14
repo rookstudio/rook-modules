@@ -8,6 +8,7 @@ using Re.Module.Testing;
 using Re.Module.Thunderstore;
 using Re.Platform;
 using Re.Platform.Local;
+using Re.Product;
 
 namespace Re.Module.Recipes.Tests;
 
@@ -441,5 +442,79 @@ public sealed class RecipeModuleTests
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public void ConformanceAcceptsDynamicRecipeCardsAndSharePayloadContracts()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(), "re-recipes-conformance-tests", Guid.NewGuid().ToString("n"));
+        var data = Path.Combine(root, "data");
+        var config = Path.Combine(root, "config");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(cache);
+        try
+        {
+            var services = new ModuleServices();
+            services.Provide(new ProductPaths(data, config, cache));
+            services.Provide(new ModuleOptions(
+                false,
+                null,
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["RL_RECIPE_EFFECTS"] = "0",
+                }).WithSettings(["RL_RECIPE_EFFECTS", "RL_STEAM_ROOT", "RELIB_STEAM_ROOT"]));
+            services.Provide(new HttpClient());
+            services.Provide(RecipeTestProviders.Families);
+            services.Provide(RecipeTestProviders.Sources);
+            var registry = new RecordingGameStatusRegistry();
+            services.Provide<IGameStatusRegistry>(registry);
+
+            var report = ModuleConformance.Inspect(
+                new RecipesModule(), services, ModuleKind.Extension);
+
+            report.IsValid.Should().BeTrue(
+                string.Join("; ", report.Issues.Select(issue => issue.Message)));
+            report.ContentSortProviders.Should().BeEmpty(
+                "recipes cards are dynamic and never registered with AddGame");
+            report.ShareGames.Should().NotBeEmpty();
+            registry.ProviderCount.Should().Be(1);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class RecordingGameStatusRegistry : IGameStatusRegistry
+    {
+        public int ProviderCount { get; private set; }
+
+        public long Revision { get; private set; }
+
+        public event EventHandler? Changed
+        {
+            add { }
+            remove { }
+        }
+
+        public void Add(IGameStatus game) => Revision++;
+
+        public void AddProvider(IGameStatusProvider provider)
+        {
+            ArgumentNullException.ThrowIfNull(provider);
+            ProviderCount++;
+            Revision++;
+        }
+
+        public bool Remove(string gameId) => false;
+
+        public bool RemoveProvider(IGameStatusProvider provider) => false;
+
+        public Task<IReadOnlyList<IGameStatus>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<IGameStatus>>([]);
     }
 }

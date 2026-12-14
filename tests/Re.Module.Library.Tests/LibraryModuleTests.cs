@@ -249,6 +249,91 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task OrganizeAliasWritesTheCanonicalWinnerAndPreservesOverlayPrecedence()
+    {
+        var store = new InMemoryStore();
+        var services = new ModuleServices();
+        services.Provide<IStore>(store);
+        await using var host = await StartAsync(services);
+        var identity = new GameExternalIdentity(
+            GameExternalIdentityKinds.SteamApp, "105600");
+        host.GameStatuses.Add(new FakeGameStatus(
+            "steam:105600", "Terraria", "rl steam play 105600 --allow-launch")
+        {
+            Source = GameCardSources.Store,
+            Kind = "store",
+            OwningStore = "steam",
+            ExternalIdentity = identity,
+        });
+        host.GameStatuses.Add(new FakeGameStatus(
+            "eco:terraria", "Terraria", "rl recipe play terraria")
+        {
+            Source = GameCardSources.Recipe,
+            Kind = "recipe",
+            ExternalIdentity = identity,
+        });
+        var overlay = new LibraryOverlayRepository(store);
+        await overlay.UpdateAsync(
+            "eco:terraria",
+            current => (current ?? new LibraryOverlayEntry("eco:terraria")) with
+            {
+                Favorite = false,
+                Notes = "winner note",
+            });
+        await overlay.UpdateAsync(
+            "steam:105600",
+            current => (current ?? new LibraryOverlayEntry("steam:105600")) with
+            {
+                Favorite = true,
+                Categories = ["casual"],
+                Tags = ["old"],
+                Notes = "loser note",
+            });
+
+        var list = await host.RunAsync("--json", "library", "list", "--refresh");
+        list.Succeeded.Should().BeTrue(list.StandardOutput + list.StandardError);
+        var game = Payload(list.StandardOutput).GetProperty("games").EnumerateArray()
+            .Should().ContainSingle().Subject;
+        game.GetProperty("gameId").GetString().Should().Be("eco:terraria");
+        game.GetProperty("source").GetString().Should().Be(GameCardSources.Recipe);
+        game.GetProperty("favorite").GetBoolean().Should().BeFalse();
+        game.GetProperty("notes").GetString().Should().Be("winner note");
+        game.GetProperty("categories").EnumerateArray()
+            .Select(value => value.GetString()).Should().BeEquivalentTo(["casual"]);
+        game.GetProperty("tags").EnumerateArray()
+            .Select(value => value.GetString()).Should().BeEquivalentTo(["old"]);
+
+        var organize = await host.RunAsync(
+            "--json", "library", "organize", "steam:105600", "--notes", "from alias");
+        organize.Succeeded.Should().BeTrue(organize.StandardOutput + organize.StandardError);
+        var organized = Payload(organize.StandardOutput).GetProperty("entry");
+        organized.GetProperty("gameId").GetString().Should().Be("eco:terraria");
+        organized.GetProperty("notes").GetString().Should().Be("from alias");
+        organized.GetProperty("favorite").GetBoolean().Should().BeFalse();
+        organized.GetProperty("categories").EnumerateArray()
+            .Select(value => value.GetString()).Should().BeEquivalentTo(["casual"]);
+        (await overlay.GetAsync("eco:terraria"))!.Notes.Should().Be("from alias");
+        (await overlay.GetAsync("steam:105600")).Should().BeNull(
+            "the losing alias overlay is migrated into the canonical winner and removed");
+
+        var clear = await host.RunAsync(
+            "--json", "library", "organize", "eco:terraria", "--clear-notes");
+        clear.Succeeded.Should().BeTrue(clear.StandardOutput + clear.StandardError);
+        Payload(clear.StandardOutput).GetProperty("entry")
+            .GetProperty("notes").ValueKind.Should().Be(JsonValueKind.Null);
+        var after = await host.RunAsync("--json", "library", "list", "--refresh");
+        after.Succeeded.Should().BeTrue(after.StandardOutput + after.StandardError);
+        Payload(after.StandardOutput).GetProperty("games").EnumerateArray().Single()
+            .GetProperty("notes").ValueKind.Should().Be(JsonValueKind.Null);
+
+        var play = await host.RunAsync("--json", "library", "play", "steam:105600");
+        play.Succeeded.Should().BeTrue(play.StandardOutput + play.StandardError);
+        var playEntry = Payload(play.StandardOutput).GetProperty("entry");
+        playEntry.GetProperty("id").GetString().Should().Be("eco:terraria");
+        playEntry.GetProperty("next").GetString().Should().Be("rl recipe play terraria");
+    }
+
+    [Fact]
     public async Task LocalSetAndOrganizeWriteTheSameOverlay()
     {
         await using var host = await StartAsync(new ModuleServices());
@@ -551,8 +636,13 @@ public sealed class LibraryModuleTests
         var state = await game.InspectAsync();
         state.Ready.Should().BeTrue();
         state.InstallState.Should().Be(LauncherGameInstallState.Installed);
-        state.Capabilities.ManagesLaunch.Should().BeTrue();
+        state.Capabilities.CanLaunch.Should().BeTrue();
+        state.Capabilities.SupervisesProcess.Should().BeTrue();
         state.Capabilities.ManagesInstall.Should().BeFalse();
+        state.Capabilities.ExternalStores.Should().BeEmpty();
+        state.OwningStore.Should().BeNull();
+        state.Source.Should().Be(GameCardSources.Local);
+        state.Kind.Should().Be("local");
         state.Next.Should().Be("rl library play demo --allow-launch");
         state.Image.Should().NotBeNull();
         state.Image!.Source.Should().Be(logo);
@@ -3975,6 +4065,14 @@ public sealed class LibraryModuleTests
 
         public string DisplayName { get; } = name;
 
+        public string? Source { get; init; }
+
+        public string? Kind { get; init; }
+
+        public string? OwningStore { get; init; }
+
+        public GameExternalIdentity? ExternalIdentity { get; init; }
+
         public Task<GameStatus> InspectAsync(CancellationToken ct = default) =>
             Task.FromResult(new GameStatus(
                 Id,
@@ -4003,14 +4101,19 @@ public sealed class LibraryModuleTests
                 SelectedInstanceId = "main",
                 Capabilities = new GameCapabilities
                 {
-                    ManagesLaunch = true,
+                    CanLaunch = true,
+                    SupervisesProcess = true,
                     ManagesInstall = true,
                 },
+                OwningStore = OwningStore,
+                Source = Source,
+                Kind = Kind,
+                ExternalIdentity = ExternalIdentity,
                 InstallState = LauncherGameInstallState.Installed,
                 Facts = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["source"] = "module",
-                    ["kind"] = "module",
+                    ["source"] = Source ?? "module",
+                    ["kind"] = Kind ?? "module",
                 },
             });
     }

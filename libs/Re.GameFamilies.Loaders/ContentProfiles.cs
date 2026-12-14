@@ -637,11 +637,24 @@ public sealed class ContentProfiles : IContentProfiles
     public ToggleResult SetEnabled(
         IReadOnlyList<string> tokens,
         bool enabled,
+        bool force) =>
+        SetEnabled(EnsureDefaultActive(), tokens, enabled, force);
+
+    /// <summary>Enables or disables packages in one named profile.</summary>
+    /// <param name="profileName">The profile directory name.</param>
+    /// <param name="tokens">Keys, full names or unique bare names.</param>
+    /// <param name="enabled">Whether to enable or disable.</param>
+    /// <param name="force">Whether to change enabled dependents too.</param>
+    /// <returns>The changed packages and any dependents changed with them.</returns>
+    public ToggleResult SetEnabled(
+        string profileName,
+        IReadOnlyList<string> tokens,
+        bool enabled,
         bool force)
     {
         ArgumentNullException.ThrowIfNull(tokens);
-        var name = EnsureDefaultActive();
-        var document = Read(name);
+        ValidateName(profileName);
+        var document = Read(profileName);
         var targets = tokens
             .Select(token => PackageMatcher.Match(document, token))
             .ToArray();
@@ -966,11 +979,20 @@ public sealed class ContentProfiles : IContentProfiles
     /// runtime instead of pretending the order has an effect.</summary>
     /// <param name="entryIds">Enabled package keys, full names or unique bare names.</param>
     /// <returns>The stored order.</returns>
-    public IReadOnlyList<string> SetLoadOrder(IReadOnlyList<string> entryIds)
+    public IReadOnlyList<string> SetLoadOrder(IReadOnlyList<string> entryIds) =>
+        SetLoadOrder(EnsureDefaultActive(), entryIds);
+
+    /// <summary>Replaces one named profile's load order.</summary>
+    /// <param name="profileName">The profile directory name.</param>
+    /// <param name="entryIds">Enabled package keys, full names or unique bare names.</param>
+    /// <returns>The stored order.</returns>
+    public IReadOnlyList<string> SetLoadOrder(
+        string profileName,
+        IReadOnlyList<string> entryIds)
     {
         ArgumentNullException.ThrowIfNull(entryIds);
-        var name = EnsureDefaultActive();
-        var document = Read(name);
+        ValidateName(profileName);
+        var document = Read(profileName);
         var matched = entryIds
             .Select(token => PackageMatcher.Match(document, token))
             .GroupBy(package => package.Key, StringComparer.OrdinalIgnoreCase)

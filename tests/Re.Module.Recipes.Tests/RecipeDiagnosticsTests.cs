@@ -141,4 +141,39 @@ public sealed class RecipeDiagnosticsTests
         report.Sources.Should().BeEmpty();
         RecipeDiagnostics.Sources(runtime, pack, game).Should().ContainSingle();
     }
+
+    [Fact]
+    public async Task ACanonicalProfileInstanceIsAcceptedAndEchoed()
+    {
+        using var temp = new RecipeCapabilitiesTests.TempRoot();
+        var runtime = RecipeCapabilitiesTests.Runtime(temp.Path);
+        var pack = runtime.Find("repo")!;
+        runtime.InspectContext(pack).Profiles.Create("shared");
+        var game = Path.Combine(temp.Path, "game");
+        Directory.CreateDirectory(Path.Combine(game, "BepInEx"));
+        File.WriteAllText(
+            Path.Combine(game, "BepInEx", "LogOutput.log"),
+            "[Error  : Unity Log] boom");
+
+        var report = await RecipeDiagnostics.DiagnoseAsync(
+            runtime,
+            pack,
+            new DiagnosticRequest($"{pack.Id}/shared"),
+            game,
+            loaderInstalled: true,
+            gameInstalled: true);
+
+        report.InstanceId.Should().Be($"{pack.Id}/shared");
+        report.Findings.Should().ContainSingle(
+            finding => finding.Code == RecipeDiagnostics.ErrorCode);
+        var missing = await RecipeDiagnostics.DiagnoseAsync(
+            runtime,
+            pack,
+            new DiagnosticRequest($"{pack.Id}/missing"),
+            game,
+            loaderInstalled: true,
+            gameInstalled: true);
+        missing.Findings.Should().BeEmpty();
+        missing.Sources.Should().BeEmpty();
+    }
 }

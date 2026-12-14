@@ -303,6 +303,15 @@ public sealed class PackageSourceRegistry
     private readonly Dictionary<string, ProviderRegistration<string, IPackageSourceProvider>>
         _handles = new(StringComparer.Ordinal);
     private readonly List<PackageSourceRejection> _rejections = [];
+    private readonly Lock _cacheGate = new();
+    private long _snapshotRevision = -1;
+    private IReadOnlyList<ProviderEntry<string, IPackageSourceProvider>> _entriesSnapshot =
+        Array.Empty<ProviderEntry<string, IPackageSourceProvider>>();
+    private IReadOnlyList<PackageSourceDescriptor> _descriptorsSnapshot =
+        Array.Empty<PackageSourceDescriptor>();
+    private long _catalogRevision = -1;
+    private IReadOnlyList<PackageGameCatalog> _catalogsSnapshot = Array.Empty<PackageGameCatalog>();
+    private IReadOnlyList<PackageSourceRejection>? _rejectionsSnapshot;
 
     /// <summary>Creates an empty registry. A composition fills it from providers.</summary>
     public PackageSourceRegistry()
@@ -311,22 +320,83 @@ public sealed class PackageSourceRegistry
 
     /// <summary>Every registered provider, ordered by priority and declaration order.</summary>
     public IReadOnlyList<ProviderEntry<string, IPackageSourceProvider>> Entries =>
-        _providers.Entries();
+        Snapshot().Entries;
 
     /// <summary>Duplicate decisions that were kept rather than thrown.</summary>
     public IReadOnlyList<ProviderConflict<string>> Conflicts => _providers.Conflicts;
 
     /// <summary>Providers refused before registration because their contract is not the one this
     /// registry implements.</summary>
-    public IReadOnlyList<PackageSourceRejection> Rejections => _rejections.ToArray();
+    public IReadOnlyList<PackageSourceRejection> Rejections
+    {
+        get
+        {
+            lock (_cacheGate)
+                return _rejectionsSnapshot ??= Array.AsReadOnly(_rejections.ToArray());
+        }
+    }
 
     /// <summary>Every registered descriptor in registration order.</summary>
-    public IReadOnlyList<PackageSourceDescriptor> Descriptors =>
-        Entries.Select(entry => entry.Provider.Descriptor).ToArray();
+    public IReadOnlyList<PackageSourceDescriptor> Descriptors => Snapshot().Descriptors;
 
     /// <summary>Every registered catalog, for the neutral game catalog view.</summary>
-    public IReadOnlyList<PackageGameCatalog> Catalogs =>
-        Entries.Select(entry => entry.Provider.Catalog).ToArray();
+    public IReadOnlyList<PackageGameCatalog> Catalogs
+    {
+        get
+        {
+            var snapshot = Snapshot();
+            lock (_cacheGate)
+            {
+                if (_catalogRevision == snapshot.Revision)
+                    return _catalogsSnapshot;
+            }
+            var catalogs = new PackageGameCatalog[snapshot.Entries.Count];
+            for (var index = 0; index < catalogs.Length; index++)
+                catalogs[index] = snapshot.Entries[index].Provider.Catalog;
+            IReadOnlyList<PackageGameCatalog> readOnlyCatalogs = Array.AsReadOnly(catalogs);
+            lock (_cacheGate)
+            {
+                if (snapshot.Revision > _catalogRevision)
+                {
+                    _catalogsSnapshot = readOnlyCatalogs;
+                    _catalogRevision = snapshot.Revision;
+                }
+                return _catalogsSnapshot;
+            }
+        }
+    }
+
+    private (long Revision,
+        IReadOnlyList<ProviderEntry<string, IPackageSourceProvider>> Entries,
+        IReadOnlyList<PackageSourceDescriptor> Descriptors) Snapshot()
+    {
+        var revision = _providers.Revision;
+        lock (_cacheGate)
+        {
+            if (_snapshotRevision == revision)
+                return (revision, _entriesSnapshot, _descriptorsSnapshot);
+        }
+        var entries = _providers.Entries();
+        var entryArray = entries as ProviderEntry<string, IPackageSourceProvider>[]
+            ?? entries.ToArray();
+        var descriptors = new PackageSourceDescriptor[entryArray.Length];
+        for (var index = 0; index < descriptors.Length; index++)
+            descriptors[index] = entryArray[index].Provider.Descriptor;
+        IReadOnlyList<ProviderEntry<string, IPackageSourceProvider>> readOnlyEntries =
+            Array.AsReadOnly(entryArray);
+        IReadOnlyList<PackageSourceDescriptor> readOnlyDescriptors =
+            Array.AsReadOnly(descriptors);
+        lock (_cacheGate)
+        {
+            if (revision > _snapshotRevision)
+            {
+                _entriesSnapshot = readOnlyEntries;
+                _descriptorsSnapshot = readOnlyDescriptors;
+                _snapshotRevision = revision;
+            }
+            return (_snapshotRevision, _entriesSnapshot, _descriptorsSnapshot);
+        }
+    }
 
     /// <summary>Registers one provider. False when another provider owns its kind.</summary>
     public bool Register(IPackageSourceProvider provider, string? owner = null)
@@ -337,11 +407,15 @@ public sealed class PackageSourceRegistry
         ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.Kind);
         if (provider.ContractVersion != SupportedContractVersion)
         {
-            _rejections.Add(new PackageSourceRejection(
-                owner ?? "host",
-                descriptor.Kind,
-                SupportedContractVersion,
-                provider.ContractVersion));
+            lock (_cacheGate)
+            {
+                _rejections.Add(new PackageSourceRejection(
+                    owner ?? "host",
+                    descriptor.Kind,
+                    SupportedContractVersion,
+                    provider.ContractVersion));
+                _rejectionsSnapshot = null;
+            }
             return false;
         }
         var registration = _providers.Register(

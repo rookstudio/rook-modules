@@ -129,6 +129,10 @@ public sealed class NetplayPartyRegistrationTests
         {
         }
 
+        public void AddContentSortProvider(IContentSortProvider provider)
+        {
+        }
+
         public void AddPlugin(PluginId id, IPlugin plugin) => Plugins.Add((id, plugin));
 
         public void AddDoctorProbe(IDoctorProbe probe)

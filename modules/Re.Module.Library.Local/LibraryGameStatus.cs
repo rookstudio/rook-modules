@@ -22,7 +22,10 @@ internal sealed class LibraryGameStatus(
         UsesAccounts = false,
         HasMods = false,
         ManagesInstall = false,
-        ManagesLaunch = true,
+        // The shared launch workflow starts and supervises the exact recipe process.
+        CanLaunch = true,
+        SupervisesProcess = true,
+        ExternalStores = [],
     };
 
     /// <inheritdoc />
@@ -46,6 +49,8 @@ internal sealed class LibraryGameStatus(
                 null)
             {
                 Capabilities = DeclaredCapabilities,
+                Source = GameCardSources.Local,
+                Kind = "local",
                 InstallState = LauncherGameInstallState.Unavailable,
                 Facts = FactsOf(id, displayName, null, null),
             };
@@ -63,6 +68,8 @@ internal sealed class LibraryGameStatus(
                 $"rl library status {id}")
             {
                 Capabilities = DeclaredCapabilities,
+                Source = GameCardSources.Local,
+                Kind = "local",
                 InstallState = LauncherGameInstallState.FilesCorrupt,
                 InstallDetail = "no launch profile",
                 Facts = FactsOf(id, game.Name, game, null),
@@ -97,6 +104,8 @@ internal sealed class LibraryGameStatus(
                 .ToArray(),
             SelectedInstanceId = game.DefaultProfile?.Id,
             Capabilities = DeclaredCapabilities,
+            Source = GameCardSources.Local,
+            Kind = "local",
             InstallState = readiness.Ready
                 ? LauncherGameInstallState.Installed
                 : LauncherGameInstallState.NotInstalled,

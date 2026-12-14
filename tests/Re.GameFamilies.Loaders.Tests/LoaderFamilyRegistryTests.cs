@@ -82,6 +82,53 @@ public sealed class LoaderFamilyRegistryTests
         Assert.Equal(99, rejection.ActualContractVersion);
     }
 
+    [Fact]
+    public void Registry_snapshots_are_reused_and_invalidated_on_registration_changes()
+    {
+        var registry = LoaderFamilyRegistry.FromProviders(
+            "test",
+            new Provider([Family("bepinex5.loader", "bepinex")]));
+        var firstAll = registry.All;
+        var firstEntries = registry.Entries;
+        Assert.Same(firstAll, registry.All);
+        Assert.Same(firstEntries, registry.Entries);
+
+        var custom = Family("northstar.loader", "northstar");
+        Assert.True(registry.Register(custom, "extra"));
+        var secondAll = registry.All;
+        var secondEntries = registry.Entries;
+        Assert.NotSame(firstAll, secondAll);
+        Assert.NotSame(firstEntries, secondEntries);
+        Assert.Equal(2, secondAll.Count);
+        Assert.Contains(secondAll, family => family.Primitive == "northstar.loader");
+        Assert.Same(secondAll, registry.All);
+        Assert.Same(secondEntries, registry.Entries);
+
+        Assert.True(registry.Remove("northstar.loader"));
+        Assert.NotSame(secondAll, registry.All);
+        Assert.NotSame(secondEntries, registry.Entries);
+        Assert.Single(registry.All);
+        Assert.Single(registry.Entries);
+    }
+
+    [Fact]
+    public void Rejection_snapshot_is_reused_and_invalidated_by_a_new_rejection()
+    {
+        var registry = LoaderFamilyRegistry.FromProviders(
+            "test",
+            new Provider([Family("future.loader", "future")], contractVersion: 99));
+        var first = registry.Rejections;
+        Assert.Same(first, registry.Rejections);
+        Assert.Single(first);
+
+        registry.Register(
+            new Provider([Family("later.loader", "later")], contractVersion: 99),
+            "second");
+        var second = registry.Rejections;
+        Assert.NotSame(first, second);
+        Assert.Equal(2, second.Count);
+    }
+
     private static LoaderFamily Family(string primitive, string family) =>
         new(
             primitive,

@@ -88,8 +88,10 @@ local commands. Each package carries its own copy for standalone resolution, whi
 shares one module-owned copy per generation; the host does not reference it, so it never becomes
 a second cross-module contract.
 
-The account providers, Steam, netplay, Discord, loaders, thunderstore, recipes and the four
-`library.*` providers are `optional` registry entries; the base launcher does not bundle them. Ely.by is an
+The account providers, Steam, netplay, Discord, loaders, thunderstore, recipes and the three
+optional `library.*` providers (`library.import`, `library.install`, `library.metadata`) are
+`optional` registry entries; the base launcher does not bundle them. The bundled `library` and
+`library.local` modules are not registry entries. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
 the official account-provider set. The Steam and local-library modules are generic: they take an
 app id or a local recipe and never name a game in the launcher. The module architecture is public,

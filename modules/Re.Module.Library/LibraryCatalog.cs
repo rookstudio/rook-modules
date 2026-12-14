@@ -2,14 +2,17 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Re.Abi;
+using Re.Application.Product;
 using Re.Product;
 
 namespace Re.Module.Library;
 
 /// <summary>One row in the unified library listing. The first fields keep the shape the local
 /// listing already published; the rest describe the platform contribution the row came from.
-/// <see cref="Source"/> is the stable origin token (<c>local</c>, <c>steam</c>, <c>recipe</c>,
-/// <c>module</c>) and <see cref="Kind"/> is the display bucket.</summary>
+/// <see cref="Source"/> is the stable origin token (<see cref="GameCardSources"/>) and
+/// <see cref="Kind"/> is the display bucket. <see cref="ExternalIdentity"/> is the shared merge
+/// key: healthy cards that name the same external identity collapse to the highest-precedence
+/// source (module &gt; recipe &gt; local &gt; store).</summary>
 public sealed record LibraryEntryView(
     string Id,
     string GameId,
@@ -46,7 +49,15 @@ public sealed record LibraryEntryView(
     IReadOnlyDictionary<string, string> Facts,
     DateTimeOffset? AddedAt = null,
     string? Notes = null,
-    bool Stale = false);
+    bool Stale = false)
+{
+    /// <summary>The external store that currently owns the install, when one does.</summary>
+    public string? OwningStore { get; init; }
+
+    /// <summary>The external-store identity shared with another card for the same install, or
+    /// null when the card has no cross-source merge key.</summary>
+    public GameExternalIdentity? ExternalIdentity { get; init; }
+}
 
 /// <summary>One platform target as the library row reads it.</summary>
 public sealed record LibraryTargetView(
@@ -60,7 +71,12 @@ public sealed record LibraryTargetView(
     bool Installed,
     string? Detail,
     IReadOnlyList<string> Capabilities,
-    IReadOnlyDictionary<string, string> Facts);
+    IReadOnlyDictionary<string, string> Facts)
+{
+    /// <summary>The projected live play state for this target, when the platform ledger has
+    /// data for it. Null means no recorded/current activity.</summary>
+    public LauncherInstanceActivity? Activity { get; init; }
+}
 
 /// <summary>One readiness step in a library row.</summary>
 public sealed record LibraryStepView(string Label, bool Done, string? Command);
@@ -93,9 +109,14 @@ internal sealed class LibraryCatalog(
 
     private readonly LibrarySnapshotRepository? _snapshots =
         store is null ? null : new LibrarySnapshotRepository(store);
+    private static readonly IReadOnlyDictionary<string, string> EmptyAliases =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private (DateTimeOffset At, long OverlayVersion, long RegistryRevision,
         IReadOnlyList<LibraryEntryView> Entries)? _cache;
+    private IReadOnlyDictionary<string, string> _aliasLookup = EmptyAliases;
+    private IReadOnlyDictionary<string, string> _aliasEntries = EmptyAliases;
 
     /// <summary>How long a snapshot for an id missing from a successful registry read stays
     /// visible as stale before it is pruned. A single successful read is not proof of deletion:
@@ -159,19 +180,42 @@ internal sealed class LibraryCatalog(
     /// missing registry cannot change, so its cache entry stays valid for the whole TTL.</summary>
     private long RegistryRevision => registry?.Revision ?? 0;
 
-    /// <summary>Finds one entry by full id, then by the local short id when the full id misses.</summary>
+    /// <summary>Finds one entry by full id, by the local short id, or by a losing card's alias
+    /// that resolves to the canonical winner of the same external identity.</summary>
     public async Task<LibraryEntryView?> FindAsync(
         string id,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         var entries = await ListAsync(refresh: true, ct).ConfigureAwait(false);
-        return entries.FirstOrDefault(entry =>
-                   entry.Id.Equals(id, StringComparison.Ordinal)
-                   || entry.GameId.Equals(id, StringComparison.Ordinal))
-               ?? entries.FirstOrDefault(entry =>
-                   entry.GameId.Equals("library:" + id, StringComparison.Ordinal));
+        var direct = entries.FirstOrDefault(entry =>
+                         entry.Id.Equals(id, StringComparison.Ordinal)
+                         || entry.GameId.Equals(id, StringComparison.Ordinal))
+                     ?? entries.FirstOrDefault(entry =>
+                         entry.GameId.Equals("library:" + id, StringComparison.Ordinal));
+        if (direct is not null)
+            return direct;
+        var canonical = ResolveAlias(id)
+            ?? (_aliasLookup.TryGetValue("library:" + id, out var prefixed)
+                ? prefixed
+                : null);
+        return canonical is null
+            ? null
+            : entries.FirstOrDefault(entry =>
+                entry.GameId.Equals(canonical, StringComparison.Ordinal));
     }
+
+    /// <summary>The full game ids of losing cards that alias <paramref name="canonicalId"/>. An
+    /// overlay write under the canonical id migrates their user-owned fields first.</summary>
+    internal IReadOnlyList<string> AliasedEntryIds(string canonicalId) =>
+        _aliasEntries
+            .Where(pair => pair.Value.Equals(canonicalId, StringComparison.Ordinal))
+            .Select(pair => pair.Key)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+
+    private string? ResolveAlias(string id) =>
+        _aliasLookup.TryGetValue(id, out var canonical) ? canonical : null;
 
     private async Task<IReadOnlyList<LibraryEntryView>> BuildAsync(CancellationToken ct)
     {
@@ -180,22 +224,27 @@ internal sealed class LibraryCatalog(
             return await BuildFromSnapshotsAsync(ct).ConfigureAwait(false);
 
         var overlays = await overlay.ListAsync(ct).ConfigureAwait(false);
-        var stats = await ReadStatsAsync(ct).ConfigureAwait(false);
+        var stats = await GameStatusPlayProjection.ReadAllAsync(playStats, ct).ConfigureAwait(false);
 
         var projections = await Task.WhenAll(statuses.Select(status =>
             ProjectAsync(status, overlays, stats, ct))).ConfigureAwait(false);
-        var live = projections.Select(projection => projection.Entry).ToArray();
+        var merged = MergeProjections(projections, overlays);
+        _aliasLookup = merged.AliasLookup;
+        _aliasEntries = merged.AliasEntries;
+        var live = merged.Live.Select(projection => projection.Entry).ToArray();
         var entries = new List<LibraryEntryView>(live);
 
         if (registry is not null && _snapshots is not null)
         {
             entries.AddRange(await ReconcileSnapshotsAsync(
                 live,
-                projections
+                merged.Live
                     .Where(projection => projection.Healthy)
                     .Select(projection => projection.Entry.GameId)
                     .ToHashSet(StringComparer.Ordinal),
                 overlays,
+                merged.AliasEntries,
+                merged.WinnerByIdentity,
                 ct).ConfigureAwait(false));
         }
 
@@ -228,6 +277,8 @@ internal sealed class LibraryCatalog(
     private async Task<IReadOnlyList<LibraryEntryView>> BuildFromSnapshotsAsync(
         CancellationToken ct)
     {
+        _aliasLookup = EmptyAliases;
+        _aliasEntries = EmptyAliases;
         if (_snapshots is null)
             return [];
         IReadOnlyDictionary<string, LibrarySnapshot> snapshots;
@@ -290,6 +341,8 @@ internal sealed class LibraryCatalog(
         IReadOnlyList<LibraryEntryView> liveEntries,
         IReadOnlySet<string> healthyIds,
         IReadOnlyDictionary<string, LibraryOverlayEntry> overlays,
+        IReadOnlyDictionary<string, string> aliases,
+        IReadOnlyDictionary<string, string> winnerByIdentity,
         CancellationToken ct)
     {
         var repository = _snapshots;
@@ -368,6 +421,15 @@ internal sealed class LibraryCatalog(
                     continue;
                 }
 
+                // A losing card is covered by the live canonical winner. Delete its snapshot so
+                // a provider outage cannot resurrect the duplicate as a stale row later.
+                if (aliases.ContainsKey(id) || CoveredByIdentity(snapshot, winnerByIdentity))
+                {
+                    await repository.DeleteAsync(id, ct).ConfigureAwait(false);
+                    cached.Remove(id);
+                    continue;
+                }
+
                 if (snapshot.MissingSince is { } missingSince)
                 {
                     if (now - missingSince < SnapshotRetention)
@@ -406,54 +468,6 @@ internal sealed class LibraryCatalog(
     private static string FingerprintOf(LibraryEntryView entry) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(entry)));
 
-    private async Task<IReadOnlyDictionary<string, GameStats>> ReadStatsAsync(
-        CancellationToken ct)
-    {
-        if (playStats is null)
-            return new Dictionary<string, GameStats>(StringComparer.Ordinal);
-        try
-        {
-            var games = await playStats.ListGamesAsync(ct).ConfigureAwait(false);
-            var stats = games.ToDictionary(game => game.GameId, StringComparer.Ordinal);
-            var running = await playStats.RunningAsync(ct).ConfigureAwait(false);
-            foreach (var session in running)
-            {
-                if (stats.TryGetValue(session.GameId, out var existing))
-                {
-                    stats[session.GameId] = existing with
-                    {
-                        SessionCount = existing.SessionCount + 1,
-                        LastPlayedAt = session.StartedAt,
-                        CurrentSession = session,
-                    };
-                }
-                else
-                {
-                    stats[session.GameId] = new GameStats(
-                        session.GameId,
-                        session.GameName,
-                        session.DurationSeconds,
-                        SessionCount: 1,
-                        FirstPlayedAt: session.StartedAt,
-                        LastPlayedAt: session.StartedAt,
-                        LastSessionSeconds: 0,
-                        LongestSessionSeconds: 0,
-                        Instances: [])
-                    {
-                        CurrentSession = session,
-                    };
-                }
-            }
-
-            return stats;
-        }
-        catch (Exception) when (!ct.IsCancellationRequested)
-        {
-            // Play-time is observability. A broken ledger must not hide the library.
-            return new Dictionary<string, GameStats>(StringComparer.Ordinal);
-        }
-    }
-
     private static async Task<(LibraryEntryView Entry, bool Healthy)> ProjectAsync(
         IGameStatus contribution,
         IReadOnlyDictionary<string, LibraryOverlayEntry> overlays,
@@ -477,6 +491,7 @@ internal sealed class LibraryCatalog(
                 Steps: []);
         }
 
+        status = GameStatusPlayProjection.Apply(status, stats);
         overlays.TryGetValue(status.Id, out var user);
         stats.TryGetValue(status.Id, out var play);
         var facts = status.Facts;
@@ -501,7 +516,9 @@ internal sealed class LibraryCatalog(
             Fact(facts, "runner") ?? "",
             Fact(facts, "runnerKind") ?? "",
             IntFact(facts, "profileCount") ?? 0,
-            play?.SessionCount ?? IntFact(facts, "launchCount") ?? 0,
+            play is null
+                ? IntFact(facts, "launchCount") ?? 0
+                : play.SessionCount + (play.CurrentSession is null ? 0 : 1),
             user?.Favorite ?? BoolFact(facts, "favorite") ?? false,
             user?.Hidden ?? BoolFact(facts, "hidden") ?? false,
             status.Ready,
@@ -510,7 +527,7 @@ internal sealed class LibraryCatalog(
             play?.TotalSeconds ?? LongFact(facts, "playtimeSeconds") ?? 0,
             user?.Artwork?.Primary ?? Fact(facts, "artwork"),
             source,
-            KindOf(source, facts),
+            KindOf(status, source, facts),
             status.InstallState,
             status.InstallDetail,
             targets.Select(TargetView).ToArray(),
@@ -523,9 +540,213 @@ internal sealed class LibraryCatalog(
             CapabilitiesOf(status.Capabilities),
             facts,
             DateTimeFact(facts, "addedAt"),
-            user?.Notes ?? Fact(facts, "notes")),
+            user?.Notes ?? Fact(facts, "notes"))
+        {
+            OwningStore = status.OwningStore,
+            ExternalIdentity = status.ExternalIdentity,
+        },
             healthy);
     }
+
+    private sealed record MergeResult(
+        IReadOnlyList<(LibraryEntryView Entry, bool Healthy)> Live,
+        IReadOnlyDictionary<string, string> AliasLookup,
+        IReadOnlyDictionary<string, string> AliasEntries,
+        IReadOnlyDictionary<string, string> WinnerByIdentity);
+
+    /// <summary>Collapses healthy cards that share one non-null external identity. The winner is
+    /// the lowest <see cref="GameCardSources.Rank"/> (module, then recipe, then local, then
+    /// store), with source token and game id as deterministic tie-breakers. The winner keeps its
+    /// game id; every loser becomes an alias and its overlay fields are merged under the winner's
+    /// precedence.</summary>
+    private static MergeResult MergeProjections(
+        IReadOnlyList<(LibraryEntryView Entry, bool Healthy)> projections,
+        IReadOnlyDictionary<string, LibraryOverlayEntry> overlays)
+    {
+        var losersByWinner = new Dictionary<string, List<LibraryEntryView>>(StringComparer.Ordinal);
+        var loserIds = new HashSet<string>(StringComparer.Ordinal);
+        var winners = new HashSet<string>(StringComparer.Ordinal);
+        var winnerByIdentity = new Dictionary<string, string>(StringComparer.Ordinal);
+        var aliasLookup = new Dictionary<string, string>(StringComparer.Ordinal);
+        var aliasEntries = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var groups = new Dictionary<string, List<(LibraryEntryView Entry, bool Healthy)>>(
+            StringComparer.Ordinal);
+        foreach (var projection in projections)
+        {
+            if (!projection.Healthy || IdentityKey(projection.Entry.ExternalIdentity) is not { } key)
+                continue;
+            if (!groups.TryGetValue(key, out var group))
+                groups[key] = group = [];
+            group.Add(projection);
+        }
+
+        foreach (var (key, group) in groups)
+        {
+            if (group.Count == 1)
+            {
+                winnerByIdentity[key] = group[0].Entry.GameId;
+                continue;
+            }
+
+            var ordered = group
+                .OrderBy(projection => GameCardSources.Rank(projection.Entry.Source))
+                .ThenBy(projection => projection.Entry.Source, StringComparer.Ordinal)
+                .ThenBy(projection => projection.Entry.GameId, StringComparer.Ordinal)
+                .ToArray();
+            var winner = ordered[0];
+            winners.Add(winner.Entry.GameId);
+            winnerByIdentity[key] = winner.Entry.GameId;
+            var losers = new List<LibraryEntryView>(ordered.Length - 1);
+            for (var index = 1; index < ordered.Length; index++)
+            {
+                var loser = ordered[index].Entry;
+                losers.Add(loser);
+                loserIds.Add(loser.GameId);
+                aliasEntries[loser.GameId] = winner.Entry.GameId;
+                aliasLookup[loser.GameId] = winner.Entry.GameId;
+                if (!loser.Id.Equals(loser.GameId, StringComparison.Ordinal))
+                    aliasLookup[loser.Id] = winner.Entry.GameId;
+            }
+
+            losersByWinner[winner.Entry.GameId] = losers;
+        }
+
+        var live = new List<(LibraryEntryView Entry, bool Healthy)>(projections.Count);
+        foreach (var projection in projections)
+        {
+            var entry = projection.Entry;
+            if (projection.Healthy
+                && IdentityKey(entry.ExternalIdentity) is not null
+                && loserIds.Contains(entry.GameId))
+            {
+                continue;
+            }
+
+            if (projection.Healthy
+                && winners.Contains(entry.GameId)
+                && losersByWinner.TryGetValue(entry.GameId, out var losers))
+            {
+                var winnerOverlay = overlays.GetValueOrDefault(entry.GameId);
+                var combined = MergeOverlays(
+                    winnerOverlay,
+                    losers.Select(loser => overlays.GetValueOrDefault(loser.GameId))
+                        .Where(item => item is not null)
+                        .Select(item => item!));
+                live.Add((ApplyOverlay(entry, combined), projection.Healthy));
+                continue;
+            }
+
+            live.Add(projection);
+        }
+
+        return new MergeResult(live, aliasLookup, aliasEntries, winnerByIdentity);
+    }
+
+    /// <summary>Merges overlay records field by field with <paramref name="winner"/> first and
+    /// losers in game-id order. A null member means "no opinion", so the first source that has a
+    /// value for that member wins.</summary>
+    internal static LibraryOverlayEntry? MergeOverlays(
+        LibraryOverlayEntry? winner,
+        IEnumerable<LibraryOverlayEntry> losers)
+    {
+        var sources = new List<LibraryOverlayEntry>(4);
+        if (winner is not null)
+            sources.Add(winner);
+        sources.AddRange(losers
+            .Where(item => item is not null)
+            .OrderBy(item => item.EntryId, StringComparer.Ordinal));
+        if (sources.Count == 0)
+            return null;
+
+        bool? favorite = null;
+        bool? hidden = null;
+        string? sortName = null;
+        IReadOnlyList<string>? categories = null;
+        IReadOnlyList<string>? tags = null;
+        string? notes = null;
+        DateTimeOffset? updatedAt = null;
+        foreach (var source in sources)
+        {
+            favorite ??= source.Favorite;
+            hidden ??= source.Hidden;
+            sortName ??= source.SortName;
+            categories ??= source.Categories;
+            tags ??= source.Tags;
+            notes ??= source.Notes;
+            updatedAt ??= source.UpdatedAt;
+        }
+
+        return new LibraryOverlayEntry(
+            sources[0].EntryId,
+            favorite,
+            hidden,
+            sortName,
+            categories,
+            tags,
+            notes,
+            MergeArtwork(sources),
+            updatedAt);
+    }
+
+    private static LibraryOverlayArtwork? MergeArtwork(
+        IReadOnlyList<LibraryOverlayEntry> sources)
+    {
+        var artwork = new LibraryOverlayArtwork(
+            Role(item => item.Logo),
+            Role(item => item.Cover),
+            Role(item => item.Banner),
+            Role(item => item.Hero),
+            Role(item => item.Icon));
+        return artwork.Logo is null && artwork.Cover is null && artwork.Banner is null
+            && artwork.Hero is null && artwork.Icon is null
+            ? null
+            : artwork;
+
+        string? Role(Func<LibraryOverlayArtwork, string?> selector)
+        {
+            foreach (var source in sources)
+            {
+                if (source.Artwork is { } values && selector(values) is { Length: > 0 } value)
+                    return value;
+            }
+
+            return null;
+        }
+    }
+
+    private static LibraryEntryView ApplyOverlay(
+        LibraryEntryView entry,
+        LibraryOverlayEntry? user)
+    {
+        if (user is null)
+            return entry;
+        var facts = entry.Facts;
+        return entry with
+        {
+            SortName = user.SortName ?? Fact(facts, "sortName"),
+            Categories = user.Categories ?? ListFact(facts, "categories"),
+            Tags = user.Tags ?? ListFact(facts, "tags"),
+            Favorite = user.Favorite ?? BoolFact(facts, "favorite") ?? false,
+            Hidden = user.Hidden ?? BoolFact(facts, "hidden") ?? false,
+            Notes = user.Notes ?? Fact(facts, "notes"),
+            ArtworkPath = user.Artwork?.Primary ?? Fact(facts, "artwork"),
+        };
+    }
+
+    private static string? IdentityKey(GameExternalIdentity? identity) =>
+        identity is { Kind.Length: > 0, Value.Length: > 0 }
+        && !string.IsNullOrWhiteSpace(identity.Kind)
+        && !string.IsNullOrWhiteSpace(identity.Value)
+            ? identity.Kind + "\u001f" + identity.Value
+            : null;
+
+    private static bool CoveredByIdentity(
+        LibrarySnapshot snapshot,
+        IReadOnlyDictionary<string, string> winnerByIdentity) =>
+        IdentityKey(snapshot.Entry.ExternalIdentity) is { } key
+        && winnerByIdentity.TryGetValue(key, out var canonical)
+        && !canonical.Equals(snapshot.EntryId, StringComparison.Ordinal);
 
     private static string ShortIdOf(string id, string source) =>
         source == "local" && id.StartsWith("library:", StringComparison.Ordinal)
@@ -543,45 +764,68 @@ internal sealed class LibraryCatalog(
         target.Installed,
         target.Detail,
         target.Capabilities,
-        target.Facts);
+        target.Facts)
+    {
+        Activity = target.Activity,
+    };
 
     private static string SourceOf(GameStatus status)
     {
-        var declared = Fact(status.Facts, "source");
+        var declared = !string.IsNullOrWhiteSpace(status.Source)
+            ? status.Source
+            : Fact(status.Facts, "source");
         if (!string.IsNullOrWhiteSpace(declared))
-            return declared;
+            return NormalizeSource(declared);
         if (status.Id.StartsWith("library:", StringComparison.Ordinal))
-            return "local";
+            return GameCardSources.Local;
         if (status.Id.StartsWith("steam:", StringComparison.Ordinal))
-            return "steam";
-        if (!string.IsNullOrWhiteSpace(status.Capabilities.ExternalStore))
-            return status.Capabilities.ExternalStore!;
-        return "module";
+            return GameCardSources.Store;
+        if (!string.IsNullOrWhiteSpace(status.OwningStore))
+            return GameCardSources.Store;
+        return GameCardSources.Module;
     }
 
+    private static string NormalizeSource(string value) => value.Trim() switch
+    {
+        var source when source.Equals("steam", StringComparison.OrdinalIgnoreCase) =>
+            GameCardSources.Store,
+        var source => source.ToLowerInvariant(),
+    };
+
     private static string KindOf(
+        GameStatus status,
         string source,
         IReadOnlyDictionary<string, string> facts) =>
-        Fact(facts, "kind")
-        ?? source switch
-        {
-            "local" => "local",
-            "steam" => "store",
-            "recipe" => "recipe",
-            _ => "module",
-        };
+        !string.IsNullOrWhiteSpace(status.Kind)
+            ? status.Kind
+            : Fact(facts, "kind")
+                ?? source switch
+                {
+                    GameCardSources.Local => "local",
+                    GameCardSources.Store => "store",
+                    GameCardSources.Recipe => "recipe",
+                    _ => "module",
+                };
 
     private static IReadOnlyList<string> CapabilitiesOf(GameCapabilities capabilities)
     {
-        var values = new List<string>(6);
+        var values = new List<string>(8);
         if (capabilities.ContributesInstances) values.Add("instances");
         if (capabilities.UsesAccounts) values.Add("accounts");
         if (capabilities.HasMods) values.Add("mods");
         if (capabilities.ManagesInstall) values.Add("install");
-        if (capabilities.ManagesLaunch) values.Add("launch");
+        if (capabilities.CanLaunch) values.Add("launch");
+        if (capabilities.SupervisesProcess) values.Add("supervised");
         if (capabilities.RequiresCurrentVersion) values.Add("current-version");
-        if (capabilities.ExternalStore is { Length: > 0 } store)
-            values.Add("store:" + store);
+        var seenStores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in capabilities.ExternalStores)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+            var store = raw.Trim();
+            if (seenStores.Add(store))
+                values.Add("store:" + store);
+        }
         return values;
     }
 

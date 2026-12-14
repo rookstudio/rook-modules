@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Re.Abi;
+using Re.Application.Play;
 using Re.Platform.Local;
 using Re.Product;
 using Re.Testing;
@@ -266,6 +267,322 @@ public sealed class LibrarySnapshotTests
             SqliteConnection.ClearAllPools();
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task HealthyCardsSharingAnExternalIdentityMergeToTheCanonicalWinner()
+    {
+        var store = new CountingStore(new InMemoryStore());
+        var registry = new GameStatusRegistry();
+        var identity = new GameExternalIdentity(
+            GameExternalIdentityKinds.SteamApp, "105600");
+        registry.Add(new IdentifiedGame("steam:105600", "Terraria", GameCardSources.Store)
+        {
+            OwningStore = "steam",
+            Kind = "store",
+            ExternalIdentity = identity,
+            Next = "rl steam play 105600 --allow-launch",
+        });
+        registry.Add(new IdentifiedGame("eco:terraria", "Terraria", GameCardSources.Recipe)
+        {
+            Kind = "recipe",
+            ExternalIdentity = identity,
+            Next = "rl recipe play terraria",
+        });
+        registry.Add(new IdentifiedGame("eco:terraria-module", "Terraria", GameCardSources.Module)
+        {
+            Kind = "module",
+            ExternalIdentity = identity,
+            Next = "rl module play terraria",
+        });
+        var catalog = new LibraryCatalog(
+            registry, new LibraryOverlayRepository(store), null, store);
+
+        var entry = (await catalog.ListAsync(refresh: true)).Should().ContainSingle().Subject;
+
+        entry.GameId.Should().Be("eco:terraria-module");
+        entry.Source.Should().Be(GameCardSources.Module);
+        entry.Kind.Should().Be("module");
+        entry.Next.Should().Be("rl module play terraria");
+        entry.ExternalIdentity.Should().Be(identity);
+        (await catalog.FindAsync("steam:105600"))!.GameId.Should().Be("eco:terraria-module");
+        (await catalog.FindAsync("eco:terraria"))!.GameId.Should().Be("eco:terraria-module");
+        (await catalog.FindAsync("eco:terraria-module"))!.GameId.Should().Be("eco:terraria-module");
+    }
+
+    [Fact]
+    public async Task SameSourceCardsTieBreakDeterministicallyByGameId()
+    {
+        var registry = new GameStatusRegistry();
+        var identity = new GameExternalIdentity(
+            GameExternalIdentityKinds.SteamApp, "294100");
+        registry.Add(new IdentifiedGame("eco:b", "RimWorld", GameCardSources.Recipe)
+        {
+            ExternalIdentity = identity,
+        });
+        registry.Add(new IdentifiedGame("eco:a", "RimWorld", GameCardSources.Recipe)
+        {
+            ExternalIdentity = identity,
+        });
+        var catalog = new LibraryCatalog(
+            registry, new LibraryOverlayRepository(new InMemoryStore()), null);
+
+        var entry = (await catalog.ListAsync(refresh: true)).Should().ContainSingle().Subject;
+
+        entry.GameId.Should().Be("eco:a");
+        (await catalog.FindAsync("eco:b"))!.GameId.Should().Be("eco:a");
+    }
+
+    [Fact]
+    public async Task LegacyCardsWithoutAnExternalIdentityAreNotMerged()
+    {
+        var registry = new GameStatusRegistry();
+        registry.Add(new StableGame("eco:a", "Same Name"));
+        registry.Add(new StableGame("eco:b", "Same Name"));
+        var catalog = new LibraryCatalog(
+            registry, new LibraryOverlayRepository(new InMemoryStore()), null);
+
+        (await catalog.ListAsync(refresh: true)).Select(entry => entry.GameId)
+            .Should().BeEquivalentTo("eco:a", "eco:b");
+        (await catalog.FindAsync("eco:a"))!.GameId.Should().Be("eco:a");
+        (await catalog.FindAsync("eco:b"))!.GameId.Should().Be("eco:b");
+    }
+
+    [Fact]
+    public async Task LosingAliasSnapshotIsDeletedAndNeverReappearsAsStale()
+    {
+        var store = new CountingStore(new InMemoryStore());
+        var registry = new GameStatusRegistry();
+        var identity = new GameExternalIdentity(
+            GameExternalIdentityKinds.SteamApp, "105600");
+        var steam = new IdentifiedGame("steam:105600", "Terraria", GameCardSources.Store)
+        {
+            OwningStore = "steam",
+            Kind = "store",
+            ExternalIdentity = identity,
+        };
+        var recipe = new IdentifiedGame("eco:terraria", "Terraria", GameCardSources.Recipe)
+        {
+            Kind = "recipe",
+            ExternalIdentity = identity,
+        };
+        var catalog = new LibraryCatalog(
+            registry, new LibraryOverlayRepository(store), null, store);
+        var snapshots = new LibrarySnapshotRepository(store);
+
+        registry.Add(steam);
+        (await catalog.ListAsync(refresh: true)).Should().ContainSingle()
+            .Which.GameId.Should().Be("steam:105600");
+        (await snapshots.GetAsync("steam:105600")).Should().NotBeNull();
+
+        registry.Add(recipe);
+        var merged = await catalog.ListAsync(refresh: true);
+        merged.Should().ContainSingle().Which.GameId.Should().Be("eco:terraria");
+        (await snapshots.GetAsync("steam:105600")).Should().BeNull();
+        store.DeletedSnapshots.Should().BeGreaterThan(0);
+
+        registry.Remove("eco:terraria");
+        registry.Remove("steam:105600");
+        var stale = await catalog.ListAsync(refresh: true);
+        stale.Should().ContainSingle().Which.GameId.Should().Be("eco:terraria");
+        stale[0].Stale.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task PlayStatsAreProjectedIntoInstancesAndTargetsWithOneRead()
+    {
+        var store = new InMemoryStore();
+        var inner = new PlayStatsService(store);
+        var startedAt = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var finished = await inner.BeginAsync(new PlaySessionStart(
+            "eco:playable",
+            "Playable",
+            SessionId: "old",
+            InstanceId: "main",
+            InstanceName: "Main",
+            Source: PlaySessionSources.Library,
+            StartedAt: startedAt.AddHours(-1)));
+        await inner.AttachProcessAsync(finished.SessionId, 1111, startedAt.AddHours(-1));
+        await inner.FinishAsync(
+            finished.SessionId,
+            new PlaySessionFinish(
+                PlaySessionStates.Exited,
+                EndedAt: startedAt,
+                Duration: TimeSpan.FromMinutes(30),
+                ExitCode: 0,
+                Started: true,
+                Successful: true));
+        var running = await inner.BeginAsync(new PlaySessionStart(
+            "eco:playable",
+            "Playable",
+            SessionId: "now",
+            InstanceId: "main",
+            InstanceName: "Main",
+            Source: PlaySessionSources.Library,
+            StartedAt: startedAt));
+        await inner.AttachProcessAsync(running.SessionId, 4242, startedAt);
+        var stats = new CountingPlayStats(inner);
+        var registry = new GameStatusRegistry();
+        registry.Add(new PlayableGame("eco:playable", "Playable"));
+        var catalog = new LibraryCatalog(
+            registry, new LibraryOverlayRepository(store), stats);
+
+        var entry = (await catalog.ListAsync(refresh: true)).Should().ContainSingle().Subject;
+
+        stats.ListGamesCalls.Should().Be(1);
+        stats.RunningCalls.Should().Be(0);
+        var activity = entry.Instances.Should().ContainSingle().Subject.Activity;
+        activity.Should().NotBeNull();
+        activity!.Running.Should().BeTrue();
+        activity.SessionId.Should().Be("now");
+        activity.PlayedSeconds.Should().BeGreaterThanOrEqualTo(1800);
+        var targetActivity = entry.Targets.Should().ContainSingle().Subject.Activity;
+        targetActivity.Should().NotBeNull();
+        targetActivity!.Running.Should().BeTrue();
+        targetActivity.PlayedSeconds.Should().BeGreaterThanOrEqualTo(1800);
+    }
+
+    private sealed class IdentifiedGame(
+        string id,
+        string name,
+        string source) : IGameStatus
+    {
+        public string Id { get; } = id;
+
+        public string DisplayName { get; } = name;
+
+        public string? Kind { get; init; }
+
+        public string? OwningStore { get; init; }
+
+        public GameExternalIdentity? ExternalIdentity { get; init; }
+
+        public string? Next { get; init; }
+
+        public Task<GameStatus> InspectAsync(CancellationToken ct = default) =>
+            Task.FromResult(new GameStatus(
+                Id,
+                DisplayName,
+                Ready: true,
+                Summary: "Ready to play",
+                Steps: [new ReadinessStep("Ready", true, null)],
+                Next: Next)
+            {
+                Source = source,
+                Kind = Kind,
+                OwningStore = OwningStore,
+                ExternalIdentity = ExternalIdentity,
+                InstallState = LauncherGameInstallState.Installed,
+                Capabilities = new GameCapabilities
+                {
+                    CanLaunch = true,
+                    SupervisesProcess = source != GameCardSources.Store,
+                    ExternalStores = OwningStore is { Length: > 0 } store ? [store] : [],
+                },
+                Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["source"] = source,
+                    ["kind"] = Kind ?? source,
+                },
+            });
+    }
+
+    private sealed class PlayableGame(string id, string name) : IGameStatus
+    {
+        public string Id { get; } = id;
+
+        public string DisplayName { get; } = name;
+
+        public Task<GameStatus> InspectAsync(CancellationToken ct = default) =>
+            Task.FromResult(new GameStatus(
+                Id,
+                DisplayName,
+                Ready: true,
+                Summary: "Ready to play",
+                Steps: [],
+                Next: "rl test play")
+            {
+                Instances =
+                [
+                    new LauncherInstanceView(
+                        "main", "Main", Id, "1.0", Selected: true, Installed: true,
+                        PendingInstall: false, AccountId: null),
+                ],
+                Targets =
+                [
+                    new GameTarget(
+                        Id,
+                        DisplayName,
+                        "main",
+                        "Main",
+                        GameTargetKind.Instance,
+                        GameTargetIsolation.Isolated,
+                        Version: "1.0",
+                        ContentCount: 0,
+                        Active: true,
+                        Installed: true),
+                ],
+                SelectedInstanceId = "main",
+                Source = GameCardSources.Module,
+                Kind = "module",
+                Capabilities = new GameCapabilities
+                {
+                    CanLaunch = true,
+                    SupervisesProcess = true,
+                },
+                InstallState = LauncherGameInstallState.Installed,
+                Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["source"] = GameCardSources.Module,
+                    ["kind"] = "module",
+                },
+            });
+    }
+
+    private sealed class CountingPlayStats(IPlayStats inner) : IPlayStats
+    {
+        public int ListGamesCalls { get; private set; }
+
+        public int RunningCalls { get; private set; }
+
+        public Task<PlaySession?> CurrentAsync(
+            string? gameId = null, CancellationToken ct = default) =>
+            inner.CurrentAsync(gameId, ct);
+
+        public Task<IReadOnlyList<PlaySession>> RunningAsync(CancellationToken ct = default)
+        {
+            RunningCalls++;
+            return inner.RunningAsync(ct);
+        }
+
+        public Task<PlaySession?> RunningForAsync(
+            string gameId, string? instanceId = null, CancellationToken ct = default) =>
+            inner.RunningForAsync(gameId, instanceId, ct);
+
+        public Task<PlaySession?> GetSessionAsync(
+            string sessionId, CancellationToken ct = default) =>
+            inner.GetSessionAsync(sessionId, ct);
+
+        public Task<PlaySessionList> SessionsAsync(
+            PlaySessionQuery query, CancellationToken ct = default) =>
+            inner.SessionsAsync(query, ct);
+
+        public Task<GameStats?> GetGameAsync(string gameId, CancellationToken ct = default) =>
+            inner.GetGameAsync(gameId, ct);
+
+        public Task<IReadOnlyList<GameStats>> ListGamesAsync(CancellationToken ct = default)
+        {
+            ListGamesCalls++;
+            return inner.ListGamesAsync(ct);
+        }
+
+        public Task<PlayStatsSummary> SummaryAsync(CancellationToken ct = default) =>
+            inner.SummaryAsync(ct);
+
+        public Task<int> ReconcileAsync(CancellationToken ct = default) =>
+            inner.ReconcileAsync(ct);
+
+        public Task ClearAsync(CancellationToken ct = default) => inner.ClearAsync(ct);
     }
 
     private sealed class StableGame(string id, string name) : IGameStatus

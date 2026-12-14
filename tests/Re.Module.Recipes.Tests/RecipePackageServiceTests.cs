@@ -134,7 +134,8 @@ internal static class RecipeTestRuntime
         HttpClient http,
         Func<GamePack, IThunderstoreClient>? clientFactory = null,
         Re.Product.IPackAdmission? admission = null,
-        LoaderFamilyRegistry? families = null)
+        LoaderFamilyRegistry? families = null,
+        IReadOnlyDictionary<string, string>? configuration = null)
     {
         var vocabulary = families is null
             ? RecipeTestProviders.Vocabulary
@@ -142,12 +143,16 @@ internal static class RecipeTestRuntime
         var catalog = PackCatalog.LoadEmbedded(
             typeof(RecipesModule).Assembly,
             vocabulary);
+        var options = new ModuleOptions(
+            false, null, configuration ?? new Dictionary<string, string>());
+        if (configuration is { Count: > 0 })
+            options = options.WithSettings(configuration.Keys.ToArray());
         return new RecipeRuntime(
             new ProductPaths(
                 Path.Combine(root, "data"),
                 Path.Combine(root, "config"),
                 Path.Combine(root, "cache")),
-            new ModuleOptions(false, null, new Dictionary<string, string>()),
+            options,
             catalog,
             vocabulary,
             http,
@@ -651,6 +656,61 @@ public sealed class RecipePackageServiceTests
             .Should().Be("second-a");
         File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/b.esp"))
             .Should().Be("second-b");
+    }
+
+    [Fact]
+    public async Task NamedProfileOutdatedUpdateAndToggleLeaveActiveUntouched()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var runtime = RecipeTestRuntime.Create(root.Path, http);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var client = new FakeThunderstoreClient();
+        client
+            .Add("Author", "Mod", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/mod.dll", "one")),
+                latest: false)
+            .Add("Author", "Mod", "2.0.0",
+                RecipeTestRuntime.Archive(("plugins/mod.dll", "two")));
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+        (await service.ApplyExactAsync(
+            pack,
+            "active",
+            [new RecipePackagePin("Author", "Mod", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        (await service.ApplyExactAsync(
+            pack,
+            "other",
+            [new RecipePackagePin("Author", "Mod", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        RecipeTestRuntime.Activate(runtime, pack, "active");
+
+        var outdated = await service.OutdatedAsync(pack, "other", CancellationToken.None);
+
+        outdated.Should().ContainSingle();
+        var toggle = await service.SetEnabledAsync(
+            pack,
+            "other",
+            ["Author/Mod"],
+            enabled: false,
+            force: false,
+            CancellationToken.None);
+        toggle.Succeeded.Should().BeTrue(toggle.Detail);
+        var update = await service.UpdateAsync(
+            pack,
+            "other",
+            [],
+            all: true,
+            CancellationToken.None);
+
+        update.Succeeded.Should().BeTrue(update.Detail);
+        var profiles = runtime.InspectContext(pack).Profiles;
+        profiles.Read("active").Packages.Single().Version.Should().Be("1.0.0");
+        profiles.Read("active").Packages.Single().Enabled.Should().BeTrue();
+        profiles.Read("other").Packages.Single().Version.Should().Be("2.0.0");
+        profiles.Read("other").Packages.Single().Enabled.Should().BeFalse();
     }
 
     private sealed class TempRoot : IDisposable

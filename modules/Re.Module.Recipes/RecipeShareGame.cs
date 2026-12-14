@@ -16,7 +16,7 @@ namespace Re.Module.Recipes;
 /// package primitive, writes the selected config attachments under the family's config roots and
 /// activates the profile. Identity and transport belong to the sharing core; this adapter only
 /// names what belongs to the pack.</summary>
-internal sealed class RecipeShareGame : IShareGame
+internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
 {
     private readonly RecipeRuntime runtime;
     private readonly RecipePackageService? packages;
@@ -58,6 +58,10 @@ internal sealed class RecipeShareGame : IShareGame
 
     /// <summary>The payload schema this adapter writes and the only one it accepts.</summary>
     public const string PayloadKind = "recipes/profile-v1";
+
+    /// <inheritdoc />
+    public SharePayloadContract PayloadContract =>
+        SharePayloadContract.GameOwned("recipe share payload is a game-owned pack recipe");
 
     /// <summary>The one payload schema revision.</summary>
     public const int PayloadSchema = 1;
@@ -394,7 +398,7 @@ internal sealed class RecipeShareGame : IShareGame
             {
                 try
                 {
-                    _ = context.Profiles.SetLoadOrder(payload.LoadOrder);
+                    _ = context.Profiles.SetLoadOrder(profileName, payload.LoadOrder);
                 }
                 catch (Exception exception) when (exception is IOException
                     or InvalidDataException
@@ -524,7 +528,8 @@ internal sealed class RecipeShareGame : IShareGame
             : $"{family.Label} {pack.Loader.Package.Version}";
     }
 
-    private string TargetId(string profileName) => $"{pack.Id}/{profileName}";
+    private string TargetId(string profileName) =>
+        RecipeContent.CanonicalInstanceId(pack, profileName);
 
     /// <summary>A bare pack id means its active profile; a prefixed id names one profile.</summary>
     private string? ParseTarget(string? targetId)

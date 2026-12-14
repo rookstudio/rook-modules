@@ -154,6 +154,18 @@ internal sealed class RecipePackageService
             : OutdatedAsync(pack, context.Profiles.Read(profileName), ct);
     }
 
+    /// <summary>Checks one named profile instead of the active one.</summary>
+    public Task<IReadOnlyList<RecipeOutdatedRow>> OutdatedAsync(
+        GamePack pack,
+        string profileName,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileName);
+        var context = _runtime.InspectContext(pack, ct);
+        return OutdatedAsync(pack, context.Profiles.Read(profileName), ct);
+    }
+
     /// <summary>The same check over an already-read profile, so a read-only platform surface can
     /// answer without inspecting the loader or touching the layout.</summary>
     public async Task<IReadOnlyList<RecipeOutdatedRow>> OutdatedAsync(
@@ -195,13 +207,24 @@ internal sealed class RecipePackageService
         IReadOnlyList<ContentSelection> selections,
         string policy,
         CancellationToken ct) =>
-        ResolveCoreAsync(pack, selections, policy, client: null, ct);
+        ResolveAsync(pack, selections, policy, ContentInstanceIds.Single, ct);
+
+    /// <summary>Resolves platform selections and names the requested instance id in the next
+    /// command.</summary>
+    public Task<RecipeResolution> ResolveAsync(
+        GamePack pack,
+        IReadOnlyList<ContentSelection> selections,
+        string policy,
+        string? instanceId,
+        CancellationToken ct) =>
+        ResolveCoreAsync(pack, selections, policy, client: null, instanceId, ct);
 
     private async Task<RecipeResolution> ResolveCoreAsync(
         GamePack pack,
         IReadOnlyList<ContentSelection> selections,
         string policy,
         IPackageSource? client,
+        string? instanceId,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(pack);
@@ -212,7 +235,7 @@ internal sealed class RecipePackageService
         {
             conflicts.Add(new ContentConflict(
                 string.Empty,
-                "invalid-policy",
+                RecipeConflictKinds.InvalidPolicy,
                 $"Unknown content policy '{policy}'. Use exact, latest or latest-compatible."));
             return EmptyResolution(conflicts, warnings);
         }
@@ -222,7 +245,7 @@ internal sealed class RecipePackageService
         {
             conflicts.Add(new ContentConflict(
                 pack.Id,
-                "provider",
+                RecipeConflictKinds.Provider,
                 $"Package source '{pack.Source.Kind}' has no registered provider."));
             return EmptyResolution(conflicts, warnings);
         }
@@ -249,7 +272,7 @@ internal sealed class RecipePackageService
             {
                 conflicts.Add(new ContentConflict(
                     $"{prefix}{key}",
-                    "version",
+                    RecipeConflictKinds.Version,
                     $"{key} is selected at both {existing ?? "latest"} and "
                     + $"{version ?? "latest"}."));
                 continue;
@@ -281,7 +304,7 @@ internal sealed class RecipePackageService
         {
             conflicts.Add(new ContentConflict(
                 string.Join(", ", selections.Select(item => item.PackageId)),
-                "provider",
+                RecipeConflictKinds.Provider,
                 exception.Message));
             return EmptyResolution(conflicts, warnings);
         }
@@ -295,7 +318,7 @@ internal sealed class RecipePackageService
             {
                 conflicts.Add(new ContentConflict(
                     $"{prefix}{requirement.Key}",
-                    "incompatible",
+                    RecipeConflictKinds.Incompatible,
                     $"{requirement.Namespace}-{requirement.Name}@{required} is required, but pack '{pack.Id}' "
                     + $"pins {pack.Loader.Package.Owner}/{pack.Loader.Package.Name}"
                     + $"@{pack.Loader.Package.Version}."));
@@ -322,7 +345,7 @@ internal sealed class RecipePackageService
                 }
                 conflicts.Add(new ContentConflict(
                     $"{prefix}{version.Namespace}/{version.Name}",
-                    "version",
+                    RecipeConflictKinds.Version,
                     $"{version.Key} requires {dependency.Key}@{required}, but the closure "
                     + $"resolved {dependency.Key}@{resolved.Version}."));
             }
@@ -357,11 +380,14 @@ internal sealed class RecipePackageService
                 descriptor,
                 warnings))
             .ToArray();
+        var targetInstance = string.IsNullOrWhiteSpace(instanceId)
+            ? ContentInstanceIds.Single
+            : instanceId.Trim();
         var next = selections.Count == 0
             ? null
             : $"rl content install "
                 + string.Join(' ', selections.Select(SelectionToken))
-                + $" --game {pack.EcosystemId} --instance {ContentInstanceIds.Single} "
+                + $" --game {pack.EcosystemId} --instance {targetInstance} "
                 + "--allow-download --yes";
         return new RecipeResolution(
             new ContentResolution(conflicts.Count == 0, packages, next)
@@ -404,7 +430,7 @@ internal sealed class RecipePackageService
         if (selection is null)
         {
             conflict = new ContentConflict(
-                string.Empty, "invalid-package", "A content selection is null.");
+                string.Empty, RecipeConflictKinds.InvalidPackage, "A content selection is null.");
             return false;
         }
 
@@ -413,7 +439,7 @@ internal sealed class RecipePackageService
         {
             conflict = new ContentConflict(
                 selection.PackageId,
-                "invalid-package",
+                RecipeConflictKinds.InvalidPackage,
                 $"'{selection.PackageId}' must start with '{prefix}' like "
                 + $"'{prefix}Author/Mod'.");
             return false;
@@ -424,7 +450,7 @@ internal sealed class RecipePackageService
         {
             conflict = new ContentConflict(
                 selection.PackageId,
-                "invalid-package",
+                RecipeConflictKinds.InvalidPackage,
                 $"'{selection.PackageId}' does not name a {descriptor.Kind} package.");
             return false;
         }
@@ -434,7 +460,7 @@ internal sealed class RecipePackageService
         {
             conflict = new ContentConflict(
                 selection.PackageId,
-                "version",
+                RecipeConflictKinds.Version,
                 $"'{selection.PackageId}' carries both @{specVersion} and @{explicitVersion}.");
             return false;
         }
@@ -445,7 +471,7 @@ internal sealed class RecipePackageService
         {
             conflict = new ContentConflict(
                 selection.PackageId,
-                "missing-version",
+                RecipeConflictKinds.MissingVersion,
                 $"The exact policy needs a version for '{selection.PackageId}'.");
             return false;
         }
@@ -455,7 +481,7 @@ internal sealed class RecipePackageService
         {
             conflict = new ContentConflict(
                 selection.PackageId,
-                "invalid-package",
+                RecipeConflictKinds.InvalidPackage,
                 $"'{selection.PackageId}' has an invalid version '{version}'.");
             return false;
         }
@@ -520,7 +546,17 @@ internal sealed class RecipePackageService
         IReadOnlyList<string> tokens,
         bool all,
         CancellationToken ct) =>
-        GuardAsync(() => UpdateCoreAsync(pack, tokens, all, ct));
+        UpdateAsync(pack, profileName: null, tokens, all, ct);
+
+    /// <summary>Updates packages in one named profile, or the active profile when
+    /// <paramref name="profileName"/> is null.</summary>
+    public Task<RecipePackageChange> UpdateAsync(
+        GamePack pack,
+        string? profileName,
+        IReadOnlyList<string> tokens,
+        bool all,
+        CancellationToken ct) =>
+        GuardAsync(() => UpdateCoreAsync(pack, profileName, tokens, all, ct));
 
     public Task<RecipePackageChange> SetEnabledAsync(
         GamePack pack,
@@ -528,7 +564,17 @@ internal sealed class RecipePackageService
         bool enabled,
         bool force,
         CancellationToken ct) =>
-        GuardAsync(() => SetEnabledCoreAsync(pack, tokens, enabled, force, ct));
+        GuardAsync(() => SetEnabledCoreAsync(pack, profileName: null, tokens, enabled, force, ct));
+
+    /// <summary>Enables or disables packages in one named profile.</summary>
+    public Task<RecipePackageChange> SetEnabledAsync(
+        GamePack pack,
+        string profileName,
+        IReadOnlyList<string> tokens,
+        bool enabled,
+        bool force,
+        CancellationToken ct) =>
+        GuardAsync(() => SetEnabledCoreAsync(pack, profileName, tokens, enabled, force, ct));
 
     public Task<RecipePackageChange> ApplyExactAsync(
         GamePack pack,
@@ -542,6 +588,7 @@ internal sealed class RecipePackageService
 
     private async Task<RecipePackageChange> UpdateCoreAsync(
         GamePack pack,
+        string? profileName,
         IReadOnlyList<string> tokens,
         bool all,
         CancellationToken ct)
@@ -552,12 +599,22 @@ internal sealed class RecipePackageService
                 RecipePackageCodes.GameRunning,
                 $"{pack.DisplayName} is running. Close the game before updating mods.");
         var profiles = context.Profiles;
-        var profileName = profiles.ActiveName;
-        if (profileName is null)
+        var targetName = profileName ?? profiles.ActiveName;
+        if (targetName is null)
             return RecipePackageChange.Failed(
                 RecipePackageCodes.ProfileMissing,
                 $"No profile is active for '{pack.Id}'. Create or select one first.");
-        var document = profiles.Read(profileName);
+        if (profileName is not null
+            && !profiles.List().Any(profile => string.Equals(
+                profile.Name,
+                profileName,
+                StringComparison.Ordinal)))
+        {
+            return RecipePackageChange.Failed(
+                RecipePackageCodes.ProfileMissing,
+                $"Profile '{profileName}' does not exist for '{pack.Id}'.");
+        }
+        var document = profiles.Read(targetName);
         var recorded = document.Packages
             .Where(package => !IsLoader(pack, package.Namespace, package.Name))
             .ToArray();
@@ -595,7 +652,7 @@ internal sealed class RecipePackageService
             {
                 return RecipePackageChange.Failed(
                     RecipePackageCodes.PackageMissing,
-                    $"Not installed in '{profileName}': {string.Join(", ", unmatched)}.");
+                    $"Not installed in '{targetName}': {string.Join(", ", unmatched)}.");
             }
         }
         if (selected.Count == 0)
@@ -646,6 +703,9 @@ internal sealed class RecipePackageService
                     pin.Enabled)).ToArray(),
                 ContentVersionPolicies.Exact,
                 client,
+                profileName is null
+                    ? ContentInstanceIds.Single
+                    : RecipeContent.CanonicalInstanceId(pack, targetName),
                 ct)
             .ConfigureAwait(false);
         warnings.AddRange(resolution.Resolution.Warnings);
@@ -682,7 +742,7 @@ internal sealed class RecipePackageService
                 : pin)
             .ToArray();
         var applied = await ApplyExactCoreAsync(
-                pack, profileName, pins, replace: false, client, choices: null, ct)
+                pack, targetName, pins, replace: false, client, choices: null, ct)
             .ConfigureAwait(false);
         if (!applied.Succeeded)
         {
@@ -694,13 +754,14 @@ internal sealed class RecipePackageService
         return new RecipePackageChange(
             true,
             null,
-            $"Updated {applied.Packages.Count} package(s) in '{profileName}'.",
+            $"Updated {applied.Packages.Count} package(s) in '{targetName}'.",
             applied.Packages,
             applied.Warnings.Concat(warnings).ToArray());
     }
 
     private Task<RecipePackageChange> SetEnabledCoreAsync(
         GamePack pack,
+        string? profileName,
         IReadOnlyList<string> tokens,
         bool enabled,
         bool force,
@@ -718,7 +779,9 @@ internal sealed class RecipePackageService
                 $"{pack.DisplayName} is running. Close the game before changing packages."));
         try
         {
-            var result = context.Profiles.SetEnabled(tokens, enabled, force);
+            var result = profileName is null
+                ? context.Profiles.SetEnabled(tokens, enabled, force)
+                : context.Profiles.SetEnabled(profileName, tokens, enabled, force);
             var verb = enabled ? "Enabled" : "Disabled";
             return Task.FromResult(new RecipePackageChange(
                 true,

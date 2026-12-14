@@ -6,25 +6,54 @@ namespace Re.Module.Proton;
 
 /// <summary>Reads Proton builds Steam can see plus the tools this module installed. Discovery only
 /// stats directories and version files; it never launches Proton or writes Steam's config.</summary>
-internal sealed class ProtonDiscovery(
-    SteamEnvironment? steam,
-    string toolsRoot,
-    ProtonManagedState managed,
-    ProtonCatalog catalog)
+internal sealed class ProtonDiscovery
 {
-    public bool SteamFound => steam is not null;
+    private readonly Func<SteamEnvironment?> _steam;
+    private readonly Func<string> _toolsRoot;
+    private readonly Func<ProtonManagedState> _managed;
+    private readonly Func<ProtonCatalog> _catalog;
 
-    public string? SteamRoot => steam?.Root;
+    public ProtonDiscovery(
+        SteamEnvironment? steam,
+        string toolsRoot,
+        ProtonManagedState managed,
+        ProtonCatalog catalog)
+        : this(() => steam, () => toolsRoot, () => managed, () => catalog)
+    {
+    }
 
-    public string ToolsRoot => toolsRoot;
+    public ProtonDiscovery(
+        Func<SteamEnvironment?> steam,
+        Func<string> toolsRoot,
+        Func<ProtonManagedState> managed,
+        Func<ProtonCatalog> catalog)
+    {
+        ArgumentNullException.ThrowIfNull(steam);
+        ArgumentNullException.ThrowIfNull(toolsRoot);
+        ArgumentNullException.ThrowIfNull(managed);
+        ArgumentNullException.ThrowIfNull(catalog);
+        _steam = steam;
+        _toolsRoot = toolsRoot;
+        _managed = managed;
+        _catalog = catalog;
+    }
+
+    public bool SteamFound => _steam() is not null;
+
+    public string? SteamRoot => _steam()?.Root;
+
+    public string ToolsRoot => _toolsRoot();
 
     public IReadOnlyList<ProtonToolView> List()
     {
+        var steam = _steam();
+        var managed = _managed();
+        var toolsRoot = _toolsRoot();
         var tools = new List<ProtonToolView>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var record in managed.Tools)
         {
-            if (Add(tools, seen, record.Folder, "managed", record.Path, record: record))
+            if (Add(tools, seen, record.Folder, "managed", record.Path, managed, record))
                 continue;
         }
 
@@ -32,11 +61,11 @@ internal sealed class ProtonDiscovery(
         {
             var record = managed.Tools.FirstOrDefault(item => item.Folder.Equals(
                 Path.GetFileName(directory), StringComparison.OrdinalIgnoreCase));
-            Add(tools, seen, Path.GetFileName(directory), "custom", directory, record);
+            Add(tools, seen, Path.GetFileName(directory), "custom", directory, managed, record);
         }
 
         foreach (var directory in ProtonPaths.SystemToolsRoots().SelectMany(SafeDirectories))
-            Add(tools, seen, Path.GetFileName(directory), "system", directory, null);
+            Add(tools, seen, Path.GetFileName(directory), "system", directory, managed, null);
 
         if (steam is not null)
         {
@@ -54,7 +83,7 @@ internal sealed class ProtonDiscovery(
                 // CompatibilityToolMapping uses.
                 var folder = Path.GetFileName(
                     Path.TrimEndingDirectorySeparator(app.InstallDirectory));
-                Add(tools, seen, folder, "steam", app.InstallDirectory, null);
+                Add(tools, seen, folder, "steam", app.InstallDirectory, managed, null);
             }
         }
 
@@ -77,6 +106,7 @@ internal sealed class ProtonDiscovery(
 
     public ProtonGamesView Games()
     {
+        var steam = _steam();
         if (steam is null)
             return new ProtonGamesView(false, null, []);
         var games = new List<ProtonGameView>();
@@ -132,6 +162,7 @@ internal sealed class ProtonDiscovery(
         string folder,
         string source,
         string path,
+        ProtonManagedState managed,
         ProtonManagedTool? record)
     {
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(path) || !seen.Add(folder))
@@ -148,7 +179,7 @@ internal sealed class ProtonDiscovery(
             path,
             managedRecord is not null,
             managedRecord?.Id,
-            managedRecord is not null && catalog.UpdateAvailable(managedRecord),
+            managedRecord is not null && _catalog().UpdateAvailable(managedRecord),
             managedRecord?.Architecture ?? ProtonArchitectures.Host));
         return true;
     }

@@ -1,10 +1,11 @@
 using Re.GameFamilies.Loaders;
 using Re.GameKit;
+using Re.Product;
 
 namespace Re.Module.Recipes;
 
 /// <summary>One pack's install integrity: the Steam install, the loader manifest and every file the
-/// active profile records. Verification is read-only; repair restores the loader and only the
+/// resolved profile records. Verification is read-only; repair restores the loader and only the
 /// affected profile files, at the exact recorded versions, through the confined profile writer.</summary>
 internal static class RecipeVerify
 {
@@ -21,7 +22,7 @@ internal static class RecipeVerify
     internal const string ConfigUnreadable = "recipe.profile-config-unreadable";
 
     /// <summary>Checks one pack without writing or reaching the network.</summary>
-    internal static async Task<GameVerifyResult> VerifyAsync(
+    internal static Task<GameVerifyResult> VerifyAsync(
         RecipeRuntime runtime,
         GamePack pack,
         string? instanceId,
@@ -29,9 +30,9 @@ internal static class RecipeVerify
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(pack);
-        EnsureInstance(instanceId);
+        EnsureInstance(pack, instanceId);
         var inspection = Inspect(runtime, pack, instanceId, ct);
-        return inspection.ToResult(repaired: 0);
+        return Task.FromResult(inspection.ToResult(repaired: 0));
     }
 
     /// <summary>Restores what verification found damaged. The loader is reinstalled from its exact
@@ -47,7 +48,7 @@ internal static class RecipeVerify
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(request);
-        EnsureInstance(request.InstanceId);
+        EnsureInstance(pack, request.InstanceId);
         if (!request.Confirmed)
         {
             throw new GameUpdateException(
@@ -130,7 +131,7 @@ internal static class RecipeVerify
                 + "the exact package versions.");
             return;
         }
-        var profileName = before.Status.ActiveProfile?.Name;
+        var profileName = before.ProfileName;
         if (profileName is null)
             return;
         var family = runtime.LoaderFamily(pack)
@@ -218,6 +219,18 @@ internal static class RecipeVerify
         CancellationToken ct)
     {
         var context = runtime.InspectContext(pack, ct);
+        if (!RecipeContent.TryResolveInstance(
+                pack,
+                context.Profiles,
+                instanceId,
+                requireExistingProfile: true,
+                out var target,
+                out var resolveError))
+        {
+            throw new GameUpdateException(
+                GameUpdateErrorCodes.NoInstance,
+                resolveError);
+        }
         var status = context.Status;
         var findings = new List<GameVerifyFinding>();
         var warnings = new List<string>();
@@ -269,7 +282,7 @@ internal static class RecipeVerify
             }
         }
 
-        if (status.ActiveProfile is null)
+        if (target.ProfileName is null)
         {
             warnings.Add($"No profile is active; only the {label} was verified.");
         }
@@ -277,7 +290,7 @@ internal static class RecipeVerify
         {
             InspectProfile(
                 context,
-                status.ActiveProfile.Name,
+                target.ProfileName!,
                 runtime.ConfigRoots(pack),
                 findings,
                 issues,
@@ -294,7 +307,8 @@ internal static class RecipeVerify
             issues,
             checkedCount,
             missingCount,
-            Normalize(instanceId),
+            target.InstanceId,
+            target.ProfileName!,
             runtime.LoaderLabel(pack));
     }
 
@@ -424,18 +438,21 @@ internal static class RecipeVerify
     private static ProfileFileIssue Issue(InstalledPackage package, string path, string kind) =>
         new(package.Key, package.Namespace, package.Name, package.Version, path, kind);
 
-    private static void EnsureInstance(string? instanceId)
+    private static void EnsureInstance(GamePack pack, string? instanceId)
     {
-        if (RecipeDiagnostics.IsKnownInstance(instanceId))
+        if (RecipeContent.TryParseInstanceTarget(
+                pack,
+                instanceId,
+                out _,
+                out _,
+                out var error))
+        {
             return;
+        }
         throw new GameUpdateException(
             GameUpdateErrorCodes.NoInstance,
-            $"A recipe pack exposes one install, '{ContentInstanceIds.Single}', not "
-            + $"'{instanceId}'.");
+            error);
     }
-
-    private static string Normalize(string? instanceId) =>
-        string.IsNullOrWhiteSpace(instanceId) ? ContentInstanceIds.Single : instanceId;
 
     private sealed record ProfileFileIssue(
         string PackageKey,
@@ -454,6 +471,7 @@ internal static class RecipeVerify
         int checkedCount,
         int missingCount,
         string instanceId,
+        string? profileName,
         string loaderLabel)
     {
         public RecipeContext Context { get; } = context;
@@ -465,6 +483,8 @@ internal static class RecipeVerify
         public IReadOnlyList<string> Warnings { get; } = warnings;
 
         public IReadOnlyList<ProfileFileIssue> Issues { get; } = issues;
+
+        public string? ProfileName { get; } = profileName;
 
         public GameVerifyResult ToResult(int repaired)
         {

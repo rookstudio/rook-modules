@@ -78,9 +78,9 @@ internal sealed class SteamCatalogSource
         TimeSpan? ttl = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        _options = options;
+        _time = time ?? options.Clock ?? TimeProvider.System;
+        _options = options with { Clock = _time };
         _discover = discover ?? (static options => SteamEnvironment.DiscoverAll(options));
-        _time = time ?? TimeProvider.System;
         _ttl = ttl ?? RefreshInterval;
     }
 

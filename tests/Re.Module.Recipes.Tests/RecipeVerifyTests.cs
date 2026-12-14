@@ -127,6 +127,29 @@ public sealed class RecipeVerifyTests
             .Where(exception => exception.Code == GameUpdateErrorCodes.ConfirmationRequired);
     }
 
+    [Fact]
+    public async Task VerifyAcceptsCanonicalProfileInstanceAndRefusesUnknownTargets()
+    {
+        using var temp = new RecipeCapabilitiesTests.TempRoot();
+        var runtime = RecipeCapabilitiesTests.Runtime(temp.Path, allowEffects: true);
+        var pack = runtime.Find("repo")!;
+        SeedProfile(runtime, pack, (ModPath, "package-v1"));
+
+        var result = await RecipeVerify.VerifyAsync(runtime, pack, $"{pack.Id}/default");
+
+        result.InstanceId.Should().Be($"{pack.Id}/default");
+        result.Findings.Should().NotContain(finding =>
+            finding.Path != null && finding.Path.EndsWith("Mod.dll", StringComparison.Ordinal));
+        await FluentActions.Awaiting(() => RecipeVerify.VerifyAsync(
+                runtime, pack, $"{pack.Id}/missing"))
+            .Should().ThrowAsync<GameUpdateException>()
+            .Where(exception => exception.Code == GameUpdateErrorCodes.NoInstance);
+        await FluentActions.Awaiting(() => RecipeVerify.VerifyAsync(
+                runtime, pack, "other-pack/default"))
+            .Should().ThrowAsync<GameUpdateException>()
+            .Where(exception => exception.Code == GameUpdateErrorCodes.NoInstance);
+    }
+
     private static string SeedProfile(
         RecipeRuntime runtime,
         GamePack pack,

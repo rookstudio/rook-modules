@@ -315,6 +315,10 @@ public sealed class ExtendedLoaderProviderTests
         {
         }
 
+        public void AddContentSortProvider(IContentSortProvider provider)
+        {
+        }
+
         public void AddPlugin(PluginId id, IPlugin plugin)
         {
         }

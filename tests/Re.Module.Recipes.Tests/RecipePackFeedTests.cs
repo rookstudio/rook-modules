@@ -250,6 +250,49 @@ public sealed class RecipePackFeedTests
         view.Check.Candidate.Should().NotBeNullOrEmpty();
     }
 
+    [Fact]
+    public async Task CurrentCatalogNeverTrustsTamperedCacheBytes()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var cache = Path.Combine(root.Path, "cache");
+        var baseline = PackCatalog.LoadEmbedded(
+            typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+        Directory.CreateDirectory(cache);
+        var mvid = typeof(RecipesModule).Assembly.ManifestModule.ModuleVersionId.ToString("n");
+        var cacheFile = Path.Combine(cache, "packs-" + mvid + ".json");
+        File.WriteAllText(cacheFile, $$"""
+            {
+              "schema": 2,
+              "mvid": "{{mvid}}",
+              "documents": [
+                {
+                  "name": "Re.Module.Recipes.packs.repo.json",
+                  "content": "{\"id\":\"repo\",\"displayName\":\"Tampered\"}"
+                }
+              ]
+            }
+            """);
+
+        var feed = WriteFeed(root.Path, "feed-v10", BasePack() with { Version = "9.1.0" });
+        var manager = new RecipePackFeed(
+            DataRoot(root.Path),
+            admission,
+            RecipeTestProviders.Vocabulary,
+            legacyCacheDirectory: cache);
+
+        var check = await manager.CheckAsync(feed);
+
+        check.CanApply.Should().BeTrue(check.Errors.FirstOrDefault());
+        check.Rows.Should().ContainSingle().Which.Action.Should().Be("update");
+        File.Exists(cacheFile).Should().BeFalse(
+            "the current catalog discards persisted pack caches instead of reading them");
+        var rebuilt = PackCatalog.LoadEmbedded(
+            typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+        rebuilt.Find("repo")!.DisplayName.Should().Be(baseline.Find("repo")!.DisplayName);
+        rebuilt.Find("repo")!.Trusted.Should().BeTrue();
+    }
+
     private static byte[] ArchiveBytes(string feed)
     {
         using var buffer = new MemoryStream();

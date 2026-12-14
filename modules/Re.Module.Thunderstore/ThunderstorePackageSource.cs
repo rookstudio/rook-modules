@@ -219,8 +219,20 @@ internal static class ThunderstoreCatalogResource
             return PackageGameCatalog.Empty(
                 $"The embedded Thunderstore game catalog '{name}' is unavailable.");
         }
-        using var reader = new StreamReader(
-            stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
-        return PackageGameCatalog.Parse(reader.ReadToEnd(), descriptor);
+        byte[] bytes;
+        if (stream.CanSeek)
+        {
+            var remaining = stream.Length - stream.Position;
+            if (remaining is >= 0 and <= int.MaxValue)
+            {
+                bytes = new byte[(int)remaining];
+                stream.ReadExactly(bytes);
+                return PackageGameCatalog.Parse(bytes, descriptor);
+            }
+        }
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        bytes = memory.ToArray();
+        return PackageGameCatalog.Parse(bytes, descriptor);
     }
 }

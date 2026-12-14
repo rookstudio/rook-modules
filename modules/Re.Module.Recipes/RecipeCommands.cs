@@ -81,7 +81,7 @@ internal sealed class RecipeCommandSource(
         if (request.ParameterName == "id")
             return
             [
-                .. runtime.Packs.Select(pack =>
+                .. runtime.Registrations.Select(pack =>
                     new CompletionCandidate(pack.Id, pack.DisplayName)),
             ];
         if (request.ParameterName == "name")
@@ -149,15 +149,16 @@ internal sealed class RecipeCommandSource(
     private object Validate(DynamicCommandInvocation invocation)
     {
         _ = invocation;
+        var snapshot = runtime.Vocabulary.CreateValidationSnapshot();
         var rows = runtime.Packs
             .Select(pack => new RecipeValidationRow(
                 pack.Id,
                 pack.DisplayName,
-                runtime.Vocabulary.Validate(pack) is { Count: 0 } ? "valid" : "invalid"))
+                pack.Validate(snapshot) is { Count: 0 } ? "valid" : "invalid"))
             .ToArray();
         return new RecipeValidationView(
             rows,
-            [.. runtime.Catalog.Errors, .. runtime.Vocabulary.ProviderErrors()],
+            [.. runtime.Catalog.Errors, .. snapshot.ProviderErrors],
             runtime.AllowEffects ? "enabled" : "disabled");
     }
 
@@ -166,7 +167,11 @@ internal sealed class RecipeCommandSource(
         CancellationToken ct)
     {
         _ = invocation;
-        var rows = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary)
+        var rows = await new RecipePackFeed(
+                runtime.Paths.Data,
+                runtime.Admission,
+                runtime.Vocabulary,
+                legacyCacheDirectory: runtime.LegacyPackCacheDirectory)
             .ListAsync(ct)
             .ConfigureAwait(false);
         return new RecipeFeedGenerationView(rows);
@@ -176,7 +181,12 @@ internal sealed class RecipeCommandSource(
         DynamicCommandInvocation invocation,
         CancellationToken ct)
     {
-        var check = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary, runtime.Http)
+        var check = await new RecipePackFeed(
+                runtime.Paths.Data,
+                runtime.Admission,
+                runtime.Vocabulary,
+                runtime.Http,
+                runtime.LegacyPackCacheDirectory)
             .CheckAsync(
                 Text(invocation.Values, "source") ?? string.Empty,
                 Flag(invocation.Values, "allow-network"),
@@ -189,7 +199,12 @@ internal sealed class RecipeCommandSource(
         DynamicCommandInvocation invocation,
         CancellationToken ct)
     {
-        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary, runtime.Http)
+        var change = await new RecipePackFeed(
+                runtime.Paths.Data,
+                runtime.Admission,
+                runtime.Vocabulary,
+                runtime.Http,
+                runtime.LegacyPackCacheDirectory)
             .UpdateAsync(
                 Text(invocation.Values, "source") ?? string.Empty,
                 Flag(invocation.Values, "allow-write"),
@@ -204,7 +219,11 @@ internal sealed class RecipeCommandSource(
         DynamicCommandInvocation invocation,
         CancellationToken ct)
     {
-        var change = await new RecipePackFeed(runtime.Paths.Data, runtime.Admission, runtime.Vocabulary)
+        var change = await new RecipePackFeed(
+                runtime.Paths.Data,
+                runtime.Admission,
+                runtime.Vocabulary,
+                legacyCacheDirectory: runtime.LegacyPackCacheDirectory)
             .RollbackAsync(
                 Text(invocation.Values, "generation"),
                 Flag(invocation.Values, "allow-write"),
@@ -1287,11 +1306,13 @@ internal sealed class RecipeCommandSource(
             }
         }
 
+        if (RecipeRuntime.SteamAppId(pack) is not { } steamAppId)
+            return RecipeActionResult.Failed($"Pack '{pack.Id}' declares no Steam store.");
         var environment = runtime.Discover(pack);
         if (environment is null)
             return RecipeActionResult.Failed("The Steam client was not found.");
         var client = new SteamClient(environment);
-        var spec = client.LaunchSpec(pack.Game.Stores[0].AppId, args);
+        var spec = client.LaunchSpec(steamAppId, args);
         var command = string.Join(' ', new[] { spec.Program }.Concat(spec.Arguments).Select(Quote));
         if (!Flag(invocation.Values, "allow-launch"))
         {
@@ -1306,7 +1327,7 @@ internal sealed class RecipeCommandSource(
         if (runtime.EffectfulRefusal(pack) is { } steamRefusal)
             return RecipeActionResult.Failed(steamRefusal);
         var result = await client.LaunchAsync(
-            pack.Game.Stores[0].AppId, args, ct).ConfigureAwait(false);
+            steamAppId, args, ct).ConfigureAwait(false);
         return new RecipePlayView(
             result.Started,
             result.Started ? "external-handoff" : "refused",

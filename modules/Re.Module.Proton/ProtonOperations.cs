@@ -11,9 +11,9 @@ namespace Re.Module.Proton;
 /// shape. Mutations are serialized so two commands cannot interleave the managed record.</summary>
 internal sealed class ProtonOperations(
     ModuleOptions options,
-    SteamEnvironment? steam,
+    Func<SteamEnvironment?> steamProvider,
     ProtonDiscovery discovery,
-    ProtonCatalog catalog,
+    Func<ProtonCatalog> catalogProvider,
     ProtonInstaller installer,
     ProtonStateStore state,
     ProtonMappingService mapping,
@@ -63,6 +63,7 @@ internal sealed class ProtonOperations(
 
     private ProductCommandResult List()
     {
+        var steam = steamProvider();
         var tools = discovery.List();
         var fields = new List<ResultField>
         {
@@ -92,6 +93,7 @@ internal sealed class ProtonOperations(
 
     private ProductCommandResult Catalog(ProtonCatalogInput input)
     {
+        var catalog = catalogProvider();
         var host = input.AllArchitectures
             ? null
             : ProtonArchitectures.Normalize(input.Architecture ?? ProtonArchitectures.Host);
@@ -149,6 +151,7 @@ internal sealed class ProtonOperations(
         ProtonCatalogRefreshInput input,
         CancellationToken ct)
     {
+        var catalog = catalogProvider();
         var hasUrl = !string.IsNullOrWhiteSpace(input.Url);
         var hasFile = !string.IsNullOrWhiteSpace(input.File);
         if (hasUrl == hasFile)
@@ -202,6 +205,7 @@ internal sealed class ProtonOperations(
 
     private ProductCommandResult ResetCatalog(ProtonCatalogResetInput input)
     {
+        var catalog = catalogProvider();
         if (!input.Yes)
         {
             var previewFields = new List<ResultField>
@@ -245,7 +249,7 @@ internal sealed class ProtonOperations(
         CancellationToken ct)
     {
         var root = ProtonPaths.CacheRoot(options);
-        var catalogPath = Path.GetFullPath(catalog.CachePath);
+        var catalogPath = Path.GetFullPath(ProtonPaths.CatalogCache(options));
         FileInfo[] files = Directory.Exists(root)
             ? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
                 .Where(path => !Path.GetFullPath(path).Equals(
@@ -355,6 +359,7 @@ internal sealed class ProtonOperations(
         ProtonUpdateInput input,
         CancellationToken ct)
     {
+        var catalog = catalogProvider();
         var current = state.Read();
         var selected = input.All
             ? current.Tools
@@ -427,7 +432,7 @@ internal sealed class ProtonOperations(
         try
         {
             if (impacts.Values.Any(impact => impact.Apps.Length > 0 || impact.Global)
-                && steam is { ClientState.Running: true })
+                && steamProvider() is { ClientState.Running: true })
             {
                 throw new InvalidOperationException(
                     "Steam is running. Close Steam before updating a mapped Proton build; "
@@ -577,7 +582,7 @@ internal sealed class ProtonOperations(
             var cleared = 0;
             if (input.ClearMapping)
             {
-                if (steam is { ClientState.Running: true })
+                if (steamProvider() is { ClientState.Running: true })
                 {
                     throw new InvalidOperationException(
                         "Steam is running. Close Steam before clearing compatibility mappings.");
@@ -808,6 +813,7 @@ internal sealed class ProtonOperations(
 
     private ProtonCatalogEntry ResolveCatalogEntry(ProtonInstallInput input, string id)
     {
+        var catalog = catalogProvider();
         var architecture = string.IsNullOrWhiteSpace(input.Architecture)
             ? ProtonArchitectures.Host
             : ProtonArchitectures.Normalize(input.Architecture);
@@ -863,6 +869,7 @@ internal sealed class ProtonOperations(
 
     private uint[] MappedApps(string mappingName)
     {
+        var steam = steamProvider();
         if (steam is null)
             return [];
         return steam.Apps
@@ -879,6 +886,7 @@ internal sealed class ProtonOperations(
 
     private bool GlobalMapping(string mappingName)
     {
+        var steam = steamProvider();
         if (steam is null)
             return false;
         return string.Equals(
@@ -892,6 +900,7 @@ internal sealed class ProtonOperations(
         var value = selector.Trim();
         if (uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             return id;
+        var steam = steamProvider();
         if (steam is null)
             throw new InvalidOperationException("Steam was not found.");
         var app = steam.Apps.FirstOrDefault(candidate =>

@@ -1,7 +1,9 @@
 # Game packs: specification and direction
 
-Status: **implemented foundation, embedded effectful packs enabled, active development**. This
-document is the design contract for data-driven game support (“game packs”). The shared libraries,
+Status: **implemented foundation, embedded effectful packs enabled, active development**.
+Owner: rook-modules · Read next: [loader-provider.md](loader-provider.md), [production-roadmap.md](production-roadmap.md)
+
+This document is the design contract for data-driven game support (“game packs”). The shared libraries,
 dynamic command bridge and embedded official packs exist; loader/profile/mod/play writes and
 profile sharing are enabled per pack only when the signed embedded digest index admitted that
 pack's bytes. Each pack with local content publishes one `install` instance with loader
@@ -562,7 +564,8 @@ still needs a provider module and packs; the pack schema does not grow an instal
 
 - Input: `appId`, user `--args` (explicit consent), fixed environment.
 - Output: `SteamClient.LaunchSpec` / `LaunchAsync`.
-- Process owner is external; `ManagesLaunch = false`.
+- Process owner is external; `CanLaunch = true`, `SupervisesProcess = false`, with `steam` in
+  `ExternalStores`.
 - Pack cannot supply arguments/environment.
 - Refuses while the game is running and when Steam/game is absent.
 
@@ -682,7 +685,8 @@ facts before an effectful install is possible.
 - Northstar behavior is the reference for `loader`: when the loader is installed, the declared
   `Northstar/NorthstarLauncher.exe` is the program and extra arguments pass through unchanged;
   without the loader the plan falls back to the game executable when the platform has one.
-- `ManagesLaunch = true` for direct, direct-script and loader; false for handoff.
+- `CanLaunch = true` and `SupervisesProcess = true` for direct, direct-script and loader;
+  `SupervisesProcess = false` for a Steam handoff.
 
 ---
 
@@ -734,11 +738,13 @@ facts before an effectful install is possible.
   `SelectedInstanceId = install` and `Capabilities.ContributesInstances = true`.
 - Fields/facts: pack id, family, version, display name; Steam app id/install state/evidence;
   loader state/version; active profile, enabled/total packages; running state; capabilities
-  (`HasMods`, `ManagesInstall`, `ManagesLaunch`, `ExternalStore`, etc.); next command; pack
-  validation diagnostics; `source=recipe`, `kind=recipe`, `launchModes`, `loaderIntegrity`.
+  (`HasMods`, `ManagesInstall`, `CanLaunch`, `SupervisesProcess`, `ExternalStores`, etc.); next
+  command; pack validation diagnostics; `source=recipe`, `kind=recipe`, `launchModes`,
+  `loaderIntegrity`.
 - `SelectedSubject` is `GameSubjectRef("recipe:profile", <active profile>, <active profile>)`.
-- `ManagesLaunch` is true only for a direct `launch.direct`/`launch.direct-script` pack; false for
-  Steam handoff.
+- `SupervisesProcess` is true only for a direct `launch.direct`/`launch.direct-script` pack; false
+  for Steam handoff, where `ExternalStores` contains `steam` and `OwningStore` is `steam` when the
+  Steam copy is the installed one.
 - No network in status.
 - The same object implements `IDiagnostics` and `IGameVerify`; a separate `IShareGame` carries
   profile sharing. Consumers discover all three through the game-status registry.
@@ -1262,7 +1268,7 @@ never a pack field.
 - A verified save root for a family that publishes one; no save adapter is invented without it.
 - Data-only signed pack kind; feed generations are signed data, not a package kind.
 - User packs as display/selection presets, or signed community packs under a separate trust policy.
-- v3 signature with full manifest coverage.
+- v4/v5 signature with full manifest coverage (dependency graph and declared platforms).
 
 ---
 

@@ -205,6 +205,12 @@ public sealed class LoaderFamilyRegistry
     private readonly Dictionary<string, ProviderRegistration<string, LoaderFamily>> _handles =
         new(StringComparer.Ordinal);
     private readonly List<LoaderFamilyRejection> _rejections = [];
+    private readonly Lock _cacheGate = new();
+    private long _snapshotRevision = -1;
+    private IReadOnlyList<ProviderEntry<string, LoaderFamily>> _entriesSnapshot =
+        Array.Empty<ProviderEntry<string, LoaderFamily>>();
+    private IReadOnlyList<LoaderFamily> _allSnapshot = Array.Empty<LoaderFamily>();
+    private IReadOnlyList<LoaderFamilyRejection>? _rejectionsSnapshot;
 
     /// <summary>Creates an empty registry. A composition fills it from providers.</summary>
     public LoaderFamilyRegistry()
@@ -232,19 +238,53 @@ public sealed class LoaderFamilyRegistry
     }
 
     /// <summary>Every registered family in registration order.</summary>
-    public IReadOnlyList<LoaderFamily> All =>
-        _families.Entries().Select(entry => entry.Provider).ToArray();
+    public IReadOnlyList<LoaderFamily> All => Snapshot().All;
 
     /// <summary>Every registered entry with its owner and metadata.</summary>
-    public IReadOnlyList<ProviderEntry<string, LoaderFamily>> Entries =>
-        _families.Entries();
+    public IReadOnlyList<ProviderEntry<string, LoaderFamily>> Entries => Snapshot().Entries;
 
     /// <summary>Duplicate decisions that were kept rather than thrown.</summary>
     public IReadOnlyList<ProviderConflict<string>> Conflicts => _families.Conflicts;
 
     /// <summary>Providers refused before registration because their contract is not the one this
     /// registry implements.</summary>
-    public IReadOnlyList<LoaderFamilyRejection> Rejections => _rejections.ToArray();
+    public IReadOnlyList<LoaderFamilyRejection> Rejections
+    {
+        get
+        {
+            lock (_cacheGate)
+                return _rejectionsSnapshot ??= Array.AsReadOnly(_rejections.ToArray());
+        }
+    }
+
+    private (IReadOnlyList<ProviderEntry<string, LoaderFamily>> Entries,
+        IReadOnlyList<LoaderFamily> All) Snapshot()
+    {
+        var revision = _families.Revision;
+        lock (_cacheGate)
+        {
+            if (_snapshotRevision == revision)
+                return (_entriesSnapshot, _allSnapshot);
+        }
+        var entries = _families.Entries();
+        var entryArray = entries as ProviderEntry<string, LoaderFamily>[] ?? entries.ToArray();
+        var all = new LoaderFamily[entryArray.Length];
+        for (var index = 0; index < all.Length; index++)
+            all[index] = entryArray[index].Provider;
+        IReadOnlyList<ProviderEntry<string, LoaderFamily>> readOnlyEntries =
+            Array.AsReadOnly(entryArray);
+        IReadOnlyList<LoaderFamily> readOnlyAll = Array.AsReadOnly(all);
+        lock (_cacheGate)
+        {
+            if (revision > _snapshotRevision)
+            {
+                _entriesSnapshot = readOnlyEntries;
+                _allSnapshot = readOnlyAll;
+                _snapshotRevision = revision;
+            }
+            return (_entriesSnapshot, _allSnapshot);
+        }
+    }
 
     /// <summary>Builds a registry from providers.</summary>
     public static LoaderFamilyRegistry FromProviders(
@@ -278,11 +318,15 @@ public sealed class LoaderFamilyRegistry
         if (provider.ContractVersion != SupportedContractVersion)
         {
             var primitive = provider.Families.FirstOrDefault()?.Primitive ?? string.Empty;
-            _rejections.Add(new LoaderFamilyRejection(
-                owner ?? "host",
-                primitive,
-                SupportedContractVersion,
-                provider.ContractVersion));
+            lock (_cacheGate)
+            {
+                _rejections.Add(new LoaderFamilyRejection(
+                    owner ?? "host",
+                    primitive,
+                    SupportedContractVersion,
+                    provider.ContractVersion));
+                _rejectionsSnapshot = null;
+            }
             return;
         }
         foreach (var family in provider.Families)

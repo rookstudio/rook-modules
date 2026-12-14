@@ -5,8 +5,10 @@ namespace Re.Module.Proton;
 /// <summary>Plans and applies one app's Steam launch-option string. The shared Steam writer owns
 /// the user config format, backup and atomic write; this service owns app validation, the
 /// Steam-closed guard and the post-write verification.</summary>
-internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
+internal sealed class ProtonLaunchOptionsService(Func<SteamEnvironment?> steamProvider)
 {
+    private SteamEnvironment? ResolveSteam() => steamProvider();
+
     public ProtonLaunchOptionsResult Read(uint appId, string? userId = null)
     {
         var (app, change) = PlanRead(appId, userId);
@@ -25,6 +27,7 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
 
     public ProtonLaunchOptionsResult Apply(uint appId, string? options, string? userId = null)
     {
+        var steam = ResolveSteam();
         if (steam is null)
             throw new InvalidOperationException("Steam was not found; launch options cannot be edited.");
         if (steam.ClientState.Running)
@@ -56,6 +59,7 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
 
     private (SteamApp App, SteamLaunchOptionsChange Change) PlanRead(uint appId, string? userId)
     {
+        var steam = ResolveSteam();
         if (steam is null)
             throw new InvalidOperationException(
                 "Steam was not found; launch options cannot be read.");
@@ -66,6 +70,7 @@ internal sealed class ProtonLaunchOptionsService(SteamEnvironment? steam)
 
     private (SteamApp App, SteamLaunchOptionsChange Change) Plan(uint appId, string? options, string? userId)
     {
+        var steam = ResolveSteam();
         if (steam is null)
             throw new InvalidOperationException(
                 "Steam was not found; launch options cannot be edited.");

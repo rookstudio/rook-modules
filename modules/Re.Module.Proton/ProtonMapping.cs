@@ -6,9 +6,11 @@ namespace Re.Module.Proton;
 /// file format and atomic write; this service owns tool resolution, the Steam-closed guard and the
 /// post-write verification.</summary>
 internal sealed class ProtonMappingService(
-    SteamEnvironment? steam,
+    Func<SteamEnvironment?> steamProvider,
     ProtonDiscovery discovery)
 {
+    private SteamEnvironment? ResolveSteam() => steamProvider();
+
     public ProtonMappingResult Preview(
         uint appId,
         string? tool,
@@ -35,6 +37,7 @@ internal sealed class ProtonMappingService(
         string? tool,
         bool global)
     {
+        var steam = ResolveSteam();
         if (steam is null)
             throw new InvalidOperationException("Steam was not found; its config.vdf cannot be edited.");
         if (steam.ClientState.Running)
@@ -90,6 +93,7 @@ internal sealed class ProtonMappingService(
         string? tool,
         bool global)
     {
+        var steam = ResolveSteam();
         if (steam is null)
             throw new InvalidOperationException("Steam was not found; no compatibility tool can be mapped.");
         if (!global && (appId == 0 || steam.FindApp(appId) is null))
@@ -114,6 +118,7 @@ internal sealed class ProtonMappingService(
 
     private string? Previous(uint appId, bool global)
     {
+        var steam = ResolveSteam();
         if (steam is null)
             return null;
         var value = SteamLaunchConfigurationProbe.Inspect(

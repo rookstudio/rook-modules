@@ -83,6 +83,8 @@ internal sealed partial class RecipeRuntime
     private readonly Lazy<PackageGameCatalog> _gameCatalog;
     private readonly uint[] _appIds;
     private readonly object _steamGate = new();
+    private readonly Dictionary<uint, (SteamEnvironment? Environment, DateTimeOffset At)>
+        _steamByApp = new();
     private SteamEnvironment? _steam;
     private DateTimeOffset? _steamAt;
 
@@ -122,6 +124,10 @@ internal sealed partial class RecipeRuntime
     }
 
     public PackCatalog Catalog { get; }
+
+    /// <summary>The legacy pack-cache directory whose per-module files embedded catalog loads
+    /// discard; signed embedded resources are the only catalog source.</summary>
+    internal string LegacyPackCacheDirectory => PackCatalog.LegacyCacheDirectory(_paths);
 
     /// <summary>The registries every pack is resolved against.</summary>
     internal PackVocabulary Vocabulary { get; }
@@ -199,13 +205,33 @@ internal sealed partial class RecipeRuntime
     private string? DeclaredSetting(string name) =>
         _options.DeclaredSettings.Contains(name) ? _options.Setting(name) : null;
 
+    /// <summary>The pack's declared Steam app id, or null when the pack declares no store.</summary>
+    internal static uint? SteamAppId(GamePack pack) =>
+        pack.Game.Stores is { Count: > 0 } stores ? stores[0].AppId : null;
+
     /// <summary>One Steam library read shared by every card in a status batch. A short lifetime
     /// keeps a fresh install visible without making two hundred packs scan Steam two hundred
     /// times in one overview.</summary>
     public SteamEnvironment? Discover(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        return Discover();
+        return SteamAppId(pack) is { } appId ? DiscoverApp(appId) : Discover();
+    }
+
+    private SteamEnvironment? DiscoverApp(uint appId)
+    {
+        lock (_steamGate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (_steamByApp.TryGetValue(appId, out var cached)
+                && now - cached.At <= SteamDiscoveryLifetime)
+            {
+                return cached.Environment;
+            }
+            var environment = SteamEnvironment.Discover([appId], SteamOptions());
+            _steamByApp[appId] = (environment, now);
+            return environment;
+        }
     }
 
     public SteamEnvironment? Discover()
@@ -335,9 +361,7 @@ internal sealed partial class RecipeRuntime
     public bool HasLocalContent(GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        return HasLocalContent(pack.Game.StorageKey, pack.Game.Stores.Count > 0
-            ? pack.Game.Stores[0].AppId
-            : null);
+        return HasLocalContent(pack.Game.StorageKey, SteamAppId(pack));
     }
 
     public bool HasLocalContent(PackRegistration pack)
@@ -350,7 +374,7 @@ internal sealed partial class RecipeRuntime
     {
         if (Directory.Exists(LayoutRoot(storageKey)))
             return true;
-        return appId is { } id && Discover()?.FindApp(id) is { FullyInstalled: true };
+        return appId is { } id && DiscoverApp(id)?.FindApp(id) is { FullyInstalled: true };
     }
 
     public LoaderLayout Layout(GamePack pack, SteamApp? app) => new(
@@ -450,7 +474,7 @@ internal sealed partial class RecipeRuntime
         ArgumentNullException.ThrowIfNull(pack);
         ct.ThrowIfCancellationRequested();
         var environment = Discover(pack);
-        var app = environment?.FindApp(pack.Game.Stores[0].AppId);
+        var app = SteamAppId(pack) is { } appId ? environment?.FindApp(appId) : null;
         var layout = Layout(pack, app);
         var loader = Loader(pack, layout);
         var profiles = Profiles(pack, layout, loader);
@@ -458,7 +482,7 @@ internal sealed partial class RecipeRuntime
         // profiles to read. The no-id status lists every pack; walking three empty trees per
         // catalogue entry is the difference between a local-state read and a catalogue scan.
         var hasLocal = Directory.Exists(layout.LauncherRoot)
-            || (pack.Game.Stores.Count > 0 && app is { FullyInstalled: true });
+            || app is { FullyInstalled: true };
         var loaderState = hasLocal
             ? loader.Inspect()
             : new LoaderState(
@@ -516,7 +540,7 @@ internal sealed partial class RecipeRuntime
         IReadOnlyList<string>? arguments = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        if (string.IsNullOrWhiteSpace(gameDirectory) || pack.Game.Stores.Count == 0)
+        if (string.IsNullOrWhiteSpace(gameDirectory) || SteamAppId(pack) is not { } appIdValue)
             return null;
         var windows = OperatingSystem.IsWindows();
         var executable = pack.Game.Executables.FirstOrDefault(candidate =>
@@ -528,7 +552,7 @@ internal sealed partial class RecipeRuntime
             return null;
 
         var extra = arguments ?? [];
-        var appId = pack.Game.Stores[0].AppId.ToString(CultureInfo.InvariantCulture);
+        var appId = appIdValue.ToString(CultureInfo.InvariantCulture);
         var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["SteamAppId"] = appId,
@@ -838,7 +862,7 @@ internal sealed class RecipeGameStatusProvider(RecipeRuntime runtime) : IGameSta
 /// terminal cannot disagree about what is installed.</summary>
 internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
     : IGameStatus, IDiagnostics, IGameVerify, IContentGame, IContentEdit, IContentApply,
-      IContentUpdate, IBackupGame, ICaptureSource
+      IContentUpdate, IBackupGame, ICaptureSource, IContentConflictKindSource
 {
     public string Id => pack.EcosystemId;
 
@@ -846,6 +870,9 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
 
     /// <inheritdoc />
     public string GameId => Id;
+
+    /// <inheritdoc />
+    public ContentConflictKindMap ConflictKindMap => RecipeConflictKinds.Map;
 
     public async Task<GameStatus> InspectAsync(CancellationToken ct = default)
     {
@@ -867,7 +894,8 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (_failure is not null || !RecipeDiagnostics.IsKnownInstance(instanceId))
+        if (_failure is not null
+            || !RecipeContent.IsKnownInstance(runtime, pack, instanceId))
             return [];
         try
         {
@@ -891,9 +919,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
-        var instanceId = string.IsNullOrWhiteSpace(request.InstanceId)
-            ? ContentInstanceIds.Single
-            : request.InstanceId;
+        var instanceId = RecipeContent.NormalizeInstanceId(request.InstanceId);
         if (_failure is { } failure)
         {
             return new DiagnosticReport(
@@ -903,7 +929,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
                 [],
                 [failure]);
         }
-        if (!RecipeDiagnostics.IsKnownInstance(request.InstanceId))
+        if (!RecipeContent.IsKnownInstance(runtime, pack, request.InstanceId))
         {
             return new DiagnosticReport(
                 Id,
@@ -1099,6 +1125,14 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
                             + $"'{status.ActiveProfile.Name}'"
                             + (status.Running ? " (game running)" : string.Empty);
         var activeName = status.ActiveProfile?.Name ?? "default";
+        var steamAppId = RecipeRuntime.SteamAppId(pack);
+        var steamAppText = steamAppId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        string[] externalStores = steamAppId is null ? [] : ["steam"];
+        GameExternalIdentity? externalIdentity = steamAppId is { } appId
+            ? new GameExternalIdentity(
+                GameExternalIdentityKinds.SteamApp,
+                appId.ToString(CultureInfo.InvariantCulture))
+            : null;
         var instanceFacts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["loader"] = runtime.LoaderLabel(pack),
@@ -1106,7 +1140,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             ["packVersion"] = pack.Version,
             ["profile"] = activeName,
             ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
-            ["steamAppId"] = pack.Game.Stores[0].AppId.ToString(CultureInfo.InvariantCulture),
+            ["steamAppId"] = steamAppText,
         };
         var instances = new[]
         {
@@ -1126,9 +1160,9 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
         };
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["source"] = "recipe",
+            ["source"] = GameCardSources.Recipe,
             ["kind"] = "recipe",
-            ["steamAppId"] = pack.Game.Stores[0].AppId.ToString(CultureInfo.InvariantCulture),
+            ["steamAppId"] = steamAppText,
             ["packId"] = pack.Id,
             ["packVersion"] = pack.Version,
             ["family"] = pack.Family,
@@ -1153,8 +1187,9 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             {
                 HasMods = status.ActiveProfile is not null,
                 ManagesInstall = false,
-                ManagesLaunch = pack.Launch.Default is "direct" or "direct-script",
-                ExternalStore = "steam",
+                CanLaunch = true,
+                SupervisesProcess = pack.Launch.Default is "direct" or "direct-script",
+                ExternalStores = externalStores,
                 ContributesInstances = true,
                 UsesAccounts = false,
             },
@@ -1170,6 +1205,10 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
                     "steam-appmanifest",
                     status.App.BuildId,
                     status.App.LastUpdated),
+            OwningStore = steamAppId is null ? null : "steam",
+            Source = GameCardSources.Recipe,
+            Kind = "recipe",
+            ExternalIdentity = externalIdentity,
             SelectedSubject = new GameSubjectRef("recipe:profile", activeName, activeName),
             Facts = facts,
             Image = runtime.Art(pack),
@@ -1185,9 +1224,11 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             [new ReadinessStep("Pack state readable", false, "rl recipe packs validate")],
             "rl recipe packs validate")
         {
+            Source = GameCardSources.Recipe,
+            Kind = "recipe",
             Facts = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["source"] = "recipe",
+                ["source"] = GameCardSources.Recipe,
                 ["kind"] = "recipe",
                 ["error"] = message,
             },

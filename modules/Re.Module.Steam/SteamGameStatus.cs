@@ -19,15 +19,19 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
         UsesAccounts = false,
         HasMods = false,
         ManagesInstall = false,
-        ManagesLaunch = false,
-        ExternalStore = "steam",
+        // Play hands the launch to Steam; Rook never owns or supervises the game process.
+        CanLaunch = true,
+        SupervisesProcess = false,
+        ExternalStores = ["steam"],
     };
+
+    private static readonly IReadOnlyList<string> Stores = ["steam"];
 
     /// <inheritdoc />
     public string Id => IdPrefix + appId.ToString(CultureInfo.InvariantCulture);
 
     /// <inheritdoc />
-    public string ExternalStore => "steam";
+    public IReadOnlyList<string> ExternalStores => Stores;
 
     /// <inheritdoc />
     public string DisplayName =>
@@ -72,6 +76,12 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
             Next(catalog, status, ready))
         {
             Capabilities = DeclaredCapabilities,
+            OwningStore = "steam",
+            Source = GameCardSources.Store,
+            Kind = "store",
+            ExternalIdentity = new GameExternalIdentity(
+                GameExternalIdentityKinds.SteamApp,
+                appId.ToString(CultureInfo.InvariantCulture)),
             InstallState = InstallState(status),
             InstallDetail = Detail(status),
             InstallEvidence = new LauncherGameInstallEvidence(

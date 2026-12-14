@@ -138,14 +138,32 @@ internal sealed partial class LibraryOperations(
                 new LibraryEntryDetail(entry));
         }
 
+        // Organize always writes the canonical winner. A losing alias' overlay is migrated first
+        // under the winner's precedence, then deleted so a later clear cannot resurrect it.
+        var aliasIds = catalog.AliasedEntryIds(entry.GameId);
+        IReadOnlyDictionary<string, LibraryOverlayEntry>? existing =
+            aliasIds.Count == 0 ? null : await overlay.ListAsync(ct).ConfigureAwait(false);
         await overlay.UpdateAsync(
             entry.GameId,
-            current => LibraryOverlayMerge.Apply(
-                current,
-                entry.GameId,
-                patch,
-                LibraryOverlayArtworkOwner.Overlay),
+            current =>
+            {
+                var aliasOverlays = aliasIds.Count == 0
+                    ? Enumerable.Empty<LibraryOverlayEntry>()
+                    : aliasIds
+                        .Select(id => existing is not null
+                            && existing.TryGetValue(id, out var value) ? value : null)
+                        .Where(value => value is not null)
+                        .Select(value => value!);
+                var seed = LibraryCatalog.MergeOverlays(current, aliasOverlays);
+                return LibraryOverlayMerge.Apply(
+                    seed,
+                    entry.GameId,
+                    patch,
+                    LibraryOverlayArtworkOwner.Overlay);
+            },
             ct).ConfigureAwait(false);
+        foreach (var aliasId in aliasIds)
+            await overlay.DeleteAsync(aliasId, ct).ConfigureAwait(false);
         catalog.Invalidate();
 
         var updated = await catalog.FindAsync(entry.GameId, ct).ConfigureAwait(false) ?? entry;

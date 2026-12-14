@@ -10,6 +10,7 @@ using Re.Module.Proton.Compatibility;
 using Re.Module.Sdk;
 using Re.Module.Testing;
 using Re.Product;
+using Re.Steam;
 using Re.Testing;
 
 namespace Re.Module.Proton.Tests;
@@ -432,6 +433,39 @@ public sealed class ProtonModuleTests : IDisposable
         var probe = host.DoctorProbes.Should().ContainSingle().Subject;
         var findings = await probe.InspectAsync();
         findings.Should().Contain(finding => finding.Code == ProtonDoctorProbe.NoTools);
+    }
+
+    [Fact]
+    public async Task RegisterDoesNotScanSteamManifestsEagerly()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        await using var host = await StartAsync(steam, tools);
+
+        WriteInstalled(steam, 777, "Registered Later", "RegisteredLater");
+        var environment = SteamEnvironment.DiscoverAll(
+            new SteamDiscoveryOptions(Root: steam, Home: _root));
+
+        environment.Should().NotBeNull();
+        environment!.FindApp(777).Should().NotBeNull(
+            "registration must not trigger a cached manifest scan before commands run");
+    }
+
+    [Fact]
+    public async Task RegisterDoesNotReadTheCatalogEagerly()
+    {
+        var steam = Path.Combine(_root, "steam");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        Directory.CreateDirectory(_root);
+        var broken = Path.Combine(_root, "broken-catalog.json");
+        File.WriteAllText(broken, "{not-json");
+        await using var host = await StartAsync(steam, tools, catalog: broken);
+
+        var run = await host.RunAsync("--json", "proton", "catalog");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain("catalog");
     }
 
     [Fact]

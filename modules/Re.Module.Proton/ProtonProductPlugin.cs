@@ -42,18 +42,42 @@ public sealed class ProtonModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var options = builder.Services.Require<ModuleOptions>();
-        var steam = ModuleEnvironment.Steam(options);
-        var catalog = new ProtonCatalog(options);
         var state = new ProtonStateStore(options);
-        var toolsRoot = ProtonPaths.ToolsRoot(options, steam);
-        var discovery = new ProtonDiscovery(steam, toolsRoot, state.Read(), catalog);
-        var installer = new ProtonInstaller(options, toolsRoot);
-        var mapping = new ProtonMappingService(steam, discovery);
-        var launchOptions = new ProtonLaunchOptionsService(steam);
+        var steam = new Lazy<SteamEnvironment?>(
+            () => ModuleEnvironment.Steam(options),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        var catalog = new Lazy<ProtonCatalog>(
+            () => new ProtonCatalog(options),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        var toolsRoot = new Lazy<string>(
+            () =>
+            {
+                var configured = options.Setting("RL_PROTON_TOOLS");
+                return !string.IsNullOrWhiteSpace(configured)
+                    ? Path.GetFullPath(configured)
+                    : ProtonPaths.ToolsRoot(options, steam.Value);
+            },
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        var discovery = new ProtonDiscovery(
+            () => steam.Value,
+            () => toolsRoot.Value,
+            () => state.Read(),
+            () => catalog.Value);
+        var installer = new ProtonInstaller(options, () => toolsRoot.Value);
+        var mapping = new ProtonMappingService(() => steam.Value, discovery);
+        var launchOptions = new ProtonLaunchOptionsService(() => steam.Value);
         var operations = new ProtonOperations(
-            options, steam, discovery, catalog, installer, state, mapping, launchOptions);
+            options,
+            () => steam.Value,
+            discovery,
+            () => catalog.Value,
+            installer,
+            state,
+            mapping,
+            launchOptions);
         builder.AddPlugin(ProtonProductPlugin.Id, new ProtonProductPlugin(operations));
-        builder.AddDoctorProbe(new ProtonDoctorProbe(steam, discovery, catalog, state));
+        builder.AddDoctorProbe(new ProtonDoctorProbe(
+            () => steam.Value, discovery, () => catalog.Value, state));
 
         // Compatibility is one product surface: managed Wine/Proton runners, DXVK/VKD3D and
         // prefix tools register from the same module that owns Steam's Proton mappings. The

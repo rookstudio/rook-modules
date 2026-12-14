@@ -426,6 +426,51 @@ public sealed class PackCatalogTests
     }
 
     [Fact]
+    public void ParallelLoadKeepsDeterministicDiagnosticsAndDuplicatePrecedence()
+    {
+        var valid = ValidPack();
+        var unknownPrimitive = valid with
+        {
+            Id = "y",
+            Game = valid.Game with { StorageKey = "y" },
+            Source = valid.Source with { Community = "y" },
+            Requires = valid.Requires with
+            {
+                Primitives = [.. valid.Requires.Primitives, "unknown.primitive"],
+            },
+        };
+        var documents = new (string Name, string Json)[]
+        {
+            ("a.json", JsonSerializer.Serialize(valid, GamePackJson.Options)),
+            ("b.json", "not json"),
+            ("c.json", JsonSerializer.Serialize(valid with { DisplayName = "Second" }, GamePackJson.Options)),
+            ("d.json", JsonSerializer.Serialize(unknownPrimitive, GamePackJson.Options)),
+            ("e.json", JsonSerializer.Serialize(valid with
+            {
+                Id = "z",
+                Game = valid.Game with { StorageKey = "z" },
+                Source = valid.Source with { Community = "z" },
+            }, GamePackJson.Options)),
+        };
+
+        var baseline = PackCatalog.LoadDocuments(documents, RecipeTestProviders.Vocabulary);
+        baseline.Packs.Select(pack => pack.Id).Should().Equal("x", "z");
+        baseline.Packs[0].DisplayName.Should().Be("X");
+        baseline.Errors.Should().HaveCount(3);
+        baseline.Errors[0].Should().StartWith("b.json:");
+        baseline.Errors[1].Should().Contain("c.json: duplicate pack id 'x'.");
+        baseline.Errors[2].Should().Contain("d.json:")
+            .And.Contain("unknown primitive 'unknown.primitive'");
+
+        for (var attempt = 0; attempt < 16; attempt++)
+        {
+            var loaded = PackCatalog.LoadDocuments(documents, RecipeTestProviders.Vocabulary);
+            loaded.Errors.Should().Equal(baseline.Errors);
+            loaded.Packs.Select(pack => pack.Id).Should().Equal(baseline.Packs.Select(pack => pack.Id));
+        }
+    }
+
+    [Fact]
     public void MalformedPackDoesNotHideAValidPack()
     {
         var catalog = PackCatalog.LoadDocuments(

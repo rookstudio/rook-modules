@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json.Nodes;
 using FluentAssertions;
 using Re.Contracts.Commands;
 using Re.GameFamilies.Content;
@@ -15,18 +12,15 @@ namespace Re.Module.Recipes.Tests;
 public sealed class GameCatalogTests
 {
     [Fact]
-    public void EmbeddedCatalogCacheRoundTripsTheSignedPacks()
+    public void EmbeddedCatalogLoadsSignedPacksWithoutAPersistedCache()
     {
         var cache = TempCacheDirectory();
         try
         {
             var first = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
-            var cacheFile = SingleCacheFile(cache);
-            var cacheText = File.ReadAllText(cacheFile);
-            cacheText.Should().NotContain("\"isTrusted\"");
-            cacheText.Should().NotContain("\"admissionDigest\"");
-            cacheText.Should().NotContain("\"trusted\"");
+            Directory.Exists(cache).Should().BeFalse(
+                "signed embedded resources are the only catalog source");
 
             var second = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
@@ -46,7 +40,7 @@ public sealed class GameCatalogTests
     }
 
     [Fact]
-    public void TamperedCacheBodyIsRefusedAndRebuilt()
+    public void TamperedCacheBodyIsIgnoredAndRemoved()
     {
         var cache = TempCacheDirectory();
         try
@@ -54,28 +48,21 @@ public sealed class GameCatalogTests
             var first = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
             var baseline = first.Find("repo")!;
-            var cacheFile = SingleCacheFile(cache);
-            var root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
-            var documents = root["documents"]!.AsArray();
-            string? tamperedContent = null;
-            foreach (var node in documents)
-            {
-                var entry = node!.AsObject();
-                var content = entry["content"]!.GetValue<string>();
-                var pack = JsonNode.Parse(content)!.AsObject();
-                if (pack["id"]!.GetValue<string>() != "repo")
-                    continue;
-                pack["displayName"] = "Tampered";
-                tamperedContent = pack.ToJsonString();
-                entry["content"] = tamperedContent;
-                entry["trusted"] = true;
-                entry["admissionDigest"] = SHA256Hex(tamperedContent);
-                break;
-            }
-            tamperedContent.Should().NotBeNull();
-            root["isTrusted"] = true;
-            root["errors"] = new JsonArray();
-            File.WriteAllText(cacheFile, root.ToJsonString());
+            Directory.CreateDirectory(cache);
+            var mvid = typeof(RecipesModule).Assembly.ManifestModule.ModuleVersionId.ToString("n");
+            var cacheFile = Path.Combine(cache, "packs-" + mvid + ".json");
+            File.WriteAllText(cacheFile, $$"""
+                {
+                  "schema": 2,
+                  "mvid": "{{mvid}}",
+                  "documents": [
+                    {
+                      "name": "Re.Module.Recipes.packs.repo.json",
+                      "content": "{\"id\":\"repo\",\"displayName\":\"Tampered\"}"
+                    }
+                  ]
+                }
+                """);
 
             var reloaded = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
@@ -85,10 +72,8 @@ public sealed class GameCatalogTests
             var repo = reloaded.Find("repo")!;
             repo.DisplayName.Should().Be(baseline.DisplayName);
             repo.AdmissionDigest.Should().Be(baseline.AdmissionDigest);
-            File.ReadAllText(cacheFile).Should().NotContain("Tampered");
-            root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
-            root["schema"]!.GetValue<int>().Should().Be(2);
-            root.ContainsKey("isTrusted").Should().BeFalse();
+            File.Exists(cacheFile).Should().BeFalse(
+                "persisted pack caches are never read and are discarded in place");
         }
         finally
         {
@@ -102,27 +87,21 @@ public sealed class GameCatalogTests
         var cache = TempCacheDirectory();
         try
         {
-            PackCatalog.LoadEmbedded(
-                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
-            var cacheFile = SingleCacheFile(cache);
-            var root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
-            var documents = root["documents"]!.AsArray();
-            var repoEntry = documents
-                .Select(node => node!.AsObject())
-                .Single(entry => JsonNode.Parse(entry["content"]!.GetValue<string>())!
-                    .AsObject()["id"]!.GetValue<string>() == "repo");
-            var forged = JsonNode.Parse(repoEntry["content"]!.GetValue<string>())!.AsObject();
-            forged["id"] = "evil";
-            forged["displayName"] = "Evil";
-            forged["game"]!.AsObject()["storageKey"] = "evil";
-            documents.Add(new JsonObject
-            {
-                ["name"] = "Re.Module.Recipes.packs.evil.json",
-                ["content"] = forged.ToJsonString(),
-                ["trusted"] = true,
-            });
-            root["isTrusted"] = true;
-            File.WriteAllText(cacheFile, root.ToJsonString());
+            Directory.CreateDirectory(cache);
+            var mvid = typeof(RecipesModule).Assembly.ManifestModule.ModuleVersionId.ToString("n");
+            var cacheFile = Path.Combine(cache, "packs-" + mvid + ".json");
+            File.WriteAllText(cacheFile, $$"""
+                {
+                  "schema": 2,
+                  "mvid": "{{mvid}}",
+                  "documents": [
+                    {
+                      "name": "Re.Module.Recipes.packs.evil.json",
+                      "content": "{\"id\":\"evil\",\"displayName\":\"Evil\",\"trusted\":true}"
+                    }
+                  ]
+                }
+                """);
 
             var reloaded = PackCatalog.LoadEmbedded(
                 typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
@@ -131,7 +110,7 @@ public sealed class GameCatalogTests
             reloaded.Errors.Should().BeEmpty();
             reloaded.Find("evil").Should().BeNull();
             reloaded.FindRegistration("evil").Should().BeNull();
-            File.ReadAllText(cacheFile).Should().NotContain("\"evil\"");
+            File.Exists(cacheFile).Should().BeFalse();
         }
         finally
         {
@@ -182,7 +161,7 @@ public sealed class GameCatalogTests
             catalog.Packs.Should().NotContain(pack => pack.Id == "evil");
             File.Exists(registrationFile).Should().BeFalse(
                 "obsolete trust-carrying cache files are discarded");
-            File.Exists(SingleCacheFile(cache)).Should().BeTrue();
+            Directory.EnumerateFiles(cache).Should().BeEmpty();
         }
         finally
         {
@@ -215,9 +194,8 @@ public sealed class GameCatalogTests
             catalog.IsTrusted.Should().BeTrue();
             catalog.Errors.Should().BeEmpty();
             catalog.Find("repo").Should().NotBeNull();
-            var root = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
-            root["schema"]!.GetValue<int>().Should().Be(2);
-            root.ContainsKey("isTrusted").Should().BeFalse();
+            File.Exists(cacheFile).Should().BeFalse(
+                "the persisted pack cache is no longer read or written");
         }
         finally
         {
@@ -341,18 +319,11 @@ public sealed class GameCatalogTests
     private static string TempCacheDirectory() =>
         Path.Combine(Path.GetTempPath(), "recipes-packs-" + Guid.NewGuid().ToString("n"));
 
-    private static string SingleCacheFile(string cache) =>
-        Directory.GetFiles(cache, "packs-*.json")
-            .Single(file => !file.EndsWith(".reg.json", StringComparison.Ordinal));
-
     private static void DeleteCache(string cache)
     {
         if (Directory.Exists(cache))
             Directory.Delete(cache, recursive: true);
     }
-
-    private static string SHA256Hex(string content) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
     private static RecipeCommandSource Source(PackageGameCatalog catalog)
     {

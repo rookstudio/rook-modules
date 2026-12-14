@@ -7,7 +7,7 @@ namespace Re.Module.Proton;
 /// <summary>Downloads and installs one pinned or explicitly addressed Proton archive. The archive
 /// is verified before extraction, extracted into a staging directory, and only then moved into
 /// Steam's compatibilitytools.d tree. A failed replacement restores the previous directory.</summary>
-internal sealed class ProtonInstaller(ModuleOptions options, string toolsRoot)
+internal sealed class ProtonInstaller(ModuleOptions options, Func<string> toolsRootProvider)
 {
     public async Task<ProtonManagedTool> InstallAsync(
         ProtonCatalogEntry entry,
@@ -18,6 +18,7 @@ internal sealed class ProtonInstaller(ModuleOptions options, string toolsRoot)
             throw new InvalidOperationException("The Proton id contains unsafe path characters.");
         if (!ProtonPaths.IsSafeToken(entry.Folder))
             throw new InvalidOperationException("The Proton destination folder is unsafe.");
+        var toolsRoot = toolsRootProvider();
         if (string.IsNullOrWhiteSpace(toolsRoot))
         {
             throw new InvalidOperationException(
