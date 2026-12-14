@@ -672,6 +672,47 @@ public sealed class LoaderOptionsTests
     }
 
     [Fact]
+    public void ContentProfilesAcceptANestedLoaderRoot()
+    {
+        using var temp = new TempDirectory();
+        var game = temp.Combine("game");
+        var launcher = temp.Combine("launcher");
+        Directory.CreateDirectory(game);
+        Directory.CreateDirectory(launcher);
+        var layout = new LoaderLayout(launcher, game);
+        var profiles = new ContentProfiles(
+            layout,
+            new ContentProfileOptions
+            {
+                ContentRoot = "Northstar/R2Northstar",
+                ContentDirectories = ["mods", "plugins"],
+            },
+            new DirectProfileWriter(layout));
+
+        Assert.Equal("default", profiles.EnsureDefaultActive());
+        Assert.True(Directory.Exists(Path.Combine(
+            layout.ProfileRoot("default"), "Northstar", "R2Northstar", "mods")));
+        Assert.True(Directory.Exists(Path.Combine(
+            layout.ProfileRoot("default"), "Northstar", "R2Northstar", "plugins")));
+    }
+
+    [Fact]
+    public void ContentProfilesRefuseARootThatEscapes()
+    {
+        using var temp = new TempDirectory();
+        var layout = new LoaderLayout(temp.Combine("launcher"), temp.Combine("game"));
+
+        Assert.Throws<ArgumentException>(() => new ContentProfiles(
+            layout,
+            new ContentProfileOptions
+            {
+                ContentRoot = "../escape",
+                ContentDirectories = ["mods"],
+            },
+            new DirectProfileWriter(layout)));
+    }
+
+    [Fact]
     public void RefusesAnEmptyPreloader()
     {
         var options = new LoaderOptions(

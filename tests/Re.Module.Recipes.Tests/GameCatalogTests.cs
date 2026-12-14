@@ -100,7 +100,9 @@ public sealed class GameCatalogTests
             RecipeTestProviders.Vocabulary.IsEffectfulSupported(pack).Should().BeTrue(
                 $"{pack.Id} must be admitted by the effectful family gate");
             var layout = new LoaderLayout(Path.Combine("data", pack.Id), GameDirectory: null);
-            runtime.Loader(pack, layout).Should().NotBeNull();
+            var loader = runtime.Loader(pack, layout);
+            loader.Should().NotBeNull();
+            runtime.Profiles(pack, layout, loader).Should().NotBeNull();
         }
     }
 

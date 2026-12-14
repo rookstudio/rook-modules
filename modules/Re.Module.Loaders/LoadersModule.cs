@@ -271,8 +271,8 @@ public sealed class NorthstarProvider : ILoaderFamilyProvider
                 100,
                 ExtendedLoaderMappings.PlanNorthstar),
         ],
-        ProfileContentRoot = "Northstar",
-        ProfileContentDirectories = ["R2Northstar/mods", "R2Northstar/plugins"],
+        ProfileContentRoot = "Northstar/R2Northstar",
+        ProfileContentDirectories = ["mods", "plugins"],
     };
 
     /// <inheritdoc />

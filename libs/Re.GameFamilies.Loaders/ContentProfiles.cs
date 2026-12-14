@@ -72,8 +72,18 @@ public sealed class ContentProfiles : IContentProfiles
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(writer);
         var contentRoot = options.ContentRoot.Trim();
-        if (contentRoot.Length > 0 && !PathSafety.TryFileStem(contentRoot, 128, out var reason))
-            throw new ArgumentException(reason, nameof(options));
+        if (contentRoot.Length > 0)
+        {
+            if (!PathSafety.TryRelative(contentRoot, out var normalized)
+                || !string.Equals(normalized, contentRoot, StringComparison.Ordinal)
+                || contentRoot.Contains('\\', StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    $"content root '{contentRoot}' is not a normalized relative path",
+                    nameof(options));
+            }
+            contentRoot = normalized;
+        }
         var directories = options.ContentDirectories?.ToArray()
             ?? throw new ArgumentException("content directories are missing", nameof(options));
         if (directories.Length == 0)

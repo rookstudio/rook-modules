@@ -5,8 +5,9 @@ namespace Re.GameFamilies.Loaders;
 /// directories, and the two hooks that differ between families.</summary>
 public sealed record ContentProfileOptions
 {
-    /// <summary>The content directory under both the game and the profile; empty means the game or
-    /// profile root itself. The family must supply the value.</summary>
+    /// <summary>The content directory under both the game and the profile, as a normalized
+    /// relative path; empty means the game or profile root itself. A nested root such as
+    /// <c>Northstar/R2Northstar</c> is allowed; every segment is still confined.</summary>
     public string ContentRoot { get; init; } = string.Empty;
 
     /// <summary>The directories linked into the game; tokens, not paths. The family must supply at

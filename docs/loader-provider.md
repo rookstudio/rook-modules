@@ -21,7 +21,7 @@ schema, or the official generator. It adds a provider module and packs that name
 |---|---|
 | `LoaderFamily.Primitive` / `.Family` / `.ProfilePrimitive` | Pack-selectable ids. The registry rejects a duplicate primitive and keeps the conflict visible. |
 | `Preloader`, `BaseRoots`, `LogPaths`, `ConfigRoots` | Exact loader-owned facts. A pack's allowlist must include the preloader and stay inside the declared roots. |
-| `ProfileContentRoot`, `ProfileContentDirectories`, `ConfigRelativePath` | The profile shape and the config file a new profile seeds. |
+| `ProfileContentRoot`, `ProfileContentDirectories`, `ConfigRelativePath` | The profile shape and the config file a new profile seeds. The root may be a nested relative path such as `Northstar/R2Northstar`; directories stay single tokens. |
 | `InstallRules` | Ordered compiled rules that claim an archive and return a `LoaderInstallPlan`. |
 | `Map` | Legacy fallback for a provider that predates rules. New providers should supply a rule. |
 | `ActivationWrites` | Family-owned profile files derived from the profile document, such as a load-order file. |
