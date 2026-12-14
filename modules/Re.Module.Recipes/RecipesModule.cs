@@ -35,7 +35,10 @@ public sealed class RecipesModule : ILauncherModule
         var vocabulary = new PackVocabulary(
             services.Find<LoaderFamilyRegistry>() ?? new LoaderFamilyRegistry(),
             services.Find<PackageSourceRegistry>() ?? new PackageSourceRegistry());
-        var embedded = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, vocabulary);
+        var embedded = PackCatalog.LoadEmbedded(
+            typeof(RecipesModule).Assembly,
+            vocabulary,
+            Path.Combine(paths.Cache, "recipes-packs"));
         var admission = services.Find<IPackAdmission>();
         var external = PackCatalog.LoadExternal(
             PackFeedLayout.ActiveDirectory(paths.Data),

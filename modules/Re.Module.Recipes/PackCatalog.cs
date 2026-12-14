@@ -36,10 +36,24 @@ internal sealed class PackCatalog
     public GamePack? Find(string id) =>
         _byId.TryGetValue(id, out var pack) ? pack : null;
 
-    public static PackCatalog LoadEmbedded(Assembly assembly, PackVocabulary vocabulary)
+    public static PackCatalog LoadEmbedded(
+        Assembly assembly,
+        PackVocabulary vocabulary,
+        string? cacheDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(vocabulary);
+        var mvid = assembly.ManifestModule.ModuleVersionId.ToString("n");
+        var cacheFile = cacheDirectory is null
+            ? null
+            : Path.Combine(cacheDirectory, "packs-" + mvid + ".json");
+        if (cacheFile is not null
+            && vocabulary.ProviderErrors().Count == 0
+            && TryReadCache(cacheFile, mvid, out var cached))
+        {
+            return cached!;
+        }
+
         var resources = assembly.GetManifestResourceNames()
             .Where(name => name.Contains(".packs.", StringComparison.Ordinal)
                 && name.EndsWith(".json", StringComparison.Ordinal))
@@ -59,8 +73,104 @@ internal sealed class PackCatalog
             .Where(name => !string.Equals(name, indexName, StringComparison.Ordinal))
             .Select(name => (Name: name, Bytes: ReadEmbedded(assembly, name)))
             .ToArray();
-        return Load(documents, indexJson, requireIndex: true, vocabulary);
+        var catalog = Load(documents, indexJson, requireIndex: true, vocabulary);
+        if (cacheFile is not null
+            && catalog.IsTrusted
+            && catalog.Errors.Count == 0
+            && vocabulary.ProviderErrors().Count == 0)
+        {
+            WriteCache(cacheFile, mvid, catalog);
+        }
+        return catalog;
     }
+
+    private static bool TryReadCache(
+        string path, string mvid, out PackCatalog? catalog)
+    {
+        catalog = null;
+        try
+        {
+            if (!File.Exists(path))
+                return false;
+            var document = AtomicFile.ReadJson<PackCacheDocument>(path);
+            if (document is not { Schema: 1, Packs: not null }
+                || !string.Equals(document.Mvid, mvid, StringComparison.Ordinal)
+                || !document.IsTrusted)
+            {
+                return false;
+            }
+            var packs = document.Packs
+                .Select(entry => entry.Pack with
+                {
+                    Trusted = entry.Trusted,
+                    AdmissionDigest = entry.AdmissionDigest,
+                    External = entry.External,
+                })
+                .ToArray();
+            catalog = new PackCatalog(packs, document.Errors ?? [], isTrusted: true);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or JsonException)
+        {
+            TryDeleteCache(path);
+            return false;
+        }
+    }
+
+    private static void WriteCache(string path, string mvid, PackCatalog catalog)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path)!;
+            Directory.CreateDirectory(directory);
+            var document = new PackCacheDocument(
+                1,
+                mvid,
+                catalog.IsTrusted,
+                catalog.Errors,
+                catalog.Packs.Select(pack => new PackCacheEntry(
+                    pack, pack.Trusted, pack.AdmissionDigest, pack.External)).ToArray());
+            AtomicFile.WriteJson(path, document);
+            var stale = Directory.EnumerateFiles(directory, "packs-*.json")
+                .Select(file => new FileInfo(file))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .Skip(2)
+                .ToArray();
+            foreach (var file in stale)
+                TryDeleteCache(file.FullName);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The parsed catalog remains usable; the next run recomputes it.
+        }
+    }
+
+    private static void TryDeleteCache(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private sealed record PackCacheDocument(
+        int Schema,
+        string Mvid,
+        bool IsTrusted,
+        IReadOnlyList<string>? Errors,
+        IReadOnlyList<PackCacheEntry>? Packs);
+
+    private sealed record PackCacheEntry(
+        GamePack Pack,
+        bool Trusted,
+        string? AdmissionDigest,
+        bool External);
 
     /// <summary>Loads pack documents without an index. Exposed to tests so malformed-pack
     /// isolation is exercised without mutating the module assembly; the resulting catalog is

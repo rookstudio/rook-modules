@@ -12,6 +12,33 @@ namespace Re.Module.Recipes.Tests;
 public sealed class GameCatalogTests
 {
     [Fact]
+    public void EmbeddedCatalogCacheRoundTripsTheSignedPacks()
+    {
+        var cache = Path.Combine(Path.GetTempPath(), "recipes-packs-" + Guid.NewGuid().ToString("n"));
+        try
+        {
+            var first = PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+            Directory.GetFiles(cache, "packs-*.json").Should().ContainSingle();
+
+            var second = PackCatalog.LoadEmbedded(
+                typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary, cache);
+
+            second.IsTrusted.Should().BeTrue();
+            second.Errors.Should().BeEmpty();
+            second.Packs.Select(pack => pack.Id)
+                .Should().Equal(first.Packs.Select(pack => pack.Id));
+            second.Packs.Select(pack => pack.AdmissionDigest)
+                .Should().Equal(first.Packs.Select(pack => pack.AdmissionDigest));
+        }
+        finally
+        {
+            if (Directory.Exists(cache))
+                Directory.Delete(cache, recursive: true);
+        }
+    }
+
+    [Fact]
     public void TheEmbeddedCatalogCoversEveryGameAndAgreesWithEveryPack()
     {
         var catalog = ThunderstorePackageSourceProvider.LoadEmbeddedCatalog();
