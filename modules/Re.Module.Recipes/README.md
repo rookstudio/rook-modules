@@ -22,6 +22,7 @@ rl recipe loader remove PACK --allow-write
 rl recipe loader verify PACK
 rl recipe mods list PACK [--all]
 rl recipe mods search PACK QUERY [--limit N] --allow-network
+rl recipe mods plan PACK PACKAGE[,PACKAGE...] [--choices "group=value;..."] --allow-network
 rl recipe mods install PACK PACKAGE[,PACKAGE...] [--choices "group=value;..."] --allow-network --allow-write
 rl recipe mods outdated PACK --allow-network
 rl recipe mods update PACK [PACKAGE[,PACKAGE...]] [--all] --allow-network --allow-write [--yes]

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
+using Re.Contracts.Commands;
 using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Recipes;
@@ -92,6 +93,42 @@ public sealed class CustomLoaderProviderTests
         first.Code.Should().Be(RecipePackageCodes.InstallPlan);
         first.Detail.Should().Contain("variant");
         first.Detail.Should().Contain("a|b");
+
+        var commands = new RecipeCommandSource(runtime, _ => RecipeTestProviders.Source(client));
+        var preview = await commands.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.mods.plan",
+            new Dictionary<string, object?>
+            {
+                ["id"] = runtimePack.Id,
+                ["packages"] = "Author/Mod",
+                ["allow-network"] = true,
+            },
+            [],
+            false));
+        var planView = preview.Should().BeAssignableTo<RecipePlanView>(
+            because: (preview as RecipeActionResult)?.Error).Subject;
+        planView.NeedsChoice.Should().BeTrue();
+        var planned = planView.Packages.Single();
+        planned.NeedsChoice.Should().BeTrue();
+        planned.Files.Should().BeEmpty();
+        var choice = planned.Choices.Single();
+        choice.Id.Should().Be("variant");
+        choice.Options.Select(option => option.Id).Should().Equal("a", "b");
+
+        var answeredPreview = await commands.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.mods.plan",
+            new Dictionary<string, object?>
+            {
+                ["id"] = runtimePack.Id,
+                ["packages"] = "Author/Mod",
+                ["choices"] = "variant=b",
+                ["allow-network"] = true,
+            },
+            [],
+            false));
+        var answered = answeredPreview.Should().BeAssignableTo<RecipePlanView>().Subject;
+        answered.NeedsChoice.Should().BeFalse();
+        answered.Packages.Single().Files.Should().Contain("Custom/Mods/Mod-b.dll");
 
         var second = await service.ApplyExactAsync(
             runtimePack,

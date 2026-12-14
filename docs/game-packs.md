@@ -803,6 +803,7 @@ rl recipe loader remove <id> --allow-write
 rl recipe loader verify <id>
 rl recipe mods list <id> [--all]
 rl recipe mods search <id> <query> [--limit <n>] --allow-network
+rl recipe mods plan <id> <packages> [--choices "group=value;..."] --allow-network
 rl recipe mods install <id> <packages> [--choices "group=value;..."] --allow-network --allow-write
 rl recipe mods outdated <id> --allow-network
 rl recipe mods update <id> [<packages>] [--all] --allow-network --allow-write [--yes]
@@ -1000,14 +1001,16 @@ public sealed record DynamicCommandDiagnostic(
 - Curated bundles (later) MUST pin archive SHA-256 per package.
 - Download verifies HTTPS, exact host/redirect policy, size cap, returned identity; digest when
   available.
-- The shipped lifecycle is `mods list/search/install/outdated/update/remove/enable/disable`.
+- The shipped lifecycle is `mods list/search/plan/install/outdated/update/remove/enable/disable`.
   Update resolves the latest version for the named or all packages, preserves the enabled/disabled
   set, writes the profile atomically and removes only stale files whose hash it owns; it refuses to
   replace an installed version with a lower `latest`. Enable/disable call the profile's
   `SetEnabled`; `--force` is the explicit override for disabling an enabled dependent. Resolver
   refusals such as `RECIPE_LOADER_REQUIREMENT` are stable codes on the action result, not generic
   exceptions.
-- `mods search` and `mods outdated` are read-only apart from their declared network consent.
+- `mods search`, `mods plan` and `mods outdated` are read-only apart from their declared network
+  consent. `mods plan` returns the install rows, files, rule/type/installer metadata and unresolved
+  choice groups without creating or changing a profile.
 - The card implements `IContentGame`, `IContentEdit`, `IContentApply` and `IContentUpdate` over the
   active profile. `rl content ...` and `rl updates ...` use the same shared Thunderstore resolver
   and journaled profile writer as `rl recipe mods ...`; an update installs a newly required

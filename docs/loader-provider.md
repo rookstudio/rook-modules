@@ -138,8 +138,15 @@ directories and archive-root documentation, and refuses an unsafe target. It ret
 no entry matches, so it can sit after a more specific rule. Neither factory adds a pack field: the
 mapping is compiled provider code.
 
-A plan with choices and no files is a request for explicit headless answers. `recipe mods install`
-takes them as a semicolon-separated `group=value` list:
+A plan with choices and no files is a request for explicit headless answers. `recipe mods plan`
+returns the resolved rows, files, `RuleId`, `ModType`, `Installer`, `PlanHash` and choice groups
+without writing a profile:
+
+```text
+rl recipe mods plan pack Author/Mod --allow-network
+```
+
+`recipe mods install` takes the answers as a semicolon-separated `group=value` list:
 
 ```text
 rl recipe mods install pack Author/Mod --choices "variant=b" --allow-network --allow-write
@@ -240,8 +247,8 @@ provider diagnostic; effectful operations are refused until the provider is regi
   script, regex, glob or arbitrary destination.
 - FOMOD and manual mapping are provider responsibilities, but no longer provider boilerplate:
   `ProviderInstallRules` compiles both dialects over the neutral `Re.GameKit` FOMOD planner.
-  Recipes does not route a package through a generic FOMOD UI; a surface answers the
-  `InstallChoiceGroup`s and replays them as `installChoices`.
+  `recipe mods plan` exposes the `InstallChoiceGroup`s as data; a GUI still has to render them,
+  answer them and replay the answers as `installChoices`.
 - Profiles materialize one winner per contested path with a per-package shadow store. A winning
   record has an empty `shadowPath`; a losing record keeps its bytes under `.rook/shadow/` and is
   restored when the winner is disabled or removed. The winner is `priority` descending, then later

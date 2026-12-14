@@ -50,6 +50,7 @@ internal sealed class RecipeCommandSource(
             "recipe/recipe.loader.remove" => await LoaderRemoveAsync(invocation, ct).ConfigureAwait(false),
             "recipe/recipe.loader.verify" => LoaderVerify(invocation),
             "recipe/recipe.mods.list" => ModsList(invocation),
+            "recipe/recipe.mods.plan" => await ModsPlanAsync(invocation, ct).ConfigureAwait(false),
             "recipe/recipe.mods.install" => await ModsInstallAsync(invocation, ct).ConfigureAwait(false),
             "recipe/recipe.mods.remove" => ModsRemove(invocation),
             "recipe/recipe.mods.search" => await ModsSearchAsync(invocation, ct).ConfigureAwait(false),
@@ -330,6 +331,113 @@ internal sealed class RecipeCommandSource(
             }
         }
         return choices.Count == 0 ? null : choices;
+    }
+
+    private async Task<object> ModsPlanAsync(
+        DynamicCommandInvocation invocation,
+        CancellationToken ct)
+    {
+        var pack = RequirePack(Text(invocation.Values, "id"));
+        if (pack is null)
+            return RecipeActionResult.Failed("Name a valid pack id.");
+        if (!Flag(invocation.Values, "allow-network"))
+        {
+            return RecipeActionResult.Failed(
+                "Install-plan preview needs --allow-network.",
+                RecipePackageCodes.Consent);
+        }
+        var tokens = SplitPackages(Text(invocation.Values, "packages"));
+        if (tokens.Count == 0)
+            return RecipeActionResult.Failed("Name at least one package.");
+        var choices = ParseChoices(Text(invocation.Values, "choices"));
+        if (!string.IsNullOrWhiteSpace(Text(invocation.Values, "choices")) && choices is null)
+        {
+            return RecipeActionResult.Failed(
+                "Install choices must be a semicolon-separated group=value list.",
+                RecipePackageCodes.Argument);
+        }
+        var family = runtime.LoaderFamily(pack);
+        if (family is null)
+        {
+            return RecipeActionResult.Failed(
+                $"Pack '{pack.Id}' names loader primitive '{pack.Loader.Primitive}', but no "
+                + "loader-family provider is registered for it.",
+                RecipePackageCodes.Provider);
+        }
+        if (runtime.SourceDescriptor(pack) is null)
+        {
+            return RecipeActionResult.Failed(
+                $"Pack '{pack.Id}' names package source '{pack.Source.Kind}', but no package "
+                + "source provider is registered for it.",
+                RecipePackageCodes.Provider);
+        }
+        var client = clients?.Invoke(pack) ?? runtime.CreateSource(pack);
+        using var lease = client as IDisposable;
+        PackageResolution resolution;
+        try
+        {
+            resolution = await client.ResolveAsync(
+                    tokens,
+                    new PackageIdentity(
+                        pack.Loader.Package.Owner,
+                        pack.Loader.Package.Name),
+                    ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsPackageFailure(exception))
+        {
+            return Failure(exception);
+        }
+        if (ValidateLoaderRequirements(pack, resolution.LoaderRequirements) is { } requirement)
+            return requirement;
+
+        var warnings = new List<string>(resolution.Warnings);
+        var packages = new List<RecipePlanPackage>();
+        foreach (var version in resolution.Versions)
+        {
+            if (IsLoader(pack, version.Namespace, version.Name))
+                continue;
+            try
+            {
+                var download = await client.DownloadAsync(version, ct).ConfigureAwait(false);
+                var planWarnings = new List<string>();
+                var plan = await Task.Run(() => RecipePackageService.PlanPackage(
+                    family,
+                    download.Bytes,
+                    version,
+                    pack.Profile.Variant,
+                    choices,
+                    planWarnings), ct).ConfigureAwait(false);
+                warnings.AddRange(planWarnings);
+                packages.Add(new RecipePlanPackage(
+                    version.Key,
+                    version.Version,
+                    plan.RuleId,
+                    plan.ModType,
+                    plan.Installer,
+                    plan.PlanHash,
+                    plan.NeedsChoice,
+                    plan.Choices
+                        .Select(group => new RecipePlanChoice(
+                            group.Id,
+                            group.Label,
+                            group.Multiple,
+                            group.Options
+                                .Select(option => new RecipePlanOption(option.Id, option.Label))
+                                .ToArray()))
+                        .ToArray(),
+                    plan.Files.Select(file => file.Path).ToArray(),
+                    planWarnings));
+            }
+            catch (Exception exception) when (IsPackageFailure(exception))
+            {
+                return Failure(exception);
+            }
+        }
+        return new RecipePlanView(
+            pack.Id,
+            packages,
+            warnings.Distinct(StringComparer.Ordinal).ToArray());
     }
 
     private async Task<object> ModsInstallAsync(
@@ -1313,6 +1421,12 @@ internal sealed class RecipeCommandSource(
         Decl("recipe/recipe.mods.list", "List packages in the active profile", "recipe.mod-list@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             FlagDecl("all", "Include disabled packages")),
+        Decl("recipe/recipe.mods.plan",
+            "Preview an install plan and its choices without writing", "recipe.mod-plan@1",
+            Arg("id", "Pack id", completer: "recipe.pack-id"),
+            Arg("packages", "Comma-separated package specs"),
+            OptionDecl("choices", "Preview answers as group=value; separated by semicolons"),
+            FlagDecl("allow-network", "Allow package-source requests")),
         Decl("recipe/recipe.mods.install", "Install packages and their dependencies", "recipe.mod-change@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
             Arg("packages", "Comma-separated package specs"),
@@ -1734,6 +1848,57 @@ internal sealed record RecipeOrderView(
                     + (string.IsNullOrWhiteSpace(row.ModType)
                         ? string.Empty
                         : $" [{row.ModType}]"))),
+            ];
+}
+
+internal sealed record RecipePlanOption(string Id, string Label);
+
+internal sealed record RecipePlanChoice(
+    string Id,
+    string Label,
+    bool Multiple,
+    IReadOnlyList<RecipePlanOption> Options);
+
+internal sealed record RecipePlanPackage(
+    string Key,
+    string Version,
+    string RuleId,
+    string ModType,
+    string Installer,
+    string PlanHash,
+    bool NeedsChoice,
+    IReadOnlyList<RecipePlanChoice> Choices,
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string> Warnings);
+
+internal sealed record RecipePlanView(
+    string Pack,
+    IReadOnlyList<RecipePlanPackage> Packages,
+    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+{
+    public bool Succeeded => true;
+
+    public bool NeedsChoice => Packages.Any(package => package.NeedsChoice);
+
+    public IReadOnlyList<ResultField> Describe() =>
+        Packages.Count == 0
+            ? [new ResultField("Plan", "No installable package was resolved.")]
+            :
+            [
+                .. Packages.Select(package => new ResultField(
+                    "Package",
+                    $"{package.Key} {package.Version} — {package.RuleId} "
+                        + $"({package.Files.Count} file(s))"
+                        + (package.NeedsChoice ? " — choices required" : string.Empty))),
+                .. Packages.Where(package => package.NeedsChoice)
+                    .SelectMany(package => package.Choices)
+                    .Select(choice => new ResultField(
+                        "Choice",
+                        $"{choice.Id} [{(choice.Multiple ? "multiple" : "one")}: "
+                            + string.Join("|", choice.Options.Select(option => option.Id))
+                            + $"] — {choice.Label}")),
+                new ResultField("NeedsChoice", NeedsChoice ? "yes" : "no"),
+                .. Warnings.Select(warning => new ResultField("Warning", warning)),
             ];
 }
 

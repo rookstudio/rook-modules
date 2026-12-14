@@ -42,6 +42,7 @@ public sealed class RecipeCommandSourceTests
 
         var ids = commands.Select(command => command.Id.Value).ToArray();
         ids.Should().Contain(
+            "recipe/recipe.mods.plan",
             "recipe/recipe.mods.search",
             "recipe/recipe.mods.outdated",
             "recipe/recipe.mods.update",
@@ -65,6 +66,11 @@ public sealed class RecipeCommandSourceTests
         commands.Single(command => command.Id.Value == "recipe/recipe.packs.check")
             .Params.Single(parameter => parameter.Name == "allow-network")
             .Effect.Should().Be(ParamEffect.Network);
+
+        var plan = commands.Single(command => command.Id.Value == "recipe/recipe.mods.plan");
+        plan.Params.Single(parameter => parameter.Name == "allow-network")
+            .Effect.Should().Be(ParamEffect.Network);
+        plan.Params.Should().NotContain(parameter => parameter.Effect == ParamEffect.Write);
 
         var search = commands.Single(command => command.Id.Value == "recipe/recipe.mods.search");
         search.Params.Single(parameter => parameter.Name == "allow-network")
