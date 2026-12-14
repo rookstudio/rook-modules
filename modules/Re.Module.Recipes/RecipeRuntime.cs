@@ -421,15 +421,23 @@ internal sealed partial class RecipeRuntime
         var layout = Layout(pack, app);
         var loader = Loader(pack, layout);
         var profiles = Profiles(pack, layout, loader);
-        var loaderState = loader.Inspect();
-        var allProfiles = profiles.List();
-        var activeName = profiles.ActiveName;
+        // A catalogue pack with no Steam install and no launcher layout has no loader files or
+        // profiles to read. The no-id status lists every pack; walking three empty trees per
+        // catalogue entry is the difference between a local-state read and a catalogue scan.
+        var hasLocal = Directory.Exists(layout.LauncherRoot)
+            || (pack.Game.Stores.Count > 0 && app is { FullyInstalled: true });
+        var loaderState = hasLocal
+            ? loader.Inspect()
+            : new LoaderState(
+                false, "No local loader installation.", null, 0, false, false, false);
+        var allProfiles = hasLocal ? profiles.List() : [];
+        var activeName = hasLocal ? profiles.ActiveName : null;
         var active = activeName is null
             ? null
             : allProfiles.FirstOrDefault(profile => string.Equals(
                 profile.Name, activeName, StringComparison.Ordinal));
         var enabled = active?.Enabled ?? 0;
-        var running = app is { FullyInstalled: true } && IsRunning(pack);
+        var running = hasLocal && app is { FullyInstalled: true } && IsRunning(pack);
         var status = new RecipePackStatus(
             pack,
             environment is not null,
