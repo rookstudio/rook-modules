@@ -159,6 +159,13 @@ public sealed class MelonLoaderTests
         }
         finally
         {
+            var linker = new ProfileLinker();
+            foreach (var content in new[] { "Mods", "UserData" })
+            {
+                var link = Path.Combine(game, content);
+                if (linker.IsLink(link))
+                    linker.RemoveLink(link);
+            }
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
         }

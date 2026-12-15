@@ -47,7 +47,7 @@ public sealed class RecipeDiagnosticsTests
         var sources = RecipeDiagnostics.Sources(runtime, pack, game);
 
         sources.Should().ContainSingle();
-        sources[0].Path.Should().EndWith("MelonLoader/Latest.log");
+        sources[0].Path.Should().EndWith(Path.Combine("MelonLoader", "Latest.log"));
     }
 
     [Fact]
