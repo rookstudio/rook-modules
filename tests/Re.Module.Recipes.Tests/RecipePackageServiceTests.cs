@@ -135,7 +135,8 @@ internal static class RecipeTestRuntime
         Func<GamePack, IThunderstoreClient>? clientFactory = null,
         Re.Product.IPackAdmission? admission = null,
         LoaderFamilyRegistry? families = null,
-        IReadOnlyDictionary<string, string>? configuration = null)
+        IReadOnlyDictionary<string, string>? configuration = null,
+        StoreIntegrationRegistry? stores = null)
     {
         var vocabulary = families is null
             ? RecipeTestProviders.Vocabulary
@@ -161,7 +162,9 @@ internal static class RecipeTestRuntime
             admission: admission,
             sourceFactory: clientFactory is null
                 ? null
-                : pack => RecipeTestProviders.Source(clientFactory(pack)));
+                : pack => RecipeTestProviders.Source(clientFactory(pack)),
+            stores: stores ?? RecipeTestProviders.Stores(
+                configuration?.GetValueOrDefault("RL_STEAM_ROOT")));
     }
 
     public static GamePack Pack(RecipeRuntime runtime) =>

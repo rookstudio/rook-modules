@@ -152,7 +152,8 @@ public sealed class WriteConfinementTests
                 ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
-            allowEffects: catalog.IsTrusted);
+            allowEffects: catalog.IsTrusted,
+            stores: RecipeTestProviders.Stores());
     }
 
     private sealed class TempRoot : IDisposable

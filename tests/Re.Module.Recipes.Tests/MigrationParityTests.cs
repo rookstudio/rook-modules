@@ -37,7 +37,8 @@ public sealed class MigrationParityTests
                 ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
                 new HttpClient(),
                 processes: null,
-                allowEffects: false);
+                allowEffects: false,
+                stores: RecipeTestProviders.Stores());
             var layout = new LoaderLayout(Path.Combine(data, packId), game);
 
             // The old module wrote these files and this manifest; the runtime must read them

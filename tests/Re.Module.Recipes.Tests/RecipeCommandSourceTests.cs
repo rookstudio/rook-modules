@@ -173,7 +173,8 @@ public sealed class RecipeCommandSourceTests
                 ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
-            allowEffects: false);
+            allowEffects: false,
+            stores: RecipeTestProviders.Stores());
         var source = new RecipeCommandSource(runtime);
 
         var candidates = await source.CompleteAsync(new DynamicCompletionRequest(

@@ -256,7 +256,7 @@ public sealed class LibraryModuleTests
         services.Provide<IStore>(store);
         await using var host = await StartAsync(services);
         var identity = new GameExternalIdentity(
-            GameExternalIdentityKinds.SteamApp, "105600");
+            "store-app", "105600");
         host.GameStatuses.Add(new FakeGameStatus(
             "steam:105600", "Terraria", "rl steam play 105600 --allow-launch")
         {

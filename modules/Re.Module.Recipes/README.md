@@ -41,10 +41,10 @@ rl recipe play PACK --allow-launch [--args "..."]
 
 Every installed pack publishes one platform instance, `install`, whose game id is `eco:<pack.Id>`
 and whose facts carry the loader, loader version, pack version, active profile, enabled mod count,
-Steam app id, launch modes and loader integrity. The status object is also discovered as
+store kind and app id, launch modes and loader integrity. The status object is also discovered as
 `IDiagnostics` and `IGameVerify`: diagnostics read only the family loader log
 (`BepInEx/LogOutput.log` for BepInEx, `MelonLoader/Latest.log` for MelonLoader), redact it and
-return bounded findings with a next command. `rl recipe loader verify` checks the Steam install,
+return bounded findings with a next command. `rl recipe loader verify` checks the store install,
 loader integrity, active profile and every recorded package hash; a consented repair re-installs a
 missing or tampered loader and rewrites only the affected exact package versions through the
 confined profile writer. `IShareGame` exposes one target per profile as `<pack>/<profile>`, plus the
@@ -62,8 +62,8 @@ type and headless install choices, and the profile stores an explicit load order
 order` and the platform content `ReorderAsync`/`SortAsync` surfaces write that order only when the
 registered loader family declares `SupportsLoadOrder`; a family that does not consume order refuses
 the edit instead of pretending. Backup describes the pack's local launcher layout (profiles, loader
-manifest and active marker), never Steam-owned game files. Captures index Steam's
-`userdata/<account>/760/remote/<appid>/screenshots` folder when it exists. `ISaveGame` and
+manifest and active marker), never store-owned game files. Captures ask the pack's store
+integration for its capture roots when they exist. `ISaveGame` and
 `INetplayGame` are not claimed: a data pack has no verified game save root or game endpoint.
 The module advertises `recipe:diagnostics`, `recipe:verify`, `recipe:share`, `recipe:mods.update`,
 `recipe:content`, `recipe:update`, `recipe:backup`, `recipe:captures` and `recipe:feed` beside packs,
@@ -146,7 +146,7 @@ entries are diagnostics and the embedded pack stays.
 
 ## Generated supply
 
-`packs/*.json` is generated for every Thunderstore game this family can install: a Steam app, a
+`packs/*.json` is generated for every Thunderstore game this family can install: a store app, a
 BepInEx 5/6 or recursive MelonLoader loader archive, an executable and a data folder.
 `../Re.Module.Thunderstore/catalog/games.json` lists every Thunderstore game (412 at the 2026-12-08 schema revision),
 including games without a pack and why (`loader`, `install-rules`, `loader-version`,

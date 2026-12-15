@@ -4,9 +4,10 @@ using Re.Product;
 
 namespace Re.Module.Recipes;
 
-/// <summary>One pack's install integrity: the Steam install, the loader manifest and every file the
-/// resolved profile records. Verification is read-only; repair restores the loader and only the
-/// affected profile files, at the exact recorded versions, through the confined profile writer.</summary>
+/// <summary>One pack's install integrity: the store install, the loader manifest and every file
+/// the resolved profile records. Verification is read-only; repair restores the loader and only
+/// the affected profile files, at the exact recorded versions, through the confined profile
+/// writer.</summary>
 internal static class RecipeVerify
 {
     /// <summary>What <see cref="GameVerifyResult.Checked"/> counts: files.</summary>
@@ -84,7 +85,8 @@ internal static class RecipeVerify
                 else if (!before.Status.Installed)
                 {
                     warnings.Add(
-                        "The game is not installed in Steam, so the loader cannot be repaired.");
+                        $"The game is not installed in {runtime.StoreName(pack)}, so the loader "
+                        + "cannot be repaired.");
                 }
                 else
                 {
@@ -242,7 +244,7 @@ internal static class RecipeVerify
         {
             findings.Add(new GameVerifyFinding(
                 "missing",
-                $"{pack.DisplayName} is not installed in Steam."));
+                $"{pack.DisplayName} is not installed in {runtime.StoreName(pack)}."));
             missingCount++;
         }
 

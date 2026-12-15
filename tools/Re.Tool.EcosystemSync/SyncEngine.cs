@@ -78,9 +78,13 @@ internal static class SyncEngine
                 Id = game.Id,
                 DisplayName = game.DisplayName,
                 Community = game.Id,
-                SteamAppId = primary is { SteamAppIds.Count: > 0 }
-                    ? primary.SteamAppIds[0]
-                    : null,
+                Stores = primary is { SteamAppIds.Count: > 0 }
+                    ? new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["steam"] = primary.SteamAppIds[0].ToString(
+                            System.Globalization.CultureInfo.InvariantCulture),
+                    }
+                    : new Dictionary<string, string>(StringComparer.Ordinal),
                 Loader = string.IsNullOrWhiteSpace(primary?.Loader) ? null : primary.Loader,
                 Executables = primary is { Executables.Count: > 0 } ? primary.Executables : null,
                 DataFolder = primary?.DataFolder,

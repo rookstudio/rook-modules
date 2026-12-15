@@ -384,7 +384,7 @@ profiles, arbitrary install rules.
 | `storage.primitive` | Closed enum; `unity.local-low` in v1. |
 | `storage.company` / `product` | Single path tokens (no `/`, `\`, `..`, NUL); runtime composes the absolute path. Only verified values belong here (curated packs and `catalog/overrides.json` storage entries). |
 | `launch.default` | MUST be present in `launch.modes`. |
-| `launch.modes` | Closed enum: `steam-handoff`, `direct`, `direct-script`, `loader`. Only modes supported by the family and runtime are accepted. |
+| `launch.modes` | `direct`, `direct-script`, `loader`, generic `store-handoff`, or the legacy `<store-kind>-handoff` matching the pack's declared store kind (for example `steam-handoff`). Only modes supported by the family and runtime are accepted. |
 | `share` | `null` in v1. Future: `{ "primitive": "bepinex.profile-document" }`. |
 | `netplay` | `null` in v1. Future: `{ "kind": "direct-endpoint", "join": "steam-args", "ports": { "udp": [2456, 2457] } }`; ports alone are display metadata, not the join contract. |
 | `provenance` | `official-signed`, `official-bundled`, or `local-unsigned`; v1 only accepts official packs for effects. |
@@ -553,21 +553,26 @@ still needs a provider module and packs; the pack schema does not grow an instal
 
 ## 8. Primitive catalog v1
 
-### 8.1 `steam.discover`
+### 8.1 `<store-kind>.discover`
 
-- Input: `appId`.
+- Derived from the pack's declared `game.stores[].kind`; the installed `IStoreIntegration` for that
+  kind owns discovery. Existing Steam packs use `steam.discover`; no game-specific paths live in
+  the generic Recipes module.
+- Input: provider-owned store app id.
 - Output: install root, manifest state, executable candidates, process names, game-data anchor.
-- Uses `Re.Steam`; no game-specific paths.
 - Read-only.
 
-### 8.2 `steam.handoff`
+### 8.2 `<store-kind>.handoff`
 
-- Input: `appId`, user `--args` (explicit consent), fixed environment.
-- Output: `SteamClient.LaunchSpec` / `LaunchAsync`.
-- Process owner is external; `CanLaunch = true`, `SupervisesProcess = false`, with `steam` in
-  `ExternalStores`.
+- Derived from the pack's declared store kind, or used as `store-handoff`; the store integration
+  owns the launch command and environment. Existing Steam packs use `steam.handoff` and
+  `steam-handoff`; the Steam adapter owns `SteamClient.LaunchSpec` / `LaunchAsync`.
+- Input: provider-owned app id, user `--args` (explicit consent), fixed environment.
+- Process owner is external; `CanLaunch = true`, `SupervisesProcess = false`, with the store kind
+  in `ExternalStores`.
 - Pack cannot supply arguments/environment.
-- Refuses while the game is running and when Steam/game is absent.
+- Refuses while the game is running and when the store client/game is absent or no integration is
+  registered for the declared store kind.
 
 ### 8.3 `bepinex5.loader` and `bepinex6.loader`
 
@@ -676,7 +681,7 @@ facts before an effectful install is possible.
 ### 8.9 `launch.direct` / `launch.direct-script` / `launch.loader`
 
 - Shipped for packs whose `launch.default` is `direct`, `direct-script` or `loader`; other packs
-  use Steam handoff.
+  use the store handoff mode supplied by their registered store integration.
 - Owns executable discovery, working directory, environment, script or loader launcher and argv.
 - Pack cannot supply any of them except the reviewed `launch.script` and `loader.launcher` paths.
 - Valheim behavior is the reference for `direct-script`: direct BepInEx script when the loader is
@@ -1091,8 +1096,9 @@ Thunderstore → download; shared profile → adapter; user → consent.
 - Loader install uses an exact file allowlist/digest; never overwrites game executables/scripts.
 - Profile/mod writes go through `PathSafety`/kernel seals; sealed user data enforced on every path.
 - Share attachments (later) config-only, no DLL/core/profile, per-file consent, seals.
-- Launch is synthesized by primitives; no pack argv/env/executable/runner; tokenized argv, no
-  shell, fixed env allowlist (`SteamAppId`, `SteamGameId`, Proton vars); deny `LD_PRELOAD`,
+- Launch is synthesized by primitives and the store integration; no pack argv/env/executable/runner;
+  tokenized argv, no shell, fixed env allowlist plus provider-owned launch variables (for example
+  the Steam adapter's `SteamAppId`/`SteamGameId`); deny `LD_PRELOAD`,
   `DYLD_INSERT_LIBRARIES`, `PATH`, `BASH_ENV`, `PYTHONPATH`, etc.
 - Effect commands require explicit consent flags; no hidden effects.
 - `execution: isolated` is not a sandbox; never treat it as one.

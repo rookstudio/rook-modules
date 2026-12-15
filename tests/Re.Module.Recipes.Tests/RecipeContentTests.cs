@@ -1,4 +1,3 @@
-using System.Globalization;
 using FluentAssertions;
 using Re.GameFamilies.Thunderstore;
 using Re.Module.Loaders;
@@ -8,8 +7,8 @@ using Re.Product;
 namespace Re.Module.Recipes.Tests;
 
 /// <summary>The platform forms of one recipe pack: the active profile, Thunderstore search and
-/// exact closure, the consented apply/edit path, update check/apply, backup and Steam captures.
-/// Every client is fake; no test reaches Thunderstore or Steam.</summary>
+/// exact closure, the consented apply/edit path, update check/apply, backup and store captures.
+/// Every client is fake; no test reaches Thunderstore or a store client.</summary>
 public sealed class RecipeContentTests
 {
     [Fact]
@@ -285,26 +284,7 @@ public sealed class RecipeContentTests
     }
 
     [Fact]
-    public void CaptureRootsFollowSteamsScreenshotLayout()
-    {
-        using var root = new TempRoot();
-        var screenshots = Path.Combine(
-            root.Path, "userdata", "123", "760", "remote", "1234", "screenshots");
-        Directory.CreateDirectory(screenshots);
-        File.WriteAllText(Path.Combine(screenshots, "shot.png"), "png");
-
-        var roots = RecipeContent.RootsFor(root.Path, 1234);
-
-        roots.Should().ContainSingle();
-        roots[0].Id.Should().Be("screenshots");
-        roots[0].InstanceId.Should().Be(ContentInstanceIds.Single);
-        roots[0].Path.Should().Be(screenshots);
-        roots[0].MediaKind.Should().Be(CaptureMediaKinds.Image);
-        RecipeContent.RootsFor(root.Path, 9999).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task CaptureRejectsAnUnknownInstanceBeforeReadingSteam()
+    public async Task CaptureRejectsAnUnknownInstanceBeforeReadingStore()
     {
         using var root = new TempRoot();
         using var http = new HttpClient();
@@ -648,7 +628,7 @@ public sealed class RecipeContentTests
                 ["RL_STEAM_ROOT"] = steamRoot,
             });
         var pack = RecipeTestRuntime.Pack(runtime);
-        var appId = RecipeRuntime.SteamAppId(pack)!.Value;
+        var appId = pack.Game.Stores[0].AppId.Value;
         Directory.CreateDirectory(Path.Combine(steamRoot, "steamapps"));
         Directory.CreateDirectory(Path.Combine(
             steamRoot,
@@ -656,7 +636,7 @@ public sealed class RecipeContentTests
             "123",
             "760",
             "remote",
-            appId.ToString(CultureInfo.InvariantCulture),
+            appId,
             "screenshots"));
         (await new RecipePackageService(runtime).ApplyExactAsync(
             pack,

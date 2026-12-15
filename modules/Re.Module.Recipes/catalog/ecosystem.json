@@ -173,7 +173,7 @@
         1055540
       ],
       "autolistPackageIds": [],
-      "loaderPackage": null,
+      "loaderPackage": "AShortHike_Modding-BepInExPack_AShortHike",
       "loader": "bepinex",
       "instances": [
         {
@@ -5136,7 +5136,7 @@
       "autolistPackageIds": [
         "BepInEx-BepInExPack"
       ],
-      "loaderPackage": "BepInEx-BepInExPack",
+      "loaderPackage": "BepInEx-BepInExPack_IL2CPP",
       "loader": "bepinex",
       "instances": [
         {
@@ -9550,7 +9550,7 @@
         4066520
       ],
       "autolistPackageIds": [],
-      "loaderPackage": null,
+      "loaderPackage": "TrustYourGut_Modding-BepInExPack_TrustYourGut",
       "loader": "bepinex",
       "instances": [
         {

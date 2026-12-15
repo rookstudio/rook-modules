@@ -12,6 +12,9 @@
   <Folder Name="/libs/Re.GameFamilies.Thunderstore/">
     <Project Path="libs/Re.GameFamilies.Thunderstore/Re.GameFamilies.Thunderstore.csproj" />
   </Folder>
+  <Folder Name="/libs/Re.Steam/">
+    <Project Path="libs/Re.Steam/Re.Steam.csproj" />
+  </Folder>
   <Folder Name="/modules/" />
   <Folder Name="/modules/discord/">
     <Project Path="modules/Re.Module.Discord/Re.Module.Discord.csproj" />
@@ -84,6 +87,7 @@
     <Project Path="tests/Re.GameFamilies.Recipes.Tests/Re.GameFamilies.Recipes.Tests.csproj" />
     <Project Path="tests/Re.GameFamilies.Thunderstore.Tests/Re.GameFamilies.Thunderstore.Tests.csproj" />
     <Project Path="tests/Re.Module.Recipes.Tests/Re.Module.Recipes.Tests.csproj" />
+    <Project Path="tests/Re.Steam.Tests/Re.Steam.Tests.csproj" />
     <Project Path="tests/Re.Tool.EcosystemSync.Tests/Re.Tool.EcosystemSync.Tests.csproj" />
   </Folder>
 </Solution>

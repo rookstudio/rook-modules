@@ -21,6 +21,11 @@
       "fingerprint": "95d0807c9c24b1d693e5e8fceb8c0053d99077464601b252a6f46d8f9e4ffe9e",
       "revision": "2026-12-08"
     },
+    "a-short-hike": {
+      "version": "1.0.0",
+      "fingerprint": "be03729edcc32b20cfb2a74354987b74f712c46008caa55c0bee514b8af05a23",
+      "revision": "2026-12-08"
+    },
     "a-webbing-journey": {
       "version": "1.0.5",
       "fingerprint": "475cdb889c5cb915215331b9cdce31fc489e62ff6f73f392d6d26230f986abda",
@@ -797,8 +802,8 @@
       "revision": "2026-12-08"
     },
     "lucky-shot": {
-      "version": "1.0.5",
-      "fingerprint": "b3e5198d5ddad2cbe21c67a2c90dc5c6b998e73c15f6dd3270879867163cbc09",
+      "version": "1.0.6",
+      "fingerprint": "9d7b58ade8723541294569b972a68a8fdee11fca58e65759a5c101a8911f88d3",
       "revision": "2026-12-08"
     },
     "lumentale-memories-of-trey": {

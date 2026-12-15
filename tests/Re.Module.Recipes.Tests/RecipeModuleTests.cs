@@ -28,6 +28,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -77,6 +78,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -143,6 +145,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -222,6 +225,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -271,6 +275,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -321,6 +326,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -366,6 +372,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -413,6 +420,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new HttpClient());
             services.Provide<IProcessQuery>(new TestProcessQuery());
@@ -458,6 +466,7 @@ public sealed class RecipeModuleTests
         try
         {
             var services = new ModuleServices();
+            services.Provide(RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             services.Provide(new ProductPaths(data, config, cache));
             services.Provide(new ModuleOptions(
                 false,

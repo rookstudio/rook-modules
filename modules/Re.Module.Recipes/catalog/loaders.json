@@ -2,6 +2,49 @@
   "schema": 1,
   "packages": [
     {
+      "packageId": "AShortHike_Modding-BepInExPack_AShortHike",
+      "owner": "AShortHike_Modding",
+      "name": "BepInExPack_AShortHike",
+      "version": "5.4.2305",
+      "sha256": "7d20a874fb166306d290c247c3c265a46a5e7db2af1936d47dbcf2b59eeced10",
+      "rootFolder": "BepInExPack",
+      "primitive": "bepinex5.loader",
+      "preloader": "BepInEx/core/BepInEx.Preloader.dll",
+      "extraRoots": [],
+      "status": "supported",
+      "reason": null,
+      "topLevelFiles": [
+        ".doorstop_version",
+        "doorstop_config.ini",
+        "winhttp.dll"
+      ],
+      "allowedPaths": [
+        ".doorstop_version",
+        "BepInEx/config/BepInEx.cfg",
+        "BepInEx/core/0Harmony.dll",
+        "BepInEx/core/0Harmony.xml",
+        "BepInEx/core/0Harmony20.dll",
+        "BepInEx/core/BepInEx.Harmony.dll",
+        "BepInEx/core/BepInEx.Harmony.xml",
+        "BepInEx/core/BepInEx.Preloader.dll",
+        "BepInEx/core/BepInEx.Preloader.xml",
+        "BepInEx/core/BepInEx.dll",
+        "BepInEx/core/BepInEx.xml",
+        "BepInEx/core/HarmonyXInterop.dll",
+        "BepInEx/core/Mono.Cecil.Mdb.dll",
+        "BepInEx/core/Mono.Cecil.Pdb.dll",
+        "BepInEx/core/Mono.Cecil.Rocks.dll",
+        "BepInEx/core/Mono.Cecil.dll",
+        "BepInEx/core/MonoMod.RuntimeDetour.dll",
+        "BepInEx/core/MonoMod.RuntimeDetour.xml",
+        "BepInEx/core/MonoMod.Utils.dll",
+        "BepInEx/core/MonoMod.Utils.xml",
+        "doorstop_config.ini",
+        "winhttp.dll"
+      ],
+      "isSupported": true
+    },
+    {
       "packageId": "Alto_Modding-BepInExPack_Alto",
       "owner": "Alto_Modding",
       "name": "BepInExPack_Alto",
@@ -6249,6 +6292,22 @@
         "winhttp.dll"
       ],
       "isSupported": true
+    },
+    {
+      "packageId": "TrustYourGut_Modding-BepInExPack_TrustYourGut",
+      "owner": "TrustYourGut_Modding",
+      "name": "BepInExPack_TrustYourGut",
+      "version": "5.4.2305",
+      "sha256": "8b43148c493eb0d39f244115c7c8dbb2523049e78c19085e00712d7ce21e84ec",
+      "rootFolder": "BepInExPack",
+      "primitive": "",
+      "preloader": "",
+      "extraRoots": [],
+      "status": "unsupported",
+      "reason": "loader-layout",
+      "topLevelFiles": [],
+      "allowedPaths": [],
+      "isSupported": false
     },
     {
       "packageId": "WhisperOfTheHouse_Modding-BepInExPack_WhisperOfTheHouse",

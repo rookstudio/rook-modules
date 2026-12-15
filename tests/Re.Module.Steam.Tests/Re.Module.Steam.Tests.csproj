@@ -12,7 +12,7 @@
     <ProjectReference Include="..\..\modules\Re.Module.Steam\Re.Module.Steam.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Testing\Re.Module.Testing.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
-    <ProjectReference Include="$(RookRoot)\src\Re.Steam\Re.Steam.csproj" />
+    <ProjectReference Include="$(ModulesRoot)\libs\Re.Steam\Re.Steam.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -11,7 +11,7 @@
       "community": "107zxz-inscryption-multiplayer",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -23,7 +23,7 @@
       "community": "2-ship-2-harkinian",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -35,7 +35,9 @@
       "community": "20-minutes-till-dawn",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1966900,
+      "stores": {
+        "steam": "1966900"
+      },
       "loader": "bepinex",
       "executables": [
         "MinutesTillDawn.exe"
@@ -49,7 +51,9 @@
       "community": "9-kings",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2784470,
+      "stores": {
+        "steam": "2784470"
+      },
       "loader": "bepinex",
       "executables": [
         "9Kings.exe"
@@ -63,7 +67,9 @@
       "community": "a-dance-of-fire-and-ice",
       "support": "curated",
       "reason": null,
-      "steamAppId": 977950,
+      "stores": {
+        "steam": "977950"
+      },
       "loader": "umm",
       "executables": [
         "A Dance of Fire and Ice.exe"
@@ -77,7 +83,9 @@
       "community": "a-gentlemens-dispute",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2820700,
+      "stores": {
+        "steam": "2820700"
+      },
       "loader": "bepinex",
       "executables": [
         "A Gentlemen\u0027s Dispute.exe",
@@ -92,7 +100,9 @@
       "community": "a-little-to-the-left",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1629520,
+      "stores": {
+        "steam": "1629520"
+      },
       "loader": "bepinex",
       "executables": [
         "A Little To The Left.exe",
@@ -105,9 +115,11 @@
       "id": "a-short-hike",
       "displayName": "A Short Hike",
       "community": "a-short-hike",
-      "support": "catalog",
-      "reason": "loader-package",
-      "steamAppId": 1055540,
+      "support": "pack",
+      "reason": null,
+      "stores": {
+        "steam": "1055540"
+      },
       "loader": "bepinex",
       "executables": [
         "AShortHike.exe",
@@ -116,7 +128,7 @@
         "AShortHike.x86"
       ],
       "dataFolder": "AShortHike_Data",
-      "packId": null
+      "packId": "a-short-hike"
     },
     {
       "id": "a-webbing-journey",
@@ -124,7 +136,9 @@
       "community": "a-webbing-journey",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2073910,
+      "stores": {
+        "steam": "2073910"
+      },
       "loader": "bepinex",
       "executables": [
         "A Webbing Journey.exe",
@@ -140,7 +154,9 @@
       "community": "across-the-obelisk",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1385380,
+      "stores": {
+        "steam": "1385380"
+      },
       "loader": "bepinex",
       "executables": [
         "AcrossTheObelisk.exe"
@@ -154,7 +170,9 @@
       "community": "aeruta",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2286780,
+      "stores": {
+        "steam": "2286780"
+      },
       "loader": "bepinex",
       "executables": [
         "Aeruta.exe"
@@ -168,7 +186,9 @@
       "community": "against",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1584840,
+      "stores": {
+        "steam": "1584840"
+      },
       "loader": "bepinex",
       "executables": [
         "AGAINST.exe"
@@ -182,7 +202,9 @@
       "community": "against-the-storm",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1336490,
+      "stores": {
+        "steam": "1336490"
+      },
       "loader": "bepinex",
       "executables": [
         "Against the Storm.exe"
@@ -196,7 +218,9 @@
       "community": "ai-limit",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2407270,
+      "stores": {
+        "steam": "2407270"
+      },
       "loader": "bepinex",
       "executables": [
         "AI-LIMIT.exe"
@@ -210,7 +234,9 @@
       "community": "airframe-ultra",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2522120,
+      "stores": {
+        "steam": "2522120"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "AirframeUltra.exe"
@@ -224,7 +250,9 @@
       "community": "airport-security-sucks",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4285690,
+      "stores": {
+        "steam": "4285690"
+      },
       "loader": "bepinex",
       "executables": [
         "Airport Security Sucks!.exe"
@@ -238,7 +266,9 @@
       "community": "ale-and-tale-tavern",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2683150,
+      "stores": {
+        "steam": "2683150"
+      },
       "loader": "bepinex",
       "executables": [
         "Ale and Tale Tavern.exe"
@@ -252,7 +282,9 @@
       "community": "aloft",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1660080,
+      "stores": {
+        "steam": "1660080"
+      },
       "loader": "bepinex",
       "executables": [
         "Aloft.exe"
@@ -266,7 +298,9 @@
       "community": "alterum",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4424420,
+      "stores": {
+        "steam": "4424420"
+      },
       "loader": "bepinex",
       "executables": [
         "Alterum.exe"
@@ -280,7 +314,9 @@
       "community": "among-us",
       "support": "pack",
       "reason": null,
-      "steamAppId": 945360,
+      "stores": {
+        "steam": "945360"
+      },
       "loader": "bepinex",
       "executables": [
         "Among Us.exe"
@@ -294,7 +330,9 @@
       "community": "among-us-3d",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3168600,
+      "stores": {
+        "steam": "3168600"
+      },
       "loader": "bepinex",
       "executables": [
         "AmongUs3D.exe"
@@ -308,7 +346,9 @@
       "community": "an-unfinished-game",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2919990,
+      "stores": {
+        "steam": "2919990"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "UnfinishedGame.exe"
@@ -322,7 +362,9 @@
       "community": "ancient-dungeon-vr",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 1125240,
+      "stores": {
+        "steam": "1125240"
+      },
       "loader": "none",
       "executables": [
         "Ancient_Dungeon.exe"
@@ -336,7 +378,9 @@
       "community": "aneurism-iv",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2773280,
+      "stores": {
+        "steam": "2773280"
+      },
       "loader": "bepinex",
       "executables": [
         "ANEURISM IV.exe"
@@ -350,7 +394,9 @@
       "community": "angry-birds-vr-isle-of-pigs",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1001140,
+      "stores": {
+        "steam": "1001140"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "angry-birds-vr-isle-of-pigs.exe"
@@ -364,7 +410,9 @@
       "community": "another-crabs-treasure",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1887840,
+      "stores": {
+        "steam": "1887840"
+      },
       "loader": "bepinex",
       "executables": [
         "AnotherCrabsTreasure.exe"
@@ -378,7 +426,9 @@
       "community": "approximately-up",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3904850,
+      "stores": {
+        "steam": "3904850"
+      },
       "loader": "bepinex",
       "executables": [
         "ApproximatelyUp.exe"
@@ -392,7 +442,9 @@
       "community": "arcus-chroma",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1447350,
+      "stores": {
+        "steam": "1447350"
+      },
       "loader": "bepinex",
       "executables": [
         "Arcus Chroma.exe"
@@ -406,7 +458,9 @@
       "community": "aska",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1898300,
+      "stores": {
+        "steam": "1898300"
+      },
       "loader": "bepinex",
       "executables": [
         "Aska.exe"
@@ -420,7 +474,9 @@
       "community": "astroneer",
       "support": "curated",
       "reason": null,
-      "steamAppId": 361420,
+      "stores": {
+        "steam": "361420"
+      },
       "loader": "shimloader",
       "executables": [
         "Astro.exe"
@@ -434,7 +490,9 @@
       "community": "atlyss",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2768430,
+      "stores": {
+        "steam": "2768430"
+      },
       "loader": "bepinex",
       "executables": [
         "ATLYSS.exe"
@@ -448,7 +506,9 @@
       "community": "atomicrops",
       "support": "pack",
       "reason": null,
-      "steamAppId": 757320,
+      "stores": {
+        "steam": "757320"
+      },
       "loader": "bepinex",
       "executables": [
         "Atomicrops.exe"
@@ -462,7 +522,9 @@
       "community": "atrio-the-dark-wild",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1125390,
+      "stores": {
+        "steam": "1125390"
+      },
       "loader": "bepinex",
       "executables": [
         "Atrio.exe"
@@ -476,7 +538,9 @@
       "community": "baby-steps",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1281040,
+      "stores": {
+        "steam": "1281040"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "BabySteps.exe"
@@ -490,7 +554,9 @@
       "community": "back-to-the-dawn",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1735700,
+      "stores": {
+        "steam": "1735700"
+      },
       "loader": "bepinex",
       "executables": [
         "Back To The Dawn.exe"
@@ -504,7 +570,9 @@
       "community": "backpack-hero",
       "support": "curated",
       "reason": null,
-      "steamAppId": 1970580,
+      "stores": {
+        "steam": "1970580"
+      },
       "loader": "melonloader",
       "executables": [
         "Backpack Hero.exe",
@@ -519,7 +587,9 @@
       "community": "bad-north",
       "support": "pack",
       "reason": null,
-      "steamAppId": 688420,
+      "stores": {
+        "steam": "688420"
+      },
       "loader": "bepinex",
       "executables": [
         "BadNorth.exe"
@@ -533,7 +603,9 @@
       "community": "balatro",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 2379780,
+      "stores": {
+        "steam": "2379780"
+      },
       "loader": "lovely",
       "executables": [
         "Balatro.exe"
@@ -547,7 +619,7 @@
       "community": "banjo-kazooie-nuts-and-bolts-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -559,7 +631,7 @@
       "community": "banjo-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -571,7 +643,9 @@
       "community": "beetleball",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2776270,
+      "stores": {
+        "steam": "2776270"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Beetleball.exe"
@@ -585,7 +659,9 @@
       "community": "below-the-stone",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1170230,
+      "stores": {
+        "steam": "1170230"
+      },
       "loader": "bepinex",
       "executables": [
         "Below The Stone.exe"
@@ -599,7 +675,9 @@
       "community": "bendy-and-the-ink-machine",
       "support": "pack",
       "reason": null,
-      "steamAppId": 622650,
+      "stores": {
+        "steam": "622650"
+      },
       "loader": "bepinex",
       "executables": [
         "Bendy and the Ink Machine.exe"
@@ -613,7 +691,9 @@
       "community": "berry-bury-berry",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3370870,
+      "stores": {
+        "steam": "3370870"
+      },
       "loader": "bepinex",
       "executables": [
         "BerryBerryBerryBerryBerryBerryBerryBerryBerry.exe"
@@ -627,7 +707,9 @@
       "community": "beton-brutal",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2330500,
+      "stores": {
+        "steam": "2330500"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "BetonBrutal.exe"
@@ -641,7 +723,9 @@
       "community": "betrayal-beach",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2643810,
+      "stores": {
+        "steam": "2643810"
+      },
       "loader": "bepinex",
       "executables": [
         "Betrayal Beach.exe"
@@ -655,7 +739,9 @@
       "community": "big-ambitions",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1331550,
+      "stores": {
+        "steam": "1331550"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Big Ambitions.exe",
@@ -670,7 +756,9 @@
       "community": "big-walk",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1478500,
+      "stores": {
+        "steam": "1478500"
+      },
       "loader": "bepinex",
       "executables": [
         "Big Walk.exe",
@@ -685,7 +773,9 @@
       "community": "bigfoot",
       "support": "curated",
       "reason": null,
-      "steamAppId": 509980,
+      "stores": {
+        "steam": "509980"
+      },
       "loader": "shimloader",
       "executables": [
         "Bigfoot.exe"
@@ -699,7 +789,9 @@
       "community": "block-story",
       "support": "pack",
       "reason": null,
-      "steamAppId": 270110,
+      "stores": {
+        "steam": "270110"
+      },
       "loader": "bepinex",
       "executables": [
         "Block Story.exe"
@@ -713,7 +805,9 @@
       "community": "bloons-td-6",
       "support": "pack",
       "reason": null,
-      "steamAppId": 960090,
+      "stores": {
+        "steam": "960090"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "BloonsTD6.exe"
@@ -727,7 +821,9 @@
       "community": "blue-prince",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1569580,
+      "stores": {
+        "steam": "1569580"
+      },
       "loader": "bepinex",
       "executables": [
         "BLUE PRINCE.exe",
@@ -742,7 +838,9 @@
       "community": "bomb-rush-cyberfunk",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1353230,
+      "stores": {
+        "steam": "1353230"
+      },
       "loader": "bepinex",
       "executables": [
         "Bomb Rush Cyberfunk.exe"
@@ -756,7 +854,9 @@
       "community": "bombanana",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4656000,
+      "stores": {
+        "steam": "4656000"
+      },
       "loader": "bepinex",
       "executables": [
         "BOMBANANA.exe",
@@ -771,7 +871,7 @@
       "community": "bomberman-64-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -783,7 +883,9 @@
       "community": "bonelab",
       "support": "catalog",
       "reason": "install-rules",
-      "steamAppId": 1592190,
+      "stores": {
+        "steam": "1592190"
+      },
       "loader": "melonloader",
       "executables": [
         "BONELAB_Steam_Windows64.exe",
@@ -798,7 +900,9 @@
       "community": "boneworks",
       "support": "catalog",
       "reason": "install-rules",
-      "steamAppId": 823500,
+      "stores": {
+        "steam": "823500"
+      },
       "loader": "melonloader",
       "executables": [
         "BONEWORKS.exe",
@@ -813,7 +917,9 @@
       "community": "book-of-travels",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1152340,
+      "stores": {
+        "steam": "1152340"
+      },
       "loader": "bepinex",
       "executables": [
         "BookOfTravels.exe",
@@ -829,7 +935,9 @@
       "community": "bopl-battle",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1686940,
+      "stores": {
+        "steam": "1686940"
+      },
       "loader": "bepinex",
       "executables": [
         "BoplBattle.exe"
@@ -843,7 +951,9 @@
       "community": "broforce",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 274190,
+      "stores": {
+        "steam": "274190"
+      },
       "loader": "umm",
       "executables": [
         "Broforce_beta.exe"
@@ -857,7 +967,9 @@
       "community": "brotato",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 1942280,
+      "stores": {
+        "steam": "1942280"
+      },
       "loader": "godotml",
       "executables": [
         "Brotato.exe"
@@ -871,7 +983,9 @@
       "community": "brutalistick-vr",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2669380,
+      "stores": {
+        "steam": "2669380"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "BrutalistickVR.exe"
@@ -885,7 +999,9 @@
       "community": "burglin-gnomes",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3844970,
+      "stores": {
+        "steam": "3844970"
+      },
       "loader": "bepinex",
       "executables": [
         "Gnomium.exe"
@@ -899,7 +1015,9 @@
       "community": "cairn",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1588550,
+      "stores": {
+        "steam": "1588550"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Cairn.exe"
@@ -913,7 +1031,9 @@
       "community": "carrier-deck",
       "support": "pack",
       "reason": null,
-      "steamAppId": 580720,
+      "stores": {
+        "steam": "580720"
+      },
       "loader": "bepinex",
       "executables": [
         "CD.exe"
@@ -927,7 +1047,9 @@
       "community": "cast-n-chill",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3483740,
+      "stores": {
+        "steam": "3483740"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "castnchill.exe",
@@ -942,7 +1064,7 @@
       "community": "castle-story",
       "support": "catalog",
       "reason": "store",
-      "steamAppId": null,
+      "stores": {},
       "loader": "bepinex",
       "executables": [
         "Castle Story.exe"
@@ -956,7 +1078,7 @@
       "community": "castlevania-symphony-of-the-night-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -968,7 +1090,9 @@
       "community": "casualties-unknown",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4576490,
+      "stores": {
+        "steam": "4576490"
+      },
       "loader": "bepinex",
       "executables": [
         "CasualtiesUnknown.exe"
@@ -982,7 +1106,9 @@
       "community": "cat-mail-co",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4380490,
+      "stores": {
+        "steam": "4380490"
+      },
       "loader": "bepinex",
       "executables": [
         "CatMailCo.exe",
@@ -997,7 +1123,9 @@
       "community": "cats-are-liquid",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1188080,
+      "stores": {
+        "steam": "1188080"
+      },
       "loader": "bepinex",
       "executables": [
         "CaL-ABP-Windows.exe",
@@ -1013,7 +1141,9 @@
       "community": "cave-crawlers",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2143030,
+      "stores": {
+        "steam": "2143030"
+      },
       "loader": "bepinex",
       "executables": [
         "Cave Crawlers.exe"
@@ -1027,7 +1157,9 @@
       "community": "chill-with-you",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3548580,
+      "stores": {
+        "steam": "3548580"
+      },
       "loader": "bepinex",
       "executables": [
         "Chill With You.exe"
@@ -1041,7 +1173,9 @@
       "community": "chrono-ark",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1188930,
+      "stores": {
+        "steam": "1188930"
+      },
       "loader": "bepinex",
       "executables": [
         "ChronoArk.exe"
@@ -1055,7 +1189,9 @@
       "community": "cities-skylines-ii",
       "support": "pack",
       "reason": null,
-      "steamAppId": 949230,
+      "stores": {
+        "steam": "949230"
+      },
       "loader": "bepinex",
       "executables": [
         "Cities2.exe"
@@ -1069,7 +1205,9 @@
       "community": "clover-pit",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3314790,
+      "stores": {
+        "steam": "3314790"
+      },
       "loader": "bepinex",
       "executables": [
         "CloverPit.exe"
@@ -1083,7 +1221,7 @@
       "community": "cobalt-core",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -1095,7 +1233,9 @@
       "community": "content-warning",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2881650,
+      "stores": {
+        "steam": "2881650"
+      },
       "loader": "bepinex",
       "executables": [
         "Content Warning.exe"
@@ -1109,7 +1249,9 @@
       "community": "core-keeper",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1621690,
+      "stores": {
+        "steam": "1621690"
+      },
       "loader": "bepinex",
       "executables": [
         "CoreKeeper.exe"
@@ -1123,7 +1265,9 @@
       "community": "crab-game",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1782210,
+      "stores": {
+        "steam": "1782210"
+      },
       "loader": "bepinex",
       "executables": [
         "Crab Game.exe",
@@ -1138,7 +1282,9 @@
       "community": "crack",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4312190,
+      "stores": {
+        "steam": "4312190"
+      },
       "loader": "bepinex",
       "executables": [
         "CRACK.exe",
@@ -1154,7 +1300,9 @@
       "community": "crashout-crew",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3583210,
+      "stores": {
+        "steam": "3583210"
+      },
       "loader": "bepinex",
       "executables": [
         "CrashoutCrew.exe"
@@ -1168,7 +1316,9 @@
       "community": "crawl",
       "support": "pack",
       "reason": null,
-      "steamAppId": 293780,
+      "stores": {
+        "steam": "293780"
+      },
       "loader": "bepinex",
       "executables": [
         "Crawl.exe",
@@ -1185,7 +1335,9 @@
       "community": "crawlspace",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1787860,
+      "stores": {
+        "steam": "1787860"
+      },
       "loader": "bepinex",
       "executables": [
         "Crawlspace.exe"
@@ -1199,7 +1351,9 @@
       "community": "crawlspace-2",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2258670,
+      "stores": {
+        "steam": "2258670"
+      },
       "loader": "bepinex",
       "executables": [
         "VRFighter.exe"
@@ -1213,7 +1367,9 @@
       "community": "crime-simulator",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2737070,
+      "stores": {
+        "steam": "2737070"
+      },
       "loader": "bepinex",
       "executables": [
         "Crime Simulator.exe"
@@ -1227,7 +1383,9 @@
       "community": "cryo",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2564910,
+      "stores": {
+        "steam": "2564910"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Cryo.exe"
@@ -1241,7 +1399,9 @@
       "community": "cult-of-pin",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3144340,
+      "stores": {
+        "steam": "3144340"
+      },
       "loader": "bepinex",
       "executables": [
         "CultOfPin.exe",
@@ -1257,7 +1417,9 @@
       "community": "cult-of-the-lamb",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1313140,
+      "stores": {
+        "steam": "1313140"
+      },
       "loader": "bepinex",
       "executables": [
         "Cult Of The Lamb.exe"
@@ -1271,7 +1433,9 @@
       "community": "cuphead",
       "support": "pack",
       "reason": null,
-      "steamAppId": 268910,
+      "stores": {
+        "steam": "268910"
+      },
       "loader": "bepinex",
       "executables": [
         "Cuphead.exe",
@@ -1286,7 +1450,9 @@
       "community": "cursed-words",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3856460,
+      "stores": {
+        "steam": "3856460"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Cursed Words.exe"
@@ -1300,7 +1466,9 @@
       "community": "dale-dawson-stationery-supplies",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2920570,
+      "stores": {
+        "steam": "2920570"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "DDSS.exe"
@@ -1314,7 +1482,9 @@
       "community": "darkwater",
       "support": "pack",
       "reason": null,
-      "steamAppId": 619540,
+      "stores": {
+        "steam": "619540"
+      },
       "loader": "bepinex",
       "executables": [
         "Darkwater.exe"
@@ -1328,7 +1498,9 @@
       "community": "deadly-delivery",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3743090,
+      "stores": {
+        "steam": "3743090"
+      },
       "loader": "bepinex",
       "executables": [
         "Deadly Delivery.exe"
@@ -1342,7 +1514,9 @@
       "community": "deep-rock-galactic-survivor",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2321470,
+      "stores": {
+        "steam": "2321470"
+      },
       "loader": "bepinex",
       "executables": [
         "DRG Survivor.exe"
@@ -1356,7 +1530,7 @@
       "community": "def-jam-fight-for-ny-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -1368,7 +1542,9 @@
       "community": "depo",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1091320,
+      "stores": {
+        "steam": "1091320"
+      },
       "loader": "bepinex",
       "executables": [
         "DEPO.exe"
@@ -1382,7 +1558,9 @@
       "community": "dice-kingdoms",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1501690,
+      "stores": {
+        "steam": "1501690"
+      },
       "loader": "bepinex",
       "executables": [
         "Dice-Kingdoms.exe"
@@ -1396,7 +1574,7 @@
       "community": "dicey-dungeons",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -1408,7 +1586,7 @@
       "community": "dinosaur-planet-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -1420,7 +1598,9 @@
       "community": "disco-elysium",
       "support": "catalog",
       "reason": "loader-package",
-      "steamAppId": 632470,
+      "stores": {
+        "steam": "632470"
+      },
       "loader": "bepinex",
       "executables": [
         "disco.exe"
@@ -1434,7 +1614,9 @@
       "community": "distance",
       "support": "pack",
       "reason": null,
-      "steamAppId": 233610,
+      "stores": {
+        "steam": "233610"
+      },
       "loader": "bepinex",
       "executables": [
         "Distance.exe"
@@ -1448,7 +1630,9 @@
       "community": "dome-keeper",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 1637320,
+      "stores": {
+        "steam": "1637320"
+      },
       "loader": "godotml",
       "executables": [
         "domekeeper.exe"
@@ -1462,7 +1646,9 @@
       "community": "dread-hunger",
       "support": "curated",
       "reason": null,
-      "steamAppId": 1418630,
+      "stores": {
+        "steam": "1418630"
+      },
       "loader": "shimloader",
       "executables": [
         "DreadHunger.exe"
@@ -1476,7 +1662,9 @@
       "community": "dredge",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1562430,
+      "stores": {
+        "steam": "1562430"
+      },
       "loader": "bepinex",
       "executables": [
         "DREDGE.exe"
@@ -1490,7 +1678,9 @@
       "community": "ducks-can-drive",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2472840,
+      "stores": {
+        "steam": "2472840"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Ducks Can Drive.exe",
@@ -1506,7 +1696,9 @@
       "community": "dusk",
       "support": "pack",
       "reason": null,
-      "steamAppId": 519860,
+      "stores": {
+        "steam": "519860"
+      },
       "loader": "bepinex",
       "executables": [
         "Dusk.exe"
@@ -1520,7 +1712,9 @@
       "community": "dyson-sphere-program",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1366540,
+      "stores": {
+        "steam": "1366540"
+      },
       "loader": "bepinex",
       "executables": [
         "DSPGAME.exe"
@@ -1534,7 +1728,9 @@
       "community": "easy-delivery-co",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3293010,
+      "stores": {
+        "steam": "3293010"
+      },
       "loader": "bepinex",
       "executables": [
         "EasyDeliveryCo.exe"
@@ -1548,7 +1744,9 @@
       "community": "electoral-carnage",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3706810,
+      "stores": {
+        "steam": "3706810"
+      },
       "loader": "bepinex",
       "executables": [
         "Electoral Carnage.exe",
@@ -1563,7 +1761,9 @@
       "community": "ena-dream-bbq",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2134320,
+      "stores": {
+        "steam": "2134320"
+      },
       "loader": "bepinex",
       "executables": [
         "ENA-4-DreamBBQ.exe"
@@ -1577,7 +1777,7 @@
       "community": "endless-space-2",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -1589,7 +1789,9 @@
       "community": "enter-the-gungeon",
       "support": "pack",
       "reason": null,
-      "steamAppId": 311690,
+      "stores": {
+        "steam": "311690"
+      },
       "loader": "bepinex",
       "executables": [
         "EtG.exe"
@@ -1603,7 +1805,9 @@
       "community": "erenshor",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2382520,
+      "stores": {
+        "steam": "2382520"
+      },
       "loader": "bepinex",
       "executables": [
         "Erenshor.exe"
@@ -1617,7 +1821,9 @@
       "community": "escape-from-playtime",
       "support": "curated",
       "reason": null,
-      "steamAppId": 2087540,
+      "stores": {
+        "steam": "2087540"
+      },
       "loader": "shimloader",
       "executables": [
         "EscapeFromPlaytime.exe"
@@ -1631,7 +1837,9 @@
       "community": "everything-is-crab",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3526710,
+      "stores": {
+        "steam": "3526710"
+      },
       "loader": "bepinex",
       "executables": [
         "Everything is Crab.exe"
@@ -1645,7 +1853,9 @@
       "community": "factory-planner",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3679930,
+      "stores": {
+        "steam": "3679930"
+      },
       "loader": "bepinex",
       "executables": [
         "Factory Planner.exe"
@@ -1659,7 +1869,9 @@
       "community": "fate-reawakened",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3030720,
+      "stores": {
+        "steam": "3030720"
+      },
       "loader": "bepinex",
       "executables": [
         "FateReawakened.exe",
@@ -1674,7 +1886,9 @@
       "community": "five-nights-at-freddys-into-the-pit",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2638370,
+      "stores": {
+        "steam": "2638370"
+      },
       "loader": "bepinex",
       "executables": [
         "Five Nights at Freddy\u0027s Into the Pit.exe",
@@ -1689,7 +1903,9 @@
       "community": "flipping-is-hard",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3826670,
+      "stores": {
+        "steam": "3826670"
+      },
       "loader": "bepinex",
       "executables": [
         "Flipping is Hard.exe"
@@ -1703,7 +1919,9 @@
       "community": "football-manager-26",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3551340,
+      "stores": {
+        "steam": "3551340"
+      },
       "loader": "bepinex",
       "executables": [
         "fm.exe"
@@ -1717,7 +1935,9 @@
       "community": "for-the-king",
       "support": "pack",
       "reason": null,
-      "steamAppId": 527230,
+      "stores": {
+        "steam": "527230"
+      },
       "loader": "bepinex",
       "executables": [
         "FTK.exe"
@@ -1731,7 +1951,9 @@
       "community": "for-the-king-ii",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1676840,
+      "stores": {
+        "steam": "1676840"
+      },
       "loader": "bepinex",
       "executables": [
         "For The King II.exe"
@@ -1745,7 +1967,9 @@
       "community": "forsaken-frontiers",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2810780,
+      "stores": {
+        "steam": "2810780"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Forsaken Frontiers.exe"
@@ -1759,7 +1983,9 @@
       "community": "frozen-ship",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3423990,
+      "stores": {
+        "steam": "3423990"
+      },
       "loader": "bepinex",
       "executables": [
         "FrozenShip.exe"
@@ -1773,7 +1999,9 @@
       "community": "frukt",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3880400,
+      "stores": {
+        "steam": "3880400"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "FRUKT.exe"
@@ -1787,7 +2015,9 @@
       "community": "gamble-with-your-friends",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3892270,
+      "stores": {
+        "steam": "3892270"
+      },
       "loader": "bepinex",
       "executables": [
         "Gamble With Your Friends.exe"
@@ -1801,7 +2031,9 @@
       "community": "gang-beasts",
       "support": "pack",
       "reason": null,
-      "steamAppId": 285900,
+      "stores": {
+        "steam": "285900"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Gang Beasts.exe"
@@ -1815,7 +2047,9 @@
       "community": "garfield-kart-furious-racing",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1085510,
+      "stores": {
+        "steam": "1085510"
+      },
       "loader": "bepinex",
       "executables": [
         "Garfield Kart Furious Racing.exe"
@@ -1829,7 +2063,9 @@
       "community": "gatekeeper",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2106670,
+      "stores": {
+        "steam": "2106670"
+      },
       "loader": "bepinex",
       "executables": [
         "Gatekeeper.exe"
@@ -1843,7 +2079,7 @@
       "community": "gear-blocks",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -1855,7 +2091,9 @@
       "community": "getting-over-it",
       "support": "pack",
       "reason": null,
-      "steamAppId": 240720,
+      "stores": {
+        "steam": "240720"
+      },
       "loader": "bepinex",
       "executables": [
         "GettingOverIt.exe",
@@ -1871,7 +2109,9 @@
       "community": "gladio-mori",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2689120,
+      "stores": {
+        "steam": "2689120"
+      },
       "loader": "bepinex",
       "executables": [
         "Gladio Mori.exe"
@@ -1885,7 +2125,9 @@
       "community": "gloomwood",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1150760,
+      "stores": {
+        "steam": "1150760"
+      },
       "loader": "bepinex",
       "executables": [
         "Gloomwood.exe"
@@ -1899,7 +2141,9 @@
       "community": "goat-simulator-3",
       "support": "curated",
       "reason": null,
-      "steamAppId": 850190,
+      "stores": {
+        "steam": "850190"
+      },
       "loader": "shimloader",
       "executables": [
         "Goat2.exe"
@@ -1913,7 +2157,9 @@
       "community": "goblin-buster",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2482250,
+      "stores": {
+        "steam": "2482250"
+      },
       "loader": "bepinex",
       "executables": [
         "Goblin Buster.exe"
@@ -1927,7 +2173,9 @@
       "community": "goblin-cleanup",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2748340,
+      "stores": {
+        "steam": "2748340"
+      },
       "loader": "bepinex",
       "executables": [
         "Goblin Cleanup.exe"
@@ -1941,7 +2189,9 @@
       "community": "goodbye-volcano-high",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1310330,
+      "stores": {
+        "steam": "1310330"
+      },
       "loader": "bepinex",
       "executables": [
         "Goodbye Volcano High.exe"
@@ -1955,7 +2205,9 @@
       "community": "gorebox",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2027330,
+      "stores": {
+        "steam": "2027330"
+      },
       "loader": "bepinex",
       "executables": [
         "GoreBox.exe"
@@ -1969,7 +2221,9 @@
       "community": "gorilla-tag",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1533390,
+      "stores": {
+        "steam": "1533390"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Gorilla Tag.exe"
@@ -1983,7 +2237,9 @@
       "community": "grain-rot",
       "support": "curated",
       "reason": null,
-      "steamAppId": 4450620,
+      "stores": {
+        "steam": "4450620"
+      },
       "loader": "shimloader",
       "executables": [
         "Helden.exe"
@@ -1997,7 +2253,9 @@
       "community": "granny-chapter-two",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1205040,
+      "stores": {
+        "steam": "1205040"
+      },
       "loader": "bepinex",
       "executables": [
         "Granny Chapter Two.exe"
@@ -2011,7 +2269,9 @@
       "community": "graveyard-keeper-2",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4358690,
+      "stores": {
+        "steam": "4358690"
+      },
       "loader": "bepinex",
       "executables": [
         "GraveyardKeeper2.exe"
@@ -2025,7 +2285,9 @@
       "community": "graveyard-orbit",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4654120,
+      "stores": {
+        "steam": "4654120"
+      },
       "loader": "bepinex",
       "executables": [
         "GraveyardOrbit.exe"
@@ -2039,7 +2301,9 @@
       "community": "green-hell-vr",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1782330,
+      "stores": {
+        "steam": "1782330"
+      },
       "loader": "bepinex",
       "executables": [
         "GHVR.exe"
@@ -2053,7 +2317,9 @@
       "community": "grey-hack",
       "support": "pack",
       "reason": null,
-      "steamAppId": 605230,
+      "stores": {
+        "steam": "605230"
+      },
       "loader": "bepinex",
       "executables": [
         "Grey Hack.exe"
@@ -2067,7 +2333,9 @@
       "community": "grilluminati",
       "support": "pack",
       "reason": null,
-      "steamAppId": 5368860,
+      "stores": {
+        "steam": "5368860"
+      },
       "loader": "bepinex",
       "executables": [
         "grilluminati.exe"
@@ -2081,7 +2349,9 @@
       "community": "grime",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1123050,
+      "stores": {
+        "steam": "1123050"
+      },
       "loader": "bepinex",
       "executables": [
         "GRIME.exe",
@@ -2096,7 +2366,9 @@
       "community": "gtfo",
       "support": "pack",
       "reason": null,
-      "steamAppId": 493520,
+      "stores": {
+        "steam": "493520"
+      },
       "loader": "bepinex",
       "executables": [
         "GTFO.exe"
@@ -2110,7 +2382,9 @@
       "community": "guilty-as-sock",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3400930,
+      "stores": {
+        "steam": "3400930"
+      },
       "loader": "bepinex",
       "executables": [
         "StandaloneWindows64.exe"
@@ -2124,7 +2398,7 @@
       "community": "gunfire-reborn",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2136,7 +2410,9 @@
       "community": "gunman-contracts-stand-alone",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2421750,
+      "stores": {
+        "steam": "2421750"
+      },
       "loader": "bepinex",
       "executables": [
         "GunmanContracts.exe"
@@ -2150,7 +2426,9 @@
       "community": "h3vr",
       "support": "pack",
       "reason": null,
-      "steamAppId": 450540,
+      "stores": {
+        "steam": "450540"
+      },
       "loader": "bepinex",
       "executables": [
         "h3vr.exe"
@@ -2164,7 +2442,9 @@
       "community": "hades-ii",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 1145350,
+      "stores": {
+        "steam": "1145350"
+      },
       "loader": "return-of-modding",
       "executables": [
         "Hades2.exe"
@@ -2178,7 +2458,9 @@
       "community": "hands-over",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4661070,
+      "stores": {
+        "steam": "4661070"
+      },
       "loader": "bepinex",
       "executables": [
         "Hands Over.exe"
@@ -2192,7 +2474,9 @@
       "community": "hard-bullet",
       "support": "catalog",
       "reason": "install-rules",
-      "steamAppId": 1294760,
+      "stores": {
+        "steam": "1294760"
+      },
       "loader": "melonloader",
       "executables": [
         "Hard Bullet.exe"
@@ -2206,7 +2490,9 @@
       "community": "hard-time-3",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3009850,
+      "stores": {
+        "steam": "3009850"
+      },
       "loader": "bepinex",
       "executables": [
         "Hard Time III.exe"
@@ -2220,7 +2506,7 @@
       "community": "harvest-moon-64-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2232,7 +2518,9 @@
       "community": "holdfast-nations-at-war",
       "support": "pack",
       "reason": null,
-      "steamAppId": 589290,
+      "stores": {
+        "steam": "589290"
+      },
       "loader": "bepinex",
       "executables": [
         "Holdfast NaW.exe"
@@ -2246,7 +2534,9 @@
       "community": "hollow-knight-silksong",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1030300,
+      "stores": {
+        "steam": "1030300"
+      },
       "loader": "bepinex",
       "executables": [
         "Hollow Knight Silksong.exe",
@@ -2262,7 +2552,9 @@
       "community": "home-safety-hotline",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2357910,
+      "stores": {
+        "steam": "2357910"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Home Safety Hotline.exe"
@@ -2276,7 +2568,9 @@
       "community": "hot-lava",
       "support": "pack",
       "reason": null,
-      "steamAppId": 382560,
+      "stores": {
+        "steam": "382560"
+      },
       "loader": "bepinex",
       "executables": [
         "hotlava.exe"
@@ -2290,7 +2584,9 @@
       "community": "hotds",
       "support": "pack",
       "reason": null,
-      "steamAppId": 283160,
+      "stores": {
+        "steam": "283160"
+      },
       "loader": "bepinex",
       "executables": [
         "dyingsun.exe"
@@ -2304,7 +2600,9 @@
       "community": "house-of-legacy",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2503770,
+      "stores": {
+        "steam": "2503770"
+      },
       "loader": "bepinex",
       "executables": [
         "House of Legacy.exe"
@@ -2318,7 +2616,9 @@
       "community": "how-to-fish",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4001890,
+      "stores": {
+        "steam": "4001890"
+      },
       "loader": "bepinex",
       "executables": [
         "How to Fish.exe"
@@ -2332,7 +2632,9 @@
       "community": "human-fall-flat",
       "support": "pack",
       "reason": null,
-      "steamAppId": 477160,
+      "stores": {
+        "steam": "477160"
+      },
       "loader": "bepinex",
       "executables": [
         "Human.exe"
@@ -2346,7 +2648,7 @@
       "community": "hytale",
       "support": "catalog",
       "reason": "compiled-module",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2358,7 +2660,9 @@
       "community": "i-am-your-beast",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1876590,
+      "stores": {
+        "steam": "1876590"
+      },
       "loader": "bepinex",
       "executables": [
         "I Am Your Beast.exe"
@@ -2372,7 +2676,9 @@
       "community": "in-falsus",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3971950,
+      "stores": {
+        "steam": "3971950"
+      },
       "loader": "bepinex",
       "executables": [
         "infalsus.exe"
@@ -2386,7 +2692,7 @@
       "community": "in-silence",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2398,7 +2704,9 @@
       "community": "inferno-protocol",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3908940,
+      "stores": {
+        "steam": "3908940"
+      },
       "loader": "bepinex",
       "executables": [
         "Inferno Protocol.exe"
@@ -2412,7 +2720,9 @@
       "community": "inscryption",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1092790,
+      "stores": {
+        "steam": "1092790"
+      },
       "loader": "bepinex",
       "executables": [
         "Inscryption.exe"
@@ -2426,7 +2736,9 @@
       "community": "inside-the-backrooms",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1987080,
+      "stores": {
+        "steam": "1987080"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Inside the Backrooms.exe"
@@ -2440,7 +2752,9 @@
       "community": "iracing-arcade",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3226450,
+      "stores": {
+        "steam": "3226450"
+      },
       "loader": "bepinex",
       "executables": [
         "iracing-arcade.exe"
@@ -2454,7 +2768,9 @@
       "community": "iron-nest",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2950790,
+      "stores": {
+        "steam": "2950790"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Iron Nest Heavy Turret Simulator.exe"
@@ -2468,7 +2784,9 @@
       "community": "ironstrike",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3233230,
+      "stores": {
+        "steam": "3233230"
+      },
       "loader": "bepinex",
       "executables": [
         "Ironstrike.exe"
@@ -2482,7 +2800,9 @@
       "community": "island-market-simulator",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3391510,
+      "stores": {
+        "steam": "3391510"
+      },
       "loader": "bepinex",
       "executables": [
         "Island Market Simulator.exe",
@@ -2497,7 +2817,9 @@
       "community": "jousting-around",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4983950,
+      "stores": {
+        "steam": "4983950"
+      },
       "loader": "bepinex",
       "executables": [
         "Jousting Around.exe",
@@ -2513,7 +2835,9 @@
       "community": "jump-scare-mansion",
       "support": "pack",
       "reason": null,
-      "steamAppId": 577690,
+      "stores": {
+        "steam": "577690"
+      },
       "loader": "bepinex",
       "executables": [
         "SpookyUnity.exe",
@@ -2528,7 +2852,9 @@
       "community": "jump-space",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1757300,
+      "stores": {
+        "steam": "1757300"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Jump Space.exe"
@@ -2542,7 +2868,7 @@
       "community": "kerbal-space-program-2",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2554,7 +2880,9 @@
       "community": "keywe",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1242980,
+      "stores": {
+        "steam": "1242980"
+      },
       "loader": "bepinex",
       "executables": [
         "KeyWe.exe"
@@ -2568,7 +2896,9 @@
       "community": "labyrinthine",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1302240,
+      "stores": {
+        "steam": "1302240"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Labyrinthine.exe"
@@ -2582,7 +2912,9 @@
       "community": "last-pirates-die-together",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4317790,
+      "stores": {
+        "steam": "4317790"
+      },
       "loader": "bepinex",
       "executables": [
         "Last Pirates Die Together.exe"
@@ -2596,7 +2928,9 @@
       "community": "last-train-outta-wormtown",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2318480,
+      "stores": {
+        "steam": "2318480"
+      },
       "loader": "bepinex",
       "executables": [
         "Last Train Out Of WormTown.exe"
@@ -2610,7 +2944,9 @@
       "community": "lazy-witchs-factory",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3971650,
+      "stores": {
+        "steam": "3971650"
+      },
       "loader": "bepinex",
       "executables": [
         "LazyWitchsFactory.exe"
@@ -2624,7 +2960,9 @@
       "community": "lens-island",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1335830,
+      "stores": {
+        "steam": "1335830"
+      },
       "loader": "bepinex",
       "executables": [
         "Len\u0027s Island.exe"
@@ -2638,7 +2976,9 @@
       "community": "lethal-company",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1966720,
+      "stores": {
+        "steam": "1966720"
+      },
       "loader": "bepinex",
       "executables": [
         "Lethal Company.exe"
@@ -2652,7 +2992,9 @@
       "community": "lethal-league-blaze",
       "support": "pack",
       "reason": null,
-      "steamAppId": 553310,
+      "stores": {
+        "steam": "553310"
+      },
       "loader": "bepinex",
       "executables": [
         "LLBlaze.exe",
@@ -2669,7 +3011,9 @@
       "community": "limitless-survivor",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4438540,
+      "stores": {
+        "steam": "4438540"
+      },
       "loader": "bepinex",
       "executables": [
         "Limitless Survivor.exe"
@@ -2683,7 +3027,9 @@
       "community": "little-witch-in-the-woods",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1594940,
+      "stores": {
+        "steam": "1594940"
+      },
       "loader": "bepinex",
       "executables": [
         "LWIW.exe",
@@ -2698,7 +3044,7 @@
       "community": "lizards-must-die",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2710,7 +3056,9 @@
       "community": "logic-world",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1054340,
+      "stores": {
+        "steam": "1054340"
+      },
       "loader": "bepinex",
       "executables": [
         "Logic_World.exe"
@@ -2724,7 +3072,9 @@
       "community": "lootun",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1960270,
+      "stores": {
+        "steam": "1960270"
+      },
       "loader": "bepinex",
       "executables": [
         "Lootun.exe"
@@ -2738,7 +3088,9 @@
       "community": "lost-skies",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1931180,
+      "stores": {
+        "steam": "1931180"
+      },
       "loader": "bepinex",
       "executables": [
         "LostSkies.exe"
@@ -2752,7 +3104,9 @@
       "community": "lost-skies-ic",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2102670,
+      "stores": {
+        "steam": "2102670"
+      },
       "loader": "bepinex",
       "executables": [
         "IslandCreator.exe"
@@ -2766,7 +3120,9 @@
       "community": "lucid-cats",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4778540,
+      "stores": {
+        "steam": "4778540"
+      },
       "loader": "bepinex",
       "executables": [
         "LucidCats.exe"
@@ -2780,7 +3136,9 @@
       "community": "lucky-shot",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4092940,
+      "stores": {
+        "steam": "4092940"
+      },
       "loader": "bepinex",
       "executables": [
         "LuckyShot.exe",
@@ -2795,7 +3153,9 @@
       "community": "lumentale-memories-of-trey",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2261430,
+      "stores": {
+        "steam": "2261430"
+      },
       "loader": "bepinex",
       "executables": [
         "LumenTale Memories of Trey.exe"
@@ -2809,7 +3169,9 @@
       "community": "lycans",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2596100,
+      "stores": {
+        "steam": "2596100"
+      },
       "loader": "bepinex",
       "executables": [
         "Lycans.exe"
@@ -2823,7 +3185,7 @@
       "community": "madness-melee",
       "support": "catalog",
       "reason": "store",
-      "steamAppId": null,
+      "stores": {},
       "loader": "bepinex",
       "executables": [
         "MadnessMelee.exe"
@@ -2837,7 +3199,9 @@
       "community": "mage-arena",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3716600,
+      "stores": {
+        "steam": "3716600"
+      },
       "loader": "bepinex",
       "executables": [
         "MageArena.exe"
@@ -2851,7 +3215,9 @@
       "community": "magicite",
       "support": "pack",
       "reason": null,
-      "steamAppId": 268750,
+      "stores": {
+        "steam": "268750"
+      },
       "loader": "bepinex",
       "executables": [
         "Magicite.exe"
@@ -2865,7 +3231,9 @@
       "community": "magicraft",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2103140,
+      "stores": {
+        "steam": "2103140"
+      },
       "loader": "bepinex",
       "executables": [
         "Magicraft.exe"
@@ -2879,7 +3247,9 @@
       "community": "make-way",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1445790,
+      "stores": {
+        "steam": "1445790"
+      },
       "loader": "bepinex",
       "executables": [
         "Make Way.exe"
@@ -2893,7 +3263,9 @@
       "community": "malteses-fluffy-onsen",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3404470,
+      "stores": {
+        "steam": "3404470"
+      },
       "loader": "bepinex",
       "executables": [
         "AnimalSpa.exe"
@@ -2907,7 +3279,9 @@
       "community": "meccha-chameleon",
       "support": "curated",
       "reason": null,
-      "steamAppId": 4704690,
+      "stores": {
+        "steam": "4704690"
+      },
       "loader": "shimloader",
       "executables": [
         "PenguinHotel.exe"
@@ -2921,7 +3295,9 @@
       "community": "mechanica",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1226990,
+      "stores": {
+        "steam": "1226990"
+      },
       "loader": "bepinex",
       "executables": [
         "Mechanica.exe"
@@ -2935,7 +3311,7 @@
       "community": "medievil-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2947,7 +3323,9 @@
       "community": "meeple-station",
       "support": "pack",
       "reason": null,
-      "steamAppId": 900010,
+      "stores": {
+        "steam": "900010"
+      },
       "loader": "bepinex",
       "executables": [
         "Meeple Station.exe"
@@ -2961,7 +3339,7 @@
       "community": "mega-man-64-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -2973,7 +3351,9 @@
       "community": "megabonk",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3405340,
+      "stores": {
+        "steam": "3405340"
+      },
       "loader": "bepinex",
       "executables": [
         "Megabonk.exe",
@@ -2988,7 +3368,7 @@
       "community": "mewgenics",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3000,7 +3380,9 @@
       "community": "mimesis",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2827200,
+      "stores": {
+        "steam": "2827200"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "MIMESIS.exe"
@@ -3014,7 +3396,9 @@
       "community": "mine-mogul",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3846120,
+      "stores": {
+        "steam": "3846120"
+      },
       "loader": "bepinex",
       "executables": [
         "MineMogul.exe"
@@ -3028,7 +3412,9 @@
       "community": "minigunner",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1778200,
+      "stores": {
+        "steam": "1778200"
+      },
       "loader": "bepinex",
       "executables": [
         "Minigunner.exe"
@@ -3042,7 +3428,9 @@
       "community": "minos",
       "support": "curated",
       "reason": null,
-      "steamAppId": 3181650,
+      "stores": {
+        "steam": "3181650"
+      },
       "loader": "shimloader",
       "executables": [
         "Minos.exe"
@@ -3056,7 +3444,9 @@
       "community": "mio-memories-in-orbit",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 1672810,
+      "stores": {
+        "steam": "1672810"
+      },
       "loader": "mio",
       "executables": [
         "mio.exe"
@@ -3070,7 +3460,7 @@
       "community": "mirrors-edge",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3082,7 +3472,9 @@
       "community": "miside",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2527500,
+      "stores": {
+        "steam": "2527500"
+      },
       "loader": "bepinex",
       "executables": [
         "MiSideFull.exe"
@@ -3096,7 +3488,7 @@
       "community": "miside-zero",
       "support": "catalog",
       "reason": "store",
-      "steamAppId": null,
+      "stores": {},
       "loader": "recursive-melonloader",
       "executables": [
         "MiSide Zero.exe"
@@ -3110,7 +3502,9 @@
       "community": "modulus-factory-automation",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2779120,
+      "stores": {
+        "steam": "2779120"
+      },
       "loader": "bepinex",
       "executables": [
         "Modulus.exe"
@@ -3124,7 +3518,9 @@
       "community": "monster-train-2",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2742830,
+      "stores": {
+        "steam": "2742830"
+      },
       "loader": "bepinex",
       "executables": [
         "MonsterTrain2.exe"
@@ -3138,7 +3534,9 @@
       "community": "moonlighter",
       "support": "pack",
       "reason": null,
-      "steamAppId": 606150,
+      "stores": {
+        "steam": "606150"
+      },
       "loader": "bepinex",
       "executables": [
         "Moonlighter.exe",
@@ -3155,7 +3553,7 @@
       "community": "movie-battles-2",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3167,7 +3565,9 @@
       "community": "muck",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1625450,
+      "stores": {
+        "steam": "1625450"
+      },
       "loader": "bepinex",
       "executables": [
         "Muck.exe",
@@ -3182,7 +3582,9 @@
       "community": "my-dream-setup",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2200780,
+      "stores": {
+        "steam": "2200780"
+      },
       "loader": "bepinex",
       "executables": [
         "MDS.exe"
@@ -3196,7 +3598,7 @@
       "community": "my-winter-car",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3208,7 +3610,9 @@
       "community": "mycopunk",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3247750,
+      "stores": {
+        "steam": "3247750"
+      },
       "loader": "bepinex",
       "executables": [
         "Mycopunk.exe"
@@ -3222,7 +3626,9 @@
       "community": "nasb",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1414850,
+      "stores": {
+        "steam": "1414850"
+      },
       "loader": "bepinex",
       "executables": [
         "Nickelodeon All-Star Brawl.exe"
@@ -3236,7 +3642,9 @@
       "community": "nearly-dead",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1268900,
+      "stores": {
+        "steam": "1268900"
+      },
       "loader": "bepinex",
       "executables": [
         "Nearly Dead.exe"
@@ -3250,7 +3658,9 @@
       "community": "necropolis",
       "support": "pack",
       "reason": null,
-      "steamAppId": 384490,
+      "stores": {
+        "steam": "384490"
+      },
       "loader": "bepinex",
       "executables": [
         "Necropolis.exe"
@@ -3264,7 +3674,9 @@
       "community": "nine-sols",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1809540,
+      "stores": {
+        "steam": "1809540"
+      },
       "loader": "bepinex",
       "executables": [
         "NineSols.exe"
@@ -3278,7 +3690,9 @@
       "community": "nivalis-nights",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1488490,
+      "stores": {
+        "steam": "1488490"
+      },
       "loader": "bepinex",
       "executables": [
         "Nivalis Nights.exe"
@@ -3292,7 +3706,9 @@
       "community": "northstar",
       "support": "curated",
       "reason": null,
-      "steamAppId": 1237970,
+      "stores": {
+        "steam": "1237970"
+      },
       "loader": "northstar",
       "executables": [
         "NorthstarLauncher.exe",
@@ -3307,7 +3723,9 @@
       "community": "nuclear-option",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2168680,
+      "stores": {
+        "steam": "2168680"
+      },
       "loader": "bepinex",
       "executables": [
         "NuclearOption.exe"
@@ -3321,7 +3739,9 @@
       "community": "nucleares",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1428420,
+      "stores": {
+        "steam": "1428420"
+      },
       "loader": "bepinex",
       "executables": [
         "Nucleares.exe"
@@ -3335,7 +3755,9 @@
       "community": "odd-remedy",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1745680,
+      "stores": {
+        "steam": "1745680"
+      },
       "loader": "bepinex",
       "executables": [
         "OddRemedy.exe"
@@ -3349,7 +3771,9 @@
       "community": "offscreen",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3702990,
+      "stores": {
+        "steam": "3702990"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Offscreen.exe"
@@ -3363,7 +3787,9 @@
       "community": "old-market-simulator",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2878420,
+      "stores": {
+        "steam": "2878420"
+      },
       "loader": "bepinex",
       "executables": [
         "Old Market Simulator.exe"
@@ -3377,7 +3803,9 @@
       "community": "on-together",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3707400,
+      "stores": {
+        "steam": "3707400"
+      },
       "loader": "bepinex",
       "executables": [
         "On-Together.exe",
@@ -3392,7 +3820,9 @@
       "community": "ostranauts",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1022980,
+      "stores": {
+        "steam": "1022980"
+      },
       "loader": "bepinex",
       "executables": [
         "Ostranauts.exe"
@@ -3406,7 +3836,9 @@
       "community": "outward",
       "support": "pack",
       "reason": null,
-      "steamAppId": 794260,
+      "stores": {
+        "steam": "794260"
+      },
       "loader": "bepinex",
       "executables": [
         "Outward.exe"
@@ -3420,7 +3852,9 @@
       "community": "over-the-hill",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2929250,
+      "stores": {
+        "steam": "2929250"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "over the hill.exe",
@@ -3435,7 +3869,9 @@
       "community": "pac-man-world-re-pac",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1859470,
+      "stores": {
+        "steam": "1859470"
+      },
       "loader": "bepinex",
       "executables": [
         "PAC-MAN WORLD Re-PAC.exe"
@@ -3449,7 +3885,9 @@
       "community": "painting-vr",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1905940,
+      "stores": {
+        "steam": "1905940"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "PaintingVr.exe"
@@ -3463,7 +3901,9 @@
       "community": "pair-a-dice",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 2842150,
+      "stores": {
+        "steam": "2842150"
+      },
       "loader": "godotml",
       "executables": [
         "PairADice.exe"
@@ -3477,7 +3917,9 @@
       "community": "palworld",
       "support": "curated",
       "reason": null,
-      "steamAppId": 1623730,
+      "stores": {
+        "steam": "1623730"
+      },
       "loader": "shimloader",
       "executables": [
         "Palworld.exe"
@@ -3491,7 +3933,9 @@
       "community": "panicore",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 2695940,
+      "stores": {
+        "steam": "2695940"
+      },
       "loader": "shimloader",
       "executables": [
         "Panicore.exe"
@@ -3505,7 +3949,9 @@
       "community": "paper-animal-adventure",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1982120,
+      "stores": {
+        "steam": "1982120"
+      },
       "loader": "bepinex",
       "executables": [
         "Paper Animal Adventure.exe"
@@ -3519,7 +3965,9 @@
       "community": "papers-please",
       "support": "pack",
       "reason": null,
-      "steamAppId": 239030,
+      "stores": {
+        "steam": "239030"
+      },
       "loader": "bepinex",
       "executables": [
         "PapersPlease.exe",
@@ -3535,7 +3983,9 @@
       "community": "paquerette-down-the-bunburrows",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1628610,
+      "stores": {
+        "steam": "1628610"
+      },
       "loader": "bepinex",
       "executables": [
         "Paquerette Down the Bunburrows.exe"
@@ -3549,7 +3999,7 @@
       "community": "paradiddle",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3561,7 +4011,9 @@
       "community": "paralives",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1118520,
+      "stores": {
+        "steam": "1118520"
+      },
       "loader": "bepinex",
       "executables": [
         "Paralives.exe",
@@ -3576,7 +4028,9 @@
       "community": "patapon-1-2-replay",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2383200,
+      "stores": {
+        "steam": "2383200"
+      },
       "loader": "bepinex",
       "executables": [
         "PATAPON12_REPLAY.exe"
@@ -3590,7 +4044,9 @@
       "community": "patch-quest",
       "support": "catalog",
       "reason": "install-rules",
-      "steamAppId": 1347970,
+      "stores": {
+        "steam": "1347970"
+      },
       "loader": "melonloader",
       "executables": [
         "Patch Quest.exe"
@@ -3604,7 +4060,9 @@
       "community": "peak",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3527290,
+      "stores": {
+        "steam": "3527290"
+      },
       "loader": "bepinex",
       "executables": [
         "PEAK.exe"
@@ -3618,7 +4076,9 @@
       "community": "peaks-of-yore",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2236070,
+      "stores": {
+        "steam": "2236070"
+      },
       "loader": "bepinex",
       "executables": [
         "Peaks of Yore.exe"
@@ -3632,7 +4092,9 @@
       "community": "peglin",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1296610,
+      "stores": {
+        "steam": "1296610"
+      },
       "loader": "bepinex",
       "executables": [
         "Peglin.exe"
@@ -3646,7 +4108,9 @@
       "community": "permafrost",
       "support": "curated",
       "reason": null,
-      "steamAppId": 2254990,
+      "stores": {
+        "steam": "2254990"
+      },
       "loader": "shimloader",
       "executables": [
         "Permafrost.exe"
@@ -3660,7 +4124,7 @@
       "community": "phasmophobia",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3672,7 +4136,9 @@
       "community": "pigface",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3341650,
+      "stores": {
+        "steam": "3341650"
+      },
       "loader": "bepinex",
       "executables": [
         "Pigface.exe"
@@ -3686,7 +4152,9 @@
       "community": "pikuniku",
       "support": "pack",
       "reason": null,
-      "steamAppId": 572890,
+      "stores": {
+        "steam": "572890"
+      },
       "loader": "bepinex",
       "executables": [
         "Pikuniku.exe",
@@ -3703,7 +4171,9 @@
       "community": "pit-of-goblin",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3253530,
+      "stores": {
+        "steam": "3253530"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Pit of Goblin.exe"
@@ -3717,7 +4187,9 @@
       "community": "plasma",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1409160,
+      "stores": {
+        "steam": "1409160"
+      },
       "loader": "bepinex",
       "executables": [
         "Plasma.exe"
@@ -3731,7 +4203,7 @@
       "community": "pokemon-snap-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3743,7 +4215,7 @@
       "community": "pokemon-xd-gale-of-darkness-pc-port",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3755,7 +4227,9 @@
       "community": "potion-craft",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1210320,
+      "stores": {
+        "steam": "1210320"
+      },
       "loader": "bepinex",
       "executables": [
         "Potion Craft.exe"
@@ -3769,7 +4243,9 @@
       "community": "project-arrhythmia",
       "support": "pack",
       "reason": null,
-      "steamAppId": 440310,
+      "stores": {
+        "steam": "440310"
+      },
       "loader": "bepinex",
       "executables": [
         "Project Arrhythmia.exe"
@@ -3783,7 +4259,7 @@
       "community": "project-eclipse",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3795,7 +4271,9 @@
       "community": "project-gorgon",
       "support": "pack",
       "reason": null,
-      "steamAppId": 342940,
+      "stores": {
+        "steam": "342940"
+      },
       "loader": "bepinex",
       "executables": [
         "WindowsPlayer.exe",
@@ -3810,7 +4288,9 @@
       "community": "pulsar-lost-colony",
       "support": "pack",
       "reason": null,
-      "steamAppId": 252870,
+      "stores": {
+        "steam": "252870"
+      },
       "loader": "bepinex",
       "executables": [
         "PULSAR_LostColony.exe"
@@ -3824,7 +4304,9 @@
       "community": "pummel-party",
       "support": "pack",
       "reason": null,
-      "steamAppId": 880940,
+      "stores": {
+        "steam": "880940"
+      },
       "loader": "bepinex",
       "executables": [
         "PummelParty.exe"
@@ -3838,7 +4320,9 @@
       "community": "pushing-it-together-sisyphus",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3298460,
+      "stores": {
+        "steam": "3298460"
+      },
       "loader": "bepinex",
       "executables": [
         "Pushing it! Together.exe"
@@ -3852,7 +4336,9 @@
       "community": "puttler",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3198680,
+      "stores": {
+        "steam": "3198680"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Puttler.exe"
@@ -3866,7 +4352,7 @@
       "community": "r5flowstate",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3878,7 +4364,7 @@
       "community": "r5reloaded",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3890,7 +4376,7 @@
       "community": "r5valkyrie",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3902,7 +4388,9 @@
       "community": "raft",
       "support": "pack",
       "reason": null,
-      "steamAppId": 648800,
+      "stores": {
+        "steam": "648800"
+      },
       "loader": "bepinex",
       "executables": [
         "Raft.exe"
@@ -3916,7 +4404,9 @@
       "community": "random-access-mayhem",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 2256450,
+      "stores": {
+        "steam": "2256450"
+      },
       "loader": "godotml",
       "executables": [
         "RAM.exe"
@@ -3930,7 +4420,9 @@
       "community": "ravenfield",
       "support": "pack",
       "reason": null,
-      "steamAppId": 636480,
+      "stores": {
+        "steam": "636480"
+      },
       "loader": "bepinex",
       "executables": [
         "ravenfield.exe"
@@ -3944,7 +4436,9 @@
       "community": "re-legend",
       "support": "pack",
       "reason": null,
-      "steamAppId": 823950,
+      "stores": {
+        "steam": "823950"
+      },
       "loader": "bepinex",
       "executables": [
         "ReLegend.exe"
@@ -3958,7 +4452,7 @@
       "community": "rebellion-2",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3970,7 +4464,7 @@
       "community": "reblue",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -3982,7 +4476,9 @@
       "community": "receiver-2",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1129310,
+      "stores": {
+        "steam": "1129310"
+      },
       "loader": "bepinex",
       "executables": [
         "Receiver2.exe"
@@ -3996,7 +4492,9 @@
       "community": "repo",
       "support": "curated",
       "reason": null,
-      "steamAppId": 3241660,
+      "stores": {
+        "steam": "3241660"
+      },
       "loader": "bepinex",
       "executables": [
         "REPO.exe"
@@ -4010,7 +4508,7 @@
       "community": "reskate",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4022,7 +4520,9 @@
       "community": "resonite",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 2519830,
+      "stores": {
+        "steam": "2519830"
+      },
       "loader": "bepisloader",
       "executables": [
         "Resonite.exe"
@@ -4036,7 +4536,7 @@
       "community": "restreet",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4048,7 +4548,9 @@
       "community": "return-from-core",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2171630,
+      "stores": {
+        "steam": "2171630"
+      },
       "loader": "bepinex",
       "executables": [
         "Return From Core.exe"
@@ -4062,7 +4564,9 @@
       "community": "return-of-the-obra-dinn",
       "support": "pack",
       "reason": null,
-      "steamAppId": 653530,
+      "stores": {
+        "steam": "653530"
+      },
       "loader": "bepinex",
       "executables": [
         "ObraDinn.exe"
@@ -4076,7 +4580,9 @@
       "community": "rhythm-doctor",
       "support": "pack",
       "reason": null,
-      "steamAppId": 774181,
+      "stores": {
+        "steam": "774181"
+      },
       "loader": "bepinex",
       "executables": [
         "Rhythm Doctor.exe",
@@ -4092,7 +4598,9 @@
       "community": "risk-of-rain-returns",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 1337520,
+      "stores": {
+        "steam": "1337520"
+      },
       "loader": "return-of-modding",
       "executables": [
         "Risk of Rain Returns.exe"
@@ -4106,7 +4614,9 @@
       "community": "riskofrain2",
       "support": "pack",
       "reason": null,
-      "steamAppId": 632360,
+      "stores": {
+        "steam": "632360"
+      },
       "loader": "bepinex",
       "executables": [
         "Risk of Rain 2.exe"
@@ -4120,7 +4630,9 @@
       "community": "roadside-research",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3643170,
+      "stores": {
+        "steam": "3643170"
+      },
       "loader": "bepinex",
       "executables": [
         "Roadside Research.exe"
@@ -4134,7 +4646,9 @@
       "community": "rogue-genesia",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2067920,
+      "stores": {
+        "steam": "2067920"
+      },
       "loader": "bepinex",
       "executables": [
         "Rogue Genesia.exe"
@@ -4148,7 +4662,9 @@
       "community": "rogue-tower",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1843760,
+      "stores": {
+        "steam": "1843760"
+      },
       "loader": "bepinex",
       "executables": [
         "Rogue Tower.exe"
@@ -4162,7 +4678,9 @@
       "community": "romestead",
       "support": "catalog",
       "reason": "facts",
-      "steamAppId": 1805320,
+      "stores": {
+        "steam": "1805320"
+      },
       "loader": "bepinex",
       "executables": [
         "Romestead.exe"
@@ -4176,7 +4694,9 @@
       "community": "rounds",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1557740,
+      "stores": {
+        "steam": "1557740"
+      },
       "loader": "bepinex",
       "executables": [
         "Rounds.exe"
@@ -4190,7 +4710,9 @@
       "community": "rumble",
       "support": "catalog",
       "reason": "install-rules",
-      "steamAppId": 890550,
+      "stores": {
+        "steam": "890550"
+      },
       "loader": "melonloader",
       "executables": [
         "RUMBLE.exe"
@@ -4204,7 +4726,9 @@
       "community": "rv-there-yet",
       "support": "curated",
       "reason": null,
-      "steamAppId": 3949040,
+      "stores": {
+        "steam": "3949040"
+      },
       "loader": "shimloader",
       "executables": [
         "Ride.exe"
@@ -4218,7 +4742,9 @@
       "community": "sailwind",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1764530,
+      "stores": {
+        "steam": "1764530"
+      },
       "loader": "bepinex",
       "executables": [
         "Sailwind.exe"
@@ -4232,7 +4758,9 @@
       "community": "saturnalia",
       "support": "pack",
       "reason": null,
-      "steamAppId": 916350,
+      "stores": {
+        "steam": "916350"
+      },
       "loader": "bepinex",
       "executables": [
         "Saturnalia.exe",
@@ -4247,7 +4775,9 @@
       "community": "scam-with-your-friends",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4954910,
+      "stores": {
+        "steam": "4954910"
+      },
       "loader": "bepinex",
       "executables": [
         "Scam With Your Friends.exe"
@@ -4261,7 +4791,9 @@
       "community": "schedule-i",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3164500,
+      "stores": {
+        "steam": "3164500"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Schedule I.exe"
@@ -4275,7 +4807,9 @@
       "community": "scrap-mechanic",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": 387990,
+      "stores": {
+        "steam": "387990"
+      },
       "loader": "rivet",
       "executables": [
         "ScrapMechanic.exe"
@@ -4289,7 +4823,9 @@
       "community": "screw-drivers",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1279510,
+      "stores": {
+        "steam": "1279510"
+      },
       "loader": "bepinex",
       "executables": [
         "Screw Drivers.exe"
@@ -4303,7 +4839,9 @@
       "community": "shadows-of-doubt",
       "support": "pack",
       "reason": null,
-      "steamAppId": 986130,
+      "stores": {
+        "steam": "986130"
+      },
       "loader": "bepinex",
       "executables": [
         "Shadows of Doubt.exe"
@@ -4317,7 +4855,9 @@
       "community": "shadows-over-loathing",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1939160,
+      "stores": {
+        "steam": "1939160"
+      },
       "loader": "bepinex",
       "executables": [
         "Shadows Over Loathing.exe"
@@ -4331,7 +4871,9 @@
       "community": "shapez-2",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2162800,
+      "stores": {
+        "steam": "2162800"
+      },
       "loader": "bepinex",
       "executables": [
         "shapez 2.exe"
@@ -4345,7 +4887,9 @@
       "community": "shift-at-midnight",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3722330,
+      "stores": {
+        "steam": "3722330"
+      },
       "loader": "bepinex",
       "executables": [
         "ShiftAtMidnight.exe"
@@ -4359,7 +4903,7 @@
       "community": "ship-of-harkinian",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4371,7 +4915,9 @@
       "community": "side-effects",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3799100,
+      "stores": {
+        "steam": "3799100"
+      },
       "loader": "bepinex",
       "executables": [
         "Side Effects.exe"
@@ -4385,7 +4931,9 @@
       "community": "sineus-arena-survivors",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4227400,
+      "stores": {
+        "steam": "4227400"
+      },
       "loader": "bepinex",
       "executables": [
         "SineusArena.exe"
@@ -4399,7 +4947,9 @@
       "community": "skul-the-hero-slayer",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1147560,
+      "stores": {
+        "steam": "1147560"
+      },
       "loader": "bepinex",
       "executables": [
         "Skul.exe"
@@ -4413,7 +4963,9 @@
       "community": "slashers-keep",
       "support": "pack",
       "reason": null,
-      "steamAppId": 598060,
+      "stores": {
+        "steam": "598060"
+      },
       "loader": "bepinex",
       "executables": [
         "SlashersKeep.exe"
@@ -4427,7 +4979,9 @@
       "community": "sledding-game",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3438850,
+      "stores": {
+        "steam": "3438850"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Sledding Game.exe"
@@ -4441,7 +4995,9 @@
       "community": "slip-skid",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2651350,
+      "stores": {
+        "steam": "2651350"
+      },
       "loader": "bepinex",
       "executables": [
         "Slip \u0026 Skid.exe",
@@ -4456,7 +5012,9 @@
       "community": "slipstream-rogue-space",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2765860,
+      "stores": {
+        "steam": "2765860"
+      },
       "loader": "bepinex",
       "executables": [
         "Slipstream_Win.exe"
@@ -4470,7 +5028,9 @@
       "community": "slots-and-daggers",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3631290,
+      "stores": {
+        "steam": "3631290"
+      },
       "loader": "bepinex",
       "executables": [
         "Slots and Daggers.exe",
@@ -4485,7 +5045,7 @@
       "community": "smash-64-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4497,7 +5057,9 @@
       "community": "smushi-come-home",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1740300,
+      "stores": {
+        "steam": "1740300"
+      },
       "loader": "bepinex",
       "executables": [
         "Smushi Come Home.exe"
@@ -4511,7 +5073,7 @@
       "community": "socom-legacy",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4523,7 +5085,9 @@
       "community": "songs-of-conquest",
       "support": "pack",
       "reason": null,
-      "steamAppId": 867210,
+      "stores": {
+        "steam": "867210"
+      },
       "loader": "bepinex",
       "executables": [
         "SongsOfConquest.exe"
@@ -4537,7 +5101,9 @@
       "community": "sons-of-the-forest",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1326470,
+      "stores": {
+        "steam": "1326470"
+      },
       "loader": "bepinex",
       "executables": [
         "SonsOfTheForest.exe"
@@ -4551,7 +5117,9 @@
       "community": "soulcalibur-vi",
       "support": "curated",
       "reason": null,
-      "steamAppId": 544750,
+      "stores": {
+        "steam": "544750"
+      },
       "loader": "shimloader",
       "executables": [
         "SoulcaliburVI.exe"
@@ -4565,7 +5133,9 @@
       "community": "soulstone-survivors",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2066020,
+      "stores": {
+        "steam": "2066020"
+      },
       "loader": "bepinex",
       "executables": [
         "Soulstone Survivors.exe",
@@ -4581,7 +5151,9 @@
       "community": "space-cat-digger",
       "support": "pack",
       "reason": null,
-      "steamAppId": 5291170,
+      "stores": {
+        "steam": "5291170"
+      },
       "loader": "bepinex",
       "executables": [
         "Space Cat Digger Demo.exe"
@@ -4595,7 +5167,7 @@
       "community": "spaghetti-kart",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4607,7 +5179,9 @@
       "community": "stacklands",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1948280,
+      "stores": {
+        "steam": "1948280"
+      },
       "loader": "bepinex",
       "executables": [
         "Stacklands.exe"
@@ -4621,7 +5195,7 @@
       "community": "starfox-64-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4633,7 +5207,9 @@
       "community": "starsand",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1380220,
+      "stores": {
+        "steam": "1380220"
+      },
       "loader": "bepinex",
       "executables": [
         "Starsand.exe"
@@ -4647,7 +5223,7 @@
       "community": "starship",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4659,7 +5235,9 @@
       "community": "stick-fight-the-game",
       "support": "pack",
       "reason": null,
-      "steamAppId": 674940,
+      "stores": {
+        "steam": "674940"
+      },
       "loader": "bepinex",
       "executables": [
         "StickFight.exe"
@@ -4673,7 +5251,9 @@
       "community": "stolen-realm",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1330000,
+      "stores": {
+        "steam": "1330000"
+      },
       "loader": "bepinex",
       "executables": [
         "Stolen Realm.exe"
@@ -4687,7 +5267,9 @@
       "community": "stonewards",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4502710,
+      "stores": {
+        "steam": "4502710"
+      },
       "loader": "bepinex",
       "executables": [
         "Stonewards.exe"
@@ -4701,7 +5283,9 @@
       "community": "straftat",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2386720,
+      "stores": {
+        "steam": "2386720"
+      },
       "loader": "bepinex",
       "executables": [
         "STRAFTAT.exe"
@@ -4715,7 +5299,9 @@
       "community": "subnautica",
       "support": "pack",
       "reason": null,
-      "steamAppId": 264710,
+      "stores": {
+        "steam": "264710"
+      },
       "loader": "bepinex",
       "executables": [
         "Subnautica.exe"
@@ -4729,7 +5315,9 @@
       "community": "subnautica-below-zero",
       "support": "pack",
       "reason": null,
-      "steamAppId": 848450,
+      "stores": {
+        "steam": "848450"
+      },
       "loader": "bepinex",
       "executables": [
         "SubnauticaZero.exe"
@@ -4743,7 +5331,9 @@
       "community": "subterranauts",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3075800,
+      "stores": {
+        "steam": "3075800"
+      },
       "loader": "bepinex",
       "executables": [
         "Subterranauts.exe"
@@ -4757,7 +5347,9 @@
       "community": "subterror",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2846060,
+      "stores": {
+        "steam": "2846060"
+      },
       "loader": "bepinex",
       "executables": [
         "Subterror.exe"
@@ -4771,7 +5363,9 @@
       "community": "sulfur",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2124120,
+      "stores": {
+        "steam": "2124120"
+      },
       "loader": "bepinex",
       "executables": [
         "Sulfur.exe"
@@ -4785,7 +5379,9 @@
       "community": "sun-haven",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1432860,
+      "stores": {
+        "steam": "1432860"
+      },
       "loader": "bepinex",
       "executables": [
         "Sun Haven.exe"
@@ -4799,7 +5395,9 @@
       "community": "sunkenland",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2080690,
+      "stores": {
+        "steam": "2080690"
+      },
       "loader": "bepinex",
       "executables": [
         "Sunkenland.exe"
@@ -4813,7 +5411,9 @@
       "community": "super-battle-golf",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4069520,
+      "stores": {
+        "steam": "4069520"
+      },
       "loader": "bepinex",
       "executables": [
         "Super Battle Golf.exe"
@@ -4827,7 +5427,9 @@
       "community": "super-fantasy-kingdom",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2289750,
+      "stores": {
+        "steam": "2289750"
+      },
       "loader": "bepinex",
       "executables": [
         "Super Fantasy Kingdom.exe"
@@ -4841,7 +5443,7 @@
       "community": "super-mario-3d-world",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4853,7 +5455,9 @@
       "community": "super-psycho-baseball",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2216960,
+      "stores": {
+        "steam": "2216960"
+      },
       "loader": "bepinex",
       "executables": [
         "SuperPsychoBaseball.exe"
@@ -4867,7 +5471,7 @@
       "community": "superhot",
       "support": "catalog",
       "reason": "store",
-      "steamAppId": null,
+      "stores": {},
       "loader": "recursive-melonloader",
       "executables": [
         "SH.exe"
@@ -4881,7 +5485,7 @@
       "community": "superhot-mind-control-delete",
       "support": "catalog",
       "reason": "store",
-      "steamAppId": null,
+      "stores": {},
       "loader": "recursive-melonloader",
       "executables": [
         "SHMCD.exe"
@@ -4895,7 +5499,9 @@
       "community": "superhot-vr",
       "support": "pack",
       "reason": null,
-      "steamAppId": 617830,
+      "stores": {
+        "steam": "617830"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "SUPERHOT_VR.exe",
@@ -4910,7 +5516,9 @@
       "community": "supermarket-together",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2709570,
+      "stores": {
+        "steam": "2709570"
+      },
       "loader": "bepinex",
       "executables": [
         "Supermarket Together.exe"
@@ -4924,7 +5532,9 @@
       "community": "survival-fountain-of-youth",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1967630,
+      "stores": {
+        "steam": "1967630"
+      },
       "loader": "bepinex",
       "executables": [
         "Survival Fountain of Youth.exe"
@@ -4938,7 +5548,7 @@
       "community": "sushiamo",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -4950,7 +5560,9 @@
       "community": "talespire",
       "support": "pack",
       "reason": null,
-      "steamAppId": 720620,
+      "stores": {
+        "steam": "720620"
+      },
       "loader": "bepinex",
       "executables": [
         "TaleSpire.exe"
@@ -4964,7 +5576,9 @@
       "community": "tank-team",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2587450,
+      "stores": {
+        "steam": "2587450"
+      },
       "loader": "bepinex",
       "executables": [
         "Tank Team.exe"
@@ -4978,7 +5592,9 @@
       "community": "tcg-card-shop-simulator",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3070070,
+      "stores": {
+        "steam": "3070070"
+      },
       "loader": "bepinex",
       "executables": [
         "Card Shop Simulator.exe"
@@ -4992,7 +5608,9 @@
       "community": "techtonica",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1457320,
+      "stores": {
+        "steam": "1457320"
+      },
       "loader": "bepinex",
       "executables": [
         "Techtonica.exe"
@@ -5006,7 +5624,9 @@
       "community": "the-alto-collection",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2837600,
+      "stores": {
+        "steam": "2837600"
+      },
       "loader": "bepinex",
       "executables": [
         "The Alto Collection.exe",
@@ -5021,7 +5641,7 @@
       "community": "the-choicer-voicer",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -5033,7 +5653,9 @@
       "community": "the-farmer-was-replaced",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2060160,
+      "stores": {
+        "steam": "2060160"
+      },
       "loader": "bepinex",
       "executables": [
         "TheFarmerWasReplaced.exe"
@@ -5047,7 +5669,9 @@
       "community": "the-lab",
       "support": "pack",
       "reason": null,
-      "steamAppId": 450390,
+      "stores": {
+        "steam": "450390"
+      },
       "loader": "bepinex",
       "executables": [
         "TheLab.exe"
@@ -5061,7 +5685,9 @@
       "community": "the-message-from-deep-space",
       "support": "pack",
       "reason": null,
-      "steamAppId": 4080030,
+      "stores": {
+        "steam": "4080030"
+      },
       "loader": "bepinex",
       "executables": [
         "The Message From Deep Space.exe",
@@ -5076,7 +5702,9 @@
       "community": "the-ouroboros-king",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": 2096510,
+      "stores": {
+        "steam": "2096510"
+      },
       "loader": "bepinex",
       "executables": [
         "The Ouroboros King.exe"
@@ -5090,7 +5718,9 @@
       "community": "the-planet-crafter",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1284190,
+      "stores": {
+        "steam": "1284190"
+      },
       "loader": "bepinex",
       "executables": [
         "Planet Crafter.exe"
@@ -5104,7 +5734,9 @@
       "community": "the-sexy-brutale",
       "support": "pack",
       "reason": null,
-      "steamAppId": 552590,
+      "stores": {
+        "steam": "552590"
+      },
       "loader": "bepinex",
       "executables": [
         "game.exe"
@@ -5118,7 +5750,9 @@
       "community": "the-spell-brigade",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2904000,
+      "stores": {
+        "steam": "2904000"
+      },
       "loader": "bepinex",
       "executables": [
         "TheSpellBrigade.exe"
@@ -5132,7 +5766,9 @@
       "community": "thronefall",
       "support": "catalog",
       "reason": "loader-layout",
-      "steamAppId": 2239150,
+      "stores": {
+        "steam": "2239150"
+      },
       "loader": "bepinex",
       "executables": [
         "Thronefall.exe"
@@ -5146,7 +5782,9 @@
       "community": "timberborn",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1062090,
+      "stores": {
+        "steam": "1062090"
+      },
       "loader": "bepinex",
       "executables": [
         "Timberborn.exe"
@@ -5160,7 +5798,9 @@
       "community": "tiny-rogues",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2088570,
+      "stores": {
+        "steam": "2088570"
+      },
       "loader": "bepinex",
       "executables": [
         "Tiny Rogues.exe"
@@ -5174,7 +5814,9 @@
       "community": "tiny-terrys-turbo-trip",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2238040,
+      "stores": {
+        "steam": "2238040"
+      },
       "loader": "bepinex",
       "executables": [
         "Tiny Terry\u0027s Turbo Trip.exe"
@@ -5188,7 +5830,9 @@
       "community": "totally-accurate-battle-simulator",
       "support": "pack",
       "reason": null,
-      "steamAppId": 508440,
+      "stores": {
+        "steam": "508440"
+      },
       "loader": "bepinex",
       "executables": [
         "TotallyAccurateBattleSimulator.exe"
@@ -5202,7 +5846,9 @@
       "community": "touhou-lost-branch-of-legend",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1140150,
+      "stores": {
+        "steam": "1140150"
+      },
       "loader": "bepinex",
       "executables": [
         "LBoL.exe"
@@ -5216,7 +5862,9 @@
       "community": "trash-day",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3314580,
+      "stores": {
+        "steam": "3314580"
+      },
       "loader": "bepinex",
       "executables": [
         "Trash.exe"
@@ -5230,7 +5878,9 @@
       "community": "trombone-champ",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1059990,
+      "stores": {
+        "steam": "1059990"
+      },
       "loader": "bepinex",
       "executables": [
         "TromboneChamp.exe"
@@ -5243,8 +5893,10 @@
       "displayName": "Trust Your Gut",
       "community": "trust-your-gut",
       "support": "catalog",
-      "reason": "loader-package",
-      "steamAppId": 4066520,
+      "reason": "loader-layout",
+      "stores": {
+        "steam": "4066520"
+      },
       "loader": "bepinex",
       "executables": [
         "Trust Your Gut.exe"
@@ -5258,7 +5910,9 @@
       "community": "tunguska-the-visitation",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1601970,
+      "stores": {
+        "steam": "1601970"
+      },
       "loader": "bepinex",
       "executables": [
         "Tunguska.exe"
@@ -5272,7 +5926,9 @@
       "community": "ultimate-chicken-horse",
       "support": "pack",
       "reason": null,
-      "steamAppId": 386940,
+      "stores": {
+        "steam": "386940"
+      },
       "loader": "bepinex",
       "executables": [
         "UltimateChickenHorse.exe"
@@ -5286,7 +5942,9 @@
       "community": "ultrakill",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1229490,
+      "stores": {
+        "steam": "1229490"
+      },
       "loader": "bepinex",
       "executables": [
         "ULTRAKILL.exe"
@@ -5300,7 +5958,7 @@
       "community": "underrail",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -5312,7 +5970,9 @@
       "community": "unfair-flips",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3925760,
+      "stores": {
+        "steam": "3925760"
+      },
       "loader": "bepinex",
       "executables": [
         "Unfair Flips.exe"
@@ -5326,7 +5986,9 @@
       "community": "v-rising",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1604030,
+      "stores": {
+        "steam": "1604030"
+      },
       "loader": "bepinex",
       "executables": [
         "VRising.exe"
@@ -5340,7 +6002,9 @@
       "community": "valheim",
       "support": "curated",
       "reason": null,
-      "steamAppId": 892970,
+      "stores": {
+        "steam": "892970"
+      },
       "loader": "bepinex",
       "executables": [
         "valheim.exe",
@@ -5355,7 +6019,9 @@
       "community": "vampire-crawlers",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3265700,
+      "stores": {
+        "steam": "3265700"
+      },
       "loader": "bepinex",
       "executables": [
         "Vampire Crawlers.exe",
@@ -5370,7 +6036,9 @@
       "community": "vellum",
       "support": "pack",
       "reason": null,
-      "steamAppId": 917950,
+      "stores": {
+        "steam": "917950"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Vellum.exe"
@@ -5384,7 +6052,9 @@
       "community": "vertigo-2",
       "support": "pack",
       "reason": null,
-      "steamAppId": 843390,
+      "stores": {
+        "steam": "843390"
+      },
       "loader": "bepinex",
       "executables": [
         "vertigo2.exe"
@@ -5398,7 +6068,9 @@
       "community": "very-very-valet",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1448840,
+      "stores": {
+        "steam": "1448840"
+      },
       "loader": "bepinex",
       "executables": [
         "VeryVeryValet_Release.exe"
@@ -5412,7 +6084,9 @@
       "community": "vigil",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3817090,
+      "stores": {
+        "steam": "3817090"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Vigil.exe"
@@ -5426,7 +6100,7 @@
       "community": "viva-pinata-trouble-in-paradise-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -5438,7 +6112,7 @@
       "community": "voices-of-the-void",
       "support": "catalog",
       "reason": "loader",
-      "steamAppId": null,
+      "stores": {},
       "loader": "shimloader",
       "executables": [
         "VotV.exe"
@@ -5452,7 +6126,9 @@
       "community": "void-crew",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1063420,
+      "stores": {
+        "steam": "1063420"
+      },
       "loader": "bepinex",
       "executables": [
         "Void Crew.exe"
@@ -5466,7 +6142,9 @@
       "community": "voidwrought",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2014550,
+      "stores": {
+        "steam": "2014550"
+      },
       "loader": "bepinex",
       "executables": [
         "Voidwrought.exe"
@@ -5480,7 +6158,9 @@
       "community": "voodoo-fishin",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3071240,
+      "stores": {
+        "steam": "3071240"
+      },
       "loader": "bepinex",
       "executables": [
         "Voodoo Fishin\u0027.exe"
@@ -5494,7 +6174,9 @@
       "community": "vtol-vr",
       "support": "pack",
       "reason": null,
-      "steamAppId": 667970,
+      "stores": {
+        "steam": "667970"
+      },
       "loader": "bepinex",
       "executables": [
         "VTOLVR.exe"
@@ -5508,7 +6190,9 @@
       "community": "wanderburg",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3624140,
+      "stores": {
+        "steam": "3624140"
+      },
       "loader": "recursive-melonloader",
       "executables": [
         "Wanderburg.exe"
@@ -5522,7 +6206,9 @@
       "community": "waterpark-simulator",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3293260,
+      "stores": {
+        "steam": "3293260"
+      },
       "loader": "bepinex",
       "executables": [
         "WaterparkSimulator.exe"
@@ -5536,7 +6222,9 @@
       "community": "we-love-katamari-reroll-royal-reverie",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1730700,
+      "stores": {
+        "steam": "1730700"
+      },
       "loader": "bepinex",
       "executables": [
         "WLKRR.exe"
@@ -5550,7 +6238,9 @@
       "community": "webfishing",
       "support": "curated",
       "reason": null,
-      "steamAppId": 3146520,
+      "stores": {
+        "steam": "3146520"
+      },
       "loader": "gdweave",
       "executables": [
         "webfishing.exe"
@@ -5564,7 +6254,9 @@
       "community": "west-of-loathing",
       "support": "pack",
       "reason": null,
-      "steamAppId": 597220,
+      "stores": {
+        "steam": "597220"
+      },
       "loader": "bepinex",
       "executables": [
         "West of Loathing.exe"
@@ -5578,7 +6270,9 @@
       "community": "whisper-of-the-house",
       "support": "pack",
       "reason": null,
-      "steamAppId": 2589500,
+      "stores": {
+        "steam": "2589500"
+      },
       "loader": "bepinex",
       "executables": [
         "Whisper of the House.exe",
@@ -5593,7 +6287,9 @@
       "community": "white-knuckle",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3195790,
+      "stores": {
+        "steam": "3195790"
+      },
       "loader": "bepinex",
       "executables": [
         "White Knuckle.exe"
@@ -5607,7 +6303,9 @@
       "community": "wildfrost",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1811990,
+      "stores": {
+        "steam": "1811990"
+      },
       "loader": "bepinex",
       "executables": [
         "Wildfrost.exe"
@@ -5621,7 +6319,7 @@
       "community": "will-you-snail",
       "support": "catalog",
       "reason": "unlisted",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -5633,7 +6331,9 @@
       "community": "windrose",
       "support": "curated",
       "reason": null,
-      "steamAppId": 3041230,
+      "stores": {
+        "steam": "3041230"
+      },
       "loader": "shimloader",
       "executables": [
         "Windrose.exe"
@@ -5647,7 +6347,9 @@
       "community": "wizard-of-legend",
       "support": "pack",
       "reason": null,
-      "steamAppId": 445980,
+      "stores": {
+        "steam": "445980"
+      },
       "loader": "bepinex",
       "executables": [
         "WizardOfLegend.exe"
@@ -5661,7 +6363,9 @@
       "community": "wizard-with-a-gun",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1150530,
+      "stores": {
+        "steam": "1150530"
+      },
       "loader": "bepinex",
       "executables": [
         "wizardwithagun.exe"
@@ -5675,7 +6379,9 @@
       "community": "wobbly-life",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1211020,
+      "stores": {
+        "steam": "1211020"
+      },
       "loader": "bepinex",
       "executables": [
         "Wobbly Life.exe"
@@ -5689,7 +6395,9 @@
       "community": "word-play",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3586660,
+      "stores": {
+        "steam": "3586660"
+      },
       "loader": "bepinex",
       "executables": [
         "Word Play.exe"
@@ -5703,7 +6411,9 @@
       "community": "wrestling-empire",
       "support": "pack",
       "reason": null,
-      "steamAppId": 1620340,
+      "stores": {
+        "steam": "1620340"
+      },
       "loader": "bepinex",
       "executables": [
         "Wrestling Empire.exe"
@@ -5717,7 +6427,9 @@
       "community": "yapyap",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3834090,
+      "stores": {
+        "steam": "3834090"
+      },
       "loader": "bepinex",
       "executables": [
         "yapyap.exe"
@@ -5731,7 +6443,7 @@
       "community": "zelda-64-recompiled",
       "support": "catalog",
       "reason": "instances",
-      "steamAppId": null,
+      "stores": {},
       "loader": null,
       "executables": null,
       "dataFolder": null,
@@ -5743,7 +6455,9 @@
       "community": "zort",
       "support": "pack",
       "reason": null,
-      "steamAppId": 3121110,
+      "stores": {
+        "steam": "3121110"
+      },
       "loader": "bepinex",
       "executables": [
         "Zort.exe"

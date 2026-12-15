@@ -27,6 +27,11 @@
       "sha256": "4ae0c26d8be2e4c8e02a4fcf7c61649935aebf3e7bf06ec85d05dcb4c8d2d797"
     },
     {
+      "id": "a-short-hike",
+      "version": "1.0.0",
+      "sha256": "67deeea7396870b5755eda04b4b16506d01e6eb0cb0100d1223ae98d9ce2c4c4"
+    },
+    {
       "id": "a-webbing-journey",
       "version": "1.0.5",
       "sha256": "84bdca171dae5b4cf0c94401aa29c6891f08874e0170b2bbcc2246e62206003c"
@@ -838,8 +843,8 @@
     },
     {
       "id": "lucky-shot",
-      "version": "1.0.5",
-      "sha256": "b794a615cd06d0deda056ce7bf364bccd5860f01a7f262fa311cc282df5d48cd"
+      "version": "1.0.6",
+      "sha256": "9d240ced32353b43461c6766c05cbd8b441a883771b1e8e8f208d8f60c248348"
     },
     {
       "id": "lumentale-memories-of-trey",

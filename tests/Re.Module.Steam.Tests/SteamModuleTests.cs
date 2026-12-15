@@ -52,6 +52,22 @@ public sealed class SteamModuleTests : IDisposable
                 "re.product/steam.doctor",
             ]);
         new SteamModule().Groups.Should().ContainSingle().Which.Rank.Should().Be(30);
+        report.StoreIntegrations.Should().Equal("steam");
+    }
+
+    [Fact]
+    public async Task RegistersTheSteamStoreIntegrationForGenericConsumers()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        await using var host = await StartAsync(steamRoot);
+
+        host.StoreIntegrations.Find("steam").Should().NotBeNull();
+        var integration = host.Services.Find<StoreIntegrationRegistry>()!.Find("steam");
+        integration.Should().NotBeNull();
+        var app = integration!.FindApp("105600");
+        app.Should().NotBeNull();
+        app!.Name.Should().Be("Terraria");
     }
 
     [Fact]
@@ -132,7 +148,7 @@ public sealed class SteamModuleTests : IDisposable
         state.Source.Should().Be(GameCardSources.Store);
         state.Kind.Should().Be("store");
         state.ExternalIdentity.Should().Be(
-            new GameExternalIdentity(GameExternalIdentityKinds.SteamApp, "105600"));
+            new GameExternalIdentity(SteamIdentity.AppKind, "105600"));
         state.Next.Should().Be("rl steam play 105600 --allow-launch");
     }
 

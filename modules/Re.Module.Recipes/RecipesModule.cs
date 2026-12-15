@@ -50,6 +50,7 @@ public sealed class RecipesModule : ILauncherModule
             && !string.Equals(
                 options.Setting("RL_RECIPE_EFFECTS"), "0", StringComparison.Ordinal);
         var registry = services.Find<IGameStatusRegistry>();
+        var stores = services.Find<StoreIntegrationRegistry>() ?? new StoreIntegrationRegistry();
         var runtime = new RecipeRuntime(
             paths,
             options,
@@ -59,7 +60,8 @@ public sealed class RecipesModule : ILauncherModule
             processes,
             allowEffects,
             admission,
-            registry);
+            registry,
+            stores: stores);
 
         var source = new RecipeCommandSource(
             runtime,

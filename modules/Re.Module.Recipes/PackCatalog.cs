@@ -20,7 +20,8 @@ internal sealed record PackRegistration(
     string SourceKind,
     string SourceCommunity,
     string StorageKey,
-    uint? SteamAppId,
+    string? StoreKind,
+    string? StoreId,
     bool Trusted,
     string? AdmissionDigest,
     bool External)
@@ -34,7 +35,8 @@ internal sealed record PackRegistration(
         pack.Source.Kind,
         pack.Source.Community,
         pack.Game.StorageKey,
-        pack.Game.Stores.Count > 0 ? pack.Game.Stores[0].AppId : null,
+        pack.Game.Stores is { Count: > 0 } stores ? stores[0].Kind : null,
+        pack.Game.Stores is { Count: > 0 } storesWithId ? storesWithId[0].AppId.Value : null,
         pack.Trusted,
         pack.AdmissionDigest,
         pack.External);

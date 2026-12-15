@@ -74,7 +74,8 @@ public sealed class CustomLoaderProviderTests
             vocabulary,
             http,
             processes: null,
-            allowEffects: true);
+            allowEffects: true,
+            stores: RecipeTestProviders.Stores());
         var runtimePack = runtime.Packs.Single();
         var client = new FakeThunderstoreClient().Add(
             "Author", "Mod", "1.0.0",

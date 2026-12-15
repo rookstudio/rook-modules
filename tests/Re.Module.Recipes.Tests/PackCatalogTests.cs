@@ -59,7 +59,8 @@ public sealed class PackCatalogTests
             new HttpClient(),
             processes: null,
             allowEffects: true,
-            admission: new RevokingAdmission());
+            admission: new RevokingAdmission(),
+            stores: RecipeTestProviders.Stores());
         var repo = catalog.Find("repo")!;
 
         runtime.EffectfulRefusal(repo).Should().BeNull();
@@ -109,8 +110,10 @@ public sealed class PackCatalogTests
         var executable = OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64";
         var directory = Path.Combine("games", "valheim");
 
+        var store = RecipeTestProviders.SteamStore();
+        var app = RecipeTestProviders.SteamAppFor(valheim, directory);
         var plan = RecipeRuntime.PlanDirect(
-            valheim, directory, loaderInstalled: true, ["-nographics"]);
+            valheim, directory, loaderInstalled: true, ["-nographics"], store, app);
 
         plan.Should().NotBeNull();
         plan!.Mode.Should().Be("direct-script");
@@ -121,7 +124,8 @@ public sealed class PackCatalogTests
         plan.Environment["SteamGameId"].Should().Be("892970");
         plan.Command.Should().Be($"{plan.Program} {executable} -nographics");
 
-        var plain = RecipeRuntime.PlanDirect(valheim, directory, loaderInstalled: false);
+        var plain = RecipeRuntime.PlanDirect(
+            valheim, directory, loaderInstalled: false, store: store, app: app);
         plain.Should().NotBeNull();
         plain!.Mode.Should().Be("direct");
         plain.Program.Should().Be(Path.Combine(directory, executable));
@@ -183,7 +187,12 @@ public sealed class PackCatalogTests
         pack.Loader.Launcher.Should().Be("Northstar/NorthstarLauncher.exe");
 
         var withLoader = RecipeRuntime.PlanDirect(
-            pack, "/games/titanfall2", loaderInstalled: true, ["-novid"]);
+            pack,
+            "/games/titanfall2",
+            loaderInstalled: true,
+            ["-novid"],
+            RecipeTestProviders.SteamStore(),
+            RecipeTestProviders.SteamAppFor(pack, "/games/titanfall2"));
         withLoader.Should().NotBeNull();
         withLoader!.Mode.Should().Be("loader");
         withLoader.Program.Should().Be(Path.Combine(
@@ -500,7 +509,8 @@ public sealed class PackCatalogTests
                 ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
-            allowEffects: catalog.IsTrusted);
+            allowEffects: catalog.IsTrusted,
+            stores: RecipeTestProviders.Stores());
 
         runtime.EffectfulRefusal(catalog.Find("repo")!).Should().BeNull();
     }

@@ -17,8 +17,6 @@ public sealed record GamePack
 
     private static readonly string[] SharedPrimitives =
     [
-        "steam.discover",
-        "steam.handoff",
         "unity.local-low",
         "launch.direct",
         "launch.direct-script",
@@ -177,6 +175,15 @@ public sealed record GamePack
         if (Requires.MinRuntime > SupportedRuntime)
             errors.Add($"minRuntime {Requires.MinRuntime} is newer than this runtime");
         var knownPrimitives = snapshot.KnownPrimitives;
+        var declaredStores = (Game.Stores ?? [])
+            .Where(store => store is not null && !string.IsNullOrWhiteSpace(store.Kind))
+            .ToArray();
+        var storePrimitives = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var store in declaredStores)
+        {
+            storePrimitives.Add(store.Kind + ".discover");
+            storePrimitives.Add(store.Kind + ".handoff");
+        }
         if (Requires.Primitives is null || Requires.Primitives.Count == 0)
         {
             errors.Add("requires.primitives is empty");
@@ -184,8 +191,18 @@ public sealed record GamePack
         else
         {
             foreach (var primitive in Requires.Primitives)
-                if (!knownPrimitives.Contains(primitive))
+                if (!knownPrimitives.Contains(primitive) && !storePrimitives.Contains(primitive))
                     errors.Add($"unknown primitive '{primitive}'");
+            foreach (var store in declaredStores)
+            {
+                if (!ContainsOrdinal(Requires.Primitives, store.Kind + ".discover")
+                    && !ContainsOrdinal(Requires.Primitives, store.Kind + ".handoff"))
+                {
+                    errors.Add(
+                        $"store kind '{store.Kind}' declares no {store.Kind}.discover or "
+                        + $"{store.Kind}.handoff primitive");
+                }
+            }
         }
 
         errors.AddRange(Game.Validate());
@@ -284,8 +301,14 @@ public sealed record GamePack
         }
         else
         {
+            var allowedModes = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "store-handoff", "direct", "direct-script", "loader",
+            };
+            foreach (var store in declaredStores)
+                allowedModes.Add(store.Kind + "-handoff");
             foreach (var mode in Launch.Modes)
-                if (mode is not ("steam-handoff" or "direct" or "direct-script" or "loader"))
+                if (!allowedModes.Contains(mode))
                     errors.Add($"unknown launch mode '{mode}'");
         }
         if (Launch.Modes is null || !ContainsOrdinal(Launch.Modes, Launch.Default))
@@ -311,9 +334,31 @@ public sealed record GamePack
         }
         if (Requires.Primitives is not null)
         {
-            if (Launch.Default == "steam-handoff"
-                && !ContainsOrdinal(Requires.Primitives, "steam.handoff"))
-                errors.Add("steam-handoff launch lacks the steam.handoff primitive");
+            string? handoffKind = null;
+            if (string.Equals(Launch.Default, "store-handoff", StringComparison.Ordinal))
+            {
+                handoffKind = declaredStores.FirstOrDefault()?.Kind;
+                if (handoffKind is null)
+                    errors.Add("store-handoff launch requires a declared store");
+            }
+            else if (Launch.Default.EndsWith("-handoff", StringComparison.Ordinal))
+            {
+                var kind = Launch.Default[..^"-handoff".Length];
+                handoffKind = declaredStores
+                    .FirstOrDefault(store => string.Equals(store.Kind, kind, StringComparison.Ordinal))
+                    ?.Kind;
+                if (handoffKind is null)
+                {
+                    errors.Add(
+                        $"launch.default '{Launch.Default}' does not match a declared store kind");
+                }
+            }
+            if (handoffKind is not null
+                && !ContainsOrdinal(Requires.Primitives, handoffKind + ".handoff"))
+            {
+                errors.Add(
+                    $"{Launch.Default} launch lacks the {handoffKind}.handoff primitive");
+            }
             if (Launch.Default is "direct" or "direct-script" or "loader"
                 && !ContainsOrdinal(Requires.Primitives, "launch.direct")
                 && !ContainsOrdinal(Requires.Primitives, "launch.direct-script"))
@@ -330,6 +375,22 @@ public sealed record GamePack
             errors.Add($"provenance '{Provenance}' is not official-signed");
 
         return errors;
+    }
+
+    /// <summary>A store kind is a lowercase token with hyphens, such as <c>example-store</c>.</summary>
+    public static bool IsStoreKind(string? value)
+    {
+        if (value is null || value.Length is 0 or > 32)
+            return false;
+        if (!char.IsAsciiLetterLower(value[0]) && !char.IsAsciiDigit(value[0]))
+            return false;
+        foreach (var character in value)
+        {
+            if (!(char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character)
+                || character == '-'))
+                return false;
+        }
+        return true;
     }
 
     public static bool IsSlug(string value)
@@ -512,10 +573,16 @@ public sealed record PackGame
                 errors.Add("game.stores contains a null entry");
                 continue;
             }
-            if (store.Kind != "steam")
-                errors.Add($"store kind '{store.Kind}' is not steam");
-            if (store.AppId == 0)
-                errors.Add("store appId must be positive");
+            if (!GamePack.IsStoreKind(store.Kind))
+                errors.Add($"store kind '{store.Kind}' is not a store token");
+            if (store.AppId.IsEmpty)
+                errors.Add("store appId is empty");
+            else if (store.AppId.Value.Length > 128
+                || store.AppId.Value.Any(char.IsControl)
+                || store.AppId.Value.Any(char.IsWhiteSpace)
+                || store.AppId.Value.Contains('/', StringComparison.Ordinal)
+                || store.AppId.Value.Contains('\\', StringComparison.Ordinal))
+                errors.Add("store appId is not a single token");
         }
         if (ProcessNames.Count == 0)
             errors.Add("game.processNames is empty");
@@ -541,7 +608,83 @@ public sealed record PackGame
 public sealed record PackStore
 {
     public string Kind { get; init; } = string.Empty;
-    public uint AppId { get; init; }
+    public StoreAppId AppId { get; init; } = new(string.Empty);
+}
+
+/// <summary>A provider-owned store app id. Existing pack documents carry a numeric <c>appId</c>;
+/// the converter accepts both numbers and strings and writes numeric ids as numbers so generated
+/// documents keep their compatible shape while stores with non-numeric ids use strings.</summary>
+[JsonConverter(typeof(StoreAppIdJsonConverter))]
+public readonly record struct StoreAppId(string Value)
+{
+    /// <summary>True when the id is absent or blank.</summary>
+    public bool IsEmpty => string.IsNullOrWhiteSpace(Value);
+
+    /// <summary>Accepts string ids from packs and code.</summary>
+    public static implicit operator StoreAppId(string? value) => new(value ?? string.Empty);
+
+    /// <summary>Accepts legacy numeric ids in object initializers.</summary>
+    public static implicit operator StoreAppId(int value) =>
+        new(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Accepts legacy unsigned ids in object initializers.</summary>
+    public static implicit operator StoreAppId(uint value) =>
+        new(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Reads the id as a plain string.</summary>
+    public static implicit operator string(StoreAppId value) => value.Value ?? string.Empty;
+
+    /// <inheritdoc />
+    public override string ToString() => Value ?? string.Empty;
+}
+
+/// <summary>Strict JSON reader/writer for <see cref="StoreAppId"/> with legacy numeric support.</summary>
+public sealed class StoreAppIdJsonConverter : JsonConverter<StoreAppId>
+{
+    /// <inheritdoc />
+    public override StoreAppId Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+            return new StoreAppId(reader.GetString() ?? string.Empty);
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            if (reader.TryGetUInt64(out var unsigned))
+                return new StoreAppId(unsigned.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+            if (reader.TryGetInt64(out var signed))
+                return new StoreAppId(signed.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+            throw new JsonException("store appId number is not an integer");
+        }
+        if (reader.TokenType == JsonTokenType.Null)
+            return new StoreAppId(string.Empty);
+        throw new JsonException("store appId must be a string or integer");
+    }
+
+    /// <inheritdoc />
+    public override void Write(
+        Utf8JsonWriter writer,
+        StoreAppId value,
+        JsonSerializerOptions options)
+    {
+        var text = value.Value ?? string.Empty;
+        if (text.Length > 0
+            && (text[0] != '0' || text.Length == 1)
+            && text.All(char.IsAsciiDigit)
+            && ulong.TryParse(
+                text,
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var numeric))
+        {
+            writer.WriteNumberValue(numeric);
+            return;
+        }
+        writer.WriteStringValue(text);
+    }
 }
 
 public sealed record PackSource

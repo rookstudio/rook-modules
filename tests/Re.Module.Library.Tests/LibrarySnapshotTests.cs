@@ -275,7 +275,7 @@ public sealed class LibrarySnapshotTests
         var store = new CountingStore(new InMemoryStore());
         var registry = new GameStatusRegistry();
         var identity = new GameExternalIdentity(
-            GameExternalIdentityKinds.SteamApp, "105600");
+            "store-app", "105600");
         registry.Add(new IdentifiedGame("steam:105600", "Terraria", GameCardSources.Store)
         {
             OwningStore = "steam",
@@ -315,7 +315,7 @@ public sealed class LibrarySnapshotTests
     {
         var registry = new GameStatusRegistry();
         var identity = new GameExternalIdentity(
-            GameExternalIdentityKinds.SteamApp, "294100");
+            "store-app", "294100");
         registry.Add(new IdentifiedGame("eco:b", "RimWorld", GameCardSources.Recipe)
         {
             ExternalIdentity = identity,
@@ -354,7 +354,7 @@ public sealed class LibrarySnapshotTests
         var store = new CountingStore(new InMemoryStore());
         var registry = new GameStatusRegistry();
         var identity = new GameExternalIdentity(
-            GameExternalIdentityKinds.SteamApp, "105600");
+            "store-app", "105600");
         var steam = new IdentifiedGame("steam:105600", "Terraria", GameCardSources.Store)
         {
             OwningStore = "steam",

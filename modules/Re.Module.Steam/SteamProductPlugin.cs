@@ -547,7 +547,7 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
                 "Steam",
                 [
                     ProductPresentation.Fact(
-                        FetchIcon.Steam,
+                        FetchIcon.Store,
                         "Root",
                         status.SteamFound ? DisplayText.Home(status.SteamRoot) ?? "found" : "not found",
                         status.SteamFound ? Emphasis.Neutral : Emphasis.Negative),

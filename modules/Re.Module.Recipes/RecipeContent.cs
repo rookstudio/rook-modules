@@ -36,7 +36,7 @@ internal static class RecipeConflictKinds
 /// <summary>The platform-facing projection of one recipe pack. It maps the pack's named
 /// package-source profiles onto <see cref="IContentGame"/>, <see cref="IContentEdit"/>,
 /// <see cref="IContentApply"/> and <see cref="IContentUpdate"/>, and exposes the pack's local
-/// launcher layout to backup and its Steam screenshot folder to captures. Reads use the same
+/// launcher layout to backup and its store capture roots to captures. Reads use the same
 /// profile primitives as the commands; no surface invents a game fact.</summary>
 internal static class RecipeContent
 {
@@ -45,8 +45,6 @@ internal static class RecipeContent
         Pack: ContentVersionPolicies.Exact,
         ResolveDependencies: true,
         CheckUpdates: true);
-
-    private static readonly string[] ScreenshotExtensions = [".png", ".jpg", ".jpeg"];
 
     internal readonly record struct InstanceTarget(
         string InstanceId,
@@ -785,7 +783,7 @@ internal static class RecipeContent
     }
 
     /// <summary>One local backup set per pack. The launcher layout owns the profiles, loader
-    /// manifest and active marker; the Steam install is external and is never claimed here.</summary>
+    /// manifest and active marker; the store install is external and is never claimed here.</summary>
     public static IReadOnlyList<BackupSet> BackupSets(
         RecipeRuntime runtime,
         GamePack pack,
@@ -824,9 +822,8 @@ internal static class RecipeContent
         return new BackupRestoreResult(restored, 0, [], []);
     }
 
-    /// <summary>Steam writes screenshots under <c>userdata/&lt;account&gt;/760/remote/&lt;app&gt;
-    /// /screenshots</c>. The pack owns the app id; the path is a Steam platform fact, not a
-    /// per-game guess.</summary>
+    /// <summary>The pack's store integration owns its screenshot layout. The pack owns the app
+    /// id; the path is a store platform fact, not a per-game guess.</summary>
     public static IReadOnlyList<CaptureRoot> CaptureRoots(
         RecipeRuntime runtime,
         GamePack pack,
@@ -850,57 +847,11 @@ internal static class RecipeContent
         }
         if (failure is not null)
             return [];
-        if (RecipeRuntime.SteamAppId(pack) is not { } appId)
+        var store = runtime.StoreIntegration(pack);
+        var appId = RecipeRuntime.StoreIdOf(pack);
+        if (store is null || string.IsNullOrWhiteSpace(appId))
             return [];
-        var steam = runtime.Discover(pack);
-        return steam is null ? [] : RootsFor(steam.Root, appId, target.InstanceId);
-    }
-
-    /// <summary>The pure Steam screenshot layout, shared by the runtime and tests.</summary>
-    internal static IReadOnlyList<CaptureRoot> RootsFor(
-        string steamRoot,
-        uint appId,
-        string instanceId = ContentInstanceIds.Single)
-    {
-        if (appId == 0 || string.IsNullOrWhiteSpace(steamRoot))
-            return [];
-        var userdata = Path.Combine(steamRoot, "userdata");
-        if (!Directory.Exists(userdata))
-            return [];
-        IReadOnlyList<string> accounts;
-        try
-        {
-            accounts = Directory.EnumerateDirectories(userdata)
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .ToArray();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return [];
-        }
-
-        var roots = new List<CaptureRoot>();
-        foreach (var account in accounts)
-        {
-            var path = Path.Combine(
-                account,
-                "760",
-                "remote",
-                appId.ToString(CultureInfo.InvariantCulture),
-                "screenshots");
-            if (!Directory.Exists(path))
-                continue;
-            var index = roots.Count + 1;
-            roots.Add(new CaptureRoot(
-                index == 1
-                    ? "screenshots"
-                    : "screenshots-" + index.ToString(CultureInfo.InvariantCulture),
-                instanceId,
-                path,
-                ScreenshotExtensions,
-                "Steam screenshots"));
-        }
-        return roots;
+        return store.CaptureRoots(appId, target.InstanceId);
     }
 
     internal static ContentProfile Profile(RecipeRuntime runtime, GamePack pack)
@@ -946,9 +897,7 @@ internal static class RecipeContent
         RecipeRuntime runtime,
         GamePack pack)
     {
-        var app = RecipeRuntime.SteamAppId(pack) is { } appId
-            ? runtime.Discover(pack)?.FindApp(appId)
-            : null;
+        var app = runtime.FindStoreApp(pack);
         var layout = runtime.Layout(pack, app);
         var loader = runtime.Loader(pack, layout);
         return (layout, runtime.Profiles(pack, layout, loader));

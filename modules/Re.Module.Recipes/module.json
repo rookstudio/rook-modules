@@ -12,9 +12,7 @@
     "thunderstore"
   ],
   "settings": [
-    "RELIB_STEAM_ROOT",
-    "RL_RECIPE_EFFECTS",
-    "RL_STEAM_ROOT"
+    "RL_RECIPE_EFFECTS"
   ],
   "capabilities": [
     "recipe:packs",

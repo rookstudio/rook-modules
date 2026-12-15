@@ -1,7 +1,6 @@
-using System.Globalization;
 using Re.GameFamilies.Loaders;
 using Re.Module.Recipes;
-using Re.Steam;
+using Re.Product;
 
 namespace Re.Module.Recipes.Tests;
 
@@ -45,7 +44,7 @@ public sealed class RecipeWineRuntimeTests : IDisposable
             library,
             "steamapps",
             "compatdata",
-            appId.ToString(CultureInfo.InvariantCulture),
+            appId.Value,
             "pfx");
         Directory.CreateDirectory(prefix);
         var registry = Path.Combine(prefix, "user.reg");
@@ -57,15 +56,16 @@ public sealed class RecipeWineRuntimeTests : IDisposable
             [Software\\Wine\\DllOverrides] 123
             #time=1dd099d5457dd96
             """);
-        var app = new SteamApp(
-            appId,
+        var app = new StoreApp(
+            RecipeTestProviders.SteamKind,
+            appId.Value,
             pack.DisplayName,
-            Path.Combine(library, "steamapps", "common", pack.Id),
-            library,
-            null,
-            null,
-            true,
-            6);
+            Installed: true,
+            InstallDirectory: Path.Combine(library, "steamapps", "common", pack.Id),
+            LibraryRoot: library)
+        {
+            InstallState = "installed",
+        };
         var status = new RecipePackStatus(
             pack,
             true,

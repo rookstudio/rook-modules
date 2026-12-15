@@ -35,10 +35,14 @@ public sealed class SteamModule : ILauncherModule
         // snapshot and re-discovers together on the same short TTL, so an app installed while the
         // launcher runs appears everywhere on the next read. An older host that does not seed
         // IGameStatusRegistry keeps the registration-time cards.
+        var time = builder.Services.Find<TimeProvider>();
         var source = new SteamCatalogSource(
             discoveryOptions,
-            time: builder.Services.Find<TimeProvider>());
+            time: time);
         var catalog = source.Catalog;
+        builder.AddStoreIntegration(new SteamStoreIntegration(
+            discoveryOptions,
+            time: time));
         var registry = builder.Services.Find<IGameStatusRegistry>();
         if (registry is not null)
         {

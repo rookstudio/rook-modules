@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "kind": "game-pack",
+  "family": "bepinex-thunderstore/v1",
+  "id": "a-short-hike",
+  "version": "1.0.0",
+  "displayName": "A Short Hike",
+  "aliases": [
+    "AShortHike"
+  ],
+  "upstream": {
+    "source": "thunderstore-ecosystem",
+    "revision": "2026-12-08",
+    "label": "a-short-hike"
+  },
+  "requires": {
+    "minRuntime": 1,
+    "primitives": [
+      "steam.discover",
+      "steam.handoff",
+      "bepinex5.loader",
+      "thunderstore.source",
+      "bepinex.content-profile"
+    ]
+  },
+  "game": {
+    "stores": [
+      {
+        "kind": "steam",
+        "appId": 1055540
+      }
+    ],
+    "processNames": [
+      "AShortHike.exe",
+      "AShortHike.app",
+      "AShortHike.x86_64",
+      "AShortHike.x86"
+    ],
+    "executables": [
+      "AShortHike.exe",
+      "AShortHike.app",
+      "AShortHike.x86_64",
+      "AShortHike.x86"
+    ],
+    "userDataFolder": "AShortHike_Data",
+    "storageKey": "a-short-hike"
+  },
+  "source": {
+    "kind": "thunderstore",
+    "community": "a-short-hike"
+  },
+  "loader": {
+    "primitive": "bepinex5.loader",
+    "package": {
+      "owner": "AShortHike_Modding",
+      "name": "BepInExPack_AShortHike",
+      "version": "5.4.2305",
+      "sha256": "7d20a874fb166306d290c247c3c265a46a5e7db2af1936d47dbcf2b59eeced10"
+    },
+    "rootFolder": "BepInExPack",
+    "extraRoots": [],
+    "topLevelFiles": [
+      ".doorstop_version",
+      "doorstop_config.ini",
+      "winhttp.dll"
+    ],
+    "allowedPaths": [
+      ".doorstop_version",
+      "BepInEx/config/BepInEx.cfg",
+      "BepInEx/core/0Harmony.dll",
+      "BepInEx/core/0Harmony.xml",
+      "BepInEx/core/0Harmony20.dll",
+      "BepInEx/core/BepInEx.Harmony.dll",
+      "BepInEx/core/BepInEx.Harmony.xml",
+      "BepInEx/core/BepInEx.Preloader.dll",
+      "BepInEx/core/BepInEx.Preloader.xml",
+      "BepInEx/core/BepInEx.dll",
+      "BepInEx/core/BepInEx.xml",
+      "BepInEx/core/HarmonyXInterop.dll",
+      "BepInEx/core/Mono.Cecil.Mdb.dll",
+      "BepInEx/core/Mono.Cecil.Pdb.dll",
+      "BepInEx/core/Mono.Cecil.Rocks.dll",
+      "BepInEx/core/Mono.Cecil.dll",
+      "BepInEx/core/MonoMod.RuntimeDetour.dll",
+      "BepInEx/core/MonoMod.RuntimeDetour.xml",
+      "BepInEx/core/MonoMod.Utils.dll",
+      "BepInEx/core/MonoMod.Utils.xml",
+      "doorstop_config.ini",
+      "winhttp.dll"
+    ]
+  },
+  "profile": {
+    "primitive": "bepinex.content-profile",
+    "variant": ""
+  },
+  "storage": null,
+  "launch": {
+    "default": "steam-handoff",
+    "modes": [
+      "steam-handoff"
+    ],
+    "script": null
+  },
+  "art": {
+    "kind": "png32/v1",
+    "width": 32,
+    "height": 32,
+    "sha256": "3d860f4fd2247d40bc30c737694eadaa898b2f853d9df77bca983a7da7da6a0f",
+    "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAYklEQVR42mOQkJD\u002BP5CYAUTcjHWE42fGkngxslpsmBT9ow4gywGU4lEHDE4HUJLoKEmUow4YdcCoAwanA6hZ2RDSP\u002BqAoekAaibKUQcMTQeM5oKR5wBqNkJHHYDTAQPZPQcAU7LLt372tgwAAAAASUVORK5CYII="
+  },
+  "share": null,
+  "netplay": null,
+  "provenance": "official-signed"
+}

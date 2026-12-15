@@ -52,6 +52,7 @@ public sealed class SyncEngineTests
             game.Id == "valheim"
             && game.Support == PackageCatalogGame.SupportPack
             && game.PackId == "valheim");
+        catalog.Games.Single().Stores.Should().Contain("steam", "892970");
         var state = Json.Parse<StateDocument>(result.State, "state");
         state.Find("valheim")!.Version.Should().Be("1.0.0");
         state.Find("valheim")!.Revision.Should().Be("2026-12-08");

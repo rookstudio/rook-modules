@@ -80,7 +80,7 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
             Source = GameCardSources.Store,
             Kind = "store",
             ExternalIdentity = new GameExternalIdentity(
-                GameExternalIdentityKinds.SteamApp,
+                SteamIdentity.AppKind,
                 appId.ToString(CultureInfo.InvariantCulture)),
             InstallState = InstallState(status),
             InstallDetail = Detail(status),

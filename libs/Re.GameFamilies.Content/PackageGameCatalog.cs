@@ -22,7 +22,7 @@ public sealed record PackageCatalogGame
     /// <summary>A game that uses another loader family.</summary>
     public const string ReasonLoader = "loader";
 
-    /// <summary>A game with no Steam distribution, so the Steam primitives cannot discover it.</summary>
+    /// <summary>A game with no store distribution, so store primitives cannot discover it.</summary>
     public const string ReasonStore = "store";
 
     /// <summary>A game whose executable or data-folder facts are missing or unsafe.</summary>
@@ -69,8 +69,15 @@ public sealed record PackageCatalogGame
     /// <summary>For <see cref="SupportCatalog"/>, why this game has no pack; otherwise null.</summary>
     public string? Reason { get; init; }
 
-    /// <summary>The first Steam app id of the game instance, when the schema names one.</summary>
-    public uint? SteamAppId { get; init; }
+    /// <summary>Store kind to provider-owned app id, when the game names a store distribution.</summary>
+    public IReadOnlyDictionary<string, string> Stores { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>Legacy catalog documents named the first Steam app id directly. Accepted on read
+    /// and normalized into <see cref="Stores"/>; never written by the generator.</summary>
+    [JsonPropertyName("steamAppId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? LegacySteamAppId { get; init; }
 
     /// <summary>The instance's package loader key, for diagnostics and search.</summary>
     public string? Loader { get; init; }
@@ -265,7 +272,13 @@ public sealed class PackageGameCatalog
                 errors.Add("catalog: games contains a null entry");
                 continue;
             }
-            var entryErrors = Validate(game);
+            if (game.LegacySteamAppId is 0)
+            {
+                errors.Add($"catalog {game.Id}: steamAppId is zero");
+                continue;
+            }
+            var normalized = NormalizeStores(game);
+            var entryErrors = Validate(normalized);
             if (entryErrors.Count > 0)
             {
                 errors.AddRange(entryErrors.Select(error => $"catalog {game.Id}: {error}"));
@@ -276,7 +289,7 @@ public sealed class PackageGameCatalog
                 errors.Add($"catalog: duplicate game id '{game.Id}'");
                 continue;
             }
-            games.Add(game);
+            games.Add(normalized);
         }
         return new PackageGameCatalog(
             games.OrderBy(game => game.Id, StringComparer.Ordinal).ToArray(),
@@ -301,6 +314,26 @@ public sealed class PackageGameCatalog
             }
         }
         return true;
+    }
+
+    private static PackageCatalogGame NormalizeStores(PackageCatalogGame game)
+    {
+        if (game.LegacySteamAppId is not { } legacy)
+        {
+            return game.Stores is null
+                ? game with { Stores = new Dictionary<string, string>(StringComparer.Ordinal) }
+                : game;
+        }
+        var stores = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (game.Stores is not null)
+        {
+            foreach (var (kind, id) in game.Stores)
+                stores[kind] = id;
+        }
+        stores.TryAdd(
+            "steam",
+            legacy.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return game with { Stores = stores, LegacySteamAppId = null };
     }
 
     private static IReadOnlyList<string> Validate(PackageCatalogGame game)
@@ -332,8 +365,21 @@ public sealed class PackageGameCatalog
         {
             errors.Add("packId must equal the game id");
         }
-        if (game.SteamAppId is 0)
-            errors.Add("steamAppId is zero");
+        if (game.Stores is not null)
+        {
+            foreach (var (kind, id) in game.Stores)
+            {
+                if (!IsId(kind))
+                    errors.Add($"store kind '{kind}' is not a lowercase token");
+                if (string.IsNullOrWhiteSpace(id)
+                    || id.Length > 128
+                    || id.Any(char.IsControl)
+                    || id.Any(char.IsWhiteSpace))
+                {
+                    errors.Add($"store '{kind}' has an empty or invalid app id");
+                }
+            }
+        }
         if (game.Loader is not null && game.Loader.Length is 0 or > 64)
             errors.Add("loader is empty or too long");
         if (game.Executables is not null)

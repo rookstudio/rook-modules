@@ -341,7 +341,8 @@ public sealed class RecipeShareTests
                 ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
                 http,
                 processes: null,
-                allowEffects: false);
+                allowEffects: false,
+                stores: RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
             var pack = runtime.Find("repo")
                 ?? throw new InvalidOperationException("The embedded catalog has no 'repo' pack.");
             var layout = runtime.Layout(pack, app: null);

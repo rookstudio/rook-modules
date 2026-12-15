@@ -5,7 +5,6 @@ using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
 using Re.GameKit;
 using Re.Product;
-using Re.Steam;
 using Re.Vocab.Core;
 
 namespace Re.Module.Recipes;
@@ -140,7 +139,7 @@ internal sealed class RecipeCommandSource(
                 game.Community,
                 game.Support,
                 game.Reason,
-                game.SteamAppId,
+                game.Stores,
                 game.Loader,
                 game.PackId))
             .ToArray();
@@ -255,7 +254,7 @@ internal sealed class RecipeCommandSource(
             ToStatusRow(selectedStatus),
             selectedStatus.Next,
             selectedStatus.LayoutRoot,
-            selectedStatus.SteamRoot,
+            selectedStatus.StoreRoot,
             selectedStatus.App?.BuildId);
     }
 
@@ -488,7 +487,8 @@ internal sealed class RecipeCommandSource(
         var context = runtime.InspectContext(pack, ct);
         var status = context.Status;
         if (!status.Installed)
-            return RecipeActionResult.Failed($"{pack.DisplayName} is not installed in Steam.");
+            return RecipeActionResult.Failed(
+                $"{pack.DisplayName} is not installed in {runtime.StoreName(pack)}.");
         if (status.Running)
             return RecipeActionResult.Failed(
                 $"{pack.DisplayName} is running. Close the game before installing mods.");
@@ -1222,13 +1222,26 @@ internal sealed class RecipeCommandSource(
         var pack = RequirePack(Text(invocation.Values, "id"));
         if (pack is null)
             return RecipeActionResult.Failed("Name a valid pack id.");
-        if (pack.Launch.Default is not ("steam-handoff" or "direct" or "direct-script" or "loader"))
+        if (pack.Launch.Default is not ("direct" or "direct-script" or "loader")
+            && !RecipeRuntime.IsStoreHandoff(pack))
+        {
             return RecipeActionResult.Failed(
                 $"Pack '{pack.Id}' defaults to '{pack.Launch.Default}', which this runtime does "
                 + "not implement.");
+        }
+        if (RecipeRuntime.StoreOf(pack) is { } declaredStore
+            && runtime.StoreIntegration(pack) is null)
+        {
+            return RecipeActionResult.Failed(
+                $"Pack '{pack.Id}' names store kind '{declaredStore.Kind}', but no store "
+                + "integration provider is registered for it.");
+        }
         var status = runtime.Inspect(pack, ct);
         if (!status.Installed)
-            return RecipeActionResult.Failed($"{pack.DisplayName} is not installed in Steam.");
+        {
+            return RecipeActionResult.Failed(
+                $"{pack.DisplayName} is not installed in {runtime.StoreName(pack)}.");
+        }
         if (status.Running)
             return RecipeActionResult.Failed($"{pack.DisplayName} is already running.");
         var args = CommandLine.Split(Text(invocation.Values, "args"));
@@ -1238,7 +1251,12 @@ internal sealed class RecipeCommandSource(
         if (pack.Launch.Default is "direct" or "direct-script" or "loader")
         {
             var plan = RecipeRuntime.PlanDirect(
-                pack, status.GameDirectory, status.Loader.Installed, args);
+                pack,
+                status.GameDirectory,
+                status.Loader.Installed,
+                args,
+                runtime.StoreIntegration(pack),
+                status.App);
             if (plan is null)
             {
                 return RecipeActionResult.Failed(
@@ -1309,14 +1327,23 @@ internal sealed class RecipeCommandSource(
             }
         }
 
-        if (RecipeRuntime.SteamAppId(pack) is not { } steamAppId)
-            return RecipeActionResult.Failed($"Pack '{pack.Id}' declares no Steam store.");
-        var environment = runtime.Discover(pack);
-        if (environment is null)
-            return RecipeActionResult.Failed("The Steam client was not found.");
-        var client = new SteamClient(environment);
-        var spec = client.LaunchSpec(steamAppId, args);
-        var command = string.Join(' ', new[] { spec.Program }.Concat(spec.Arguments).Select(Quote));
+        var store = runtime.StoreIntegration(pack);
+        var storeAppId = RecipeRuntime.StoreIdOf(pack);
+        if (store is null || string.IsNullOrWhiteSpace(storeAppId))
+            return RecipeActionResult.Failed($"Pack '{pack.Id}' declares no store.");
+        if (!store.IsAvailable)
+            return RecipeActionResult.Failed($"The {store.DisplayName} client was not found.");
+        var request = new StoreLaunchRequest(storeAppId, args);
+        string command;
+        try
+        {
+            command = store.BuildLaunchCommand(request).CommandLine;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or ArgumentException)
+        {
+            return RecipeActionResult.Failed(exception.Message);
+        }
         if (!Flag(invocation.Values, "allow-launch"))
         {
             return new RecipePlayView(
@@ -1327,12 +1354,11 @@ internal sealed class RecipeCommandSource(
                 $"rl recipe play {pack.Id} --allow-launch",
                 WarningText(warnings));
         }
-        if (runtime.EffectfulRefusal(pack) is { } steamRefusal)
-            return RecipeActionResult.Failed(steamRefusal);
-        if (await PrepareLaunchAsync(pack, warnings, ct).ConfigureAwait(false) is { } steamBlocked)
-            return steamBlocked;
-        var result = await client.LaunchAsync(
-            steamAppId, args, ct).ConfigureAwait(false);
+        if (runtime.EffectfulRefusal(pack) is { } storeRefusal)
+            return RecipeActionResult.Failed(storeRefusal);
+        if (await PrepareLaunchAsync(pack, warnings, ct).ConfigureAwait(false) is { } storeBlocked)
+            return storeBlocked;
+        var result = await store.LaunchAsync(request, ct).ConfigureAwait(false);
         return new RecipePlayView(
             result.Started,
             result.Started ? "external-handoff" : "refused",
@@ -1340,7 +1366,7 @@ internal sealed class RecipeCommandSource(
             result.Started
                 ? null
                 : string.IsNullOrWhiteSpace(result.Error)
-                    ? "Steam did not accept the launch."
+                    ? $"{store.DisplayName} did not accept the launch."
                     : result.Error,
             result.Started ? "rl recipe status " + pack.Id : "rl recipe status " + pack.Id,
             WarningText(warnings));
@@ -1437,20 +1463,23 @@ internal sealed class RecipeCommandSource(
     private static bool Flag(IReadOnlyDictionary<string, object?> values, string name) =>
         values.TryGetValue(name, out var value) && value is true;
 
-    private static string Quote(string value) =>
-        value.Contains(' ', StringComparison.Ordinal) ? $"\"{value}\"" : value;
-
-    private static RecipeStatusRow ToStatusRow(RecipePackStatus status) => new(
-        status.Pack.Id,
-        status.Pack.DisplayName,
-        status.SteamFound,
-        status.Installed,
-        status.Loader.Installed,
-        status.Loader.Version,
-        status.ActiveProfile?.Name,
-        status.EnabledMods,
-        status.Running,
-        status.Next);
+    private static RecipeStatusRow ToStatusRow(RecipePackStatus status)
+    {
+        var declared = RecipeRuntime.StoreOf(status.Pack);
+        return new(
+            status.Pack.Id,
+            status.Pack.DisplayName,
+            declared?.Kind,
+            declared?.AppId.Value,
+            status.StoreFound,
+            status.Installed,
+            status.Loader.Installed,
+            status.Loader.Version,
+            status.ActiveProfile?.Name,
+            status.EnabledMods,
+            status.Running,
+            status.Next);
+    }
 
     private static object ToAction(RecipeInstallResult result) =>
         new RecipeActionView(
@@ -1586,8 +1615,8 @@ internal sealed class RecipeCommandSource(
             FlagDecl("yes", "Confirm the import", ParamEffect.Write)),
         Decl("recipe/recipe.play", "Preview or start a game", "recipe.play@1",
             Arg("id", "Pack id", completer: "recipe.pack-id"),
-            FlagDecl("allow-launch", "Ask Steam to start the game"),
-            OptionDecl("args", "Arguments passed after the Steam app id")),
+            FlagDecl("allow-launch", "Ask the store to start the game"),
+            OptionDecl("args", "Arguments passed after the store app id")),
     ];
 
     private static CommandDeclaration Decl(
@@ -1740,7 +1769,7 @@ internal sealed record RecipeCatalogRow(
     string Community,
     string Support,
     string? Reason,
-    uint? SteamAppId,
+    IReadOnlyDictionary<string, string> Stores,
     string? Loader,
     string? PackId);
 
@@ -1777,7 +1806,9 @@ internal sealed record RecipeValidationView(
 internal sealed record RecipeStatusRow(
     string Id,
     string DisplayName,
-    bool SteamFound,
+    string? StoreKind,
+    string? StoreId,
+    bool StoreFound,
     bool Installed,
     bool LoaderInstalled,
     string? LoaderVersion,
@@ -1790,14 +1821,16 @@ internal sealed record RecipeStatusView(
     RecipeStatusRow Status,
     string Next,
     string LayoutRoot,
-    string? SteamRoot,
+    string? StoreRoot,
     string? BuildId) : IPresentableResult
 {
     public IReadOnlyList<ResultField> Describe() =>
     [
         new("Id", Status.Id),
         new("DisplayName", Status.DisplayName),
-        new("Steam", Status.SteamFound ? "found" : "not found"),
+        new("StoreKind", Status.StoreKind),
+        new("StoreId", Status.StoreId),
+        new("Store", Status.StoreFound ? "found" : "not found"),
         new("Installed", Status.Installed ? "yes" : "no"),
         new("Loader", Status.LoaderInstalled ? "installed" : "not installed"),
         new("LoaderVersion", Status.LoaderVersion),
@@ -1805,7 +1838,7 @@ internal sealed record RecipeStatusView(
         new("EnabledMods", Status.EnabledMods.ToString(System.Globalization.CultureInfo.InvariantCulture)),
         new("Running", Status.Running ? "yes" : "no"),
         new("LayoutRoot", LayoutRoot),
-        new("SteamRoot", SteamRoot),
+        new("StoreRoot", StoreRoot),
         new("BuildId", BuildId),
         new("Next", Next),
     ];

@@ -221,7 +221,9 @@ public sealed class GameCatalogTests
                 PackageCatalogGame.SupportPack,
                 PackageCatalogGame.SupportCurated);
             game.PackId.Should().Be(pack.Id);
-            game.SteamAppId.Should().Be(pack.Game.Stores[0].AppId);
+            game.Stores.Should().Contain(
+                RecipeTestProviders.SteamKind,
+                pack.Game.Stores[0].AppId.Value);
         }
         foreach (var game in catalog.Games.Where(game =>
                      game.Support is PackageCatalogGame.SupportPack
@@ -258,7 +260,8 @@ public sealed class GameCatalogTests
             RecipeTestProviders.Vocabulary,
             new HttpClient(),
             processes: null,
-            allowEffects: false);
+            allowEffects: false,
+            stores: RecipeTestProviders.Stores());
 
         foreach (var pack in packs.Packs)
         {
@@ -336,7 +339,8 @@ public sealed class GameCatalogTests
             new HttpClient(),
             processes: null,
             allowEffects: false,
-            gameCatalog: catalog);
+            gameCatalog: catalog,
+            stores: RecipeTestProviders.Stores());
         return new RecipeCommandSource(runtime);
     }
 

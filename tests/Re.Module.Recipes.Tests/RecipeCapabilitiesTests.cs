@@ -31,28 +31,33 @@ public sealed class RecipeCapabilitiesTests
         instance.Selected.Should().BeTrue();
         instance.Installed.Should().BeFalse();
         instance.Facts.Should().ContainKeys(
-            "loader", "loaderVersion", "packVersion", "profile", "enabledMods", "steamAppId");
+            "loader", "loaderVersion", "packVersion", "profile", "enabledMods",
+            "storeKind", "storeId");
         instance.Facts["loader"].Should().Be("BepInEx");
         instance.Facts["packVersion"].Should().Be(pack.Version);
+        instance.Facts["storeKind"].Should().Be(RecipeTestProviders.SteamKind);
+        instance.Facts["storeId"].Should().Be(pack.Game.Stores[0].AppId.Value);
 
         status.Capabilities.ContributesInstances.Should().BeTrue();
         status.Capabilities.CanLaunch.Should().BeTrue();
         status.Capabilities.SupervisesProcess.Should().BeFalse();
-        status.Capabilities.ExternalStores.Should().Equal("steam");
-        status.OwningStore.Should().Be("steam");
+        status.Capabilities.ExternalStores.Should().Equal(RecipeTestProviders.SteamKind);
+        status.OwningStore.Should().Be(RecipeTestProviders.SteamKind);
         status.Source.Should().Be(GameCardSources.Recipe);
         status.Kind.Should().Be("recipe");
         status.ExternalIdentity.Should().Be(
             new GameExternalIdentity(
-                GameExternalIdentityKinds.SteamApp,
-                pack.Game.Stores[0].AppId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                RecipeTestProviders.SteamIdentityKind,
+                pack.Game.Stores[0].AppId.Value));
         status.Facts["source"].Should().Be(GameCardSources.Recipe);
         status.Facts["kind"].Should().Be("recipe");
         status.Facts["packId"].Should().Be("repo");
         status.Facts["family"].Should().Be(pack.Family);
         status.Facts.Should().ContainKeys(
-            "steamAppId", "packId", "packVersion", "family", "launchModes",
+            "storeKind", "storeId", "packId", "packVersion", "family", "launchModes",
             "loaderIntegrity", "loader", "profile", "enabledMods");
+        status.Facts["storeKind"].Should().Be(RecipeTestProviders.SteamKind);
+        status.Facts["storeId"].Should().Be(pack.Game.Stores[0].AppId.Value);
         status.Facts["launchModes"].Should().Be("steam-handoff");
     }
 
@@ -93,7 +98,8 @@ public sealed class RecipeCapabilitiesTests
         status.ExternalIdentity.Should().BeNull();
         status.Source.Should().Be(GameCardSources.Recipe);
         status.Kind.Should().Be("recipe");
-        status.Facts["steamAppId"].Should().BeEmpty();
+        status.Facts["storeKind"].Should().BeEmpty();
+        status.Facts["storeId"].Should().BeEmpty();
     }
 
     [Fact]
@@ -153,7 +159,8 @@ public sealed class RecipeCapabilitiesTests
             RecipeTestProviders.Vocabulary,
             new HttpClient(),
             processes: null,
-            allowEffects: false);
+            allowEffects: false,
+            stores: RecipeTestProviders.Stores());
 
         var findings = await new RecipeDoctorProbe(runtime).InspectAsync();
 
@@ -180,7 +187,8 @@ public sealed class RecipeCapabilitiesTests
             new HttpClient(),
             processes: null,
             allowEffects: allowEffects,
-            sourceFactory: sourceFactory);
+            sourceFactory: sourceFactory,
+            stores: RecipeTestProviders.Stores(Path.Combine(root, "absent-steam")));
     }
 
     private static ModuleOptions Options(string root) =>

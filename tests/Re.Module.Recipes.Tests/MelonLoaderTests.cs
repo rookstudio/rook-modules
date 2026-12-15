@@ -57,7 +57,8 @@ public sealed class MelonLoaderTests
                 ThunderstorePackageSourceProvider.LoadEmbeddedCatalog()),
             http,
             processes: null,
-            allowEffects: true);
+            allowEffects: true,
+            stores: RecipeTestProviders.Stores());
 
         var layout = runtime.Layout(pack!, app: null);
         var loader = runtime.Loader(pack!, layout);
