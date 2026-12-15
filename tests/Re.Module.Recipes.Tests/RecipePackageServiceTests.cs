@@ -167,6 +167,11 @@ internal static class RecipeTestRuntime
     public static GamePack Pack(RecipeRuntime runtime) =>
         runtime.Packs.First(pack => pack.Id == "repo");
 
+    public static RecipeCommandSource Commands(
+        RecipeRuntime runtime,
+        IGameLaunchGate? launchGate = null) =>
+        new(runtime, launchGate: launchGate);
+
     public static void Activate(RecipeRuntime runtime, GamePack pack, string name)
     {
         var layout = runtime.InspectContext(pack).Layout;

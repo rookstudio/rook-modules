@@ -98,6 +98,8 @@ internal static class RecipePackageCodes
     public const string SourceRateLimited = "RECIPE_SOURCE_RATE_LIMITED";
     public const string SourceNetwork = "RECIPE_SOURCE_NETWORK";
     public const string Provider = "RECIPE_PROVIDER";
+    public const string LaunchBlocked = "RECIPE_LAUNCH_BLOCKED";
+    public const string LaunchGateFailed = "RECIPE_LAUNCH_GATE_FAILED";
 }
 
 /// <summary>The mod lifecycle over one pack's active (or named) profile: search, outdated, update,

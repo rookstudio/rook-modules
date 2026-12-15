@@ -14,7 +14,8 @@ namespace Re.Module.Recipes;
 /// pack id; adding a pack never adds a compiled command class.</summary>
 internal sealed class RecipeCommandSource(
     RecipeRuntime runtime,
-    Func<GamePack, IPackageSource>? clients = null) : IDynamicCommandSource
+    Func<GamePack, IPackageSource>? clients = null,
+    IGameLaunchGate? launchGate = null) : IDynamicCommandSource
 {
     public string Id => "recipes";
 
@@ -1231,9 +1232,9 @@ internal sealed class RecipeCommandSource(
         if (status.Running)
             return RecipeActionResult.Failed($"{pack.DisplayName} is already running.");
         var args = CommandLine.Split(Text(invocation.Values, "args"));
-        var warning = status.Loader.Installed
-            ? null
-            : "The loader is not installed; mods will not load.";
+        var warnings = new List<string>();
+        if (!status.Loader.Installed)
+            warnings.Add("The loader is not installed; mods will not load.");
         if (pack.Launch.Default is "direct" or "direct-script" or "loader")
         {
             var plan = RecipeRuntime.PlanDirect(
@@ -1251,10 +1252,12 @@ internal sealed class RecipeCommandSource(
                     plan.Command,
                     null,
                     $"rl recipe play {pack.Id} --allow-launch",
-                    warning);
+                    WarningText(warnings));
             }
             if (runtime.EffectfulRefusal(pack) is { } refusal)
                 return RecipeActionResult.Failed(refusal);
+            if (await PrepareLaunchAsync(pack, warnings, ct).ConfigureAwait(false) is { } blocked)
+                return blocked;
             if (plan.Mode == "direct-script"
                 && RecipeRuntime.MakeLaunchScriptExecutable(pack, status) is { } scriptError)
             {
@@ -1290,7 +1293,7 @@ internal sealed class RecipeCommandSource(
                     plan.Command,
                     started ? null : "The game process did not start.",
                     "rl recipe status " + pack.Id,
-                    warning);
+                    WarningText(warnings));
             }
             catch (Exception exception) when (exception is System.ComponentModel.Win32Exception
                 or InvalidOperationException
@@ -1302,7 +1305,7 @@ internal sealed class RecipeCommandSource(
                     plan.Command,
                     exception.Message,
                     "rl recipe status " + pack.Id,
-                    warning);
+                    WarningText(warnings));
             }
         }
 
@@ -1322,10 +1325,12 @@ internal sealed class RecipeCommandSource(
                 command,
                 null,
                 $"rl recipe play {pack.Id} --allow-launch",
-                warning);
+                WarningText(warnings));
         }
         if (runtime.EffectfulRefusal(pack) is { } steamRefusal)
             return RecipeActionResult.Failed(steamRefusal);
+        if (await PrepareLaunchAsync(pack, warnings, ct).ConfigureAwait(false) is { } steamBlocked)
+            return steamBlocked;
         var result = await client.LaunchAsync(
             steamAppId, args, ct).ConfigureAwait(false);
         return new RecipePlayView(
@@ -1338,8 +1343,56 @@ internal sealed class RecipeCommandSource(
                     ? "Steam did not accept the launch."
                     : result.Error,
             result.Started ? "rl recipe status " + pack.Id : "rl recipe status " + pack.Id,
-            warning);
+            WarningText(warnings));
     }
+
+    private async Task<RecipeActionResult?> PrepareLaunchAsync(
+        GamePack pack,
+        List<string> warnings,
+        CancellationToken ct)
+    {
+        if (launchGate is null)
+            return null;
+        LaunchGateDecision decision;
+        try
+        {
+            decision = await launchGate
+                .PrepareLaunchAsync(pack.EcosystemId, ContentInstanceIds.Single, ct)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            var next = $"rl recipe status {pack.Id}";
+            return new RecipeActionResult(
+                false,
+                $"{exception.Message} Run: {next}",
+                [],
+                RecipePackageCodes.LaunchGateFailed,
+                next);
+        }
+        warnings.AddRange(decision.Warnings);
+        if (decision.Allowed)
+            return null;
+        var gateNext = string.IsNullOrWhiteSpace(decision.Next)
+            ? $"rl recipe status {pack.Id}"
+            : decision.Next;
+        var reason = string.IsNullOrWhiteSpace(decision.BlockingReason)
+            ? "The platform launch gate blocked this launch."
+            : decision.BlockingReason;
+        return new RecipeActionResult(
+            false,
+            $"{reason} Run: {gateNext}",
+            decision.Warnings,
+            RecipePackageCodes.LaunchBlocked,
+            gateNext);
+    }
+
+    private static string? WarningText(IReadOnlyList<string> warnings) =>
+        warnings.Count == 0 ? null : string.Join(" ", warnings);
 
     private IContentProfiles ProfilesFor(GamePack pack) =>
         runtime.InspectContext(pack).Profiles;
@@ -1977,7 +2030,8 @@ internal sealed record RecipeActionResult(
     bool Succeeded,
     string Error,
     IReadOnlyList<string> Warnings,
-    string? Code = null) : ICommandOutcome, IPresentableResult
+    string? Code = null,
+    string? Next = null) : ICommandOutcome, IPresentableResult
 {
     public static RecipeActionResult Failed(string error, string? code = null) =>
         new(false, error, [], code);
@@ -1986,6 +2040,9 @@ internal sealed record RecipeActionResult(
     [
         new("Error", Error),
         new("Code", Code),
+        .. (Next is null
+            ? Array.Empty<ResultField>()
+            : new[] { new ResultField("Next", Next) }),
         .. Warnings.Select(warning => new ResultField("Warning", warning)),
     ];
 }
