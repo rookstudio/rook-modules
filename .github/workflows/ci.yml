@@ -16,7 +16,6 @@ jobs:
     env:
       RookRoot: ${{ github.workspace }}/rook
       CoreRoot: ${{ github.workspace }}/rook-core
-      RespectRoot: ${{ github.workspace }}/respect
       ReLibAuthMicrosoftRoot: ${{ github.workspace }}/libs/ReLib
       ReLibAuthElyByRoot: ${{ github.workspace }}/libs/ReLib
       RL_REQUIRE_WINE: "1"
@@ -36,12 +35,6 @@ jobs:
           repository: rookstudio/rook-core
           path: rook-core
           ref: main
-
-      - uses: actions/checkout@v4
-        with:
-          repository: Hoxiee/Respect.CommandLine
-          path: respect
-          ref: 71d9a8a2fadac46a515d3bd84285619eceda1e1f
 
       - uses: actions/checkout@v4
         with:
