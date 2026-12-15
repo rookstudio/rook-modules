@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "kind": "extension",
   "distribution": "registry",
   "version": "0.1.0-pre",
@@ -13,5 +13,8 @@
     "netplay:udp",
     "netplay:daemon",
     "netplay:status"
-  ]
+  ],
+  "contributes": {
+    "commandRoots": ["party"]
+  }
 }

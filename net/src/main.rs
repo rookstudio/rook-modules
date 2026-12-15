@@ -30,6 +30,7 @@ const ADMISSION_TIMEOUT: Duration = Duration::from_secs(120);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_CONTROL_LINE: usize = 4096;
 const MAX_CONTROL_ANSWER: usize = 64;
+const MAX_TOKEN_BYTES: usize = 1024;
 const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(30);
 const RECONNECT_DEADLINE: Duration = Duration::from_secs(600);
 const MAX_CONNECTIONS: usize = 64;
@@ -57,23 +58,33 @@ async fn main() -> Result<()> {
     }
 }
 
+const USAGE: &str = "rook-net host [--port <tcp-port>] [--udp-port <udp-port>] [--ttl <seconds>]\n\
+\x20            [--relay <http(s)-url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
+\x20            [--admission] [--control-token <token>]\n\
+rook-net join --ticket <endpoint-ticket> [--local-port <tcp-port>] \
+[--udp-local-port <udp-port>] [--ttl <seconds>]\n\
+\x20            [--relay <http(s)-url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
+\x20            [--no-reconnect]\n\
+The session token is read from ROOK_NET_TOKEN (or --token for a manual run).\n\
+--relay accepts http(s) URLs and may be repeated to use custom iroh relays; --relay-token\n\
+(or ROOK_NET_RELAY_TOKEN) requires at least one --relay. A stats event is printed every\n\
+--stats-interval seconds (default 5); 0 disables stats events.\n\
+The host control token is read from ROOK_NET_CONTROL_TOKEN (or --control-token);\n\
+--admission requires it and makes new guests wait for approve/deny. The join side\n\
+reconnects automatically unless --no-reconnect is given.";
+
 fn usage() {
-    eprintln!(
-        "rook-net host [--port <tcp-port>] [--udp-port <udp-port>] [--ttl <seconds>]\n\
-         \x20            [--relay <url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
-         \x20            [--admission] [--control-token <token>]\n\
-         rook-net join --ticket <endpoint-ticket> [--local-port <tcp-port>] \
-         [--udp-local-port <udp-port>] [--ttl <seconds>]\n\
-         \x20            [--relay <url>]... [--relay-token <token>] [--stats-interval <seconds>]\n\
-         \x20            [--no-reconnect]\n\
-         The session token is read from ROOK_NET_TOKEN (or --token for a manual run).\n\
-         --relay may be repeated to use custom iroh relays; --relay-token (or\n\
-         ROOK_NET_RELAY_TOKEN) requires at least one --relay. A stats event is printed every\n\
-         --stats-interval seconds (default 5); 0 disables stats events.\n\
-         The host control token is read from ROOK_NET_CONTROL_TOKEN (or --control-token);\n\
-         --admission requires it and makes new guests wait for approve/deny. The join side\n\
-         reconnects automatically unless --no-reconnect is given."
-    );
+    eprintln!("{USAGE}");
+}
+
+fn validate_token(name: &str, token: &str) -> Result<()> {
+    if token.trim().is_empty() {
+        bail!("the {name} must not be empty or whitespace");
+    }
+    if token.len() > MAX_TOKEN_BYTES {
+        bail!("the {name} must be at most {MAX_TOKEN_BYTES} bytes");
+    }
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -158,18 +169,19 @@ impl Options {
     }
 
     fn token(&self) -> Result<String> {
-        self.token
+        let token = self
+            .token
             .clone()
             .or_else(|| std::env::var("ROOK_NET_TOKEN").ok())
-            .filter(|token| !token.is_empty())
-            .ok_or_else(|| anyhow!("ROOK_NET_TOKEN (or --token) is required"))
+            .ok_or_else(|| anyhow!("ROOK_NET_TOKEN (or --token) is required"))?;
+        validate_token("session token", &token)?;
+        Ok(token)
     }
 
     fn control_token(&self) -> Option<String> {
         self.control_token
             .clone()
             .or_else(|| std::env::var("ROOK_NET_CONTROL_TOKEN").ok())
-            .filter(|token| !token.is_empty())
     }
 
     /// Resolves the control token and rejects `--admission` without one, because the prompt
@@ -179,6 +191,9 @@ impl Options {
     }
 
     fn admission_setup_with(&self, token: Option<String>) -> Result<Option<String>> {
+        if let Some(token) = &token {
+            validate_token("control token", token)?;
+        }
         match (self.admission, token) {
             (true, None) => bail!("--admission requires --control-token or ROOK_NET_CONTROL_TOKEN"),
             (_, token) => Ok(token),
@@ -760,21 +775,18 @@ async fn serve_inner(
         .await
         .context("control token timed out")??;
     let line = String::from_utf8_lossy(&control);
-    let trimmed = line.trim_end();
-    let (version, offered) = if let Some(rest) = trimmed.strip_prefix(CONTROL_V1) {
-        (1u8, rest.strip_prefix(' ').unwrap_or(""))
-    } else if let Some(rest) = trimmed.strip_prefix(CONTROL_V2) {
-        (2u8, rest.strip_prefix(' ').unwrap_or(""))
-    } else {
+    let Some((version, offered)) = parse_control_offer(&line) else {
         deny_control(&mut send, &connection).await?;
         bail!("missing control prefix");
     };
-    if offered != token {
+    if !constant_time_eq(offered.as_bytes(), token.as_bytes()) {
         deny_control(&mut send, &connection).await?;
         bail!("token mismatch");
     }
-    if version == 2 && tcp_port.is_none() && udp_port.is_none() {
-        bail!("session has no forwarded ports");
+    if let Some(error) = control_version_error(version, tcp_port, udp_port) {
+        // Refuse unsupported control versions before an admission prompt can be shown.
+        deny_control(&mut send, &connection).await?;
+        bail!("{error}");
     }
     if let Some(admission) = &admission {
         if request_admission(admission, &connection, &mut send).await? == AdmissionDecision::Denied
@@ -989,6 +1001,42 @@ impl AdmissionTable {
     }
 }
 
+fn parse_control_offer(text: &str) -> Option<(u8, &str)> {
+    let trimmed = text.trim_end();
+    if let Some(rest) = trimmed.strip_prefix(CONTROL_V1) {
+        Some((1, rest.strip_prefix(' ').unwrap_or("")))
+    } else if let Some(rest) = trimmed.strip_prefix(CONTROL_V2) {
+        Some((2, rest.strip_prefix(' ').unwrap_or("")))
+    } else {
+        None
+    }
+}
+
+fn control_version_error(
+    version: u8,
+    tcp_port: Option<u16>,
+    udp_port: Option<u16>,
+) -> Option<&'static str> {
+    match version {
+        1 if tcp_port.is_none() => Some("version 1 requires a TCP port"),
+        2 if tcp_port.is_none() && udp_port.is_none() => {
+            Some("version 2 requires a forwarded port")
+        }
+        _ => None,
+    }
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut difference = 0u8;
+    for (a, b) in left.iter().zip(right.iter()) {
+        difference |= a ^ b;
+    }
+    difference == 0
+}
+
 fn short_id(id: &str) -> String {
     id.chars().take(12).collect()
 }
@@ -997,6 +1045,9 @@ fn unique_match<'a>(
     candidates: impl IntoIterator<Item = &'a str>,
     target: &str,
 ) -> std::result::Result<&'a str, String> {
+    if target.trim().is_empty() {
+        return Err("guest prefix must not be empty".to_owned());
+    }
     let matches: Vec<&str> = candidates
         .into_iter()
         .filter(|candidate| candidate.starts_with(target))
@@ -1188,11 +1239,13 @@ async fn read_control_line<R: AsyncBufRead + Unpin>(reader: &mut R, max: usize) 
 
 fn control_authorized(line: &str, token: &str) -> bool {
     let line = line.trim_end_matches(['\r', '\n']);
-    matches!(
-        line.strip_prefix(CONTROL_PREFIX)
-            .and_then(|rest| rest.strip_prefix(' ')),
-        Some(offered) if offered == token
-    )
+    match line
+        .strip_prefix(CONTROL_PREFIX)
+        .and_then(|rest| rest.strip_prefix(' '))
+    {
+        Some(offered) => constant_time_eq(offered.as_bytes(), token.as_bytes()),
+        None => false,
+    }
 }
 
 async fn process_control_line(table: &Arc<Mutex<AdmissionTable>>, line: &str) -> Value {
@@ -1259,6 +1312,42 @@ async fn read_flow_kind(recv: &mut iroh::endpoint::RecvStream) -> Result<Option<
     }
 }
 
+async fn join_copy(
+    mut up: tokio::task::JoinHandle<std::io::Result<u64>>,
+    mut down: tokio::task::JoinHandle<std::io::Result<u64>>,
+) -> Result<()> {
+    let (first_is_up, first) = tokio::select! {
+        result = &mut up => (true, result),
+        result = &mut down => (false, result),
+    };
+    let other = if first_is_up { &mut down } else { &mut up };
+    match copy_outcome(first) {
+        Ok(_) => {
+            // A clean EOF on one side is a normal half-close; keep the other direction alive
+            // until it also finishes.
+            copy_outcome(other.await)?;
+            Ok(())
+        }
+        Err(error) => {
+            // A failed direction can never deliver the peer's EOF, so waiting for the other
+            // direction would hang until the connection times out.
+            other.abort();
+            let _ = other.await;
+            Err(error)
+        }
+    }
+}
+
+fn copy_outcome(
+    result: std::result::Result<std::io::Result<u64>, tokio::task::JoinError>,
+) -> Result<u64> {
+    match result {
+        Ok(Ok(bytes)) => Ok(bytes),
+        Ok(Err(error)) => Err(error.into()),
+        Err(error) => Err(anyhow!("copy task failed: {error}")),
+    }
+}
+
 async fn pipe_to_game(
     mut send: iroh::endpoint::SendStream,
     mut recv: iroh::endpoint::RecvStream,
@@ -1278,10 +1367,7 @@ async fn pipe_to_game(
         let _ = tcp_write.shutdown().await;
         result
     });
-    let (up, down) = tokio::join!(up, down);
-    up??;
-    down??;
-    Ok(())
+    join_copy(up, down).await
 }
 
 async fn pipe_udp_to_game(
@@ -1358,10 +1444,7 @@ async fn forward_v1(tcp: TcpStream, current: Arc<RwLock<Option<Connection>>>) ->
         let _ = tcp_write.shutdown().await;
         result
     });
-    let (up, down) = tokio::join!(up, down);
-    up??;
-    down??;
-    Ok(())
+    join_copy(up, down).await
 }
 
 async fn forward_v2(tcp: TcpStream, current: Arc<RwLock<Option<Connection>>>) -> Result<()> {
@@ -1379,10 +1462,7 @@ async fn forward_v2(tcp: TcpStream, current: Arc<RwLock<Option<Connection>>>) ->
         let _ = tcp_write.shutdown().await;
         result
     });
-    let (up, down) = tokio::join!(up, down);
-    up??;
-    down??;
-    Ok(())
+    join_copy(up, down).await
 }
 
 struct UdpFlow {
@@ -2043,6 +2123,92 @@ mod tests {
         assert!(!control_authorized("ROOKCTL1 \n", "secret"));
     }
 
+    #[test]
+    fn constant_time_comparison_checks_length_and_bytes() {
+        assert!(constant_time_eq(b"secret", b"secret"));
+        assert!(!constant_time_eq(b"secret", b"secreT"));
+        assert!(!constant_time_eq(b"secret", b"secret2"));
+        assert!(!constant_time_eq(b"", b"x"));
+        assert!(constant_time_eq(b"", b""));
+    }
+
+    #[test]
+    fn control_offer_parser_extracts_version_and_token() {
+        assert_eq!(parse_control_offer("ROOKNET1 abc"), Some((1, "abc")));
+        assert_eq!(parse_control_offer("ROOKNET2 abc\n"), Some((2, "abc")));
+        assert_eq!(parse_control_offer("ROOKNET1"), Some((1, "")));
+        assert_eq!(parse_control_offer("bad"), None);
+    }
+
+    #[test]
+    fn version_one_is_refused_on_a_udp_only_host() {
+        assert!(control_version_error(1, None, Some(24454)).is_some());
+        assert!(control_version_error(1, Some(25565), Some(24454)).is_none());
+        assert!(control_version_error(2, None, Some(24454)).is_none());
+        assert!(control_version_error(2, None, None).is_some());
+    }
+
+    #[test]
+    fn tokens_must_be_non_blank_and_bounded() {
+        let whitespace = parse(&["--port", "25565", "--token", "   "]).unwrap();
+        assert!(whitespace.token().is_err());
+        let empty = parse(&["--port", "25565", "--token", ""]).unwrap();
+        assert!(empty.token().is_err());
+        let long = parse(&["--port", "25565", "--token", &"a".repeat(1025)]).unwrap();
+        assert!(long.token().is_err());
+        let bounded = parse(&["--port", "25565", "--token", &"a".repeat(1024)]).unwrap();
+        assert_eq!(bounded.token().unwrap().len(), 1024);
+
+        let host = parse(&["--port", "25565"]).unwrap();
+        assert!(host.admission_setup_with(Some("  ".to_owned())).is_err());
+        assert!(host.admission_setup_with(Some(String::new())).is_err());
+        assert!(host
+            .admission_setup_with(Some("a".repeat(1025)))
+            .is_err());
+        assert!(host
+            .admission_setup_with(Some("a".repeat(1024)))
+            .is_ok());
+    }
+
+    #[test]
+    fn usage_documents_http_relays() {
+        assert!(USAGE.contains("--relay <http(s)-url>"));
+        assert!(USAGE.contains("http(s) URLs"));
+    }
+
+    #[tokio::test]
+    async fn join_copy_aborts_the_other_direction_on_error() {
+        let up = tokio::spawn(async {
+            Err::<u64, std::io::Error>(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "up failed",
+            ))
+        });
+        let down = tokio::spawn(async {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok::<u64, std::io::Error>(0)
+        });
+
+        let result = timeout(Duration::from_secs(2), join_copy(up, down))
+            .await
+            .expect("an errored direction must not wait for the other one");
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn join_copy_keeps_the_other_direction_after_a_clean_half_close() {
+        let up = tokio::spawn(async { Ok::<u64, std::io::Error>(3) });
+        let down = tokio::spawn(async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            Ok::<u64, std::io::Error>(5)
+        });
+
+        timeout(Duration::from_secs(2), join_copy(up, down))
+            .await
+            .expect("clean half-close must finish in time")
+            .unwrap();
+    }
+
     #[tokio::test]
     async fn control_lines_are_capped() {
         let (mut writer, reader) = tokio::io::duplex(8192);
@@ -2194,6 +2360,8 @@ mod tests {
         assert!(ambiguous.contains("ambiguous"));
         let missing = unique_match(["abc123"], "zzz").unwrap_err();
         assert!(missing.contains("no peer"));
+        assert!(unique_match(["abc123"], "").is_err());
+        assert!(unique_match(["abc123"], "   ").is_err());
     }
 
     #[tokio::test]

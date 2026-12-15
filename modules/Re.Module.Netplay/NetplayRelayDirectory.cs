@@ -460,9 +460,19 @@ internal static class NetplayRelayRevocations
         string? keyText,
         DateTimeOffset now,
         out IReadOnlySet<string> revoked,
+        out string error) =>
+        TryLoad(path, keyText, now, out revoked, out _, out error);
+
+    internal static bool TryLoad(
+        string path,
+        string? keyText,
+        DateTimeOffset now,
+        out IReadOnlySet<string> revoked,
+        out DateTimeOffset issuedAt,
         out string error)
     {
         revoked = new HashSet<string>(StringComparer.Ordinal);
+        issuedAt = default;
         error = string.Empty;
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -492,7 +502,7 @@ internal static class NetplayRelayRevocations
             return false;
         }
 
-        return TryParse(bytes, keyText, now, out revoked, out error);
+        return TryParse(bytes, keyText, now, out revoked, out issuedAt, out error);
     }
 
     /// <summary>Verifies revocation bytes already read from a file or a fetched response. Used by
@@ -502,9 +512,19 @@ internal static class NetplayRelayRevocations
         string? keyText,
         DateTimeOffset now,
         out IReadOnlySet<string> revoked,
+        out string error) =>
+        TryParse(bytes, keyText, now, out revoked, out _, out error);
+
+    internal static bool TryParse(
+        byte[] bytes,
+        string? keyText,
+        DateTimeOffset now,
+        out IReadOnlySet<string> revoked,
+        out DateTimeOffset issuedAt,
         out string error)
     {
         revoked = new HashSet<string>(StringComparer.Ordinal);
+        issuedAt = default;
         error = string.Empty;
         if (bytes is null || bytes.Length is <= 0 or > MaxFileBytes)
         {
@@ -544,11 +564,11 @@ internal static class NetplayRelayRevocations
                 error = $"The netplay relay revocation schemaVersion must be {SchemaVersion}.";
                 return false;
             }
-            if (!TryReadTimestamp(root, "issuedAt", out var issuedAt, out error))
+            if (!TryReadTimestamp(root, "issuedAt", out var documentIssuedAt, out error))
                 return false;
             if (!TryReadTimestamp(root, "expiresAt", out var expiresAt, out error))
                 return false;
-            if (expiresAt <= issuedAt)
+            if (expiresAt <= documentIssuedAt)
             {
                 error = "The netplay relay revocation expiresAt must be after issuedAt.";
                 return false;
@@ -588,7 +608,7 @@ internal static class NetplayRelayRevocations
             if (key is null)
                 return false;
             if (!key.VerifyData(
-                    CanonicalBytes(issuedAt, expiresAt, urls),
+                    CanonicalBytes(documentIssuedAt, expiresAt, urls),
                     signature,
                     HashAlgorithmName.SHA256,
                     DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
@@ -599,6 +619,7 @@ internal static class NetplayRelayRevocations
             }
 
             revoked = set;
+            issuedAt = documentIssuedAt;
             return true;
         }
     }
@@ -777,13 +798,6 @@ internal static class NetplayRelayResolver
             return new NetplayRelayResolution(environmentRelays, null, null);
         }
 
-        if (string.IsNullOrWhiteSpace(directoryPath) && string.IsNullOrWhiteSpace(directoryUrl))
-        {
-            if (hintRelays is { Count: > 0 })
-                return new NetplayRelayResolution(hintRelays, null, null);
-            return new NetplayRelayResolution([], null, null);
-        }
-
         IReadOnlySet<string>? revoked = null;
         var revocationsLoaded = false;
         if (!string.IsNullOrWhiteSpace(revocationPath))
@@ -822,6 +836,18 @@ internal static class NetplayRelayResolver
             return null;
         }
 
+        if (string.IsNullOrWhiteSpace(directoryPath) && string.IsNullOrWhiteSpace(directoryUrl))
+        {
+            if (await LoadRevocationsAsync().ConfigureAwait(false) is { } revocationsError)
+                return new NetplayRelayResolution([], RevocationsCode, revocationsError);
+            if (hintRelays is { Count: > 0 })
+            {
+                return new NetplayRelayResolution(
+                    FilterRevoked(hintRelays, revoked), null, null);
+            }
+            return new NetplayRelayResolution([], null, null);
+        }
+
         var effectiveDirectoryKey = string.IsNullOrWhiteSpace(directoryKey)
             ? NetplayRelayDirectory.OfficialRegistryPublicKeyPem
             : directoryKey;
@@ -840,7 +866,7 @@ internal static class NetplayRelayResolver
             }
             if (await LoadRevocationsAsync().ConfigureAwait(false) is { } revocationsError)
                 return new NetplayRelayResolution([], RevocationsCode, revocationsError);
-            var candidates = FilterRevoked(entries, revoked);
+            var candidates = FilterRevoked(entries.Select(entry => entry.Url), revoked);
             if (candidates.Length > 0)
             {
                 var ordered = await NetplayRelaySelector
@@ -867,7 +893,7 @@ internal static class NetplayRelayResolver
                 return new NetplayRelayResolution([], DirectoryCode, fetchError);
             if (await LoadRevocationsAsync().ConfigureAwait(false) is { } revocationsError)
                 return new NetplayRelayResolution([], RevocationsCode, revocationsError);
-            var candidates = FilterRevoked(fetched.Relays, revoked);
+            var candidates = FilterRevoked(fetched.Relays.Select(entry => entry.Url), revoked);
             if (candidates.Length > 0)
             {
                 var ordered = await NetplayRelaySelector
@@ -879,14 +905,37 @@ internal static class NetplayRelayResolver
         }
 
         if (hintRelays is { Count: > 0 })
-            return new NetplayRelayResolution(hintRelays, null, null);
+        {
+            return new NetplayRelayResolution(
+                FilterRevoked(hintRelays, revoked), null, null);
+        }
         return new NetplayRelayResolution([], null, null);
     }
 
     private static string[] FilterRevoked(
-        IEnumerable<NetplayRelayEntry> entries,
-        IReadOnlySet<string>? revoked) =>
-        (revoked is null ? entries : entries.Where(entry => !revoked.Contains(entry.Url)))
-        .Select(entry => entry.Url)
-        .ToArray();
+        IEnumerable<string> urls,
+        IReadOnlySet<string>? revoked)
+    {
+        var candidates = urls.ToArray();
+        if (revoked is null || revoked.Count == 0)
+            return candidates;
+
+        var canonicalRevoked = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var url in revoked)
+        {
+            if (NetplayRelays.TryGetCanonicalUrl(url, out var canonical))
+                canonicalRevoked.Add(canonical);
+            else
+                canonicalRevoked.Add(url);
+        }
+
+        return candidates
+            .Where(url => !IsRevoked(url, canonicalRevoked))
+            .ToArray();
+    }
+
+    private static bool IsRevoked(string url, IReadOnlySet<string> canonicalRevoked) =>
+        NetplayRelays.TryGetCanonicalUrl(url, out var canonical)
+            ? canonicalRevoked.Contains(canonical)
+            : canonicalRevoked.Contains(url);
 }

@@ -182,17 +182,27 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
             LoadOrder = ProfileOrder.Reconcile(document, document.LoadOrder),
         };
         var sourceKind = SourceKind;
+        var manifestEntries = new List<ShareContentEntry>(entries.Count + attachments.Count);
+        manifestEntries.AddRange(entries.Select(entry => new ShareContentEntry(
+            entry.Key,
+            entry.Key,
+            ShareContentKinds.Mod,
+            Version: entry.Version,
+            Provider: sourceKind,
+            ProjectId: entry.Key,
+            FileId: entry.Version,
+            Required: true,
+            Source: sourceKind)));
+        manifestEntries.AddRange(attachments.Select(attachment => new ShareContentEntry(
+            attachment.Path,
+            attachment.Path,
+            ShareContentKinds.Override,
+            Sha256: attachment.Sha256,
+            Size: attachment.Size,
+            Required: false,
+            Source: sourceKind)));
         var manifest = new ShareContentManifest(
-            entries.Select(entry => new ShareContentEntry(
-                entry.Key,
-                entry.Key,
-                ShareContentKinds.Mod,
-                Version: entry.Version,
-                Provider: sourceKind,
-                ProjectId: entry.Key,
-                FileId: entry.Version,
-                Required: true,
-                Source: sourceKind)).ToArray(),
+            manifestEntries.ToArray(),
             "exact",
             GameVersion: null,
             Loader: LoaderDetail());
@@ -245,13 +255,21 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
             }
         }
 
-        var local = profileName is null ? null : TryReadLocal(profileName, conflicts);
+        LoaderLayout? localLayout = null;
+        var local = profileName is null
+            ? null
+            : TryReadLocal(profileName, conflicts, out localLayout);
         IReadOnlyList<ShareFileChange> files = [];
         if (payload is not null && profileName is not null)
         {
-            files = ChangeRows(payload, local);
+            var packageRows = ChangeRows(payload, local);
+            files =
+            [
+                .. packageRows,
+                .. ConfigChangeRows(request.Profile, profileName, localLayout),
+            ];
             steps.Add(
-                files.Any(row => row.Change == ShareFileChanges.Add)
+                packageRows.Any(row => row.Change == ShareFileChanges.Add)
                     ? $"Create profile '{profileName}' and install the missing exact packages."
                     : $"Reuse profile '{profileName}' and keep matching packages.");
             if (payload.Packages.Count > 0)
@@ -599,13 +617,18 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
         }
     }
 
-    private ProfileDocument? TryReadLocal(string? profileName, List<string> conflicts)
+    private ProfileDocument? TryReadLocal(
+        string? profileName,
+        List<string> conflicts,
+        out LoaderLayout? layout)
     {
+        layout = null;
         if (profileName is null)
             return null;
         try
         {
             var context = runtime.InspectContext(pack);
+            layout = context.Layout;
             return context.Profiles.List().Any(profile => string.Equals(
                     profile.Name, profileName, StringComparison.Ordinal))
                 ? ReadProfile(context.Profiles, profileName)
@@ -817,26 +840,69 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
         return attachments;
     }
 
+    private IReadOnlyList<ShareFileChange> ConfigChangeRows(
+        ShareProfileDocument document,
+        string? profileName,
+        LoaderLayout? layout)
+    {
+        var attachments = document.Attachments ?? [];
+        var rows = new List<ShareFileChange>(attachments.Count);
+        foreach (var attachment in attachments)
+        {
+            var change = ShareFileChanges.Add;
+            string? reason = null;
+            if (layout is not null
+                && profileName is not null
+                && PathSafety.TryRelative(attachment.Path, out var relative))
+            {
+                try
+                {
+                    var path = PathSafety.CombineWithin(
+                        layout.ProfileRoot(profileName), relative);
+                    if (File.Exists(path))
+                    {
+                        var digest = Convert.ToHexStringLower(
+                            SHA256.HashData(File.ReadAllBytes(path)));
+                        if (string.Equals(
+                                digest, attachment.Sha256, StringComparison.OrdinalIgnoreCase))
+                        {
+                            change = ShareFileChanges.Keep;
+                        }
+                        else
+                        {
+                            change = ShareFileChanges.Update;
+                            reason = "local file differs";
+                        }
+                    }
+                }
+                catch (Exception exception) when (exception is IOException
+                    or UnauthorizedAccessException
+                    or InvalidOperationException)
+                {
+                    change = ShareFileChanges.Update;
+                    reason = "local file is unreadable: " + exception.Message;
+                }
+            }
+            rows.Add(new ShareFileChange(
+                attachment.Path,
+                change,
+                attachment.Path,
+                null,
+                attachment.Size,
+                false,
+                pack.Trusted,
+                reason));
+        }
+        return rows;
+    }
+
     private IReadOnlyList<ShareAttachment> SelectedAttachments(
         ShareProfileDocument document,
         IReadOnlyList<string>? include,
-        IReadOnlyList<string>? exclude)
-    {
-        var attachments = document.Attachments ?? [];
-        var paths = attachments
-            .Select(attachment => attachment.Path)
-            .ToHashSet(StringComparer.Ordinal);
-        // Config attachments are not manifest entries: `Include` selects them only when it names
-        // at least one attachment path. A caller that includes package ids alone keeps the
-        // optional config layer, gated by its own user-data consent.
-        var explicitConfigs = include is { Count: > 0 }
-            && include.Any(path => paths.Contains(path));
-        return attachments
-            .Where(attachment => !(exclude?.Contains(attachment.Path, StringComparer.Ordinal) ?? false))
-            .Where(attachment => !explicitConfigs
-                || include!.Contains(attachment.Path, StringComparer.Ordinal))
+        IReadOnlyList<string>? exclude) =>
+        (document.Attachments ?? [])
+            .Where(attachment => Selected(attachment.Path, include, exclude))
             .ToArray();
-    }
 
     private IReadOnlyList<(string Path, byte[] Bytes)> PrepareAttachments(
         IReadOnlyList<ShareAttachment> attachments,
@@ -1023,8 +1089,9 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
         string id,
         IReadOnlyList<string>? include,
         IReadOnlyList<string>? exclude) =>
-        (include is null || include.Count == 0 || include.Contains(id, StringComparer.Ordinal))
-        && !(exclude?.Contains(id, StringComparer.Ordinal) ?? false);
+        (include is null || include.Count == 0
+            || include.Contains(id, StringComparer.OrdinalIgnoreCase))
+        && !(exclude?.Contains(id, StringComparer.OrdinalIgnoreCase) ?? false);
 
     private bool NetworkGranted(ShareApplyRequest request)
     {

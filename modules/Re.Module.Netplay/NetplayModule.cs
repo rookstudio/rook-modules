@@ -69,6 +69,7 @@ public sealed class NetplayModule : ILauncherModule
                 operations,
                 services.Find<PartyInviteRegistry>(),
                 sessionStore,
-                services.Find<TimeProvider>() ?? TimeProvider.System));
+                services.Find<TimeProvider>() ?? TimeProvider.System,
+                sessions));
     }
 }

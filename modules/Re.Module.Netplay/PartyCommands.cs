@@ -8,6 +8,7 @@ namespace Re.Module.Netplay;
 internal interface IPartyOperations : IProductOperations;
 
 /// <summary>Hosts one TCP game port and prints a `RLPARTY1` invite.</summary>
+[Payload(typeof(NetplayHostView))]
 [Command("re.product/party.host", Summary = "Host a game port over an iroh tunnel",
     Execution = CommandExecution.ExternalHandoff,
     Description =
@@ -58,6 +59,7 @@ internal sealed record PartyHostInput(
     bool Admission = false);
 
 /// <summary>Joins one `RLPARTY1` invite with a local proxy port.</summary>
+[Payload(typeof(NetplayJoinView))]
 [Command("re.product/party.join", Summary = "Join a game through an RLPARTY1 invite",
     Execution = CommandExecution.ExternalHandoff,
     Description =
@@ -113,6 +115,7 @@ internal sealed record PartyJoinInput(
 
 
 /// <summary>Lists netplay sessions remembered by this profile.</summary>
+[Payload(typeof(NetplaySessionsView))]
 [Command("re.product/party.status", Summary = "Show netplay sessions",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -126,6 +129,7 @@ internal sealed class PartyStatusCommand(IPartyOperations service)
 internal sealed record PartyStatusInput();
 
 /// <summary>Stops one or all daemon-hosted netplay sessions.</summary>
+[Payload(typeof(NetplayLeaveView))]
 [Command("re.product/party.leave", Summary = "Stop a netplay session",
     Execution = CommandExecution.ExternalHandoff,
     Description =
@@ -144,6 +148,7 @@ internal sealed record PartyLeaveInput(
     bool All = false);
 
 /// <summary>Approves one pending guest on a host with --admission.</summary>
+[Payload(typeof(NetplayPeerActionView))]
 [Command("re.product/party.approve", Summary = "Approve a pending guest",
     Execution = CommandExecution.Standard,
     Description =
@@ -154,6 +159,7 @@ internal sealed class PartyApproveCommand(IPartyOperations service)
     : ProductCommand<IPartyOperations, PartyPeerInput>(service, "party.approve");
 
 /// <summary>Denies one pending guest and refuses it on reconnect.</summary>
+[Payload(typeof(NetplayPeerActionView))]
 [Command("re.product/party.deny", Summary = "Deny a guest",
     Execution = CommandExecution.Standard,
     Description =
@@ -164,6 +170,7 @@ internal sealed class PartyDenyCommand(IPartyOperations service)
     : ProductCommand<IPartyOperations, PartyPeerInput>(service, "party.deny");
 
 /// <summary>Kicks one connected guest.</summary>
+[Payload(typeof(NetplayPeerActionView))]
 [Command("re.product/party.kick", Summary = "Kick a guest",
     Execution = CommandExecution.Standard,
     Description =

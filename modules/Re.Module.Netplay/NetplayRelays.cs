@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Re.Module.Netplay;
 
 /// <summary>Parses and validates custom iroh relay URLs. A relay is a public HTTPS endpoint, so a
@@ -46,8 +48,8 @@ internal static class NetplayRelays
         return true;
     }
 
-    /// <summary>Validates one relay URL: absolute http/https, non-empty host, no user info and at
-    /// most <see cref="MaxUrlLength"/> characters.</summary>
+    /// <summary>Validates one relay URL: absolute http/https, non-empty host, no user info, no
+    /// whitespace or control characters and at most <see cref="MaxUrlLength"/> characters.</summary>
     internal static bool TryValidateUrl(string? url, out string error)
     {
         error = string.Empty;
@@ -57,7 +59,16 @@ internal static class NetplayRelays
             return false;
         }
 
-        var text = url.Trim();
+        foreach (var character in url)
+        {
+            if (char.IsControl(character) || char.IsWhiteSpace(character))
+            {
+                error = "A netplay relay URL must not contain whitespace or control characters.";
+                return false;
+            }
+        }
+
+        var text = url;
         if (text.Length > MaxUrlLength)
         {
             error = $"A netplay relay URL is longer than {MaxUrlLength} characters.";
@@ -74,6 +85,32 @@ internal static class NetplayRelays
             return false;
         }
 
+        return true;
+    }
+
+    /// <summary>Builds the comparison form of a relay URL: lowercase scheme and host, default
+    /// ports removed, an empty path normalized to '/', with path and query preserved. Used only
+    /// for revocation matching; callers keep each document's original URL string for output.</summary>
+    internal static bool TryGetCanonicalUrl(string? url, out string canonical)
+    {
+        canonical = string.Empty;
+        if (!TryValidateUrl(url, out _)
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        var pathAndQuery = uri.PathAndQuery;
+        if (pathAndQuery.Length == 0 || pathAndQuery[0] != '/')
+            pathAndQuery = "/" + pathAndQuery;
+        var port = uri.IsDefaultPort
+            ? string.Empty
+            : ":" + uri.Port.ToString(CultureInfo.InvariantCulture);
+        canonical = uri.Scheme.ToLowerInvariant()
+            + "://"
+            + uri.Host.ToLowerInvariant()
+            + port
+            + pathAndQuery;
         return true;
     }
 

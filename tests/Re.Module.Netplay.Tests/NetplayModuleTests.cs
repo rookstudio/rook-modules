@@ -25,6 +25,23 @@ public sealed class NetplayModuleTests
 
 
     [Fact]
+    public async Task Module_DeclaresATypedPayloadForEveryPartyCommand()
+    {
+        await using var host = await ModuleTestHost.StartAsync(new NetplayModule());
+
+        var payloads = host.Commands.ToDictionary(
+            command => command.Id.Value,
+            command => command.Declaration.PayloadType);
+        payloads["re.product/party.host"].Should().Be(nameof(NetplayHostView));
+        payloads["re.product/party.join"].Should().Be(nameof(NetplayJoinView));
+        payloads["re.product/party.status"].Should().Be(nameof(NetplaySessionsView));
+        payloads["re.product/party.leave"].Should().Be(nameof(NetplayLeaveView));
+        payloads["re.product/party.approve"].Should().Be(nameof(NetplayPeerActionView));
+        payloads["re.product/party.deny"].Should().Be(nameof(NetplayPeerActionView));
+        payloads["re.product/party.kick"].Should().Be(nameof(NetplayPeerActionView));
+    }
+
+    [Fact]
     public async Task Host_WithoutPortAndAdapter_RefusesClearly()
     {
         await using var host = await ModuleTestHost.StartAsync(new NetplayModule());

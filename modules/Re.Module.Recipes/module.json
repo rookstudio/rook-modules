@@ -35,6 +35,6 @@
     "recipe:feed"
   ],
   "contributes": {
-    "commandRoots": ["recipe", "library"]
+    "commandRoots": ["recipe", "library", "share"]
   }
 }

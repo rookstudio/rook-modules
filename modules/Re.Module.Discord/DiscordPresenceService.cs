@@ -183,7 +183,7 @@ internal sealed class DiscordPresenceService : IDiscordOperations
         {
             invite = await _parties.CurrentAsync(ct).ConfigureAwait(false);
             if (invite is not null
-                && !string.Equals(invite.GameId, current.GameId, StringComparison.Ordinal))
+                && !DiscordActivityFactory.GameIdsMatch(invite.GameId, current.GameId))
             {
                 invite = null;
             }

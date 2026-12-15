@@ -1,5 +1,6 @@
 using Re.Abi;
 using Re.Module.Sdk;
+using Re.Platform;
 
 namespace Re.Module.Netplay;
 
@@ -10,13 +11,14 @@ internal sealed class NetplayProductPlugin(
     IPartyOperations operations,
     PartyInviteRegistry? parties,
     PartySessionStore? sessions,
-    TimeProvider time) : IPlugin
+    TimeProvider time,
+    IProcessSessions? processes = null) : IPlugin
 {
     internal static readonly PluginId Id = new("re.product.netplay");
 
     private readonly NetplayPartyJoinService _joiner = new(operations);
     private readonly NetplayPartyInviteSource? _source =
-        sessions is null ? null : new NetplayPartyInviteSource(sessions, time);
+        sessions is null ? null : new NetplayPartyInviteSource(sessions, time, processes);
     private ProviderRegistration<string, IPartyJoinService>? _joinerRegistration;
     private ProviderRegistration<string, IPartyInviteSource>? _sourceRegistration;
 

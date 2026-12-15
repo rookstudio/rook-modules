@@ -161,5 +161,8 @@ internal sealed class RelayTestFile : IDisposable
     {
         if (File.Exists(Path))
             File.Delete(Path);
+        var watermark = NetplayRevocationsFetcher.WatermarkPath(Path);
+        if (File.Exists(watermark))
+            File.Delete(watermark);
     }
 }

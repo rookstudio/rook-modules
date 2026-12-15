@@ -1,4 +1,5 @@
 using Re.Abi;
+using Re.Platform;
 using Re.Product;
 
 namespace Re.Module.Netplay;
@@ -8,7 +9,8 @@ namespace Re.Module.Netplay;
 /// sidecar, so a Discord presence tick cannot start or extend a session.</summary>
 internal sealed class NetplayPartyInviteSource(
     PartySessionStore sessions,
-    TimeProvider time) : IPartyInviteSource
+    TimeProvider time,
+    IProcessSessions? processes = null) : IPartyInviteSource
 {
     /// <inheritdoc />
     public string SourceId => "netplay";
@@ -23,7 +25,8 @@ internal sealed class NetplayPartyInviteSource(
                 string.Equals(session.Role, "host", StringComparison.Ordinal)
                 && string.Equals(session.Status, "running", StringComparison.Ordinal)
                 && session.Code is { Length: > 0 }
-                && session.ExpiresAt > now)
+                && session.ExpiresAt > now
+                && SidecarIsLive(session))
             .OrderByDescending(session => session.StartedAt)
             .FirstOrDefault();
         return Task.FromResult(record is null
@@ -33,6 +36,13 @@ internal sealed class NetplayPartyInviteSource(
                 record.GameId,
                 record.Code!,
                 record.ExpiresAt));
+    }
+
+    private bool SidecarIsLive(PartySessionRecord record)
+    {
+        if (string.IsNullOrWhiteSpace(record.ProcessSessionId) || processes is null)
+            return true;
+        return processes.Find(record.ProcessSessionId) is { HasExited: false };
     }
 }
 

@@ -187,6 +187,74 @@ public sealed class RecipeShareTests
     }
 
     [Fact]
+    public async Task ConfigAttachmentsTravelInManifestFilesAndSelection()
+    {
+        using var fixture = Fixture.Create();
+        fixture.Profiles.Save(new ProfileDocument([]) { Name = Profile });
+        var config = Path.Combine(
+            fixture.Layout.ProfileRoot(Profile), "BepInEx", "config", "shared.cfg");
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+        File.WriteAllText(config, "value");
+        var share = fixture.Share();
+
+        var capture = await share.CaptureAsync(new ShareCaptureRequest(
+            fixture.Target(Profile), "Shared", null, null, IncludeUserFiles: true));
+
+        var attachment = capture.Attachments.Should().ContainSingle().Subject;
+        capture.Manifest.Should().NotBeNull();
+        var manifest = capture.Manifest!;
+        var entry = manifest.Entries.Should().ContainSingle(item =>
+            item.Id == attachment.Path).Subject;
+        entry.Kind.Should().Be(ShareContentKinds.Override);
+        entry.Required.Should().BeFalse();
+        entry.Sha256.Should().Be(attachment.Sha256);
+        entry.Size.Should().Be(attachment.Size);
+
+        var document = Document(capture, fixture.Pack, Profile);
+        var preview = await share.PreviewAsync(new SharePreviewRequest(
+            document, $"{fixture.Pack.Id}/{Imported}", Replace: false));
+
+        preview.CanApply.Should().BeTrue();
+        var row = preview.Files.Should().ContainSingle(item =>
+            item.Id == attachment.Path).Subject;
+        row.Change.Should().Be(ShareFileChanges.Add);
+        row.Required.Should().BeFalse();
+        preview.Steps.Should().Contain(step => step.Contains("Write 1 config file"));
+
+        var skipped = await share.ApplyAsync(new ShareApplyRequest(
+            document,
+            $"{fixture.Pack.Id}/skip-config",
+            AllowNetwork: false,
+            AllowWrite: true,
+            AllowUserData: false,
+            Replace: false,
+            Force: false,
+            LocalTargetName: null,
+            Exclude: ["bepinex/config/SHARED.CFG"]));
+        skipped.Succeeded.Should().BeTrue(skipped.Detail);
+        File.Exists(Path.Combine(
+                fixture.Layout.ProfileRoot("skip-config"),
+                "BepInEx", "config", "shared.cfg"))
+            .Should().BeFalse();
+
+        var included = await share.ApplyAsync(new ShareApplyRequest(
+            document,
+            $"{fixture.Pack.Id}/only-config",
+            AllowNetwork: false,
+            AllowWrite: true,
+            AllowUserData: true,
+            Replace: false,
+            Force: false,
+            LocalTargetName: null,
+            Include: ["bepinex/config/shared.cfg"]));
+        included.Succeeded.Should().BeTrue(included.Detail);
+        File.ReadAllText(Path.Combine(
+                fixture.Layout.ProfileRoot("only-config"),
+                "BepInEx", "config", "shared.cfg"))
+            .Should().Be("value");
+    }
+
+    [Fact]
     public async Task PackWithoutLocalContentClaimsNoTargetsAndRefusesCapture()
     {
         using var fixture = Fixture.Create();
@@ -216,7 +284,10 @@ public sealed class RecipeShareTests
             capture.Payload,
             capture.Attachments,
             capture.Sources,
-            capture.ApproximateBytes);
+            capture.ApproximateBytes)
+        {
+            Manifest = capture.Manifest,
+        };
 
     private sealed class Fixture : IDisposable
     {

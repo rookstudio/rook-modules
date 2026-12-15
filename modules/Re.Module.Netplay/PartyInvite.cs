@@ -141,12 +141,15 @@ internal static class PartyCodec
             return false;
         }
         if (string.IsNullOrWhiteSpace(invite.SessionId)
-            || invite.SessionId.Length is < 8 or > 64)
+            || invite.SessionId.Length is < 8 or > 64
+            || ContainsControl(invite.SessionId))
         {
             error = "the invite has no valid session id";
             return false;
         }
-        if (string.IsNullOrWhiteSpace(invite.GameId) || invite.GameId.Length > 64)
+        if (string.IsNullOrWhiteSpace(invite.GameId)
+            || invite.GameId.Length > 64
+            || ContainsControl(invite.GameId))
         {
             error = "the invite has no valid game id";
             return false;
@@ -170,10 +173,17 @@ internal static class PartyCodec
                 error = $"unsupported invite protocol '{invite.Protocol}'";
                 return false;
             }
-            if (invite.Protocol.Contains("udp", StringComparison.Ordinal)
-                && invite.UdpPort is not (>= 1 and <= 65535))
+            if (invite.Protocol.Contains("udp", StringComparison.Ordinal))
             {
-                error = "the invite has no valid UDP port";
+                if (invite.UdpPort is not (>= 1 and <= 65535))
+                {
+                    error = "the invite has no valid UDP port";
+                    return false;
+                }
+            }
+            else if (invite.UdpPort is not null)
+            {
+                error = "a TCP invite must not carry a UDP port";
                 return false;
             }
         }
@@ -213,6 +223,16 @@ internal static class PartyCodec
             }
         }
         return true;
+    }
+
+    private static bool ContainsControl(string value)
+    {
+        foreach (var character in value)
+        {
+            if (char.IsControl(character))
+                return true;
+        }
+        return false;
     }
 
     internal static string NewToken() =>

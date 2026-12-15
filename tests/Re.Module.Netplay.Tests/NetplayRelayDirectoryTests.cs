@@ -150,6 +150,29 @@ public sealed class NetplayRelayDirectoryTests
         error.Should().Contain("absolute http or https");
     }
 
+    [Theory]
+    [InlineData("https://relay.example/a b")]
+    [InlineData("https://relay.example/\n")]
+    [InlineData(" https://relay.example/")]
+    [InlineData("https://relay.example/\u0001")]
+    public void RelayUrlWithWhitespaceOrControlCharacters_IsRefused(string url)
+    {
+        NetplayRelays.TryValidateUrl(url, out var error).Should().BeFalse();
+        error.Should().Contain("whitespace");
+    }
+
+    [Theory]
+    [InlineData("https://Relay.Example:443", "https://relay.example/")]
+    [InlineData("http://Relay.Example:80/", "http://relay.example/")]
+    [InlineData("https://relay.example:8443/Path?Q=1", "https://relay.example:8443/Path?Q=1")]
+    public void CanonicalUrl_NormalizesCaseDefaultPortAndEmptyPath(
+        string url,
+        string expected)
+    {
+        NetplayRelays.TryGetCanonicalUrl(url, out var canonical).Should().BeTrue();
+        canonical.Should().Be(expected);
+    }
+
     [Fact]
     public void MissingDirectoryFile_IsRefused()
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -86,6 +87,112 @@ public sealed class NetplayRelayRevocationsTests
 
         result.ErrorCode.Should().BeNull(result.Error);
         result.Relays.Should().Equal(hint);
+    }
+
+    [Fact]
+    public async Task HintsOnly_AreFilteredByVerifiedRevocations()
+    {
+        using var revocationKey = NewKey();
+        using var revocations = new RelayTestFile();
+        var revoked = LocalRelay();
+        var kept = LocalRelay();
+        WriteRevocations(revocations, revocationKey, revoked);
+
+        var result = await Resolve(
+            hints: [revoked, kept],
+            revocationPath: revocations.Path,
+            revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem());
+
+        result.ErrorCode.Should().BeNull(result.Error);
+        result.Relays.Should().Equal(kept);
+    }
+
+    [Fact]
+    public async Task AllDirectoryRelaysRevoked_RemovesRevokedHintsToo()
+    {
+        using var directoryKey = NewKey();
+        using var revocationKey = NewKey();
+        using var directory = new RelayTestFile();
+        using var revocations = new RelayTestFile();
+        var directoryRelay = LocalRelay();
+        var revokedHint = LocalRelay();
+        var keptHint = LocalRelay();
+        WriteDirectory(directory, directoryKey, directoryRelay);
+        WriteRevocations(revocations, revocationKey, directoryRelay, revokedHint);
+
+        var result = await Resolve(
+            directoryPath: directory.Path,
+            directoryKey: directoryKey.ExportSubjectPublicKeyInfoPem(),
+            hints: [revokedHint, keptHint],
+            revocationPath: revocations.Path,
+            revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem());
+
+        result.ErrorCode.Should().BeNull(result.Error);
+        result.Relays.Should().Equal(keptHint);
+    }
+
+    [Fact]
+    public async Task InvalidRevocations_RefuseEvenWhenOnlyHintsRemain()
+    {
+        using var revocationKey = NewKey();
+        using var revocations = new RelayTestFile();
+        RelayTestData.WriteRevocations(
+            revocations.Path,
+            _now.AddHours(-2),
+            _now.AddMinutes(-1),
+            [LocalRelay()],
+            revocationKey);
+
+        var result = await Resolve(
+            hints: [LocalRelay()],
+            revocationPath: revocations.Path,
+            revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem());
+
+        result.ErrorCode.Should().Be(NetplayRelayResolver.RevocationsCode);
+        result.Relays.Should().BeEmpty();
+        result.Error.Should().Contain("expired");
+    }
+
+    [Fact]
+    public async Task UnreachableRevocationUrl_RefusesEvenWhenOnlyHintsRemain()
+    {
+        using var revocationKey = NewKey();
+        using var cache = new RelayTestFile();
+        var transport = new StubTransport(
+            (_, _) => throw new HttpRequestException("server down"));
+
+        var result = await Resolve(
+            hints: [LocalRelay()],
+            transport: transport,
+            revocationUrl: DerivedUrl,
+            revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem(),
+            revocationCachePath: cache.Path);
+
+        result.ErrorCode.Should().Be(NetplayRelayResolver.RevocationsCode);
+        result.Relays.Should().BeEmpty();
+        transport.Calls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ExplicitRelayOverridesInvalidRevocations()
+    {
+        using var revocationKey = NewKey();
+        using var revocations = new RelayTestFile();
+        RelayTestData.WriteRevocations(
+            revocations.Path,
+            _now.AddHours(-2),
+            _now.AddMinutes(-1),
+            [LocalRelay()],
+            revocationKey);
+
+        var result = await Resolve(
+            explicitText: "https://explicit.example/",
+            hints: ["https://hint.example/"],
+            revocationPath: revocations.Path,
+            revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem());
+
+        result.ErrorCode.Should().BeNull(result.Error);
+        result.Relays.Should().Equal("https://explicit.example/");
     }
 
     [Fact]
@@ -390,7 +497,7 @@ public sealed class NetplayRelayRevocationsTests
     }
 
     [Fact]
-    public async Task RevokedUrlsMatchTheDirectoryExactly()
+    public async Task RevokedUrlsMatchCanonicallyIgnoringAnEmptyPath()
     {
         using var directoryKey = NewKey();
         using var revocationKey = NewKey();
@@ -408,7 +515,178 @@ public sealed class NetplayRelayRevocationsTests
             revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem());
 
         result.ErrorCode.Should().BeNull(result.Error);
-        result.Relays.Should().Equal(relay);
+        result.Relays.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("https://Relay.Example/", "https://relay.example/")]
+    [InlineData("https://relay.example:443/", "https://relay.example/")]
+    [InlineData("http://relay.example:80/", "http://relay.example/")]
+    [InlineData("https://relay.example/path?Q=1", "https://RELAY.example:443/path?Q=1")]
+    public async Task RevokedUrlsMatchCanonicallyAcrossCaseAndDefaultPorts(
+        string directoryUrl,
+        string revokedUrl)
+    {
+        using var directoryKey = NewKey();
+        using var revocationKey = NewKey();
+        using var directory = new RelayTestFile();
+        using var revocations = new RelayTestFile();
+        WriteDirectory(directory, directoryKey, directoryUrl);
+        WriteRevocations(revocations, revocationKey, revokedUrl);
+
+        var result = await Resolve(
+            directoryPath: directory.Path,
+            directoryKey: directoryKey.ExportSubjectPublicKeyInfoPem(),
+            revocationPath: revocations.Path,
+            revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem());
+
+        result.ErrorCode.Should().BeNull(result.Error);
+        result.Relays.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task KeptDirectoryRelay_KeepsItsOriginalUrlString()
+    {
+        using var directoryKey = NewKey();
+        using var revocationKey = NewKey();
+        using var directory = new RelayTestFile();
+        using var revocations = new RelayTestFile();
+        var port = ClosedPort();
+        var original = $"HTTP://127.0.0.1:{port}/";
+        var other = $"http://127.0.0.1:{ClosedPort()}/";
+        WriteDirectory(directory, directoryKey, original);
+        WriteRevocations(revocations, revocationKey, other);
+
+        var result = await Resolve(
+            directoryPath: directory.Path,
+            directoryKey: directoryKey.ExportSubjectPublicKeyInfoPem(),
+            revocationPath: revocations.Path,
+            revocationKey: revocationKey.ExportSubjectPublicKeyInfoPem());
+
+        result.ErrorCode.Should().BeNull(result.Error);
+        result.Relays.Should().Equal(original);
+    }
+
+    [Fact]
+    public async Task OlderSignedRevocations_AreRefusedAgainstTheWatermark()
+    {
+        using var key = NewKey();
+        using var cache = new RelayTestFile();
+        var newerIssued = _now.AddMinutes(-10);
+        var olderIssued = _now.AddMinutes(-30);
+        var newer = RevocationBytes(key, newerIssued, LocalRelay());
+        var older = RevocationBytes(key, olderIssued, LocalRelay());
+        var first = await LoadRevocations(
+            new StubTransport((_, _) => Respond(200, newer)), cache.Path, key);
+        first.Error.Should().BeNull(first.Error);
+        File.Exists(NetplayRevocationsFetcher.WatermarkPath(cache.Path)).Should().BeTrue();
+
+        var second = await LoadRevocations(
+            new StubTransport((_, _) => Respond(200, older)), cache.Path, key);
+
+        second.Error.Should().Contain("watermark");
+        second.Revoked.Should().BeNull();
+        File.ReadAllBytes(cache.Path).Should().Equal(newer);
+    }
+
+    [Fact]
+    public async Task RolledBackFreshCachedRevocations_AreRefusedAgainstTheWatermark()
+    {
+        using var key = NewKey();
+        using var cache = new RelayTestFile();
+        var newerIssued = _now.AddMinutes(-10);
+        var olderIssued = _now.AddMinutes(-30);
+        var newer = RevocationBytes(key, newerIssued, LocalRelay());
+        var older = RevocationBytes(key, olderIssued, LocalRelay());
+        var first = await LoadRevocations(
+            new StubTransport((_, _) => Respond(200, newer)), cache.Path, key);
+        first.Error.Should().BeNull(first.Error);
+
+        File.WriteAllBytes(cache.Path, older);
+        File.SetLastWriteTimeUtc(cache.Path, _now.UtcDateTime);
+        var transport = new StubTransport(
+            (_, _) => throw new HttpRequestException("server down"));
+
+        var outcome = await LoadRevocations(transport, cache.Path, key);
+
+        outcome.Error.Should().Contain("watermark");
+        outcome.Revoked.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task NewerSignedRevocations_AdvanceTheWatermark()
+    {
+        using var key = NewKey();
+        using var cache = new RelayTestFile();
+        var olderIssued = _now.AddMinutes(-30);
+        var newerIssued = _now.AddMinutes(-10);
+        var olderRelay = LocalRelay();
+        var newerRelay = LocalRelay();
+        var first = await LoadRevocations(
+            new StubTransport((_, _) => Respond(200, RevocationBytes(key, olderIssued, olderRelay))),
+            cache.Path,
+            key);
+        first.Error.Should().BeNull(first.Error);
+        File.ReadAllText(NetplayRevocationsFetcher.WatermarkPath(cache.Path))
+            .Trim()
+            .Should()
+            .Be(olderIssued.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
+
+        var second = await LoadRevocations(
+            new StubTransport((_, _) => Respond(200, RevocationBytes(key, newerIssued, newerRelay))),
+            cache.Path,
+            key);
+
+        second.Error.Should().BeNull(second.Error);
+        second.Revoked.Should().Contain(newerRelay).And.NotContain(olderRelay);
+        File.ReadAllText(NetplayRevocationsFetcher.WatermarkPath(cache.Path))
+            .Trim()
+            .Should()
+            .Be(newerIssued.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task FreshCachedRevocations_AdvanceTheWatermark()
+    {
+        using var key = NewKey();
+        using var cache = new RelayTestFile();
+        var issuedAt = _now.AddMinutes(-10);
+        var relay = LocalRelay();
+        File.WriteAllBytes(cache.Path, RevocationBytes(key, issuedAt, relay));
+        File.SetLastWriteTimeUtc(cache.Path, _now.UtcDateTime);
+        var transport = new StubTransport(
+            (_, _) => throw new HttpRequestException("server down"));
+
+        var outcome = await LoadRevocations(transport, cache.Path, key);
+
+        outcome.Error.Should().BeNull(outcome.Error);
+        outcome.Revoked.Should().ContainSingle().Which.Should().Be(relay);
+        File.ReadAllText(NetplayRevocationsFetcher.WatermarkPath(cache.Path))
+            .Trim()
+            .Should()
+            .Be(issuedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void SignedRevocations_ExposeIssuedAt()
+    {
+        using var key = NewKey();
+        using var file = new RelayTestFile();
+        var issuedAt = _now.AddMinutes(-15);
+        var relay = LocalRelay();
+        RelayTestData.WriteRevocations(file.Path, issuedAt, _now.AddHours(1), [relay], key);
+
+        var loaded = NetplayRelayRevocations.TryLoad(
+            file.Path,
+            key.ExportSubjectPublicKeyInfoPem(),
+            _now,
+            out var revoked,
+            out var parsedIssuedAt,
+            out var error);
+
+        loaded.Should().BeTrue(error);
+        revoked.Should().Contain(relay);
+        parsedIssuedAt.Should().Be(issuedAt.ToUniversalTime());
     }
 
     [Fact]
@@ -508,8 +786,23 @@ public sealed class NetplayRelayRevocationsTests
             key));
 
     private byte[] RevocationBytes(ECDsa key, params string[] revoked) =>
+        RevocationBytes(key, _now.AddHours(-1), revoked);
+
+    private byte[] RevocationBytes(ECDsa key, DateTimeOffset issuedAt, params string[] revoked) =>
         Encoding.UTF8.GetBytes(RelayTestData.RevocationsJson(
-            _now.AddHours(-1), _now.AddHours(1), revoked, key));
+            issuedAt, _now.AddHours(1), revoked, key));
+
+    private Task<NetplayRevocationsFetcher.NetplayRevocationFetchOutcome> LoadRevocations(
+        INetplayRelayHttpTransport transport,
+        string cachePath,
+        ECDsa key) =>
+        new NetplayRevocationsFetcher(transport).LoadAsync(
+            DerivedUrl,
+            key.ExportSubjectPublicKeyInfoPem(),
+            cachePath,
+            environment: null,
+            _now,
+            CancellationToken.None);
 
     private static ECDsa NewKey() => ECDsa.Create(ECCurve.NamedCurves.nistP256);
 

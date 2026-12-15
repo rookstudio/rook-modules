@@ -117,6 +117,62 @@ public sealed class PartyCodecTests
     }
 
     [Fact]
+    public void Validate_Version2TcpRejectsAUdpPort()
+    {
+        var invite = Invite() with
+        {
+            Version = 2,
+            Protocol = "tcp",
+            UdpPort = 25566,
+        };
+
+        PartyCodec.Validate(invite, DateTimeOffset.UtcNow, out var error).Should().BeFalse();
+        error.Should().Contain("UDP port");
+    }
+
+    [Theory]
+    [InlineData("udp", null)]
+    [InlineData("udp", 0)]
+    [InlineData("tcp+udp", null)]
+    [InlineData("tcp+udp", 65536)]
+    public void Validate_Version2UdpProtocolsRequireAValidUdpPort(string protocol, int? udpPort)
+    {
+        var invite = Invite() with
+        {
+            Version = 2,
+            Protocol = protocol,
+            UdpPort = udpPort,
+        };
+
+        PartyCodec.Validate(invite, DateTimeOffset.UtcNow, out var error).Should().BeFalse();
+        error.Should().Contain("UDP port");
+    }
+
+    [Theory]
+    [InlineData("0123456789abc\n")]
+    [InlineData("0123456789abc\t")]
+    [InlineData("01234567\u0001")]
+    public void Validate_RejectsControlCharactersInSessionId(string sessionId)
+    {
+        var invite = Invite() with { SessionId = sessionId };
+
+        PartyCodec.Validate(invite, DateTimeOffset.UtcNow, out var error).Should().BeFalse();
+        error.Should().Contain("session id");
+    }
+
+    [Theory]
+    [InlineData("example\ngame")]
+    [InlineData("example\tgame")]
+    [InlineData("example\u0000")]
+    public void Validate_RejectsControlCharactersInGameId(string gameId)
+    {
+        var invite = Invite() with { GameId = gameId };
+
+        PartyCodec.Validate(invite, DateTimeOffset.UtcNow, out var error).Should().BeFalse();
+        error.Should().Contain("game id");
+    }
+
+    [Fact]
     public void NewToken_IsUrlSafeAndUnique()
     {
         var first = PartyCodec.NewToken();

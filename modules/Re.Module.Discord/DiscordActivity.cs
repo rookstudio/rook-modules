@@ -34,7 +34,7 @@ internal static class DiscordActivityFactory
             ? "In game"
             : Truncate("Instance: " + session.InstanceName);
         var publish = invite is not null
-            && string.Equals(invite.GameId, session.GameId, StringComparison.Ordinal)
+            && GameIdsMatch(invite.GameId, session.GameId)
             && invite.ExpiresAt > DateTimeOffset.UtcNow;
         return new(
             details,
@@ -49,6 +49,23 @@ internal static class DiscordActivityFactory
                 ? invite.PartyMax
                 : null,
             publish ? invite!.Code : null);
+    }
+
+    /// <summary>Matches game ids with the same rule as the netplay registry: an exact id first,
+    /// then the documented <c>eco:</c> alias between a short id and its ecosystem-qualified form.</summary>
+    internal static bool GameIdsMatch(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+            return false;
+        if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
+            return true;
+        var leftQualified = left.StartsWith("eco:", StringComparison.OrdinalIgnoreCase);
+        var rightQualified = right.StartsWith("eco:", StringComparison.OrdinalIgnoreCase);
+        if (leftQualified == rightQualified)
+            return false;
+        return leftQualified
+            ? string.Equals(left[4..], right, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(right[4..], left, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Truncate(string value) =>

@@ -124,6 +124,124 @@ public sealed class NetplayOperationsTests
         process.HostCalls.Should().Be(1);
         process.LastHostPort.Should().Be(54321);
         session.StopCalls.Should().BeGreaterThan(0);
+        var payload = result.Payload.Should().BeOfType<NetplayHostView>().Subject;
+        payload.GameId.Should().Be("fake");
+        payload.Port.Should().Be(54321);
+        payload.Status.Should().Be("stopped");
+        var json = JsonSerializer.Serialize(
+            payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        json.Should().Contain("\"sessionId\"").And.Contain("\"gameId\"").And.Contain("\"code\"");
+        json.Should().NotContain("\"token\"").And.NotContain("\"controlToken\"")
+            .And.NotContain("\"endpointTicket\"");
+    }
+
+    [Fact]
+    public async Task Host_ForegroundPayloadNeverContainsSidecarSecrets()
+    {
+        var game = new FakeGame("fake", discoveredPort: 54321);
+        var process = new FakeSidecar();
+        var session = new FakeSession();
+        string? sessionToken = null;
+        string? controlToken = null;
+        const string ticket = "endpoint" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        process.HostResult = (_, _, token, _, control, _, _, _) =>
+        {
+            sessionToken = token;
+            controlToken = control;
+            return Task.FromResult(
+                ((IProcessSession)session, new SidecarReady(ticket, "id", null)));
+        };
+        var operations = Operations(process, game);
+
+        var result = await operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(Port: 25565, Game: "fake", Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error?.Message);
+        var json = JsonSerializer.Serialize(
+            result.Payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        json.Should().Contain("\"code\"").And.Contain("\"sessionId\"").And.Contain("\"status\"");
+        json.Should().NotContain(sessionToken!).And.NotContain(controlToken!).And.NotContain(ticket);
+    }
+
+    [Fact]
+    public async Task Join_ForegroundWritesARecordAndReturnsTypedPayload()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var session = new FakeSession();
+        var game = new FakeGame("fake", discoveredPort: null);
+        var process = new FakeSidecar
+        {
+            JoinResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)session, new SidecarReady(null, null, 54321))),
+        };
+        PartySessionRecord? duringRun = null;
+        session.Wait = _ =>
+        {
+            duringRun = store.List().SingleOrDefault();
+            return Task.FromResult(new ProcessSessionResult(true, true, 0, null, TimeSpan.Zero));
+        };
+        var operations = new NetplayOperations(
+            process, Games(game), new FakeConsole(), sessions: store);
+
+        var result = await operations.ExecuteAsync(
+            "party.join",
+            new PartyJoinInput(Code(), LocalPort: 0, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error?.Message);
+        duringRun.Should().NotBeNull();
+        duringRun!.Role.Should().Be("join");
+        duringRun.Address.Should().Be("127.0.0.1:54321");
+        duringRun.Port.Should().Be(54321);
+        duringRun.ProcessSessionId.Should().Be(session.Id);
+        store.List().Should().BeEmpty("a foreground session removes its record on exit");
+        result.Fields.Should().Contain(field => field.Label == "Session" && field.Value == duringRun.SessionId);
+        result.Fields.Should().Contain(field => field.Label == "Address" && field.Value == "127.0.0.1:54321");
+        var payload = result.Payload.Should().BeOfType<NetplayJoinView>().Subject;
+        payload.SessionId.Should().Be(duringRun.SessionId);
+        payload.Address.Should().Be("127.0.0.1:54321");
+        payload.Port.Should().Be(54321);
+        payload.Status.Should().Be("stopped");
+        var json = JsonSerializer.Serialize(
+            payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        json.Should().Contain("\"sessionId\"").And.Contain("\"address\"")
+            .And.Contain("\"status\"").And.Contain("\"gameId\"");
+    }
+
+    [Fact]
+    public async Task Join_InvalidLocalPortOnDaemonHostedStopsSidecarAndRecordsFailure()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var session = new FakeSession();
+        var game = new FakeGame("fake", discoveredPort: null);
+        var process = new FakeSidecar
+        {
+            JoinResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)session, new SidecarReady(null, null, 0))),
+        };
+        var operations = new NetplayOperations(
+            process, Games(game), new FakeConsole(), sessions: store, daemonHosted: true);
+
+        var result = await operations.ExecuteAsync(
+            "party.join",
+            new PartyJoinInput(
+                Code(), LocalPort: 0, SessionId: "0123456789abcdef", Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Code.Should().Be("netplay.invalid-local-port");
+        session.StopCalls.Should().BeGreaterThan(0);
+        var record = store.Read("0123456789abcdef");
+        record.Should().NotBeNull();
+        record!.Status.Should().Be("failed");
+        record.Role.Should().Be("join");
     }
 
     [Fact]
@@ -897,6 +1015,30 @@ public sealed class NetplayOperationsTests
         control.Token.Should().Be("control-token");
         result.Fields.Should().Contain(f => f.Label == field && f.Value == "abcdef123456");
         result.Fields.Should().Contain(f => f.Label == "Guest" && f.Value == "abcdef123456");
+        var payload = result.Payload.Should().BeOfType<NetplayPeerActionView>().Subject;
+        payload.Action.Should().Be(command);
+        payload.Outcome.Should().Be(field);
+        payload.SessionId.Should().Be("0123456789abcdef");
+        payload.Guest.Should().Be("abcdef123456");
+        var json = JsonSerializer.Serialize(
+            payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        json.Should().Contain("\"action\"").And.Contain("\"outcome\"")
+            .And.Contain("\"guest\"").And.Contain("\"sessionId\"");
+    }
+
+    [Fact]
+    public void Telemetry_OutOfRangeTimestampIsIgnoredInsteadOfThrowing()
+    {
+        const string output =
+            "{\"event\":\"stats\",\"rttMs\":12,\"updatedAt\":9223372036854775807}\n"
+            + "{\"event\":\"stats\",\"rttMs\":13,\"updatedAt\":-9223372036854775808}\n"
+            + "{not json}\n";
+
+        var telemetry = NetplayTelemetry.FindLast(output);
+
+        telemetry.Should().NotBeNull();
+        telemetry!.RttMs.Should().Be(13);
+        telemetry.At.Should().BeNull();
     }
 
     [Fact]
@@ -949,9 +1091,14 @@ public sealed class NetplayOperationsTests
         FakeGame game,
         IPlatformEnvironment? environment = null)
     {
+        return new NetplayOperations(process, Games(game), new FakeConsole(), environment: environment);
+    }
+
+    private static NetplayGameRegistry Games(FakeGame game)
+    {
         var games = new NetplayGameRegistry();
         games.Register(game);
-        return new NetplayOperations(process, games, new FakeConsole(), environment: environment);
+        return games;
     }
 
     private static int ClosedPort()
@@ -1117,8 +1264,11 @@ public sealed class NetplayOperationsTests
 
         public string? OutputPath => null;
 
+        public Func<CancellationToken, Task<ProcessSessionResult>>? Wait { get; set; }
+
         public Task<ProcessSessionResult> WaitAsync(CancellationToken ct = default) =>
-            Task.FromResult(new ProcessSessionResult(true, true, 0, null, TimeSpan.Zero));
+            Wait?.Invoke(ct)
+            ?? Task.FromResult(new ProcessSessionResult(true, true, 0, null, TimeSpan.Zero));
 
         public Task StopAsync(CancellationToken ct = default)
         {

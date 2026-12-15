@@ -1,11 +1,13 @@
+using System.Globalization;
 using System.Net.Http;
+using System.Text;
 using Re.GameKit;
 using Re.Platform;
 
 namespace Re.Module.Netplay;
 
 /// <summary>One raw HTTP response from the registry host. The body is only trusted after
-/// <see cref="NetplayRelayDirectory.TryParse"/> or <see cref="NetplayRelayRevocations.TryParse"/>
+/// <see cref="NetplayRelayDirectory.TryParse"/> or <see cref="NetplayRelayRevocations"/>
 /// verifies its signature.</summary>
 internal sealed record NetplayRelayHttpResponse(
     int StatusCode,
@@ -343,6 +345,12 @@ internal sealed class NetplayRelayFetcher
 /// cache refuses host/join instead of silently keeping revoked relays.</summary>
 internal sealed class NetplayRevocationsFetcher
 {
+    private static readonly string[] WatermarkFormats =
+    [
+        "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.fffffffzzz",
+    ];
+
     private readonly INetplayRelayHttpTransport _transport;
 
     internal NetplayRevocationsFetcher(INetplayRelayHttpTransport? transport = null) =>
@@ -366,18 +374,35 @@ internal sealed class NetplayRevocationsFetcher
 
         var resolvedCache = NetplayRelayFetcher.ResolveCachePath(
             cachePath, environment, NetplayRelayRevocations.CacheFileName);
+        var watermarkPath = WatermarkPath(resolvedCache);
+        if (!TryReadWatermark(watermarkPath, out var watermark, out var watermarkError))
+            return NetplayRevocationFetchOutcome.Failure(watermarkError!);
+
         var fetched = await new NetplayRelayFetcher(_transport)
             .FetchAsync(new Uri(url.Trim()), ct)
             .ConfigureAwait(false);
         if (fetched.Error is null)
         {
             if (!NetplayRelayRevocations.TryParse(
-                    fetched.Body!, keyText, now, out var revoked, out var parseError))
+                    fetched.Body!,
+                    keyText,
+                    now,
+                    out var revoked,
+                    out var issuedAt,
+                    out var parseError))
             {
                 return NetplayRevocationFetchOutcome.Failure(parseError);
             }
+            if (watermark is { } floor && issuedAt < floor)
+            {
+                return NetplayRevocationFetchOutcome.Failure(
+                    "The fetched netplay relay revocation is older than the recorded revocation "
+                    + "watermark.");
+            }
 
             NetplayRelayFetcher.TryWriteCache(resolvedCache, fetched.Body!, now);
+            if (watermark is null || issuedAt > watermark)
+                TryWriteWatermark(watermarkPath, issuedAt, now);
             return NetplayRevocationFetchOutcome.Success(revoked);
         }
 
@@ -385,11 +410,24 @@ internal sealed class NetplayRevocationsFetcher
                 resolvedCache, "netplay relay revocation", now, out var bytes, out var cacheError))
         {
             if (!NetplayRelayRevocations.TryParse(
-                    bytes, keyText, now, out var revoked, out var parseError))
+                    bytes,
+                    keyText,
+                    now,
+                    out var revoked,
+                    out var issuedAt,
+                    out var parseError))
             {
                 return NetplayRevocationFetchOutcome.Failure(
                     "The cached netplay relay revocation is not trusted: " + parseError);
             }
+            if (watermark is { } floor && issuedAt < floor)
+            {
+                return NetplayRevocationFetchOutcome.Failure(
+                    "The cached netplay relay revocation is older than the recorded revocation "
+                    + "watermark (possible rollback).");
+            }
+            if (watermark is null || issuedAt > watermark)
+                TryWriteWatermark(watermarkPath, issuedAt, now);
             return NetplayRevocationFetchOutcome.Success(revoked);
         }
 
@@ -399,6 +437,58 @@ internal sealed class NetplayRevocationsFetcher
             "The configured netplay relay revocation URL could not be fetched and no recent "
             + $"cache is available: {fetched.Error}");
     }
+
+    internal static string WatermarkPath(string cachePath) => cachePath + ".watermark";
+
+    private static bool TryReadWatermark(
+        string path,
+        out DateTimeOffset? watermark,
+        out string? error)
+    {
+        watermark = null;
+        error = null;
+        try
+        {
+            if (!File.Exists(path))
+                return true;
+            var file = new FileInfo(path);
+            if (file.Length is <= 0 or > 128)
+            {
+                error = "The cached netplay relay revocation watermark is not valid.";
+                return false;
+            }
+            var text = File.ReadAllText(path).Trim();
+            if (!DateTimeOffset.TryParseExact(
+                    text,
+                    WatermarkFormats,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                    out var value))
+            {
+                error = "The cached netplay relay revocation watermark is not valid.";
+                return false;
+            }
+            watermark = value.ToUniversalTime();
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or ArgumentException
+                or NotSupportedException or DecoderFallbackException)
+        {
+            error = "The cached netplay relay revocation watermark could not be read.";
+            return false;
+        }
+    }
+
+    private static void TryWriteWatermark(
+        string path,
+        DateTimeOffset issuedAt,
+        DateTimeOffset now) =>
+        NetplayRelayFetcher.TryWriteCache(
+            path,
+            Encoding.UTF8.GetBytes(
+                issuedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
+            now);
 
     internal sealed record NetplayRevocationFetchOutcome(
         IReadOnlySet<string>? Revoked,

@@ -114,6 +114,26 @@ public sealed class DiscordActivityFactoryTests
     }
 
     [Fact]
+    public void PartyInvite_MatchesAcrossTheEcoAlias()
+    {
+        var invite = new ActivePartyInvite(
+            "session-1", "example", "RLPARTY1:test", DateTimeOffset.UtcNow.AddHours(1),
+            PartySize: 1, PartyMax: 4);
+
+        var activity = DiscordActivityFactory.Create(
+            TestSessions.Running() with { GameId = "eco:example" },
+            1,
+            invite);
+
+        activity.PartyId.Should().Be("session-1");
+        activity.JoinSecret.Should().Be("RLPARTY1:test");
+        DiscordActivityFactory.GameIdsMatch("eco:example", "example").Should().BeTrue();
+        DiscordActivityFactory.GameIdsMatch("example", "ECO:EXAMPLE").Should().BeTrue();
+        DiscordActivityFactory.GameIdsMatch("eco:example", "other").Should().BeFalse();
+        DiscordActivityFactory.GameIdsMatch("eco:example", "eco:other").Should().BeFalse();
+    }
+
+    [Fact]
     public void LongNames_AreTruncatedToDiscordsFieldLimit()
     {
         var session = TestSessions.Running(gameName: new string('x', 200));
@@ -236,6 +256,26 @@ public sealed class DiscordPresenceServiceTests
         activity.PartySize.Should().Be(1);
         activity.PartyMax.Should().Be(4);
         activity.JoinSecret.Should().Be("RLPARTY1:test");
+    }
+
+    [Fact]
+    public async Task JoinOptInPublishesPartyAndSecretAcrossTheEcoAlias()
+    {
+        var parties = new PartyInviteRegistry();
+        parties.AddSource(new FakePartySource(new ActivePartyInvite(
+            "session-1", "example", "RLPARTY1:alias", DateTimeOffset.UtcNow.AddHours(1),
+            PartySize: 1, PartyMax: 4)));
+        var (service, ipc, _) = CreateService(
+            current: TestSessions.Running() with { GameId = "eco:example" },
+            clientId: "123456789012345678",
+            parties: parties);
+
+        await service.SetJoinEnabledAsync(true, default);
+        await service.TickAsync(default);
+
+        var activity = ipc.Activities.Should().ContainSingle(value => value != null).Subject!;
+        activity.PartyId.Should().Be("session-1");
+        activity.JoinSecret.Should().Be("RLPARTY1:alias");
     }
 
     [Fact]

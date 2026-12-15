@@ -51,6 +51,27 @@ public sealed class NetplayPartyRegistrationTests
     }
 
     [Fact]
+    public async Task Activation_InviteSourceChecksTheDurableProcessSession()
+    {
+        using var paths = new TempPaths();
+        var clock = new TestTimeProvider();
+        var services = new ModuleServices();
+        services.Provide<IPlatformPaths>(paths);
+        services.Provide<TimeProvider>(clock);
+        services.Provide(new PartyInviteRegistry(clock));
+        services.Provide<IProcessSessions>(new NoProcessSessions());
+        await using var host = await ModuleTestHost.StartAsync(
+            new NetplayModule(),
+            new ModuleTestHostOptions { Services = services });
+        var parties = host.Services.Require<PartyInviteRegistry>();
+        new PartySessionStore(paths).Write(
+            HostRecord(clock) with { ProcessSessionId = "dead-sidecar" });
+
+        (await parties.CurrentAsync()).Should().BeNull(
+            "the module wires IProcessSessions into the invite source");
+    }
+
+    [Fact]
     public async Task Reactivation_ReplacesAStaleProviderWithTheSameId()
     {
         using var paths = new TempPaths();

@@ -7,7 +7,7 @@ namespace Re.Module.Netplay;
 
 /// <summary>One guest as the host's control socket reports it. The id is the full endpoint id; a
 /// state is `pending`, `approved`, or `denied`.</summary>
-internal sealed record NetplayPeerView(string Id, string State, bool Connected);
+public sealed record NetplayPeerView(string Id, string State, bool Connected);
 
 /// <summary>The `list` answer: the host admission mode and its peers.</summary>
 internal sealed record NetplayControlList(bool Admission, IReadOnlyList<NetplayPeerView> Peers);
