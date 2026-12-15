@@ -18,6 +18,6 @@
   ],
   "distribution": "registry",
   "contributes": {
-    "commandRoots": ["library", "minecraft", "hytale", "ss14", "sunrise", "party"]
+    "commandRoots": ["library", "minecraft", "party", "sunrise"]
   }
 }

@@ -74,6 +74,40 @@ public sealed class AccountModuleTests
     }
 
     [Fact]
+    public void ProviderManifestsDeclareOnlyConsumingRoots()
+    {
+        var root = ManifestRoot();
+        string[] Roots(string module) =>
+            System.Text.Json.JsonDocument.Parse(
+                    File.ReadAllText(Path.Combine(root, "modules", module, "module.json")))
+                .RootElement.GetProperty("contributes")
+                .GetProperty("commandRoots")
+                .EnumerateArray()
+                .Select(item => item.GetString()!)
+                .ToArray();
+
+        Roots("Re.Module.Accounts.ElyBy").Should().BeEquivalentTo("library", "minecraft", "party");
+        Roots("Re.Module.Accounts.Microsoft").Should()
+            .BeEquivalentTo("library", "minecraft", "party", "sunrise");
+    }
+
+    private static string ManifestRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
+             directory is not null;
+             directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(
+                    directory.FullName, "modules", "Re.Module.Accounts.ElyBy", "module.json")))
+            {
+                return directory.FullName;
+            }
+        }
+        throw new DirectoryNotFoundException(
+            "Could not find the rook-modules checkout above " + AppContext.BaseDirectory);
+    }
+
+    [Fact]
     public async Task ProviderTimeoutBecomesAFailurePayloadInsteadOfAnInterrupt()
     {
         var provider = new FakeAccountProvider
