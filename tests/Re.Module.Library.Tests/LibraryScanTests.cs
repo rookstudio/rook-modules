@@ -285,7 +285,7 @@ public sealed class LibraryScanTests
             """);
         WriteDesktop(
             root,
-            "game.desktop",
+            "game!.desktop",
             $"""
             [Desktop Entry]
             Type=Application
