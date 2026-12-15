@@ -7,12 +7,15 @@ using ReLib.Auth.ElyBy;
 
 namespace Re.Accounts.ElyBy;
 
-/// <summary>Ely.by provider. It issues the generic Minecraft launch session material; the official
-/// Minecraft Java session proof stays with Microsoft.</summary>
+/// <summary>Ely.by provider. It issues OAuth-backed account credentials and the generic Minecraft
+/// launch session material.</summary>
 public sealed class ElyByAccountProvider(HttpClient http, string clientId)
     : IAccountProvider, IAccountSessionProvider
 {
-    /// <summary>Generic Minecraft launch session capability offered by any provider.</summary>
+    /// <summary>Provider id used by account records created by this provider.</summary>
+    public const string ProviderId = "elyby";
+
+    /// <summary>Generic Minecraft launch session material capability.</summary>
     public const string GameSessionCapability = "minecraft:game-session";
 
     private static readonly Uri TokenEndpoint = new("https://account.ely.by/api/oauth2/v1/token");
@@ -21,7 +24,7 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId)
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <inheritdoc />
-    public string Id => AccountProviders.ElyBy;
+    public string Id => ProviderId;
 
     /// <inheritdoc />
     public string DisplayName => "Ely.by";

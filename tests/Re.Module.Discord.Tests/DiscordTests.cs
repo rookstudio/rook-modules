@@ -129,6 +129,8 @@ public sealed class DiscordActivityFactoryTests
         activity.JoinSecret.Should().Be("RLPARTY1:test");
         DiscordActivityFactory.GameIdsMatch("eco:example", "example").Should().BeTrue();
         DiscordActivityFactory.GameIdsMatch("example", "ECO:EXAMPLE").Should().BeTrue();
+        DiscordActivityFactory.GameIdsMatch("Example", "ECO:EXAMPLE").Should().BeTrue();
+        DiscordActivityFactory.GameIdsMatch("eco:example", "ECO:EXAMPLE").Should().BeTrue();
         DiscordActivityFactory.GameIdsMatch("eco:example", "other").Should().BeFalse();
         DiscordActivityFactory.GameIdsMatch("eco:example", "eco:other").Should().BeFalse();
     }

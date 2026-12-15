@@ -74,7 +74,7 @@ public sealed class AccountProviderTests
         var provider = new MicrosoftAccountProvider(handler.CreateClient(), "client");
 
         var exception = await FluentActions.Awaiting(() => provider.RefreshAsync(
-                Account(provider: AccountProviders.Microsoft),
+                Account(provider: MicrosoftAccountProvider.ProviderId),
                 new AccountCredential { AccessToken = "old", RefreshToken = "refresh" }))
             .Should().ThrowAsync<AccountProviderException>();
 
@@ -128,7 +128,7 @@ public sealed class AccountProviderTests
     {
         const string canonicalUuid = "00112233-4455-6677-8899-aabbccddeeff";
         var provider = new MicrosoftAccountProvider(new TestHttpHandler().CreateClient(), "client");
-        var account = Account(provider: AccountProviders.Microsoft) with
+        var account = Account(provider: MicrosoftAccountProvider.ProviderId) with
         {
             Username = "Steve",
             ProfileId = "{00112233-4455-6677-8899-AABBCCDDEEFF}",
@@ -183,7 +183,7 @@ public sealed class AccountProviderTests
     {
         const string canonicalUuid = "00112233-4455-6677-8899-aabbccddeeff";
         var provider = new MicrosoftAccountProvider(new TestHttpHandler().CreateClient(), "client");
-        var account = Account(provider: AccountProviders.Microsoft) with
+        var account = Account(provider: MicrosoftAccountProvider.ProviderId) with
         {
             Username = "Steve",
             ProfileId = "{00112233-4455-6677-8899-AABBCCDDEEFF}",
@@ -238,7 +238,7 @@ public sealed class AccountProviderTests
         var java = await FluentActions.Awaiting(() => provider.CreateSessionAsync(
                 account,
                 "access-token",
-                new AccountSessionRequest(MicrosoftAccountProvider.JavaSessionCapability)))
+                new AccountSessionRequest("other:session")))
             .Should().ThrowAsync<AccountProviderException>();
         java.Which.Code.Should().Be("capability-unavailable");
 
@@ -250,7 +250,7 @@ public sealed class AccountProviderTests
         missingUuid.Which.Code.Should().Be("session-incomplete");
     }
 
-    private static Account Account(string provider = AccountProviders.ElyBy) => new()
+    private static Account Account(string provider = ElyByAccountProvider.ProviderId) => new()
     {
         Id = $"{provider}:one",
         Provider = provider,

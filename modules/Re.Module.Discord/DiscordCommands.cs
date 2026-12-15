@@ -55,15 +55,15 @@ internal sealed record DiscordDisableInput();
         + "RPC in control. --clear removes the override.",
     Examples = new[]
     {
-        "rl discord game eco:example auto",
-        "rl discord game eco:example native",
-        "rl discord game eco:example --clear",
+        "rl discord game example-game auto",
+        "rl discord game example-game native",
+        "rl discord game example-game --clear",
     })]
 internal sealed class DiscordGameCommand(IDiscordOperations service)
     : ProductCommand<IDiscordOperations, DiscordGameInput>(service, "discord.game");
 
 internal sealed record DiscordGameInput(
-    [property: Argument("game-id", help: "Stable game id, for example eco:example.")]
+    [property: Argument("game-id", help: "Stable game id, for example example-game.")]
     string GameId,
     [property: Argument("mode", required: false, help: "auto, rook, or native.")]
     string? Mode = null,

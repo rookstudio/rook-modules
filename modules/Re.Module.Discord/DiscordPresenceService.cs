@@ -320,7 +320,7 @@ internal sealed class DiscordPresenceService : IDiscordOperations
         {
             return ProductCommandResult.Refusal(
                 "discord.game-id-required",
-                "Pass the stable game id, for example eco:example.");
+                "Pass the stable game id, for example example-game.");
         }
 
         gameId = gameId.Trim();

@@ -14,10 +14,13 @@ namespace Re.Accounts.Microsoft;
 public sealed class MicrosoftAccountProvider(HttpClient http, string clientId)
     : IAccountProvider, IAccountSessionProvider
 {
+    /// <summary>Provider id used by account records created by this provider.</summary>
+    public const string ProviderId = "microsoft";
+
     /// <summary>Official Minecraft Java session and licence proof capability.</summary>
     public const string JavaSessionCapability = "minecraft:java-session";
 
-    /// <summary>Generic Minecraft launch session capability offered by any provider.</summary>
+    /// <summary>Generic Minecraft launch session material capability.</summary>
     public const string GameSessionCapability = "minecraft:game-session";
 
     private static readonly Uri TokenEndpoint = new(
@@ -25,7 +28,7 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId)
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <inheritdoc />
-    public string Id => AccountProviders.Microsoft;
+    public string Id => ProviderId;
 
     /// <inheritdoc />
     public string DisplayName => "Microsoft";

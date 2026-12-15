@@ -51,22 +51,10 @@ internal static class DiscordActivityFactory
             publish ? invite!.Code : null);
     }
 
-    /// <summary>Matches game ids with the same rule as the netplay registry: an exact id first,
-    /// then the documented <c>eco:</c> alias between a short id and its ecosystem-qualified form.</summary>
-    internal static bool GameIdsMatch(string? left, string? right)
-    {
-        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
-            return false;
-        if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
-            return true;
-        var leftQualified = left.StartsWith("eco:", StringComparison.OrdinalIgnoreCase);
-        var rightQualified = right.StartsWith("eco:", StringComparison.OrdinalIgnoreCase);
-        if (leftQualified == rightQualified)
-            return false;
-        return leftQualified
-            ? string.Equals(left[4..], right, StringComparison.OrdinalIgnoreCase)
-            : string.Equals(right[4..], left, StringComparison.OrdinalIgnoreCase);
-    }
+    /// <summary>Matches game ids with the shared alias rules: exact id first, then the documented
+    /// short/qualified alias.</summary>
+    internal static bool GameIdsMatch(string? left, string? right) =>
+        Re.Product.GameIdAliases.Matches(left, right);
 
     private static string Truncate(string value) =>
         value.Length <= MaximumFieldLength

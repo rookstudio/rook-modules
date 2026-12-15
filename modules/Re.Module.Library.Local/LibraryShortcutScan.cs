@@ -125,7 +125,7 @@ internal static class WindowsShortcutReader
         "/steamapps/", "/steamlibrary/", "/steam/", "/games/", "/game/",
         "/epic games/", "/gog games/", "/gog galaxy/", "/riot games/", "/battle.net/",
         "/blizzard/", "/ubisoft/", "/ea games/", "/origin games/", "/rockstar games/",
-        "/amazon games/", "/itch/", "/minecraft", "/roblox", "/xboxgames/",
+        "/amazon games/", "/itch/", "/xboxgames/",
         "/gameloft/", "/nexon/", "/wargaming.net/", "/square enix/", "/bethesda.net/",
     ];
 

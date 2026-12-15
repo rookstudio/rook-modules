@@ -19,6 +19,80 @@ public sealed class AccountModuleTests
 
         host.Commands.Single(command => command.Route == "re.accounts/account.login")
             .Declaration.Execution.Should().Be(CommandExecution.LongRunning);
+        host.Commands.Single(command =>
+                command.Route == "re.accounts/account.login-capability")
+            .Declaration.Execution.Should().Be(CommandExecution.LongRunning);
+    }
+
+    [Fact]
+    public async Task CapabilityLoginUsesTheInteractiveProviderAdvertisingThatCapability()
+    {
+        var provider = new FakeAccountProvider();
+        await using var host = await AccountHost.StartAsync(interactive: true, provider);
+
+        var run = await host.RunAsync(
+            "--json", "account", "login-capability", "game:session");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        provider.LoginCalls.Should().Be(1);
+        (await host.Services.Require<AccountRepository>().ListAsync())
+            .Should().ContainSingle(account => account.Provider == "fake");
+    }
+
+    [Fact]
+    public async Task UnknownCapabilityFailsWithoutCallingAProvider()
+    {
+        var provider = new FakeAccountProvider();
+        await using var host = await AccountHost.StartAsync(interactive: true, provider);
+
+        var run = await host.RunAsync(
+            "--json", "account", "login-capability", "missing-capability");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain("account.provider-unavailable");
+        provider.LoginCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task HeadlessCapabilityLoginRefusesBeforeTheProviderIsCalled()
+    {
+        var provider = new FakeAccountProvider();
+        await using var host = await AccountHost.StartAsync(interactive: false, provider);
+
+        var run = await host.RunAsync(
+            "--json", "account", "login-capability", "game:session");
+
+        run.Succeeded.Should().BeFalse();
+        (run.StandardOutput + run.StandardError).Should().Contain("account.interactive-required");
+        provider.LoginCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AccountListPayloadCarriesInstalledOnlineProvidersOnly()
+    {
+        var provider = new FakeAccountProvider();
+        await using var host = await AccountHost.StartAsync(interactive: true, provider);
+        await host.Services.Require<AccountRepository>().SaveAsync(new Account
+        {
+            Id = "fake:seeded",
+            Provider = "fake",
+            Username = "Seeded User",
+            CredentialHandle = "handle",
+        });
+
+        var run = await host.RunAsync("--json", "account", "list");
+
+        run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
+        using var document = System.Text.Json.JsonDocument.Parse(run.StandardOutput.Trim());
+        var providers = document.RootElement
+            .GetProperty("data")
+            .GetProperty("payload")
+            .GetProperty("providers")
+            .EnumerateArray()
+            .ToArray();
+        providers.Should().ContainSingle();
+        providers[0].GetProperty("id").GetString().Should().Be("fake");
+        providers[0].GetProperty("displayName").GetString().Should().Be("Fake");
     }
 
     [Fact]
@@ -175,7 +249,7 @@ internal sealed class FakeAccountProvider : IAccountProvider
 
     public string DisplayName => "Fake";
 
-    public IReadOnlyCollection<string> Capabilities => ["minecraft:java"];
+    public IReadOnlyCollection<string> Capabilities => ["game:session"];
 
     public int LoginCalls { get; private set; }
 

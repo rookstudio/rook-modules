@@ -47,7 +47,7 @@ internal static class LibraryOnlineMetadata
         {
             throw new LibraryMetadataException(
                 LocalGameErrors.MetadataProviderInvalid,
-                "The only online metadata provider is 'steam'.");
+                $"Unknown online metadata provider '{provider}'.");
         }
 
         var metadata = game.MetadataOrEmpty;

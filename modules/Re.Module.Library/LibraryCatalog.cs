@@ -778,19 +778,12 @@ internal sealed class LibraryCatalog(
             return NormalizeSource(declared);
         if (status.Id.StartsWith("library:", StringComparison.Ordinal))
             return GameCardSources.Local;
-        if (status.Id.StartsWith("steam:", StringComparison.Ordinal))
-            return GameCardSources.Store;
         if (!string.IsNullOrWhiteSpace(status.OwningStore))
             return GameCardSources.Store;
         return GameCardSources.Module;
     }
 
-    private static string NormalizeSource(string value) => value.Trim() switch
-    {
-        var source when source.Equals("steam", StringComparison.OrdinalIgnoreCase) =>
-            GameCardSources.Store,
-        var source => source.ToLowerInvariant(),
-    };
+    private static string NormalizeSource(string value) => value.Trim().ToLowerInvariant();
 
     private static string KindOf(
         GameStatus status,
