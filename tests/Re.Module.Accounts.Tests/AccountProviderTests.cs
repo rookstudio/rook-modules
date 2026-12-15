@@ -123,6 +123,133 @@ public sealed class AccountProviderTests
         stored.CredentialHandle.Should().Be(handle.Value);
     }
 
+    [Fact]
+    public async Task MicrosoftAdvertisesAndDerivesBothSessionCapabilities()
+    {
+        const string canonicalUuid = "00112233-4455-6677-8899-aabbccddeeff";
+        var provider = new MicrosoftAccountProvider(new TestHttpHandler().CreateClient(), "client");
+        var account = Account(provider: AccountProviders.Microsoft) with
+        {
+            Username = "Steve",
+            ProfileId = "{00112233-4455-6677-8899-AABBCCDDEEFF}",
+            Profiles = new Dictionary<string, string>
+            {
+                ["minecraft:java"] = "{00112233-4455-6677-8899-AABBCCDDEEFF}",
+            },
+        };
+
+        provider.Capabilities.Should().BeEquivalentTo(
+            MicrosoftAccountProvider.JavaSessionCapability,
+            MicrosoftAccountProvider.GameSessionCapability);
+
+        var game = await provider.CreateSessionAsync(
+            account,
+            "access-token",
+            new AccountSessionRequest(MicrosoftAccountProvider.GameSessionCapability));
+        var java = await provider.CreateSessionAsync(
+            account,
+            "access-token",
+            new AccountSessionRequest(MicrosoftAccountProvider.JavaSessionCapability));
+
+        foreach (var result in new[] { game, java })
+        {
+            result.ExpiryUtc.Should().BeNull();
+            result.Values.Should().BeEquivalentTo(
+            [
+                new AccountSessionValue("username", "Steve"),
+                new AccountSessionValue("uuid", canonicalUuid),
+                new AccountSessionValue("user-type", "msa"),
+                new AccountSessionValue("access-token", "access-token"),
+            ]);
+        }
+
+        var unknown = await FluentActions.Awaiting(() => provider.CreateSessionAsync(
+                account,
+                "access-token",
+                new AccountSessionRequest("minecraft:unknown-session")))
+            .Should().ThrowAsync<AccountProviderException>();
+        unknown.Which.Code.Should().Be("capability-unavailable");
+
+        var missingToken = await FluentActions.Awaiting(() => provider.CreateSessionAsync(
+                account,
+                " ",
+                new AccountSessionRequest(MicrosoftAccountProvider.GameSessionCapability)))
+            .Should().ThrowAsync<AccountProviderException>();
+        missingToken.Which.Code.Should().Be("credential-missing");
+    }
+
+    [Fact]
+    public async Task MicrosoftSessionFallsBackToThePrimaryProfileAndRejectsInvalidUuids()
+    {
+        const string canonicalUuid = "00112233-4455-6677-8899-aabbccddeeff";
+        var provider = new MicrosoftAccountProvider(new TestHttpHandler().CreateClient(), "client");
+        var account = Account(provider: AccountProviders.Microsoft) with
+        {
+            Username = "Steve",
+            ProfileId = "{00112233-4455-6677-8899-AABBCCDDEEFF}",
+            Profiles = null,
+        };
+
+        var result = await provider.CreateSessionAsync(
+            account,
+            "access-token",
+            new AccountSessionRequest(MicrosoftAccountProvider.GameSessionCapability));
+        result.Values.Should().Contain(new AccountSessionValue("uuid", canonicalUuid));
+
+        var invalid = await FluentActions.Awaiting(() => provider.CreateSessionAsync(
+                account with { ProfileId = "not-a-uuid" },
+                "access-token",
+                new AccountSessionRequest(MicrosoftAccountProvider.GameSessionCapability)))
+            .Should().ThrowAsync<AccountProviderException>();
+        invalid.Which.Code.Should().Be("session-incomplete");
+    }
+
+    [Fact]
+    public async Task ElyByAdvertisesAndDerivesOnlyTheGenericGameSession()
+    {
+        const string canonicalUuid = "00112233-4455-6677-8899-aabbccddeeff";
+        var provider = new ElyByAccountProvider(new TestHttpHandler().CreateClient(), "client");
+        var account = Account() with
+        {
+            Username = "Alex",
+            ProfileId = null,
+            Profiles = new Dictionary<string, string>
+            {
+                ["minecraft:java"] = "{00112233-4455-6677-8899-AABBCCDDEEFF}",
+            },
+        };
+
+        provider.Capabilities.Should().BeEquivalentTo(ElyByAccountProvider.GameSessionCapability);
+        provider.Capabilities.Should().NotContain("minecraft:java-session");
+
+        var result = await provider.CreateSessionAsync(
+            account,
+            "access-token",
+            new AccountSessionRequest(ElyByAccountProvider.GameSessionCapability));
+        result.ExpiryUtc.Should().BeNull();
+        result.Values.Should().BeEquivalentTo(
+        [
+            new AccountSessionValue("username", "Alex"),
+            new AccountSessionValue("uuid", canonicalUuid),
+            new AccountSessionValue("user-type", "elyby"),
+            new AccountSessionValue("access-token", "access-token"),
+        ]);
+
+        var java = await FluentActions.Awaiting(() => provider.CreateSessionAsync(
+                account,
+                "access-token",
+                new AccountSessionRequest(MicrosoftAccountProvider.JavaSessionCapability)))
+            .Should().ThrowAsync<AccountProviderException>();
+        java.Which.Code.Should().Be("capability-unavailable");
+
+        var missingUuid = await FluentActions.Awaiting(() => provider.CreateSessionAsync(
+                account with { Profiles = null, ProfileId = null },
+                "access-token",
+                new AccountSessionRequest(ElyByAccountProvider.GameSessionCapability)))
+            .Should().ThrowAsync<AccountProviderException>();
+        missingUuid.Which.Code.Should().Be("session-incomplete");
+    }
+
     private static Account Account(string provider = AccountProviders.ElyBy) => new()
     {
         Id = $"{provider}:one",

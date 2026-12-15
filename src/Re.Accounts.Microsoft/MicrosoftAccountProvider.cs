@@ -9,11 +9,17 @@ using ReLib.Auth.Microsoft.XboxLive;
 
 namespace Re.Accounts.Microsoft;
 
-/// <summary>Microsoft/Xbox provider. It can issue a Minecraft Java session capability, but the
-/// account record stays provider-neutral and is also usable by another game that asks for the same
-/// capability.</summary>
-public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) : IAccountProvider
+/// <summary>Microsoft/Xbox provider. It issues the official Minecraft Java session proof and the
+/// provider-neutral game session material, while the account record stays provider-neutral.</summary>
+public sealed class MicrosoftAccountProvider(HttpClient http, string clientId)
+    : IAccountProvider, IAccountSessionProvider
 {
+    /// <summary>Official Minecraft Java session and licence proof capability.</summary>
+    public const string JavaSessionCapability = "minecraft:java-session";
+
+    /// <summary>Generic Minecraft launch session capability offered by any provider.</summary>
+    public const string GameSessionCapability = "minecraft:game-session";
+
     private static readonly Uri TokenEndpoint = new(
         "https://login.microsoftonline.com/consumers/oauth2/v2.0/token");
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -25,7 +31,8 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
     public string DisplayName => "Microsoft";
 
     /// <inheritdoc />
-    public IReadOnlyCollection<string> Capabilities => ["minecraft:java-session"];
+    public IReadOnlyCollection<string> Capabilities =>
+        [JavaSessionCapability, GameSessionCapability];
 
     /// <inheritdoc />
     public async Task<AccountLoginResult> LoginAsync(
@@ -192,6 +199,51 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId) :
             throw new AccountProviderException(
                 "refresh-failed", "The Microsoft account could not be refreshed.", exception);
         }
+    }
+
+    /// <inheritdoc />
+    public Task<AccountSessionResult> CreateSessionAsync(
+        Account account,
+        string accessToken,
+        AccountSessionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(request);
+        if (!string.Equals(request.Capability, JavaSessionCapability, StringComparison.Ordinal)
+            && !string.Equals(request.Capability, GameSessionCapability, StringComparison.Ordinal))
+        {
+            throw new AccountProviderException(
+                "capability-unavailable",
+                $"Microsoft does not derive '{request.Capability}' material.");
+        }
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            throw new AccountProviderException(
+                "credential-missing", "The Microsoft account has no access token. Sign in again.");
+        }
+        if (string.IsNullOrWhiteSpace(account.Username))
+        {
+            throw new AccountProviderException(
+                "session-incomplete", "The Microsoft account has no username. Sign in again.");
+        }
+
+        var profile = account.Profiles?.GetValueOrDefault("minecraft:java");
+        var candidate = string.IsNullOrWhiteSpace(profile) ? account.ProfileId : profile;
+        if (string.IsNullOrWhiteSpace(candidate) || !Guid.TryParse(candidate, out var uuid))
+        {
+            throw new AccountProviderException(
+                "session-incomplete",
+                $"Account '{account.Id}' has no valid Minecraft profile UUID. Sign in again.");
+        }
+
+        return Task.FromResult(new AccountSessionResult(
+        [
+            new AccountSessionValue("username", account.Username),
+            new AccountSessionValue("uuid", uuid.ToString()),
+            new AccountSessionValue("user-type", "msa"),
+            new AccountSessionValue("access-token", accessToken),
+        ]));
     }
 
     private static AccountLoginResult FromSession(AuthSession session) =>

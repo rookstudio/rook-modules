@@ -7,10 +7,14 @@ using ReLib.Auth.ElyBy;
 
 namespace Re.Accounts.ElyBy;
 
-/// <summary>Ely.by provider. It issues a Minecraft Java session capability for Java profiles; it is
-/// intentionally not required by other games or by offline Sunrise play.</summary>
-public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAccountProvider
+/// <summary>Ely.by provider. It issues the generic Minecraft launch session material; the official
+/// Minecraft Java session proof stays with Microsoft.</summary>
+public sealed class ElyByAccountProvider(HttpClient http, string clientId)
+    : IAccountProvider, IAccountSessionProvider
 {
+    /// <summary>Generic Minecraft launch session capability offered by any provider.</summary>
+    public const string GameSessionCapability = "minecraft:game-session";
+
     private static readonly Uri TokenEndpoint = new("https://account.ely.by/api/oauth2/v1/token");
     private static readonly Uri ProfileEndpoint = new("https://account.ely.by/api/account/v1/info");
     private const string Scope = "account_info minecraft_server_session offline_access";
@@ -23,7 +27,7 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
     public string DisplayName => "Ely.by";
 
     /// <inheritdoc />
-    public IReadOnlyCollection<string> Capabilities => ["minecraft:elyby-session"];
+    public IReadOnlyCollection<string> Capabilities => [GameSessionCapability];
 
     /// <inheritdoc />
     public async Task<AccountLoginResult> LoginAsync(
@@ -191,6 +195,50 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId) : IAc
             throw new AccountProviderException(
                 "refresh-failed", "The Ely.by account could not be refreshed.", exception);
         }
+    }
+
+    /// <inheritdoc />
+    public Task<AccountSessionResult> CreateSessionAsync(
+        Account account,
+        string accessToken,
+        AccountSessionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(request);
+        if (!string.Equals(request.Capability, GameSessionCapability, StringComparison.Ordinal))
+        {
+            throw new AccountProviderException(
+                "capability-unavailable",
+                $"Ely.by does not derive '{request.Capability}' material.");
+        }
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            throw new AccountProviderException(
+                "credential-missing", "The Ely.by account has no access token. Sign in again.");
+        }
+        if (string.IsNullOrWhiteSpace(account.Username))
+        {
+            throw new AccountProviderException(
+                "session-incomplete", "The Ely.by account has no username. Sign in again.");
+        }
+
+        var profile = account.Profiles?.GetValueOrDefault("minecraft:java");
+        var candidate = string.IsNullOrWhiteSpace(profile) ? account.ProfileId : profile;
+        if (string.IsNullOrWhiteSpace(candidate) || !Guid.TryParse(candidate, out var uuid))
+        {
+            throw new AccountProviderException(
+                "session-incomplete",
+                $"Account '{account.Id}' has no valid Minecraft profile UUID. Sign in again.");
+        }
+
+        return Task.FromResult(new AccountSessionResult(
+        [
+            new AccountSessionValue("username", account.Username),
+            new AccountSessionValue("uuid", uuid.ToString()),
+            new AccountSessionValue("user-type", "elyby"),
+            new AccountSessionValue("access-token", accessToken),
+        ]));
     }
 
     private static AccountLoginResult FromSession(AuthSession session) =>

@@ -14,7 +14,7 @@
   ],
   "capabilities": [
     "accounts:provider",
-    "minecraft:elyby-session"
+    "minecraft:game-session"
   ],
   "distribution": "registry",
   "contributes": {
