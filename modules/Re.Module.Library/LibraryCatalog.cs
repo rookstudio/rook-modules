@@ -103,12 +103,14 @@ internal sealed class LibraryCatalog(
     IGameStatusRegistry? registry,
     LibraryOverlayRepository overlay,
     IPlayStats? playStats,
-    IStore? store = null)
+    IStore? store = null,
+    LibraryReadModelPublisher? readModelPublisher = null)
 {
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(1);
 
     private readonly LibrarySnapshotRepository? _snapshots =
         store is null ? null : new LibrarySnapshotRepository(store);
+    private readonly LibraryReadModelPublisher? _readModelPublisher = readModelPublisher;
     private static readonly IReadOnlyDictionary<string, string> EmptyAliases =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -248,7 +250,10 @@ internal sealed class LibraryCatalog(
                 ct).ConfigureAwait(false));
         }
 
-        return Sort(entries);
+        var sorted = Sort(entries);
+        if (registry is not null)
+            LibraryReadModelProjection.Publish(_readModelPublisher, sorted, merged.AliasLookup);
+        return sorted;
     }
 
     private static LibraryEntryView[] Sort(IEnumerable<LibraryEntryView> entries) => entries

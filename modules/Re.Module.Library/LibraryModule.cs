@@ -1,8 +1,10 @@
+using System.Globalization;
 using Re.Abi;
 using Re.Application.Launching;
 using Re.Kernel.Contracts;
 using Re.Module.Sdk;
 using Re.Platform;
+using Re.Platform.Local;
 using Re.Product;
 
 [assembly: LauncherModuleContract(ModuleContract.Version)]
@@ -31,7 +33,19 @@ public sealed class LibraryModule : ILauncherModule
         var overlay = new LibraryOverlayRepository(store);
         var registry = builder.Services.Find<IGameStatusRegistry>();
         var playStats = builder.Services.Find<IPlayStats>();
-        var catalog = new LibraryCatalog(registry, overlay, playStats, store);
+        var paths = builder.Services.Find<ProductPaths>();
+        var readModelPublisher = paths is null
+            ? null
+            : new LibraryReadModelPublisher(
+                LibraryReadModelStore.ForDataRoot(paths.Data),
+                LibraryReadModelPublisher.ActiveLibraryOrigin,
+                LibraryReadModelStore.ScopeFor(paths.ProfileRoot, paths.PortableRoot),
+                new LibraryReadModelValidationContext(
+                    LibraryReadModelPublisher.ProductVersion(),
+                    ModuleContract.Version.ToString(CultureInfo.InvariantCulture),
+                    CatalogGeneration: null,
+                    TrustMode: Environment.GetEnvironmentVariable("RL_MODULE_TRUST_MODE")));
+        var catalog = new LibraryCatalog(registry, overlay, playStats, store, readModelPublisher);
         var launchWorkflow = builder.Services.Find<LaunchWorkflow>();
         var managedProcesses = builder.Services.Find<IManagedProcessHost>();
         builder.AddPlugin(
