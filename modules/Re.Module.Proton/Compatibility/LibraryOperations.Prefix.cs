@@ -144,7 +144,10 @@ internal sealed partial class CompatibilityOperations
             false, fields, ProductPanel("Wine prefix refused", fields),
             new LocalGameActionResult(
                 false, false, "prefix.init", id, profile.Id, null, spec.Display,
-                LocalGameErrors.PrefixFailed, error, null, null, null));
+                LocalGameErrors.PrefixFailed, error, null, null, null))
+        {
+            Error = new ProductError(LocalGameErrors.PrefixFailed, error),
+        };
     }
 
     private static string PrefixInitCommand(string id, string profileId) =>
@@ -373,7 +376,10 @@ internal sealed partial class CompatibilityOperations
             new PrefixToolResult(
                 "prefix." + tool, game.Id, profile.Id, tool, profile.Prefix,
                 spec.Display, false, processId, exitCode, LocalGameErrors.ToolFailed,
-                error, null));
+                error, null))
+        {
+            Error = new ProductError(LocalGameErrors.ToolFailed, error),
+        };
     }
 
     private static string StopCommand(string id, string sessionId) =>

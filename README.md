@@ -24,7 +24,7 @@ library, netplay and optional Discord Rich Presence:
   covers doitsujin DXVK, DXVK-Sarek, DXVK-GPLAsync, VKD3D-Proton and VKD3D-Lutris, with
   stable/preview channel selection.
 - `netplay` — host or join declared TCP/UDP game ports through an iroh tunnel, with foreground or
-  daemon-owned sessions, custom relays, a signed community relay directory from a local file
+  background sessions, custom relays, a signed community relay directory from a local file
   or a registry URL with signed revocations, a `RLPARTY1`
   invite, optional per-guest admission, guest reconnect and live connection stats.
 - `discord` — publish the current platform play session to Discord Rich Presence through the
@@ -193,26 +193,27 @@ native Windows game-client run remains open. Install it with:
 ```bash
 rl party host --game minecraft --yes                         # discovers the LAN world
 rl party host --game minecraft --admission --yes             # approve each guest
-rl party host 7777 --udp-port 7777 --yes --background        # daemon owns the session
+rl party host 7777 --udp-port 7777 --yes --background        # durable background sidecar
 rl party host --game minecraft --relay https://relay.example --yes
 rl party join RLPARTY1:... --launch --yes                    # starts the selected instance
 rl party join RLPARTY1:... --udp-local-port 0 --yes --background
 rl party join RLPARTY1:... --no-reconnect --yes              # one attempt only
 rl party join RLPARTY1:... --relay https://relay.example --yes
-rl party status                                              # records + daemon status
+rl party status                                              # records + sidecar liveness
 rl party approve SESSION GUEST                               # pending/denied endpoint
 rl party deny SESSION GUEST                                  # block and close
 rl party kick SESSION GUEST                                  # drop and keep blocked
-rl party leave SESSION                                       # cancel and remove the record
+rl party leave SESSION                                       # stop the sidecar and remove the record
 ```
 
 Without `--background`, `rl party host` prints the code and stays in the foreground; `join
---launch` starts the selected instance at the local proxy address. `--background` submits an
-ordinary daemon command session, and the session record names the durable `rook-net` process
-session and pid: the CLI, the desktop and a daemon restart no longer bound the tunnel. It stays
-alive until its TTL or `rl party leave`, which stops it by that session id; `rl party status`
-reports a live sidecar as running even when the daemon operation is gone. The foreground command
-keeps its parent-death watcher, so Ctrl+C still stops the sidecar. Host discovery
+--launch` starts the selected instance at the local proxy address. `--background` starts the
+sidecar as a durable process session and returns once it is ready; the session record names that
+process session id and pid, so the tunnel outlives the CLI process and remains visible to
+`rl party status`. It stays alive until its TTL or `rl party leave`, which stops the process session
+by id and removes the record; `rl party status` reports a live sidecar as running and a dead or
+missing one as not-running. The foreground command keeps its parent-death watcher, so Ctrl+C still
+stops the sidecar. Host discovery
 reads Minecraft's LAN beacon and, when multicast cannot loop back, status-pings local TCP listeners
 for the integrated server. Without `--launch`, `join` prints the address to enter manually. UDP is
 carried as framed flows beside TCP; a game that uses both can pass both ports.
@@ -334,17 +335,18 @@ removed. This is a local hint for iroh's relay map, not a guarantee that iroh se
 relay. A directory, local or remote, is a bootstrap hint only: it does not prove that a relay is
 live or that iroh will use it, and the registry URL path is covered by generated keys and local
 listeners rather than a live relay.
-A `--background` session runs in the daemon, so export `ROOK_NET_RELAY_TOKEN`,
+Both foreground and background sessions read `ROOK_NET_RELAY_TOKEN`,
 `ROOK_NET_RELAY_DIRECTORY`, `ROOK_NET_RELAY_DIRECTORY_URL`, `ROOK_NET_RELAY_DIRECTORY_KEY`,
 `ROOK_NET_RELAY_DIRECTORY_CACHE`, `ROOK_NET_RELAY_REVOCATIONS`, `ROOK_NET_RELAY_REVOCATIONS_URL`,
-`ROOK_NET_RELAY_REVOCATIONS_KEY` and `ROOK_NET_RELAY_REVOCATIONS_CACHE` before starting the
-daemon; a foreground session reads them from the CLI environment.
+`ROOK_NET_RELAY_REVOCATIONS_KEY` and `ROOK_NET_RELAY_REVOCATIONS_CACHE` from the CLI process
+environment when the sidecar starts.
 `party status` rows include the sampled `path`, `rttMs`, `sentBytes`, `receivedBytes`,
 `lostPackets`, `connections`, `relay` and `telemetryAt`, plus `connectionState`
 (`connected`/`reconnecting`), `reconnects` and a `peers` array of `id`, `state`
 (`pending`/`approved`/`denied`) and `connected`; the sidecar samples live connections every five
-seconds into the durable session log, so the desktop can show a compact telemetry line and peer
-list per session. The desktop host card has an "Ask me to approve guests" switch and the join card
+seconds and writes its latest snapshot to the durable telemetry file in the telemetry
+subdirectory beside the session records (falling back to the captured log), so a background session's telemetry remains visible to
+`party status` after the one-shot CLI exits. The desktop host card has an "Ask me to approve guests" switch and the join card
 a "Reconnect after a drop" switch; the peer list offers `Approve`/`Deny` for pending endpoints and
 `Kick` for approved or connected ones.
 
@@ -757,16 +759,6 @@ into the same artwork cache.
 
 A package archive installed directly, or a local child registry passed with `--registry`, still
 works.
-
-The desktop collection is exercised against the real daemon, gRPC edge and module with:
-
-```bash
-ROOK_MODULES_ROOT=../rook-modules ../rook/scripts/check-library-desktop.sh
-```
-
-That script publishes the module into an isolated module root, starts the real daemons and runs
-the transport and library payload/supervised-launch contracts. It is not part of the base gate
-because it needs the sibling `rook-modules` checkout and Flutter.
 
 ## Build
 

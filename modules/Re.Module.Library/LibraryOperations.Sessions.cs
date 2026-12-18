@@ -400,7 +400,14 @@ internal sealed partial class LibraryOperations
                 accepted, false, "play", entry.Id, input.Profile, processId, null,
                 accepted ? null : LibraryErrors.LaunchFailed, result.Error, result.Caveat,
                 next, refreshed, session?.SessionId, session?.ExitCode ?? result.ExitCode,
-                !detach));
+                !detach))
+        {
+            Error = accepted
+                ? null
+                : new ProductError(
+                    LibraryErrors.LaunchFailed,
+                    result.Error ?? "The game process did not start."),
+        };
     }
 
     private static ProductCommandResult GamePlayRedirect(LibraryEntryView entry)
@@ -424,7 +431,20 @@ internal sealed partial class LibraryOperations
             true,
             fields,
             LibraryPresentation.ProductPanel("Play with the game module", fields),
-            new LibraryEntryDetail(entry));
+            new LibraryLaunchResult(
+                true,
+                false,
+                "play",
+                entry.Id,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                entry.Next,
+                entry,
+                Entry: entry));
     }
 
     private static bool MatchesGame(string sessionGameId, string? game)

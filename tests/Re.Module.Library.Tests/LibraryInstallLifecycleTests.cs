@@ -328,7 +328,7 @@ public sealed class LibraryInstallLifecycleTests
     private static JsonElement Payload(string output)
     {
         using var document = JsonDocument.Parse(output.Trim());
-        return document.RootElement.GetProperty("data").GetProperty("payload").Clone();
+        return document.RootElement.GetProperty("data").Clone();
     }
 
     private sealed class CombinedLibraryModule(params ILauncherModule[] modules)

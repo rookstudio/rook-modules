@@ -163,7 +163,12 @@ internal sealed partial class DevOperations
                 false,
                 workspace.Root,
                 keep,
-                output));
+                output))
+        {
+            Error = new ProductError(
+                "dev.test-failed",
+                "The module development test gate failed."),
+        };
 }
 
 internal sealed record DevTestView(

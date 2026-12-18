@@ -27,6 +27,7 @@ public sealed class RecipesModule : ILauncherModule
     public void Register(IModuleBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        PayloadMetadata.Register(RecipesJsonContext.Default);
         var services = builder.Services;
         var paths = services.Require<ProductPaths>();
         var options = services.Require<ModuleOptions>();

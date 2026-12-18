@@ -14,6 +14,7 @@ internal sealed class ProtonProductPlugin(ProtonOperations operations) : IPlugin
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(ProtonJsonContext.Default);
         builder.Export<IProtonOperations>(_ => operations);
         builder.AddProtonCommands();
     }

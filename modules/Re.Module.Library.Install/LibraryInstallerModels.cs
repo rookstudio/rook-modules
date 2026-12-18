@@ -193,6 +193,8 @@ public static class InstallerErrors
     public const string OwnershipInvalid = "installer.ownership-invalid";
     public const string OwnershipConflict = "installer.ownership-conflict";
     public const string NotSucceeded = "installer.not-succeeded";
+    public const string VerificationFailed = "installer.verification-failed";
+    public const string UninstallFailed = "installer.uninstall-failed";
     public const string RemoveFailed = "installer.remove-failed";
     public const string Busy = "installer.busy";
 }

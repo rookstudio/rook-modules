@@ -11,6 +11,7 @@ internal sealed class InstallLibraryPlugin(InstallOperations operations) : IPlug
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(InstallLibraryJsonContext.Default);
         builder.Export<IInstallOperations>(_ => operations);
         builder.AddInstallLibraryCommands();
     }

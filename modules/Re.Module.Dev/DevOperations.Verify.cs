@@ -71,7 +71,14 @@ internal sealed partial class DevOperations
                 verify.ExitCode,
                 verify.Output,
                 workspace.Root,
-                input.Keep));
+                input.Keep))
+        {
+            Error = verify.Succeeded
+                ? null
+                : new ProductError(
+                    "dev.verify-failed",
+                    "The native module verification did not pass."),
+        };
     }
 }
 

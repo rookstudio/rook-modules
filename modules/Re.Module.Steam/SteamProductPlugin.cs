@@ -16,6 +16,7 @@ internal sealed class SteamProductPlugin(SteamCatalog catalog) : IPlugin
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(SteamJsonContext.Default);
         builder.Export<ISteamOperations>(_ => new SteamOperations(catalog));
         builder.AddSteamCommands();
     }
@@ -259,7 +260,8 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
         }
         catch (TimeoutException exception)
         {
-            return ProductCommandResult.Failure(exception.Message);
+            return ProductCommandResult.Failed(new ProductError(
+                "steam.workshop-timeout", exception.Message));
         }
 
         var skipped = result.Items.Count(item => item.AlreadyPresent);
@@ -320,11 +322,19 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             $"Steam Workshop download · {appName}",
             ["Id", "Path", "Size", "Actual", "State"],
             rows);
-        return new RichProductResult(
+        var response = new RichProductResult(
             missing == 0,
             fields,
             view,
             result);
+        return missing == 0
+            ? response
+            : response with
+            {
+                Error = new ProductError(
+                    "steam.workshop-download-incomplete",
+                    $"{missing} Workshop item(s) were not found on disk after the download settled."),
+            };
     }
 
     private static IReadOnlyList<ulong> ParseWorkshopIds(string text)
@@ -409,7 +419,12 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             fields.Add(new ResultField(
                 "Next", result.NextCommand ?? $"rl steam status {result.AppId}"));
             return new RichProductResult(
-                false, fields, ProductPresentation.Panel("Steam install refused", fields), result);
+                false, fields, ProductPresentation.Panel("Steam install refused", fields), result)
+            {
+                Error = new ProductError(
+                    result.ErrorCode ?? "steam.install-refused",
+                    result.Error ?? "Steam did not accept the install request."),
+            };
         }
         fields.Add(new ResultField(
             result.Action == "validate" ? "Repair" : "Download",
@@ -449,7 +464,12 @@ internal sealed class SteamOperations(SteamCatalog catalog) : ISteamOperations
             if (result.NextCommand is not null)
                 fields.Add(new ResultField("Next", result.NextCommand));
             return new RichProductResult(
-                false, fields, ProductPresentation.Panel("Steam launch refused", fields), result);
+                false, fields, ProductPresentation.Panel("Steam launch refused", fields), result)
+            {
+                Error = new ProductError(
+                    result.ErrorCode ?? "steam.play-refused",
+                    result.Error ?? "Steam did not accept the launch request."),
+            };
         }
         fields.Add(new ResultField("Process", "Steam owns the game process and its exit."));
         fields.Add(new ResultField(

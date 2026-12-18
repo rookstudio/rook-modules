@@ -126,8 +126,9 @@ internal sealed partial class DevOperations
                 fields.Add(new ResultField("Truncated", $"Only the first {DiffFileLimit} paths per group are shown."));
             if (changed && input.FailOnChange)
                 fields.Add(new ResultField("Error", "The module snapshots differ."));
+            var failed = changed && input.FailOnChange;
             return new ProductCommandResult(
-                !changed || !input.FailOnChange,
+                !failed,
                 fields,
                 new DevDiffView(
                     Side(left),
@@ -141,7 +142,14 @@ internal sealed partial class DevOperations
                     modified.Length,
                     changed,
                     input.FailOnChange,
-                    truncated));
+                    truncated))
+            {
+                Error = failed
+                    ? new ProductError(
+                        "dev.diff-changed",
+                        "The module snapshots differ.")
+                    : null,
+            };
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or InvalidDataException

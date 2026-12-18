@@ -122,8 +122,11 @@ internal sealed partial class DevOperations
         string stage,
         int run,
         DevProcessResult result,
-        string? error = null) =>
-        new(
+        string? error = null)
+    {
+        var message = error ?? $"The {stage} stage failed on run "
+            + run.ToString(CultureInfo.InvariantCulture) + ".";
+        return new(
             false,
             [
                 new ResultField("Project", source),
@@ -131,11 +134,12 @@ internal sealed partial class DevOperations
                 new ResultField("Run", run.ToString(CultureInfo.InvariantCulture)),
                 new ResultField("Exit", result.ExitCode.ToString(CultureInfo.InvariantCulture)),
                 new ResultField("Output", result.Output),
-                new ResultField(
-                    "Error",
-                    error ?? $"The {stage} stage failed on run "
-                        + run.ToString(CultureInfo.InvariantCulture) + "."),
-            ]);
+                new ResultField("Error", message),
+            ])
+        {
+            Error = new ProductError("dev.bench-failed", message),
+        };
+    }
 
     private readonly record struct BenchStats(double Min, double Median, double Max);
 }

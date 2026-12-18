@@ -1030,7 +1030,7 @@ public sealed class ProtonModuleTests : IDisposable
     private static JsonElement Payload(string output)
     {
         using var document = JsonDocument.Parse(output.Trim());
-        return document.RootElement.GetProperty("data").GetProperty("payload").Clone();
+        return document.RootElement.GetProperty("data").Clone();
     }
 
     private static void WriteInstalled(

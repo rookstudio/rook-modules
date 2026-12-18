@@ -335,6 +335,15 @@ internal sealed partial class DevOperations
             transcript.ToString(),
             keep ? workspace.Root : null,
             reportPath);
+        var error = succeeded
+            ? null
+            : reportPath is not null && File.Exists(reportPath)
+                ? new ProductError(
+                    "dev.audit-failed",
+                    "The module audit found blocking findings.")
+                : new ProductError(
+                    "dev.audit-failed",
+                    "The module audit did not pass.");
         if (reportPath is not null)
         {
             try
@@ -349,10 +358,13 @@ internal sealed partial class DevOperations
             {
                 fields.Add(new ResultField("Error", $"Could not write the audit report: {exception.Message}"));
                 succeeded = false;
+                error = new ProductError(
+                    "dev.audit-report-failed",
+                    $"Could not write the audit report: {exception.Message}");
                 view = view with { Succeeded = false };
             }
         }
-        return new ProductCommandResult(succeeded, fields, view);
+        return new ProductCommandResult(succeeded, fields, view) { Error = error };
     }
 }
 

@@ -90,6 +90,22 @@ internal interface IRookNetProcess
         bool watchParent,
         CancellationToken ct);
 
+    /// <summary>Starts a host sidecar with a durable telemetry-file sink that survives the CLI
+    /// process. Implementations that do not support the sink pass through to the basic overload.</summary>
+    Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
+        int? tcpPort,
+        int? udpPort,
+        string token,
+        IReadOnlyList<string> relays,
+        string controlToken,
+        bool admission,
+        TimeSpan lifetime,
+        bool watchParent,
+        CancellationToken ct,
+        string? telemetryFile) =>
+        HostAsync(
+            tcpPort, udpPort, token, relays, controlToken, admission, lifetime, watchParent, ct);
+
     Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
         string endpointTicket,
         string token,
@@ -100,6 +116,23 @@ internal interface IRookNetProcess
         TimeSpan lifetime,
         bool watchParent,
         CancellationToken ct);
+
+    /// <summary>Starts a join sidecar with a durable telemetry-file sink that survives the CLI
+    /// process. Implementations that do not support the sink pass through to the basic overload.</summary>
+    Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
+        string endpointTicket,
+        string token,
+        IReadOnlyList<string> relays,
+        bool reconnect,
+        ushort localPort,
+        int? udpLocalPort,
+        TimeSpan lifetime,
+        bool watchParent,
+        CancellationToken ct,
+        string? telemetryFile) =>
+        JoinAsync(
+            endpointTicket, token, relays, reconnect, localPort, udpLocalPort, lifetime,
+            watchParent, ct);
 }
 
 /// <summary>Starts and observes the sidecar through the host-owned process-session seam. The
@@ -111,6 +144,20 @@ internal sealed class RookNetProcess(
 {
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(20);
 
+    public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
+        int? tcpPort,
+        int? udpPort,
+        string token,
+        IReadOnlyList<string> relays,
+        string controlToken,
+        bool admission,
+        TimeSpan lifetime,
+        bool watchParent,
+        CancellationToken ct) =>
+        HostAsync(
+            tcpPort, udpPort, token, relays, controlToken, admission, lifetime, watchParent, ct,
+            telemetryFile: null);
+
     public async Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
         int? tcpPort,
         int? udpPort,
@@ -120,7 +167,8 @@ internal sealed class RookNetProcess(
         bool admission,
         TimeSpan lifetime,
         bool watchParent,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? telemetryFile)
     {
         var arguments = new List<string> { "host" };
         if (tcpPort is { } tcp)
@@ -138,7 +186,8 @@ internal sealed class RookNetProcess(
         AddRelays(arguments, relays);
         if (admission)
             arguments.Add("--admission");
-        var process = await StartAsync(arguments, token, controlToken, watchParent, ct)
+        var process = await StartAsync(
+            arguments, token, controlToken, watchParent, telemetryFile, ct)
             .ConfigureAwait(false);
         try
         {
@@ -155,6 +204,20 @@ internal sealed class RookNetProcess(
         }
     }
 
+    public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
+        string endpointTicket,
+        string token,
+        IReadOnlyList<string> relays,
+        bool reconnect,
+        ushort localPort,
+        int? udpLocalPort,
+        TimeSpan lifetime,
+        bool watchParent,
+        CancellationToken ct) =>
+        JoinAsync(
+            endpointTicket, token, relays, reconnect, localPort, udpLocalPort, lifetime,
+            watchParent, ct, telemetryFile: null);
+
     public async Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
         string endpointTicket,
         string token,
@@ -164,7 +227,8 @@ internal sealed class RookNetProcess(
         int? udpLocalPort,
         TimeSpan lifetime,
         bool watchParent,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? telemetryFile)
     {
         var arguments = new List<string>
         {
@@ -180,7 +244,8 @@ internal sealed class RookNetProcess(
             arguments.Add(udp.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         AddRelays(arguments, relays);
-        var process = await StartAsync(arguments, token, null, watchParent, ct)
+        var process = await StartAsync(
+            arguments, token, null, watchParent, telemetryFile, ct)
             .ConfigureAwait(false);
         try
         {
@@ -201,12 +266,19 @@ internal sealed class RookNetProcess(
         string token,
         string? controlToken,
         bool watchParent,
+        string? telemetryFile,
         CancellationToken ct)
     {
         var childEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["ROOK_NET_TOKEN"] = token,
         };
+        if (!string.IsNullOrWhiteSpace(telemetryFile))
+        {
+            // Background sidecars outlive the one-shot CLI's stdout pump; the sidecar persists its
+            // latest stats snapshot here so `party status` keeps reading telemetry after exit.
+            childEnvironment["ROOK_NET_STATS_FILE"] = telemetryFile;
+        }
         var censor = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [token] = "<netplay-token>",
@@ -228,8 +300,8 @@ internal sealed class RookNetProcess(
         }
         if (watchParent)
         {
-            // A foreground sidecar dies with the CLI. A daemon-hosted background sidecar omits this,
-            // so the durable process session and its TTL are the only lifetime bounds.
+            // A foreground sidecar dies with the CLI. A background sidecar omits this, so the
+            // durable process session and its TTL are the only lifetime bounds.
             childEnvironment["ROOK_NET_PARENT_PID"] = Environment.ProcessId.ToString(
                 System.Globalization.CultureInfo.InvariantCulture);
         }

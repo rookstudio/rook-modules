@@ -23,6 +23,7 @@ internal sealed class MetadataLibraryPlugin(
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(MetadataLibraryJsonContext.Default);
         builder.DefineExtensionPoint<ILibraryMetadataProvider>(
             LibraryExtensionPoints.Metadata, ProviderPolicy);
         foreach (var (provider, priority) in LibraryMetadataBuiltIns.Contributions())

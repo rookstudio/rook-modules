@@ -18,6 +18,7 @@ internal sealed class LocalLibraryPlugin(
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(LocalLibraryJsonContext.Default);
         builder.DefineExtensionPoint<ICompatibilityRuntime>(
             LibraryExtensionPoints.Compatibility,
             new ExtensionPointPolicy(

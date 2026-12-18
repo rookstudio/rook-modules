@@ -52,7 +52,8 @@ public sealed record LibraryLaunchResult(
     LibraryEntryView? Status,
     string? OperationId = null,
     int? ExitCode = null,
-    bool Supervised = false);
+    bool Supervised = false,
+    LibraryEntryView? Entry = null);
 
 /// <summary>The stable core-library error codes.</summary>
 public static class LibraryErrors

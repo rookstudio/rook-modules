@@ -41,10 +41,10 @@ internal sealed record PartyHostInput(
     [property: Flag("--udp", help: "Use the TCP port for UDP too.")]
     bool Udp = false,
     [property: Flag("--background", help:
-        "Submit the session to the daemon so it survives this CLI process.")]
+        "Start the sidecar as a durable background session that survives this CLI process.")]
     bool Background = false,
     [property: Option("--session-id", help:
-        "Internal session id used by a daemon-hosted background session.")]
+        "Internal session id used by a background session.")]
     string? SessionId = null,
     [property: Flag("--yes", help: "Consent to opening a network listener and starting the sidecar.",
         Effect = ParamEffect.Network | ParamEffect.Process)]
@@ -93,10 +93,10 @@ internal sealed record PartyJoinInput(
         "Local UDP port for the proxy; 0 picks a free port when the invite carries UDP.")]
     int UdpLocalPort = 0,
     [property: Flag("--background", help:
-        "Submit the session to the daemon so it survives this CLI process.")]
+        "Start the sidecar as a durable background session that survives this CLI process.")]
     bool Background = false,
     [property: Option("--session-id", help:
-        "Internal session id used by a daemon-hosted background session.")]
+        "Internal session id used by a background session.")]
     string? SessionId = null,
     [property: Flag("--launch", help:
         "Ask the game adapter to launch the client at the local proxy address.",
@@ -119,8 +119,8 @@ internal sealed record PartyJoinInput(
 [Command("re.product/party.status", Summary = "Show netplay sessions",
     Execution = CommandExecution.ReadOnly,
     Description =
-        "Reads the local session records and asks the daemon which hosted operations are still "
-        + "alive. A record left by a crashed daemon is reported as stale, never as running.",
+        "Reads the local session records and their durable sidecar process sessions. A dead or "
+        + "missing sidecar is reported as not-running, never as live.",
     Examples = new[] { "rl party status" })]
 internal sealed class PartyStatusCommand(IPartyOperations service)
     : ProductCommand<IPartyOperations, PartyStatusInput>(service, "party.status");
@@ -128,13 +128,13 @@ internal sealed class PartyStatusCommand(IPartyOperations service)
 /// <summary>No input for the session list.</summary>
 internal sealed record PartyStatusInput();
 
-/// <summary>Stops one or all daemon-hosted netplay sessions.</summary>
+/// <summary>Stops one or all background netplay sessions.</summary>
 [Payload(typeof(NetplayLeaveView))]
 [Command("re.product/party.leave", Summary = "Stop a netplay session",
     Execution = CommandExecution.ExternalHandoff,
     Description =
-        "Cancels the daemon operation for a session and removes its local record. Without an id, "
-        + "--all stops every remembered session. Foreground sessions are stopped with Ctrl+C.",
+        "Stops the durable sidecar process for a session and removes its local record. Without an "
+        + "id, --all stops every remembered session. Foreground sessions are stopped with Ctrl+C.",
     Examples = new[] { "rl party leave 0123456789abcdef", "rl party leave --all" })]
 internal sealed class PartyLeaveCommand(IPartyOperations service)
     : ProductCommand<IPartyOperations, PartyLeaveInput>(service, "party.leave");

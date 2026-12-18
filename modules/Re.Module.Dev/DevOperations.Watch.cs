@@ -194,7 +194,16 @@ internal sealed partial class DevOperations
                 totalRuns,
                 succeeded,
                 cancelled,
-                history.ToArray()));
+                history.ToArray()))
+        {
+            Error = succeeded
+                ? null
+                : new ProductError(
+                    "dev.watch-failed",
+                    cancelled
+                        ? "The watch stopped before passing."
+                        : "The watched gate failed."),
+        };
     }
 }
 

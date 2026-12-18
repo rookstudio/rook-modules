@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::io::Write;
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -37,8 +38,18 @@ const MAX_CONNECTIONS: usize = 64;
 const MAX_FLOWS: usize = 128;
 const MAX_DATAGRAM: usize = 65_535;
 const DEFAULT_STATS_INTERVAL: u64 = 5;
+const STATS_FILE_ENV: &str = "ROOK_NET_STATS_FILE";
 
 type StatsRegistry = Arc<Mutex<HashMap<usize, WeakConnectionHandle>>>;
+
+// A background sidecar outlives the CLI process that started it, so its standard
+// streams can close while the tunnel is still live. Diagnostics must never panic the
+// session task when the parent's pipe is gone.
+macro_rules! log_stderr {
+    ($($arg:tt)*) => {{
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -74,7 +85,7 @@ The host control token is read from ROOK_NET_CONTROL_TOKEN (or --control-token);
 reconnects automatically unless --no-reconnect is given.";
 
 fn usage() {
-    eprintln!("{USAGE}");
+    log_stderr!("{USAGE}");
 }
 
 fn validate_token(name: &str, token: &str) -> Result<()> {
@@ -294,7 +305,14 @@ async fn host(options: Options) -> Result<()> {
     let (stats, stats_task) = if let Some(interval) = options.stats_interval {
         let registry = new_stats_registry();
         let status = Arc::new(Mutex::new(LinkStatus::default()));
-        let task = tokio::spawn(stats_loop("host", registry.clone(), status, interval));
+        let stats_file = stats_file_from_env();
+        let task = tokio::spawn(stats_loop(
+            "host",
+            registry.clone(),
+            status,
+            interval,
+            stats_file,
+        ));
         (Some(registry), Some(task))
     } else {
         (None, None)
@@ -317,10 +335,10 @@ async fn host(options: Options) -> Result<()> {
                         if let Err(error) =
                             serve(connection, tcp_port, udp_port, token, stats, admission).await
                         {
-                            eprintln!("rook-net: guest closed: {error:#}");
+                            log_stderr!("rook-net: guest closed: {error:#}");
                         }
                     }
-                    Err(error) => eprintln!("rook-net: accept failed: {error:#}"),
+                    Err(error) => log_stderr!("rook-net: accept failed: {error:#}"),
                 }
             });
         }
@@ -369,7 +387,14 @@ async fn join(options: Options) -> Result<()> {
     let (stats, stats_task) = if let Some(interval) = options.stats_interval {
         let registry = new_stats_registry();
         register_connection(&registry, &connection).await;
-        let task = tokio::spawn(stats_loop("join", registry.clone(), link.clone(), interval));
+        let stats_file = stats_file_from_env();
+        let task = tokio::spawn(stats_loop(
+            "join",
+            registry.clone(),
+            link.clone(),
+            interval,
+            stats_file,
+        ));
         (Some(registry), Some(task))
     } else {
         (None, None)
@@ -431,7 +456,7 @@ async fn join(options: Options) -> Result<()> {
                             forward_v1(tcp, current).await
                         };
                         if let Err(error) = result {
-                            eprintln!("rook-net: proxy failed: {error:#}");
+                            log_stderr!("rook-net: proxy failed: {error:#}");
                         }
                     });
                 }
@@ -463,7 +488,7 @@ async fn join(options: Options) -> Result<()> {
                 result = tcp_accept => result,
                 result = udp_loop => result,
                 _ = connection.closed() => {
-                    eprintln!("rook-net: host closed the tunnel");
+                    log_stderr!("rook-net: host closed the tunnel");
                     Ok(())
                 }
             }
@@ -586,7 +611,7 @@ async fn supervise_reconnect(
         };
         connection.closed().await;
         *current.write().await = None;
-        eprintln!("rook-net: host closed the tunnel; reconnecting");
+        log_stderr!("rook-net: host closed the tunnel; reconnecting");
         let previous = connection.stable_id();
         if let Some(stats) = &stats {
             stats.lock().await.remove(&previous);
@@ -640,7 +665,7 @@ async fn supervise_reconnect(
                     return Err(error);
                 }
                 Err(ConnectFailure::Failed(error)) => {
-                    eprintln!("rook-net: reconnect attempt {attempt} failed: {error:#}");
+                    log_stderr!("rook-net: reconnect attempt {attempt} failed: {error:#}");
                 }
             }
         }
@@ -678,7 +703,7 @@ where
             }
         } => Ok(()),
         _ = wait_for_parent_exit() => {
-            eprintln!("rook-net: launcher process exited");
+            log_stderr!("rook-net: launcher process exited");
             Ok(())
         }
     }
@@ -842,7 +867,7 @@ async fn serve_inner(
                 }
             };
             if let Err(error) = result {
-                eprintln!("rook-net: stream closed: {error:#}");
+                log_stderr!("rook-net: stream closed: {error:#}");
             }
             Ok::<(), anyhow::Error>(())
         });
@@ -1172,7 +1197,7 @@ async fn control_loop(listener: TcpListener, token: String, table: Arc<Mutex<Adm
         let (stream, _) = match listener.accept().await {
             Ok(stream) => stream,
             Err(error) => {
-                eprintln!("rook-net: control accept failed: {error:#}");
+                log_stderr!("rook-net: control accept failed: {error:#}");
                 break;
             }
         };
@@ -1180,7 +1205,7 @@ async fn control_loop(listener: TcpListener, token: String, table: Arc<Mutex<Adm
         let table = table.clone();
         tokio::spawn(async move {
             if let Err(error) = handle_control(stream, &token, &table).await {
-                eprintln!("rook-net: control connection failed: {error:#}");
+                log_stderr!("rook-net: control connection failed: {error:#}");
             }
         });
     }
@@ -1394,7 +1419,7 @@ async fn pipe_udp_to_game(
                 }
                 Ok(None) => break,
                 Err(error) => {
-                    eprintln!("rook-net: host UDP frame: {error:#}");
+                    log_stderr!("rook-net: host UDP frame: {error:#}");
                     break;
                 }
             }
@@ -1514,7 +1539,7 @@ async fn udp_local_loop(
             }
         };
         if sender.try_send(buffer[..length].to_vec()).is_err() {
-            eprintln!("rook-net: local UDP flow is backpressured; dropping datagram");
+            log_stderr!("rook-net: local UDP flow is backpressured; dropping datagram");
         }
     }
 }
@@ -1542,7 +1567,7 @@ async fn udp_flow_to_host(
                     }
                     Ok(None) => break,
                     Err(error) => {
-                        eprintln!("rook-net: guest UDP frame: {error:#}");
+                        log_stderr!("rook-net: guest UDP frame: {error:#}");
                         break;
                     }
                 }
@@ -1586,7 +1611,7 @@ async fn udp_flow_to_host(
         }
     }
     if let Err(error) = result {
-        eprintln!("rook-net: UDP flow closed: {error:#}");
+        log_stderr!("rook-net: UDP flow closed: {error:#}");
     }
 }
 
@@ -1761,6 +1786,7 @@ async fn stats_loop(
     registry: StatsRegistry,
     link: Arc<Mutex<LinkStatus>>,
     interval: Duration,
+    stats_file: Option<PathBuf>,
 ) {
     let mut ticker = tokio::time::interval(interval);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -1772,10 +1798,79 @@ async fn stats_loop(
         let samples = collect_samples(&registry).await;
         let summary = aggregate_samples(&samples);
         let link = *link.lock().await;
-        if let Err(error) = print_event(stats_event(role, &summary, link)) {
-            eprintln!("rook-net: stats event failed: {error:#}");
+        let event = stats_event(role, &summary, link);
+        if let Err(error) = print_event(event.clone()) {
+            log_stderr!("rook-net: stats event failed: {error:#}");
+        }
+        // A background sidecar outlives the one-shot CLI's stdout pump. Persist the same stats
+        // snapshot so `party status` still observes live telemetry after the parent exits.
+        if let Some(path) = stats_file.as_deref() {
+            if !write_stats_file(path, &event) {
+                log_stderr!("rook-net: stats file update failed");
+            }
         }
     }
+}
+
+fn stats_file_from_env() -> Option<PathBuf> {
+    let path = std::env::var(STATS_FILE_ENV).ok()?;
+    if path.trim().is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(path))
+    }
+}
+
+const STATS_REPLACE_ATTEMPTS: u32 = 4;
+const STATS_REPLACE_RETRY_DELAY: Duration = Duration::from_millis(5);
+
+fn write_stats_file(path: &Path, value: &Value) -> bool {
+    let Ok(bytes) = serde_json::to_vec(value) else {
+        return false;
+    };
+    write_stats_bytes(path, &bytes, replace_stats_file)
+}
+
+fn write_stats_bytes(
+    path: &Path,
+    bytes: &[u8],
+    replace: impl Fn(&Path, &Path) -> bool,
+) -> bool {
+    let temp = stats_temp_path(path);
+    if std::fs::write(&temp, bytes).is_err() {
+        let _ = std::fs::remove_file(&temp);
+        return false;
+    }
+    if replace(&temp, path) {
+        return true;
+    }
+    let _ = std::fs::remove_file(&temp);
+    false
+}
+
+/// Publishes the staged file over the live stats file without truncating or writing the
+/// destination directly. Unix `rename(2)` and Windows `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)`
+/// (which `std::fs::rename` uses) replace the directory entry atomically; a concurrent reader can
+/// briefly hold a Windows handle that refuses replacement, so retry boundedly and otherwise leave
+/// the previous complete snapshot untouched.
+fn replace_stats_file(temp: &Path, path: &Path) -> bool {
+    for attempt in 0..STATS_REPLACE_ATTEMPTS {
+        if std::fs::rename(temp, path).is_ok() {
+            return true;
+        }
+        if attempt + 1 < STATS_REPLACE_ATTEMPTS {
+            std::thread::sleep(STATS_REPLACE_RETRY_DELAY);
+        }
+    }
+    false
+}
+
+fn stats_temp_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("stats");
+    path.with_file_name(format!("{name}.tmp-{}", std::process::id()))
 }
 
 /// Connection state carried into stats events. The host is always connected; the guest flips to
@@ -1830,14 +1925,19 @@ fn now_millis() -> u128 {
 }
 
 fn print_event(value: serde_json::Value) -> Result<()> {
-    println!("{value}");
-    std::io::stdout().flush()?;
+    let mut stdout = std::io::stdout().lock();
+    if let Err(error) = writeln!(stdout, "{value}").and_then(|()| stdout.flush()) {
+        if error.kind() != std::io::ErrorKind::BrokenPipe {
+            return Err(error.into());
+        }
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     fn parse(args: &[&str]) -> Result<Options> {
         Options::parse(&args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>())
@@ -2449,5 +2549,161 @@ mod tests {
         assert_eq!(response["ok"], false);
 
         task.abort();
+    }
+
+    #[test]
+    fn stats_file_is_replaced_atomically_with_the_latest_event() {
+        let path = std::env::temp_dir().join(format!(
+            "rook-net-stats-{}-{}.json",
+            std::process::id(),
+            now_millis()
+        ));
+        let first = json!({
+            "event": "stats",
+            "rttMs": 17,
+            "path": "relay",
+            "relay": "https://relay.example/",
+            "sentBytes": 100,
+            "receivedBytes": 200,
+            "connections": 2,
+            "updatedAt": 1234,
+        });
+        assert!(write_stats_file(&path, &first));
+        let stored: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored["event"], "stats");
+        assert_eq!(stored["rttMs"], 17);
+        assert_eq!(stored["relay"], "https://relay.example/");
+
+        let latest = json!({
+            "event": "stats",
+            "rttMs": 23,
+            "path": "direct",
+            "sentBytes": 300,
+            "receivedBytes": 400,
+            "connections": 1,
+            "updatedAt": 5678,
+        });
+        assert!(write_stats_file(&path, &latest));
+        let stored: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored["rttMs"], 23);
+        assert_eq!(stored["path"], "direct");
+        assert_eq!(stored["sentBytes"], 300);
+        assert!(!stats_temp_path(&path).exists());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn failed_stats_replace_preserves_previous_file_and_removes_temp() {
+        let path = std::env::temp_dir().join(format!(
+            "rook-net-stats-replace-fail-{}-{}.json",
+            std::process::id(),
+            now_millis()
+        ));
+        let initial = json!({"event":"stats","rttMs":11,"updatedAt":1});
+        assert!(write_stats_file(&path, &initial));
+        let before = std::fs::read_to_string(&path).unwrap();
+        let replacement = serde_json::to_vec(&json!({"event":"stats","rttMs":99})).unwrap();
+
+        let replaced = write_stats_bytes(&path, &replacement, |_, _| false);
+
+        assert!(!replaced);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        assert!(!stats_temp_path(&path).exists());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn failed_directory_replace_cleans_temp_and_leaves_destination_untouched() {
+        let root = std::env::temp_dir().join(format!(
+            "rook-net-stats-replace-dir-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("live.json");
+        std::fs::create_dir(&path).unwrap();
+
+        assert!(!write_stats_file(&path, &json!({"event":"stats","rttMs":4})));
+
+        assert!(path.is_dir());
+        assert!(!stats_temp_path(&path).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn concurrent_readers_observe_only_complete_stats_snapshots() {
+        let path = std::env::temp_dir().join(format!(
+            "rook-net-stats-concurrent-{}-{}.json",
+            std::process::id(),
+            now_millis()
+        ));
+        assert!(write_stats_file(&path, &json!({"event":"stats","rttMs":0,"sequence":0})));
+        let done = Arc::new(AtomicBool::new(false));
+        let reader_path = path.clone();
+        let reader_done = done.clone();
+        let reader = std::thread::spawn(move || {
+            let mut reads = 0usize;
+            while !reader_done.load(Ordering::Acquire) {
+                match std::fs::read_to_string(&reader_path) {
+                    Ok(text) => {
+                        let value: Value = serde_json::from_str(&text)
+                            .expect("a reader must never observe a partial stats snapshot");
+                        assert_eq!(value["event"], "stats");
+                        reads += 1;
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => panic!("stats read failed: {error}"),
+                }
+                std::thread::yield_now();
+            }
+            reads
+        });
+
+        for sequence in 1..=100 {
+            let _ = write_stats_file(
+                &path,
+                &json!({"event":"stats","rttMs":sequence,"sequence":sequence}),
+            );
+        }
+        done.store(true, Ordering::Release);
+        let reads = reader.join().unwrap();
+        assert!(reads > 0, "the reader must observe complete snapshots");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn stats_loop_writes_the_durable_sink_after_its_interval() {
+        let path = std::env::temp_dir().join(format!(
+            "rook-net-stats-loop-{}-{}.json",
+            std::process::id(),
+            now_millis()
+        ));
+        let registry = new_stats_registry();
+        let link = Arc::new(Mutex::new(LinkStatus::default()));
+        let task = tokio::spawn(stats_loop(
+            "host",
+            registry,
+            link,
+            Duration::from_millis(20),
+            Some(path.clone()),
+        ));
+
+        let mut stored = None;
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                    stored = Some(value);
+                    break;
+                }
+            }
+        }
+        task.abort();
+        let stored = stored.expect("stats loop must persist a snapshot after one interval");
+        assert_eq!(stored["event"], "stats");
+        assert_eq!(stored["role"], "host");
+        let _ = std::fs::remove_file(&path);
     }
 }

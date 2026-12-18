@@ -12,6 +12,7 @@ internal sealed class ProtonCompatibilityPlugin(CompatibilityOperations operatio
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(ProtonJsonContext.Default);
         builder.Export<ICompatibilityOperations>(_ => operations);
         builder.Contribute<ICompatibilityRuntime>(
             LibraryExtensionPoints.Compatibility,

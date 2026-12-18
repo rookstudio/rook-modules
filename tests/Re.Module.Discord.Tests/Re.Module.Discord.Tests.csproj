@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\modules\Re.Module.Discord\Re.Module.Discord.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Module.Testing\Re.Module.Testing.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Testing\Re.Testing.csproj" />
   </ItemGroup>

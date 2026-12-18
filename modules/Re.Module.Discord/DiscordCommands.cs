@@ -6,6 +6,7 @@ using Re.Product;
 namespace Re.Module.Discord;
 
 /// <summary>Reads the last daemon observation and the persisted opt-in.</summary>
+[Payload(typeof(DiscordStatusView))]
 [Command("re.product/discord.status", Summary = "Show Discord Rich Presence state",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -18,6 +19,7 @@ internal sealed class DiscordStatusCommand(IDiscordOperations service)
 internal sealed record DiscordStatusInput();
 
 /// <summary>Turns on Rich Presence for the public Discord application id.</summary>
+[Payload(typeof(DiscordSettingsView))]
 [Command("re.product/discord.enable", Summary = "Enable Discord Rich Presence",
     Execution = CommandExecution.Standard,
     Description =
@@ -35,6 +37,7 @@ internal sealed record DiscordEnableInput(
     string? ClientId = null);
 
 /// <summary>Clears the activity and stops publishing it.</summary>
+[Payload(typeof(DiscordSettingsView))]
 [Command("re.product/discord.disable", Summary = "Disable Discord Rich Presence",
     Execution = CommandExecution.Standard,
     Description =
@@ -47,6 +50,7 @@ internal sealed class DiscordDisableCommand(IDiscordOperations service)
 internal sealed record DiscordDisableInput();
 
 /// <summary>Sets or clears one game's presence policy.</summary>
+[Payload(typeof(DiscordGameModeView))]
 [Command("re.product/discord.game", Summary = "Override Discord presence for one game",
     Execution = CommandExecution.Standard,
     Description =
@@ -71,6 +75,7 @@ internal sealed record DiscordGameInput(
     bool Clear = false);
 
 /// <summary>Lists the persisted per-game overrides.</summary>
+[Payload(typeof(DiscordGamesView))]
 [Command("re.product/discord.games", Summary = "List Discord game overrides",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -82,7 +87,12 @@ internal sealed class DiscordGamesCommand(IDiscordOperations service)
 internal sealed record DiscordGamesInput();
 
 /// <summary>Enables or disables Discord join delivery, or joins a pending/explicit RLPARTY1
-/// secret after confirmation. Discord never auto-joins: the command is the consent boundary.</summary>
+/// secret after confirmation. Discord never auto-joins: the command is the consent boundary.
+/// The join path delegates to <c>IPartyJoinService</c>, whose successful payload is the
+/// provider-owned typed result (the netplay module's join view), while the opt-in paths return a
+/// local <see cref="DiscordSettingsView"/>; the contract-4 declaration has one payload type slot,
+/// so this command intentionally leaves the catalog hint unset until a shared neutral join-payload
+/// contract exists.</summary>
 [Command("re.product/discord.join", Summary = "Join a Discord party invite",
     Execution = CommandExecution.Standard,
     Description =

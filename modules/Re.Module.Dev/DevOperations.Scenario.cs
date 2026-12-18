@@ -196,7 +196,14 @@ internal sealed partial class DevOperations
                 passed,
                 failedCount,
                 !failed,
-                input.Keep));
+                input.Keep))
+        {
+            Error = failed
+                ? new ProductError(
+                    "dev.scenario-failed",
+                    "One or more scenario steps failed.")
+                : null,
+        };
     }
 
     private static IReadOnlyList<DevScenarioSpec> ReadScript(string path)

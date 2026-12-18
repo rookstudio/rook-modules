@@ -3,6 +3,7 @@ using Re.Abi;
 using Re.Platform;
 using Microsoft.Extensions.Logging;
 using Re.Module.Sdk;
+using Re.Product.Api;
 using Re.Vocab.Core;
 
 namespace Re.Module.Discord;
@@ -292,7 +293,12 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 new ResultField("Enabled", "yes"),
                 new ResultField("Client id", normalized),
                 new ResultField("Next", "rl discord status"),
-            ]);
+            ],
+            new DiscordSettingsView(
+                true,
+                normalized,
+                current.JoinEnabled,
+                new NextAction("re.product/discord.status")));
     }
 
     internal async Task<ProductCommandResult> DisableAsync(CancellationToken ct)
@@ -310,7 +316,12 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             [
                 new ResultField("Enabled", "no"),
                 new ResultField("Next", "rl discord enable"),
-            ]);
+            ],
+            new DiscordSettingsView(
+                false,
+                current.ClientId,
+                current.JoinEnabled,
+                new NextAction("re.product/discord.enable")));
     }
 
     internal async Task<ProductCommandResult> SetGameModeAsync(
@@ -333,7 +344,11 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                     new ResultField("Game", gameId),
                     new ResultField("Mode", "default"),
                     new ResultField("Next", "rl discord games"),
-                ]);
+                ],
+                new DiscordGameModeView(
+                    gameId,
+                    "default",
+                    new NextAction("re.product/discord.games")));
         }
 
         if (!DiscordGameModes.TryNormalize(mode, out var normalized))
@@ -350,7 +365,11 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 new ResultField("Game", gameId),
                 new ResultField("Mode", normalized),
                 new ResultField("Next", "rl discord games"),
-            ]);
+            ],
+            new DiscordGameModeView(
+                gameId,
+                normalized,
+                new NextAction("re.product/discord.games")));
     }
 
     internal async Task<ProductCommandResult> SetJoinEnabledAsync(
@@ -366,7 +385,13 @@ internal sealed class DiscordPresenceService : IDiscordOperations
                 new ResultField("Next", enabled
                     ? "rl discord join"
                     : "rl discord status"),
-            ]);
+            ],
+            new DiscordSettingsView(
+                current.Enabled,
+                current.ClientId,
+                enabled,
+                new NextAction(
+                    enabled ? "re.product/discord.join" : "re.product/discord.status")));
     }
 
     internal async Task<ProductCommandResult> JoinAsync(
@@ -453,7 +478,13 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             }
         }
 
-        return new ProductCommandResult(true, fields);
+        return new ProductCommandResult(
+            true,
+            fields,
+            new DiscordGamesView(
+                settings.DefaultGameMode,
+                new Dictionary<string, string>(modes, StringComparer.Ordinal),
+                null));
     }
 
     private static string ResolveMode(
@@ -519,13 +550,31 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             fields.Add(new ResultField("Endpoint", status.State.Endpoint));
         if (!string.IsNullOrWhiteSpace(status.Error))
             fields.Add(new ResultField("Error", status.Error));
-        var next = NextAction(status);
+        var next = NextCommand(status);
         if (next is not null)
             fields.Add(new ResultField("Next", next));
-        return new ProductCommandResult(true, fields);
+        return new ProductCommandResult(
+            true,
+            fields,
+            new DiscordStatusView(
+                status.Settings.Enabled,
+                status.Settings.ClientId,
+                status.DaemonRunning,
+                status.Connected,
+                status.Activity,
+                status.Settings.DefaultGameMode,
+                status.JoinEnabled,
+                status.Updated,
+                status.PendingJoin,
+                status.PendingJoinError,
+                status.GameId,
+                status.GameMode,
+                status.State?.Endpoint,
+                status.Error,
+                NextStep(status)));
     }
 
-    private static string? NextAction(DiscordStatus status)
+    private static string? NextCommand(DiscordStatus status)
     {
         if (status.Settings.ClientId is null)
             return "rl discord enable";
@@ -535,6 +584,17 @@ internal sealed class DiscordPresenceService : IDiscordOperations
             return "rl daemon start";
         if (!status.Connected)
             return "rl discord status";
+        return null;
+    }
+
+    private static NextAction? NextStep(DiscordStatus status)
+    {
+        if (status.Settings.ClientId is null || !status.Settings.Enabled)
+            return new NextAction("re.product/discord.enable");
+        if (!status.DaemonRunning)
+            return new NextAction("re.daemon/daemon.start");
+        if (!status.Connected)
+            return new NextAction("re.product/discord.status");
         return null;
     }
 

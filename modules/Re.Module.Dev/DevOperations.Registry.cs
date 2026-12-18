@@ -58,7 +58,14 @@ internal sealed partial class DevOperations
                 input.TrustKey,
                 input.AllowUnsigned,
                 run.ExitCode,
-                run.Output));
+                run.Output))
+        {
+            Error = run.Succeeded
+                ? null
+                : new ProductError(
+                    "dev.registry-check-failed",
+                    "The native registry gate did not pass."),
+        };
     }
 }
 

@@ -74,7 +74,14 @@ internal sealed partial class DevOperations
         return new ProductCommandResult(
             run.Succeeded,
             fields,
-            new DevGuiView(launcher, root, port, "run", run.ExitCode, run.Output));
+            new DevGuiView(launcher, root, port, "run", run.ExitCode, run.Output))
+        {
+            Error = run.Succeeded
+                ? null
+                : new ProductError(
+                    "dev.gui-failed",
+                    "The desktop launcher did not exit successfully."),
+        };
     }
 
     private string? ResolveDesktopLauncher(string? explicitPath)

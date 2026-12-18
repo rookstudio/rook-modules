@@ -60,7 +60,7 @@ public sealed class SteamLiveCatalogTests : IDisposable
         var status = await host.RunAsync("--json", "steam", "status", "Portal 2");
         status.Succeeded.Should().BeTrue(status.StandardOutput + status.StandardError);
         using var document = JsonDocument.Parse(status.StandardOutput.Trim());
-        document.RootElement.GetProperty("data").GetProperty("payload")
+        document.RootElement.GetProperty("data")
             .GetProperty("appId").GetUInt32().Should().Be(620u);
     }
 
@@ -142,7 +142,7 @@ public sealed class SteamLiveCatalogTests : IDisposable
     {
         run.Succeeded.Should().BeTrue(run.StandardOutput + run.StandardError);
         using var document = JsonDocument.Parse(run.StandardOutput.Trim());
-        return document.RootElement.GetProperty("data").GetProperty("payload")
+        return document.RootElement.GetProperty("data")
             .EnumerateArray()
             .Select(app => app.GetProperty("appId").GetUInt32())
             .ToArray();

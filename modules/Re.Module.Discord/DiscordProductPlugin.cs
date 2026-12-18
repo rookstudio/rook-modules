@@ -1,5 +1,6 @@
 using Re.Abi;
 using Re.Module.Sdk;
+using Re.Product;
 
 namespace Re.Module.Discord;
 
@@ -13,6 +14,7 @@ internal sealed class DiscordProductPlugin(DiscordPresenceService service) : IPl
     public void Configure(IPluginBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        PayloadMetadata.Register(DiscordJsonContext.Default);
         builder.Component<DiscordSettingsRecord>();
         builder.Component<DiscordStateRecord>();
         builder.Component<DiscordGameModesRecord>();

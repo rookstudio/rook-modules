@@ -1,6 +1,7 @@
 using Re.Abi;
 using Re.Module.Sdk;
 using Re.Platform;
+using Re.Product;
 
 namespace Re.Module.Netplay;
 
@@ -26,6 +27,7 @@ internal sealed class NetplayProductPlugin(
     public void Configure(IPluginBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        PayloadMetadata.Register(NetplayJsonContext.Default);
         builder.Export<IPartyOperations>(_ => operations);
         builder.AddPartyCommands();
     }

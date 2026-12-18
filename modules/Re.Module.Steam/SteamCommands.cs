@@ -9,7 +9,7 @@ namespace Re.Module.Steam;
 public interface ISteamOperations : IProductOperations;
 
 /// <summary>Lists the apps Steam has manifests for on this machine.</summary>
-[Payload(typeof(SteamAppView))]
+[Payload(typeof(SteamAppView[]))]
 [Command("re.product/steam.list", Summary = "List Steam apps",
     Examples = new[] { "rl steam list" })]
 public sealed class SteamListCommand(ISteamOperations service)
@@ -94,6 +94,7 @@ public sealed record SteamWorkshopDownloadInput(
     int TimeoutSeconds = 600);
 
 /// <summary>Opens Steam's direct-install deep link for an app.</summary>
+[Payload(typeof(SteamActionResult))]
 [Command("re.product/steam.install", Summary = "Install a Steam game",
     Execution = CommandExecution.ExternalHandoff,
     Description =
@@ -113,6 +114,7 @@ public sealed record SteamInstallInput(
     bool AllowLaunch = false);
 
 /// <summary>Asks the running Steam client to start an installed app.</summary>
+[Payload(typeof(SteamActionResult))]
 [Command("re.product/steam.play", Summary = "Play a Steam game",
     Execution = CommandExecution.ExternalHandoff,
     Description =

@@ -86,7 +86,6 @@ public sealed class AccountModuleTests
         using var document = System.Text.Json.JsonDocument.Parse(run.StandardOutput.Trim());
         var providers = document.RootElement
             .GetProperty("data")
-            .GetProperty("payload")
             .GetProperty("providers")
             .EnumerateArray()
             .ToArray();

@@ -32,7 +32,14 @@ internal sealed record RecipePackageChange(
     string? Code,
     string Detail,
     IReadOnlyList<string> Packages,
-    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+    IReadOnlyList<string> Warnings)
+    : RecipeCommandResult(
+        Succeeded,
+        FieldsOf(Succeeded, Code, Detail, Packages, Warnings),
+        new RecipePackageResultPayload(Succeeded, Code, Detail, Packages, Warnings),
+        Succeeded
+            ? null
+            : FailureError(Code, Detail))
 {
     public static RecipePackageChange Failed(
         string code,
@@ -40,13 +47,18 @@ internal sealed record RecipePackageChange(
         IReadOnlyList<string>? warnings = null) =>
         new(false, code, detail, [], warnings ?? []);
 
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(
+        bool succeeded,
+        string? code,
+        string detail,
+        IReadOnlyList<string> packages,
+        IReadOnlyList<string> warnings) =>
     [
-        new("Succeeded", Succeeded ? "yes" : "no"),
-        new("Code", Code),
-        new("Detail", Detail),
-        .. Packages.Select(package => new ResultField("Package", package)),
-        .. Warnings.Select(warning => new ResultField("Warning", warning)),
+        new("Succeeded", succeeded ? "yes" : "no"),
+        new("Code", code),
+        new("Detail", detail),
+        .. packages.Select(package => new ResultField("Package", package)),
+        .. warnings.Select(warning => new ResultField("Warning", warning)),
     ];
 }
 

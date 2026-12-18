@@ -196,7 +196,14 @@ internal sealed class InstallOperations(
             },
             new TableSection(["Result", "Path"], rows) { Title = "Paths" },
         ]);
-        return new RichProductResult(result.Accepted, fields, view, result);
+        return new RichProductResult(result.Accepted, fields, view, result)
+        {
+            Error = result.Accepted
+                ? null
+                : new ProductError(
+                    InstallerErrors.UninstallFailed,
+                    result.Warning ?? "The installer uninstall did not complete."),
+        };
     }
 
     private async Task<ProductCommandResult> InstallVerifyAsync(
@@ -256,7 +263,14 @@ internal sealed class InstallOperations(
                 Title = "Findings",
             },
         ]);
-        return new RichProductResult(verification.Clean, fields, view, verification);
+        return new RichProductResult(verification.Clean, fields, view, verification)
+        {
+            Error = verification.Clean
+                ? null
+                : new ProductError(
+                    InstallerErrors.VerificationFailed,
+                    "The installed files do not match the ownership manifest."),
+        };
     }
 
     private static ProductCommandResult InstallPreview(
@@ -361,7 +375,14 @@ internal sealed class InstallOperations(
         return new RichProductResult(
             result.Accepted, fields,
             ProductPanel(result.Accepted ? "Installer completed" : "Installer failed", fields),
-            result);
+            result)
+        {
+            Error = result.Accepted
+                ? null
+                : new ProductError(
+                    result.ErrorCode ?? InstallerErrors.StepFailed,
+                    result.Error ?? "The installer did not complete."),
+        };
     }
 
     private static PresentationView ProductPanel(

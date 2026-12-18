@@ -81,7 +81,7 @@ public sealed class LibraryImportPointTests
     private static JsonElement Payload(string output)
     {
         using var document = JsonDocument.Parse(output.Trim());
-        return document.RootElement.GetProperty("data").GetProperty("payload").Clone();
+        return document.RootElement.GetProperty("data").Clone();
     }
 
     private sealed class CompositeModule(params ILauncherModule[] modules) : ILauncherModule

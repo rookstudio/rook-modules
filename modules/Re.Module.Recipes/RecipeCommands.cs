@@ -1713,17 +1713,22 @@ internal sealed class RecipeCommandSource(
 }
 
 internal sealed record RecipeFeedGenerationView(
-    IReadOnlyList<RecipeFeedGeneration> Generations) : IPresentableResult
+    IReadOnlyList<RecipeFeedGeneration> Generations)
+    : RecipeCommandResult(
+        true,
+        FieldsOf(Generations),
+        new RecipeFeedGenerationPayload(Generations))
 {
-    public IReadOnlyList<ResultField> Describe() =>
-        Generations.Count == 0
+    private static IReadOnlyList<ResultField> FieldsOf(
+        IReadOnlyList<RecipeFeedGeneration> generations) =>
+        generations.Count == 0
             ? [new ResultField("Generation", "No external pack feed is installed.")]
             :
             [
-                .. Generations.Select(generation => new ResultField(
+                .. generations.Select(generation => new ResultField(
                     generation.Id.Length == 0 ? "Error" : generation.Id,
                     generation.Id.Length == 0
-                        ? generation.Error
+                        ? generation.Error ?? "The generation could not be read."
                         : $"{generation.Packs} pack(s)"
                             + (generation.Active ? " — active" : string.Empty)
                             + (generation.Previous ? " — previous" : string.Empty)
@@ -1733,33 +1738,40 @@ internal sealed record RecipeFeedGenerationView(
             ];
 }
 
-internal sealed record RecipeFeedCheckView(RecipeFeedCheck Check) : IPresentableResult
+internal sealed record RecipeFeedCheckView(RecipeFeedCheck Check)
+    : RecipeCommandResult(true, FieldsOf(Check), Check)
 {
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(RecipeFeedCheck check) =>
     [
-        new("Candidate", Check.Candidate),
-        new("CanApply", Check.CanApply ? "yes" : "no"),
-        .. Check.Rows.Select(row => new ResultField(
+        new("Candidate", check.Candidate),
+        new("CanApply", check.CanApply ? "yes" : "no"),
+        .. check.Rows.Select(row => new ResultField(
             row.Action,
             $"{row.Id}: {row.Current ?? "—"} -> {row.Candidate ?? "—"}")),
-        .. Check.Warnings.Select(warning => new ResultField("Warning", warning)),
-        .. Check.Errors.Select(error => new ResultField("Error", error)),
+        .. check.Warnings.Select(warning => new ResultField("Warning", warning)),
+        .. check.Errors.Select(error => new ResultField("Error", error)),
     ];
 }
 
 internal sealed record RecipeFeedChangeView(RecipeFeedChange Change)
-    : ICommandOutcome, IPresentableResult
+    : RecipeCommandResult(
+        Change.Succeeded,
+        FieldsOf(Change),
+        Change,
+        Change.Succeeded
+            ? null
+            : new ProductError(
+                Change.Code ?? "recipe.feed-failed",
+                Change.Detail))
 {
-    public bool Succeeded => Change.Succeeded;
-
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(RecipeFeedChange change) =>
     [
-        new("Succeeded", Change.Succeeded ? "yes" : "no"),
-        new("Code", Change.Code),
-        new("Detail", Change.Detail),
-        new("Active", Change.Active),
-        new("Previous", Change.Previous),
-        new("RestartRequired", Change.RestartRequired ? "yes" : "no"),
+        new("Succeeded", change.Succeeded ? "yes" : "no"),
+        new("Code", change.Code),
+        new("Detail", change.Detail),
+        new("Active", change.Active),
+        new("Previous", change.Previous),
+        new("RestartRequired", change.RestartRequired ? "yes" : "no"),
     ];
 }
 
@@ -1775,15 +1787,21 @@ internal sealed record RecipeCatalogRow(
 
 internal sealed record RecipeCatalogView(
     IReadOnlyList<RecipeCatalogRow> Games,
-    IReadOnlyList<string> Errors) : IPresentableResult
+    IReadOnlyList<string> Errors)
+    : RecipeCommandResult(
+        true,
+        FieldsOf(Games, Errors),
+        new RecipeCatalogPayload(Games, Errors))
 {
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(
+        IReadOnlyList<RecipeCatalogRow> games,
+        IReadOnlyList<string> errors) =>
     [
-        .. Games.Select(game => new ResultField(
+        .. games.Select(game => new ResultField(
             "Game",
             $"{game.DisplayName} ({game.Id}) — {game.Support}"
                 + (game.Reason is null ? string.Empty : $": {game.Reason}"))),
-        .. Errors.Select(error => new ResultField("Error", error)),
+        .. errors.Select(error => new ResultField("Error", error)),
     ];
 }
 
@@ -1822,25 +1840,34 @@ internal sealed record RecipeStatusView(
     string Next,
     string LayoutRoot,
     string? StoreRoot,
-    string? BuildId) : IPresentableResult
+    string? BuildId)
+    : RecipeCommandResult(
+        true,
+        FieldsOf(Status, Next, LayoutRoot, StoreRoot, BuildId),
+        new RecipeStatusPayload(Status, Next, LayoutRoot, StoreRoot, BuildId))
 {
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(
+        RecipeStatusRow status,
+        string next,
+        string layoutRoot,
+        string? storeRoot,
+        string? buildId) =>
     [
-        new("Id", Status.Id),
-        new("DisplayName", Status.DisplayName),
-        new("StoreKind", Status.StoreKind),
-        new("StoreId", Status.StoreId),
-        new("Store", Status.StoreFound ? "found" : "not found"),
-        new("Installed", Status.Installed ? "yes" : "no"),
-        new("Loader", Status.LoaderInstalled ? "installed" : "not installed"),
-        new("LoaderVersion", Status.LoaderVersion),
-        new("Profile", Status.ActiveProfile),
-        new("EnabledMods", Status.EnabledMods.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        new("Running", Status.Running ? "yes" : "no"),
-        new("LayoutRoot", LayoutRoot),
-        new("StoreRoot", StoreRoot),
-        new("BuildId", BuildId),
-        new("Next", Next),
+        new("Id", status.Id),
+        new("DisplayName", status.DisplayName),
+        new("StoreKind", status.StoreKind),
+        new("StoreId", status.StoreId),
+        new("Store", status.StoreFound ? "found" : "not found"),
+        new("Installed", status.Installed ? "yes" : "no"),
+        new("Loader", status.LoaderInstalled ? "installed" : "not installed"),
+        new("LoaderVersion", status.LoaderVersion),
+        new("Profile", status.ActiveProfile),
+        new("EnabledMods", status.EnabledMods.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        new("Running", status.Running ? "yes" : "no"),
+        new("LayoutRoot", layoutRoot),
+        new("StoreRoot", storeRoot),
+        new("BuildId", buildId),
+        new("Next", next),
     ];
 }
 
@@ -1850,27 +1877,48 @@ internal sealed record RecipeActionView(
     string Detail,
     string? Version,
     IReadOnlyList<string> Warnings,
-    string? Code = null) : ICommandOutcome, IPresentableResult
+    string? Code = null)
+    : RecipeCommandResult(
+        Succeeded,
+        FieldsOf(Succeeded, Refused, Detail, Version, Warnings, Code),
+        new RecipeActionPayload(Succeeded, Refused, Detail, Version, Warnings, Code),
+        Succeeded
+            ? null
+            : new ProductError(
+                Code ?? "recipe.failed",
+                string.IsNullOrWhiteSpace(Detail) ? "The recipe action failed." : Detail))
 {
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(
+        bool succeeded,
+        bool refused,
+        string detail,
+        string? version,
+        IReadOnlyList<string> warnings,
+        string? code) =>
     [
-        new("Detail", Detail),
-        new("Code", Code),
-        new("Refused", Refused ? "yes" : "no"),
-        new("Version", Version),
-        .. Warnings.Select(warning => new ResultField("Warning", warning)),
+        new("Succeeded", succeeded ? "yes" : "no"),
+        new("Detail", detail),
+        new("Code", code),
+        new("Refused", refused ? "yes" : "no"),
+        new("Version", version),
+        .. warnings.Select(warning => new ResultField("Warning", warning)),
     ];
 }
 
 internal sealed record RecipeSearchView(
-    IReadOnlyList<RecipeSearchRow> Packages) : IPresentableResult
+    IReadOnlyList<RecipeSearchRow> Packages)
+    : RecipeCommandResult(
+        true,
+        FieldsOf(Packages),
+        new RecipeSearchPayload(Packages))
 {
-    public IReadOnlyList<ResultField> Describe() =>
-        Packages.Count == 0
+    private static IReadOnlyList<ResultField> FieldsOf(
+        IReadOnlyList<RecipeSearchRow> packages) =>
+        packages.Count == 0
             ? [new ResultField("Package", "No package matched the search.")]
             :
             [
-                .. Packages.Select(package => new ResultField(
+                .. packages.Select(package => new ResultField(
                     "Package",
                     $"{package.Namespace}/{package.Name} — "
                     + (package.Description ?? "no description")
@@ -1880,14 +1928,19 @@ internal sealed record RecipeSearchView(
 }
 
 internal sealed record RecipeOutdatedView(
-    IReadOnlyList<RecipeOutdatedRow> Packages) : IPresentableResult
+    IReadOnlyList<RecipeOutdatedRow> Packages)
+    : RecipeCommandResult(
+        true,
+        FieldsOf(Packages),
+        new RecipeOutdatedPayload(Packages))
 {
-    public IReadOnlyList<ResultField> Describe() =>
-        Packages.Count == 0
+    private static IReadOnlyList<ResultField> FieldsOf(
+        IReadOnlyList<RecipeOutdatedRow> packages) =>
+        packages.Count == 0
             ? [new ResultField("Package", "Every installed package is up to date.")]
             :
             [
-                .. Packages.Select(package => new ResultField(
+                .. packages.Select(package => new ResultField(
                     "Package",
                     $"{package.Namespace}/{package.Name}: {package.Installed} -> "
                     + $"{package.Latest}"
@@ -1907,24 +1960,49 @@ internal sealed record RecipeLoaderVerifyView(
     IReadOnlyList<string> ExtraFiles,
     string Next,
     string? Code,
-    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+    IReadOnlyList<string> Warnings)
+    : RecipeCommandResult(
+        Installed && Healthy,
+        FieldsOf(
+            Id, Installed, Healthy, Version, Integrity, FileCount, MissingFiles,
+            TamperedFiles, ExtraFiles, Next, Code, Warnings),
+        new RecipeLoaderVerifyPayload(
+            Id, Installed, Healthy, Version, Integrity, FileCount, MissingFiles,
+            TamperedFiles, ExtraFiles, Next, Code, Warnings),
+        Installed && Healthy
+            ? null
+            : new ProductError(
+                Code ?? "recipe.loader-verify-failed",
+                Installed
+                    ? "The installed loader is not healthy."
+                    : "The loader is not installed."))
 {
-    public bool Succeeded => Installed && Healthy;
-
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(
+        string id,
+        bool installed,
+        bool healthy,
+        string? version,
+        string integrity,
+        int fileCount,
+        IReadOnlyList<string> missingFiles,
+        IReadOnlyList<string> tamperedFiles,
+        IReadOnlyList<string> extraFiles,
+        string next,
+        string? code,
+        IReadOnlyList<string> warnings) =>
     [
-        new("Id", Id),
-        new("Installed", Installed ? "yes" : "no"),
-        new("Healthy", Healthy ? "yes" : "no"),
-        new("Code", Code),
-        new("Version", Version),
-        new("Integrity", Integrity),
-        new("FileCount", FileCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        .. MissingFiles.Select(file => new ResultField("Missing", file)),
-        .. TamperedFiles.Select(file => new ResultField("Tampered", file)),
-        .. ExtraFiles.Select(file => new ResultField("Extra", file)),
-        new("Next", Next),
-        .. Warnings.Select(warning => new ResultField("Warning", warning)),
+        new("Id", id),
+        new("Installed", installed ? "yes" : "no"),
+        new("Healthy", healthy ? "yes" : "no"),
+        new("Code", code),
+        new("Version", version),
+        new("Integrity", integrity),
+        new("FileCount", fileCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        .. missingFiles.Select(file => new ResultField("Missing", file)),
+        .. tamperedFiles.Select(file => new ResultField("Tampered", file)),
+        .. extraFiles.Select(file => new ResultField("Extra", file)),
+        new("Next", next),
+        .. warnings.Select(warning => new ResultField("Warning", warning)),
     ];
 }
 
@@ -1948,14 +2026,19 @@ internal sealed record RecipeOrderRow(
 internal sealed record RecipeOrderView(
     string Pack,
     string? Profile,
-    IReadOnlyList<RecipeOrderRow> Order) : IPresentableResult
+    IReadOnlyList<RecipeOrderRow> Order)
+    : RecipeCommandResult(
+        true,
+        FieldsOf(Order),
+        new RecipeOrderPayload(Pack, Profile, Order))
 {
-    public IReadOnlyList<ResultField> Describe() =>
-        Order.Count == 0
+    private static IReadOnlyList<ResultField> FieldsOf(
+        IReadOnlyList<RecipeOrderRow> order) =>
+        order.Count == 0
             ? [new ResultField("Order", "No enabled package has a load-order position.")]
             :
             [
-                .. Order.Select(row => new ResultField(
+                .. order.Select(row => new ResultField(
                     row.Index.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     $"{row.Key} {row.Version}"
                     + (string.IsNullOrWhiteSpace(row.ModType)
@@ -1987,31 +2070,37 @@ internal sealed record RecipePlanPackage(
 internal sealed record RecipePlanView(
     string Pack,
     IReadOnlyList<RecipePlanPackage> Packages,
-    IReadOnlyList<string> Warnings) : ICommandOutcome, IPresentableResult
+    IReadOnlyList<string> Warnings)
+    : RecipeCommandResult(
+        true,
+        FieldsOf(Packages, Warnings),
+        new RecipePlanPayload(Pack, Packages, Warnings))
 {
-    public bool Succeeded => true;
-
     public bool NeedsChoice => Packages.Any(package => package.NeedsChoice);
 
-    public IReadOnlyList<ResultField> Describe() =>
-        Packages.Count == 0
+    private static IReadOnlyList<ResultField> FieldsOf(
+        IReadOnlyList<RecipePlanPackage> packages,
+        IReadOnlyList<string> warnings) =>
+        packages.Count == 0
             ? [new ResultField("Plan", "No installable package was resolved.")]
             :
             [
-                .. Packages.Select(package => new ResultField(
+                .. packages.Select(package => new ResultField(
                     "Package",
                     $"{package.Key} {package.Version} — {package.RuleId} "
                         + $"({package.Files.Count} file(s))"
                         + (package.NeedsChoice ? " — choices required" : string.Empty))),
-                .. Packages.Where(package => package.NeedsChoice)
+                .. packages.Where(package => package.NeedsChoice)
                     .SelectMany(package => package.Choices)
                     .Select(choice => new ResultField(
                         "Choice",
                         $"{choice.Id} [{(choice.Multiple ? "multiple" : "one")}: "
                             + string.Join("|", choice.Options.Select(option => option.Id))
                             + $"] — {choice.Label}")),
-                new ResultField("NeedsChoice", NeedsChoice ? "yes" : "no"),
-                .. Warnings.Select(warning => new ResultField("Warning", warning)),
+                new ResultField(
+                    "NeedsChoice",
+                    packages.Any(package => package.NeedsChoice) ? "yes" : "no"),
+                .. warnings.Select(warning => new ResultField("Warning", warning)),
             ];
 }
 
@@ -2036,46 +2125,113 @@ internal sealed record RecipeProfileRow(
 
 internal sealed record RecipeProfileResultView(bool Succeeded, string Name, bool Active);
 
-internal sealed record RecipePlayView(
-    bool Started,
-    string Mode,
-    string Command,
-    string? Error,
-    string Next,
-    string? Warning) : ICommandOutcome, IPresentableResult
+internal sealed record RecipePlayView : RecipeCommandResult
 {
-    public bool Succeeded => Started || string.Equals(Mode, "preview", StringComparison.Ordinal);
+    public RecipePlayView(
+        bool started,
+        string mode,
+        string command,
+        string? error,
+        string next,
+        string? warning)
+        : base(
+            started || string.Equals(mode, "preview", StringComparison.Ordinal),
+            FieldsOf(started, mode, command, error, next, warning),
+            new RecipePlayPayload(started, mode, command, error, next, warning),
+            started || string.Equals(mode, "preview", StringComparison.Ordinal)
+                ? null
+                : new ProductError(
+                    "recipe.play-failed",
+                    error ?? "The game did not start.",
+                    next))
+    {
+        Started = started;
+        Mode = mode;
+        Command = command;
+        Error = error;
+        Next = next;
+        Warning = warning;
+    }
 
-    public IReadOnlyList<ResultField> Describe() =>
+    public bool Started { get; init; }
+
+    public string Mode { get; init; }
+
+    public string Command { get; init; }
+
+    /// <summary>The plain-text launch error; the typed failure is carried in the inherited
+    /// <see cref="ProductCommandResult.Error"/> property.</summary>
+    public new string? Error { get; init; }
+
+    public string Next { get; init; }
+
+    public string? Warning { get; init; }
+
+    private static IReadOnlyList<ResultField> FieldsOf(
+        bool started,
+        string mode,
+        string command,
+        string? error,
+        string next,
+        string? warning) =>
     [
-        new("Started", Started ? "yes" : "no"),
-        new("Mode", Mode),
-        new("Command", Command),
-        new("Error", Error),
-        new("Warning", Warning),
-        new("Next", Next),
+        new("Started", started ? "yes" : "no"),
+        new("Mode", mode),
+        new("Command", command),
+        new("Error", error),
+        new("Warning", warning),
+        new("Next", next),
     ];
 }
 
 /// <summary>A refused or failed command result that still renders its own fields and gives the
 /// process a non-zero outcome.</summary>
-internal sealed record RecipeActionResult(
-    bool Succeeded,
-    string Error,
-    IReadOnlyList<string> Warnings,
-    string? Code = null,
-    string? Next = null) : ICommandOutcome, IPresentableResult
+internal sealed record RecipeActionResult : RecipeCommandResult
 {
+    public RecipeActionResult(
+        bool succeeded,
+        string error,
+        IReadOnlyList<string> warnings,
+        string? code = null,
+        string? next = null)
+        : base(
+            succeeded,
+            FieldsOf(error, warnings, code, next),
+            new RecipeResultPayload(succeeded, error, warnings, code, next),
+            succeeded
+                ? null
+                : FailureError(code, error, next))
+    {
+        Error = error;
+        Warnings = warnings;
+        Code = code;
+        Next = next;
+    }
+
+    /// <summary>The plain-text refusal; the typed failure is carried in the inherited
+    /// <see cref="ProductCommandResult.Error"/> property.</summary>
+    public new string Error { get; init; }
+
+    public IReadOnlyList<string> Warnings { get; init; }
+
+    public string? Code { get; init; }
+
+    public string? Next { get; init; }
+
     public static RecipeActionResult Failed(string error, string? code = null) =>
         new(false, error, [], code);
 
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(
+        string error,
+        IReadOnlyList<string> warnings,
+        string? code,
+        string? next) =>
     [
-        new("Error", Error),
-        new("Code", Code),
-        .. (Next is null
+        new("Error", error),
+        new("Code", code),
+        .. (next is null
             ? Array.Empty<ResultField>()
-            : new[] { new ResultField("Next", Next) }),
-        .. Warnings.Select(warning => new ResultField("Warning", warning)),
+            : new[] { new ResultField("Next", next) }),
+        .. warnings.Select(warning => new ResultField("Warning", warning)),
     ];
 }

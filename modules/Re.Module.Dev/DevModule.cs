@@ -16,6 +16,29 @@ internal static class DevPayload
     public const int SchemaVersion = 1;
 }
 
+/// <summary>The typed machine payload of <c>dev profile</c>.</summary>
+internal sealed record DevProfileView(
+    string Launcher,
+    string Bundle,
+    string Data,
+    string ActiveRoot,
+    string DaemonSocket,
+    bool IsDaemon)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}
+
+/// <summary>The typed machine payload of <c>dev environment</c>.</summary>
+internal sealed record DevEnvironmentView(
+    string Launcher,
+    string EdgePort,
+    string DaemonSocket,
+    string? ProfileRoot,
+    string? TokenFile)
+{
+    public int PayloadSchemaVersion { get; init; } = DevPayload.SchemaVersion;
+}
+
 /// <summary>Optional developer tooling. It inspects host/profile facts, packs and stages an exact
 /// module package in a temporary root, audits that package, and starts the real desktop launcher
 /// against the active isolated profile. It never edits the user module root or acts as a second
@@ -97,7 +120,14 @@ internal sealed partial class DevOperations(
                 new ResultField("Active root", info.ActiveRoot ?? "(per-user)"),
                 new ResultField("Daemon socket", info.DaemonSocket),
                 new ResultField("Daemon", info.IsDaemon ? "yes" : "no"),
-            ]);
+            ],
+            new DevProfileView(
+                info.Executable,
+                info.BaseDirectory,
+                info.ProductData,
+                info.ActiveRoot ?? "(per-user)",
+                info.DaemonSocket,
+                info.IsDaemon));
 
     private ProductCommandResult Environment()
     {
@@ -113,7 +143,15 @@ internal sealed partial class DevOperations(
             values.Add(new ResultField("RL_PROFILE", root));
         if (!string.IsNullOrWhiteSpace(token))
             values.Add(new ResultField("ROOKD_TOKEN_FILE", token));
-        return new ProductCommandResult(true, values);
+        return new ProductCommandResult(
+            true,
+            values,
+            new DevEnvironmentView(
+                info.Executable,
+                string.IsNullOrWhiteSpace(port) ? "47654" : port,
+                info.DaemonSocket,
+                info.ActiveRoot,
+                string.IsNullOrWhiteSpace(token) ? null : token));
     }
 
 }
@@ -124,6 +162,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(DevJsonContext.Default);
         builder.Export<IDevOperations>(_ => operations);
         builder.AddCommand<DevProfileCommand, DevProfileInput, ProductCommandResult>();
         builder.AddCommand<DevEnvironmentCommand, DevEnvironmentInput, ProductCommandResult>();
@@ -155,6 +194,7 @@ internal sealed class DevProductPlugin(IDevOperations operations) : IPlugin
 }
 
 /// <summary>Shows the launcher, profile roots and daemon endpoint the current process uses.</summary>
+[Payload(typeof(DevProfileView))]
 [Command("re.dev/dev.profile", Summary = "Show the active developer profile",
     Description =
         "Print the running launcher, bundle directory, product data, active profile root and daemon "
@@ -167,6 +207,7 @@ internal sealed class DevProfileCommand(IDevOperations service)
 internal sealed record DevProfileInput();
 
 /// <summary>Exports the environment a child launcher or rookd should inherit.</summary>
+[Payload(typeof(DevEnvironmentView))]
 [Command("re.dev/dev.environment", Summary = "Show the developer launch environment",
     Description =
         "Print the launcher, profile root, edge port and daemon socket a development command should "
@@ -179,6 +220,7 @@ internal sealed class DevEnvironmentCommand(IDevOperations service)
 internal sealed record DevEnvironmentInput();
 
 /// <summary>Checks the developer profile, launcher and port wiring.</summary>
+[Payload(typeof(DevDoctorView))]
 [Command("re.dev/dev.doctor", Summary = "Check the developer profile",
     Description =
         "Report whether the current process is isolated, whether the launcher and bundle resolve, "
@@ -191,6 +233,7 @@ internal sealed class DevDoctorCommand(IDevOperations service)
 internal sealed record DevDoctorInput();
 
 /// <summary>Reads the profile daemon and process session logs without following them.</summary>
+[Payload(typeof(DevLogsView))]
 [Command("re.dev/dev.logs", Summary = "Show the profile daemon and session logs",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -218,6 +261,7 @@ internal sealed record DevLogsInput(
     bool Sessions = false);
 
 /// <summary>Reads a module source tree or package manifest without executing it.</summary>
+[Payload(typeof(DevInspectView))]
 [Command("re.dev/dev.inspect", Summary = "Inspect a module source tree or package",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -237,6 +281,7 @@ internal sealed record DevInspectInput(
     string Project);
 
 /// <summary>Checks a module manifest against this host without loading or executing it.</summary>
+[Payload(typeof(DevCompatView))]
 [Command("re.dev/dev.compat", Summary = "Check a module against this host",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -259,6 +304,7 @@ internal sealed record DevCompatInput(
     string Project);
 
 /// <summary>Compares two module source trees or packages without executing them.</summary>
+[Payload(typeof(DevDiffView))]
 [Command("re.dev/dev.diff", Summary = "Compare two module source trees or packages",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -283,6 +329,7 @@ internal sealed record DevDiffInput(
     bool FailOnChange = false);
 
 /// <summary>Delegates trust, digest and ABI verification to the native module command.</summary>
+[Payload(typeof(DevVerifyView))]
 [Command("re.dev/dev.verify", Summary = "Verify a module package without installing it",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -311,6 +358,7 @@ internal sealed record DevVerifyInput(
     bool Keep = false);
 
 /// <summary>Packs an exact module and runs a nested launcher against a temporary module root.</summary>
+[Payload(typeof(DevRunView))]
 [Command("re.dev/dev.run", Summary = "Run a module against an isolated development root",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -327,6 +375,7 @@ internal sealed class DevRunCommand(IDevOperations service)
     : ProductCommand<IDevOperations, DevRunInput>(service, "dev.run");
 
 /// <summary>Runs a JSON list of launcher commands against one staged module.</summary>
+[Payload(typeof(DevScenarioView))]
 [Command("re.dev/dev.scenario", Summary = "Run a multi-command scenario against a module",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -374,6 +423,7 @@ internal sealed record DevRunInput(
     [property: Passthrough] string[]? Arguments = null);
 
 /// <summary>Runs the native source, package, trust and registry gates plus the static policy.</summary>
+[Payload(typeof(DevAuditView))]
 [Command("re.dev/dev.audit", Summary = "Audit a module source tree",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -412,6 +462,7 @@ internal sealed record DevAuditInput(
     string? Report = null);
 
 /// <summary>Watches a module source tree and reruns one shipping gate on change.</summary>
+[Payload(typeof(DevWatchView))]
 [Command("re.dev/dev.watch", Summary = "Watch a module and rerun a gate when sources change",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -445,6 +496,7 @@ internal sealed record DevWatchInput(
     int MaxRuns = 0);
 
 /// <summary>Measures the native source check and package stages in fresh temporary roots.</summary>
+[Payload(typeof(DevBenchView))]
 [Command("re.dev/dev.bench", Summary = "Benchmark a module's check and pack stages",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -469,6 +521,7 @@ internal sealed record DevBenchInput(
     int Runs = 3);
 
 /// <summary>Starts the real desktop launcher against the active isolated profile.</summary>
+[Payload(typeof(DevGuiView))]
 [Command("re.dev/dev.gui", Summary = "Open the desktop shell against the developer profile",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -494,6 +547,7 @@ internal sealed record DevGuiInput(
     bool DryRun = false);
 
 /// <summary>Lists the deterministic fixtures available to a developer profile.</summary>
+[Payload(typeof(DevFixtureListView))]
 [Command("re.dev/dev.fixture.list", Summary = "List developer fixtures",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -507,6 +561,7 @@ internal sealed class DevFixtureListCommand(IDevOperations service)
 internal sealed record DevFixtureListInput();
 
 /// <summary>Installs one deterministic fixture module into the active developer profile.</summary>
+[Payload(typeof(DevFixtureView))]
 [Command("re.dev/dev.fixture.install", Summary = "Install a developer fixture",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -524,6 +579,7 @@ internal sealed record DevFixtureInstallInput(
     string Name);
 
 /// <summary>Removes the fixture module from the active developer profile.</summary>
+[Payload(typeof(DevFixtureView))]
 [Command("re.dev/dev.fixture.remove", Summary = "Remove developer fixtures",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -539,6 +595,7 @@ internal sealed record DevFixtureRemoveInput(
     string? Name = null);
 
 /// <summary>Runs the native registry gate against a directory.</summary>
+[Payload(typeof(DevRegistryView))]
 [Command("re.dev/dev.registry.check", Summary = "Validate a module registry",
     Execution = CommandExecution.ReadOnly,
     Description =
@@ -564,6 +621,7 @@ internal sealed record DevRegistryCheckInput(
     bool AllowUnsigned = false);
 
 /// <summary>Adds one packed module to a local child registry.</summary>
+[Payload(typeof(DevRegistryAddView))]
 [Command("re.dev/dev.registry.add", Summary = "Add a package to a local module registry",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -607,6 +665,7 @@ internal sealed record DevRegistryAddInput(
     bool Replace = false);
 
 /// <summary>Removes one package entry from a local child registry.</summary>
+[Payload(typeof(DevRegistryRemoveView))]
 [Command("re.dev/dev.registry.remove", Summary = "Remove a package from a local module registry",
     Execution = CommandExecution.LongRunning,
     Description =
@@ -631,6 +690,7 @@ internal sealed record DevRegistryRemoveInput(
     bool KeepPackage = false);
 
 /// <summary>Runs the source tests, native loader check, exact package and command-registry smoke.</summary>
+[Payload(typeof(DevTestView))]
 [Command("re.dev/dev.test", Summary = "Test a module through the native host",
     Execution = CommandExecution.LongRunning,
     Description =

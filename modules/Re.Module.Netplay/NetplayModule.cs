@@ -1,5 +1,4 @@
 using Re.Abi;
-using Re.Application.Operations;
 using Re.Module.Sdk;
 using Re.Platform;
 
@@ -30,33 +29,12 @@ public sealed class NetplayModule : ILauncherModule
         var paths = services.Find<IPlatformPaths>();
         var console = services.Find<INetplayConsole>() ?? new SystemNetplayConsole();
         var process = new RookNetProcess(sessions, new RookNetBinary(environment), environment);
-        var daemon = services.Find<DaemonGateway>() is { } gateway
-            ? new NetplayDaemon(gateway)
-            : null;
         var sessionStore = paths is null ? null : new PartySessionStore(paths);
-        // New daemons mark only interactive command sessions; older ones had just
-        // RL_DAEMON_HOSTED plus the machine-stream flags. Keep accepting both so a 1.1 provider
-        // package does not recurse inside an old daemon command child.
-        var hosted =
-            string.Equals(
-                environment.GetEnvironmentVariable("RL_DAEMON_COMMAND_SESSION"),
-                "1",
-                StringComparison.Ordinal)
-            || (string.Equals(
-                    environment.GetEnvironmentVariable("RL_DAEMON_HOSTED"),
-                    "1",
-                    StringComparison.Ordinal)
-                && string.Equals(
-                    environment.GetEnvironmentVariable("RL_PROGRESS_STREAM"),
-                    "1",
-                    StringComparison.Ordinal));
         var operations = new NetplayOperations(
             process,
             services.Require<NetplayGameRegistry>(),
             console,
             sessionStore,
-            daemon,
-            hosted,
             sessions,
             environment,
             new NetplayControlClient());

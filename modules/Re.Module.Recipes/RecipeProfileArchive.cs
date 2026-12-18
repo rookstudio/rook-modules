@@ -325,14 +325,28 @@ internal sealed record RecipeProfileArchiveView(
     string Profile,
     int Packages,
     int Files,
-    string? Path) : ICommandOutcome, IPresentableResult
+    string? Path)
+    : RecipeCommandResult(
+        Succeeded,
+        FieldsOf(Action, Profile, Packages, Files, Path),
+        new RecipeProfileArchivePayload(Succeeded, Action, Profile, Packages, Files, Path),
+        Succeeded
+            ? null
+            : new ProductError(
+                "recipe.profile-archive-failed",
+                $"Profile archive {Action} failed for '{Profile}'."))
 {
-    public IReadOnlyList<ResultField> Describe() =>
+    private static IReadOnlyList<ResultField> FieldsOf(
+        string action,
+        string profile,
+        int packages,
+        int files,
+        string? path) =>
     [
-        new("Action", Action),
-        new("Profile", Profile),
-        new("Packages", Packages.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        new("Files", Files.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        new("Path", Path),
+        new("Action", action),
+        new("Profile", profile),
+        new("Packages", packages.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        new("Files", files.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        new("Path", path),
     ];
 }

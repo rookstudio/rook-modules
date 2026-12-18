@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Re.Abi;
+using Re.GameKit;
 using Re.Module.Sdk;
 using Re.Platform;
 using Re.Vocab.Core;
@@ -7,29 +8,22 @@ using Re.Vocab.Core;
 namespace Re.Module.Netplay;
 
 /// <summary>Maps the `party` command inputs to one sidecar session. It owns ticket validation,
-/// consent, lifetime bounds, daemon submission and the result shape; the sidecar owns the tunnel.
-/// A daemon-hosted child is an ordinary `rl party ... --background` command. Its sidecar is a
-/// durable process session: the record names the session id and pid, so status and leave work
-/// after the daemon operation (and the command child) is gone.</summary>
+/// consent, lifetime bounds and the result shape; the sidecar owns the tunnel. A background
+/// session is a durable process session: the record names the session id and pid, so status and
+/// leave work after the CLI process is gone.</summary>
 internal sealed class NetplayOperations(
     IRookNetProcess process,
     NetplayGameRegistry games,
     INetplayConsole console,
     PartySessionStore? sessions = null,
-    INetplayDaemon? daemon = null,
-    bool daemonHosted = false,
     IProcessSessions? processes = null,
     IPlatformEnvironment? environment = null,
     INetplayControlClient? control = null,
-    INetplayRelayHttpTransport? relayTransport = null,
-    TimeSpan? backgroundReadyTimeout = null) : IPartyOperations
+    INetplayRelayHttpTransport? relayTransport = null) : IPartyOperations
 {
     private const int MinimumTtlSeconds = 60;
     private const int MaximumTtlSeconds = 24 * 60 * 60;
     private static readonly TimeSpan NetplayDiscoveryTimeout = TimeSpan.FromSeconds(8);
-    private static readonly TimeSpan BackgroundReadyTimeout = TimeSpan.FromSeconds(25);
-    private readonly TimeSpan _backgroundReadyTimeout =
-        backgroundReadyTimeout ?? BackgroundReadyTimeout;
 
     /// <inheritdoc />
     public async Task<ProductCommandResult> ExecuteAsync(
@@ -38,8 +32,8 @@ internal sealed class NetplayOperations(
         ArgumentNullException.ThrowIfNull(context);
         return operation switch
         {
-            "party.host" => await ExecuteHostAsync((PartyHostInput)input, ct).ConfigureAwait(false),
-            "party.join" => await ExecuteJoinAsync(
+            "party.host" => await HostAsync((PartyHostInput)input, ct).ConfigureAwait(false),
+            "party.join" => await JoinAsync(
                 (PartyJoinInput)input, context, ct).ConfigureAwait(false),
             "party.status" => await StatusAsync(ct).ConfigureAwait(false),
             "party.leave" => await LeaveAsync((PartyLeaveInput)input, ct).ConfigureAwait(false),
@@ -54,297 +48,6 @@ internal sealed class NetplayOperations(
         };
     }
 
-    private async Task<ProductCommandResult> ExecuteHostAsync(
-        PartyHostInput input, CancellationToken ct)
-    {
-        if (input.Background && !daemonHosted)
-            return await SubmitHostAsync(input, ct).ConfigureAwait(false);
-        if (input.Background)
-            return await RunHostedAsync(input, ct).ConfigureAwait(false);
-        return await HostAsync(input, ct).ConfigureAwait(false);
-    }
-
-    private async Task<ProductCommandResult> ExecuteJoinAsync(
-        PartyJoinInput input, IExecutionContext context, CancellationToken ct)
-    {
-        if (input.Background && !daemonHosted)
-            return await SubmitJoinAsync(input, ct).ConfigureAwait(false);
-        if (input.Background)
-            return await RunHostedAsync(input, context, ct).ConfigureAwait(false);
-        return await JoinAsync(input, context, ct).ConfigureAwait(false);
-    }
-
-    private async Task<ProductCommandResult> RunHostedAsync(
-        PartyHostInput input, CancellationToken ct)
-    {
-        var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
-        return await WriteHostedErrorsAsync(
-            sessionId,
-            "host",
-            input.Game,
-            () => HostAsync(input with { SessionId = sessionId }, ct)).ConfigureAwait(false);
-    }
-
-    private async Task<ProductCommandResult> RunHostedAsync(
-        PartyJoinInput input, IExecutionContext context, CancellationToken ct)
-    {
-        var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
-        return await WriteHostedErrorsAsync(
-            sessionId,
-            "join",
-            "invite",
-            () => JoinAsync(input with { SessionId = sessionId }, context, ct)).ConfigureAwait(false);
-    }
-
-    private async Task<ProductCommandResult> WriteHostedErrorsAsync(
-        string sessionId,
-        string role,
-        string gameId,
-        Func<Task<ProductCommandResult>> work)
-    {
-        try
-        {
-            var result = await work().ConfigureAwait(false);
-            if (!result.Succeeded)
-                WriteError(sessionId, role, gameId, result.Error?.Message ?? result.Error?.Code);
-            return result;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            WriteError(sessionId, role, gameId, exception.Message);
-            throw;
-        }
-    }
-
-    private void WriteError(string sessionId, string role, string gameId, string? error)
-    {
-        if (sessions is null || !sessions.IsValidId(sessionId))
-            return;
-        sessions.Write(new PartySessionRecord(
-            sessionId,
-            role,
-            "party:" + sessionId,
-            gameId,
-            Code: null,
-            Address: null,
-            Port: 0,
-            UdpPort: null,
-            StartedAt: DateTimeOffset.UtcNow,
-            ExpiresAt: DateTimeOffset.UtcNow,
-            Status: "failed",
-            Error: Bound(error ?? "The netplay session failed before it became ready.")));
-    }
-
-    private async Task<ProductCommandResult> SubmitHostAsync(
-        PartyHostInput input, CancellationToken ct)
-    {
-        if (daemon is not { IsConfigured: true } || sessions is null)
-            return ProductCommandResult.Failure(
-                "Background netplay requires the launcher daemon and a writable session store.");
-        if (!input.Yes)
-            return ProductCommandResult.Failed(new ProductError(
-                "netplay.consent-required",
-                "Hosting opens a network listener and starts the rook-net sidecar. Re-run with --yes.",
-                "rl party host --background --yes"));
-
-        var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
-        if (!sessions.IsValidId(sessionId))
-            return ProductCommandResult.Refusal(
-                "netplay.invalid-session", "The session id is not safe.");
-
-        var argv = new List<string>
-        {
-            "party", "host",
-            "--game", input.Game,
-            "--ttl", input.TtlSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--background",
-            "--session-id", sessionId,
-            "--yes",
-        };
-        if (input.Port > 0)
-            argv.Insert(2, input.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (input.UdpPort > 0)
-        {
-            argv.Add("--udp-port");
-            argv.Add(input.UdpPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-        if (input.Udp)
-            argv.Add("--udp");
-        if (input.Relay is { Length: > 0 } hostRelay)
-        {
-            argv.Add("--relay");
-            argv.Add(hostRelay);
-        }
-        if (input.Admission)
-            argv.Add("--admission");
-
-        return await SubmitAndWaitAsync(
-            sessionId,
-            "host",
-            input.Game,
-            argv,
-            input.TtlSeconds,
-            ct).ConfigureAwait(false);
-    }
-
-    private async Task<ProductCommandResult> SubmitJoinAsync(
-        PartyJoinInput input, CancellationToken ct)
-    {
-        if (daemon is not { IsConfigured: true } || sessions is null)
-            return ProductCommandResult.Failure(
-                "Background netplay requires the launcher daemon and a writable session store.");
-        if (!input.Yes)
-            return ProductCommandResult.Failed(new ProductError(
-                "netplay.consent-required",
-                "Joining starts the rook-net sidecar and connects to the host. Re-run with --yes.",
-                "rl party join <code> --background --yes"));
-
-        var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
-        if (!sessions.IsValidId(sessionId))
-            return ProductCommandResult.Refusal(
-                "netplay.invalid-session", "The session id is not safe.");
-
-        var argv = new List<string>
-        {
-            "party", "join", input.Code,
-            "--local-port", input.LocalPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--udp-local-port", input.UdpLocalPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--ttl", input.TtlSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--background",
-            "--session-id", sessionId,
-            "--yes",
-        };
-        if (input.Instance is { Length: > 0 } instance)
-        {
-            argv.Add("--instance");
-            argv.Add(instance);
-        }
-        if (input.Launch)
-            argv.Add("--launch");
-        if (input.Relay is { Length: > 0 } joinRelay)
-        {
-            argv.Add("--relay");
-            argv.Add(joinRelay);
-        }
-        if (input.NoReconnect)
-            argv.Add("--no-reconnect");
-
-        return await SubmitAndWaitAsync(
-            sessionId,
-            "join",
-            "invite",
-            argv,
-            input.TtlSeconds,
-            ct).ConfigureAwait(false);
-    }
-
-    private async Task<ProductCommandResult> SubmitAndWaitAsync(
-        string sessionId,
-        string role,
-        string gameId,
-        IReadOnlyList<string> argv,
-        int ttlSeconds,
-        CancellationToken ct)
-    {
-        var operationId = "party:" + sessionId;
-        if (sessions!.Read(sessionId) is { } existing)
-        {
-            if (IsLiveRecord(existing))
-            {
-                return ProductCommandResult.Failed(new ProductError(
-                    "netplay.session-exists",
-                    $"A netplay session with id '{sessionId}' is already running.",
-                    $"rl party leave {sessionId}"));
-            }
-            // A reused session id left by an exited sidecar or a crashed daemon must not be
-            // mistaken for the new session's ready record.
-            sessions.Remove(sessionId);
-        }
-        try
-        {
-            await daemon!
-                .SubmitCommandAsync(
-                    argv,
-                    operationId,
-                    TimeSpan.FromSeconds(
-                        Math.Clamp(ttlSeconds + 120, 180, MaximumTtlSeconds + 120)),
-                    ct)
-                .ConfigureAwait(false);
-            var record = await WaitForRecordAsync(sessionId, ct).ConfigureAwait(false);
-            if (record.Status == "failed")
-            {
-                sessions.Remove(sessionId);
-                return ProductCommandResult.Failed(new ProductError(
-                    "netplay.background-failed",
-                    record.Error ?? "The daemon did not start the netplay session.",
-                    $"rl attach {operationId}"));
-            }
-            var fields = new List<ResultField>
-            {
-                new("Session", sessionId),
-                new("Operation", operationId),
-                new("Role", role),
-                new("Game", record.GameId),
-                new("Status", "running"),
-                new("Expires", record.ExpiresAt.ToString("O")),
-            };
-            if (record.Code is { Length: > 0 } code)
-                fields.Add(new ResultField("Code", code));
-            if (record.Address is { Length: > 0 } address)
-                fields.Add(new ResultField("Address", address));
-            if (record.Port > 0)
-                fields.Add(new ResultField("Port", record.Port.ToString()));
-            if (record.UdpPort is { } udp)
-                fields.Add(new ResultField("UdpPort", udp.ToString()));
-            var expires = record.ExpiresAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-            object payload = string.Equals(role, "join", StringComparison.Ordinal)
-                ? new NetplayJoinView(
-                    sessionId,
-                    role,
-                    record.GameId,
-                    operationId,
-                    record.Address ?? string.Empty,
-                    record.Port,
-                    record.UdpPort,
-                    "iroh",
-                    expires,
-                    "running")
-                : new NetplayHostView(
-                    sessionId,
-                    role,
-                    record.GameId,
-                    operationId,
-                    record.Code,
-                    record.Address,
-                    record.Port,
-                    record.UdpPort,
-                    "iroh",
-                    expires,
-                    "running");
-            return new ProductCommandResult(true, fields, payload);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            if (exception is TimeoutException)
-            {
-                try
-                {
-                    await daemon!.CancelAsync(operationId, CancellationToken.None)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception)
-                {
-                    // Best effort: the timeout failure is the actionable result.
-                }
-            }
-            sessions.Remove(sessionId);
-            return ProductCommandResult.Failed(new ProductError(
-                "netplay.background-submit-failed",
-                exception.Message + $" (operation {operationId})",
-                $"rl daemon status"));
-        }
-    }
-
     private bool IsLiveRecord(PartySessionRecord record)
     {
         if (!string.Equals(record.Status, "running", StringComparison.Ordinal))
@@ -356,21 +59,27 @@ internal sealed class NetplayOperations(
         return processes.Find(record.ProcessSessionId) is { HasExited: false };
     }
 
-    private async Task<PartySessionRecord> WaitForRecordAsync(
-        string sessionId, CancellationToken ct)
+    private ProductCommandResult? CheckSessionIdAvailable(string sessionId)
     {
-        var deadline = DateTimeOffset.UtcNow + _backgroundReadyTimeout;
-        while (DateTimeOffset.UtcNow < deadline)
+        if (sessions is null)
+            return null;
+        if (sessions.Read(sessionId) is { } existing)
         {
-            ct.ThrowIfCancellationRequested();
-            if (sessions!.Read(sessionId) is { } record)
-                return record;
-            await Task.Delay(50, ct).ConfigureAwait(false);
+            if (IsLiveRecord(existing))
+                return SessionAlreadyExists(sessionId);
+            // A reused session id left by an exited sidecar must not be mistaken for the new
+            // session's ready record.
+            sessions.Remove(sessionId);
         }
-        throw new TimeoutException(
-            $"The daemon did not report a ready netplay session within "
-            + $"{_backgroundReadyTimeout.TotalSeconds:0} seconds.");
+        sessions.DeleteTelemetry(sessionId);
+        return null;
     }
+
+    private static ProductCommandResult SessionAlreadyExists(string sessionId) =>
+        ProductCommandResult.Failed(new ProductError(
+            "netplay.session-exists",
+            $"A netplay session with id '{sessionId}' is already running.",
+            $"rl party leave {sessionId}"));
 
     private Task<NetplayRelayResolution> ResolveRelaysAsync(
         string? explicitRelay,
@@ -401,6 +110,9 @@ internal sealed class NetplayOperations(
     private async Task<ProductCommandResult> HostAsync(
         PartyHostInput input, CancellationToken ct)
     {
+        if (input.Background && sessions is null)
+            return ProductCommandResult.Failure(
+                "Background netplay requires a writable session store.");
         if (input.Port is < 0 or > 65535)
             return ProductCommandResult.Refusal(
                 "netplay.invalid-port", "The game port must be between 1 and 65535, or 0 to discover it.");
@@ -415,6 +127,29 @@ internal sealed class NetplayOperations(
                 "netplay.consent-required",
                 "Hosting opens a network listener and starts the rook-net sidecar. Re-run with --yes.",
                 $"rl party host {input.Port} --game {input.Game} --yes"));
+
+        var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
+        if (sessions is not null && !sessions.IsValidId(sessionId))
+            return ProductCommandResult.Refusal(
+                "netplay.invalid-session", "The session id is not safe.");
+        PartySessionReservation? reservation;
+        try
+        {
+            reservation = sessions?.TryReserve(sessionId);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException or PathSafetyException)
+        {
+            return ProductCommandResult.Failed(new ProductError(
+                "netplay.session-store-failed",
+                $"Could not reserve netplay session id '{sessionId}': {exception.Message}"));
+        }
+        if (sessions is not null && reservation is null)
+            return SessionAlreadyExists(sessionId);
+        using var sessionReservation = reservation;
+        if (CheckSessionIdAvailable(sessionId) is { } conflict)
+            return conflict;
+        var telemetryFile = sessions?.TelemetryPath(sessionId);
 
         var relayResolution = await ResolveRelaysAsync(input.Relay, null, ct).ConfigureAwait(false);
         if (relayResolution.ErrorCode is { } relayErrorCode)
@@ -436,7 +171,8 @@ internal sealed class NetplayOperations(
                     + "owns the adapter."));
             }
 
-            console.WriteLine($"Waiting for {input.Game} to open a LAN world...");
+            if (!input.Background)
+                console.WriteLine($"Waiting for {input.Game} to open a LAN world...");
             NetplayHostEndpoint? endpoint;
             using (var discovery = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
@@ -482,10 +218,6 @@ internal sealed class NetplayOperations(
         var lifetime = Lifetime(input.TtlSeconds);
         var token = PartyCodec.NewToken();
         var controlToken = PartyCodec.NewToken();
-        var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
-        if (sessions is not null && !sessions.IsValidId(sessionId))
-            return ProductCommandResult.Refusal(
-                "netplay.invalid-session", "The session id is not safe.");
         var expires = DateTimeOffset.UtcNow + lifetime;
 
         IProcessSession session;
@@ -501,8 +233,9 @@ internal sealed class NetplayOperations(
                     controlToken,
                     input.Admission,
                     lifetime,
-                    watchParent: !daemonHosted,
-                    ct)
+                    watchParent: !input.Background,
+                    ct,
+                    telemetryFile)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -533,41 +266,85 @@ internal sealed class NetplayOperations(
             Protocol: protocol,
             Relays: effectiveRelays);
         var code = PartyCodec.Encode(invite);
-        console.WriteLine($"Invite: {code}");
-        console.WriteLine(
-            $"Transport: iroh; game {input.Game}; "
-            + $"tcp {port.ToString(System.Globalization.CultureInfo.InvariantCulture)}; "
-            + $"udp {udpPort.ToString(System.Globalization.CultureInfo.InvariantCulture)}; "
-            + $"expires {expires:u}");
-        console.WriteLine("Press Ctrl+C to stop hosting.");
-        if (sessions is not null)
+        var expiresText = expires.ToString(
+            "O", System.Globalization.CultureInfo.InvariantCulture);
+        if (!input.Background)
         {
-            sessions.Write(new PartySessionRecord(
-                sessionId,
-                "host",
-                "party:" + sessionId,
-                input.Game,
-                code,
-                null,
-                port > 0 ? port : udpPort,
-                udpPort > 0 ? udpPort : null,
-                DateTimeOffset.UtcNow,
-                expires,
-                "running",
-                null,
-                session.Id,
-                session.ProcessId,
-                input.Admission,
-                ready.ControlPort,
-                controlToken));
+            console.WriteLine($"Invite: {code}");
+            console.WriteLine(
+                $"Transport: iroh; game {input.Game}; "
+                + $"tcp {port.ToString(System.Globalization.CultureInfo.InvariantCulture)}; "
+                + $"udp {udpPort.ToString(System.Globalization.CultureInfo.InvariantCulture)}; "
+                + $"expires {expires:u}");
+            console.WriteLine("Press Ctrl+C to stop hosting.");
+        }
+        var record = new PartySessionRecord(
+            sessionId,
+            "host",
+            "party:" + sessionId,
+            input.Game,
+            code,
+            null,
+            port > 0 ? port : udpPort,
+            udpPort > 0 ? udpPort : null,
+            DateTimeOffset.UtcNow,
+            expires,
+            "running",
+            null,
+            session.Id,
+            session.ProcessId,
+            input.Admission,
+            ready.ControlPort,
+            controlToken);
+        if (await TryWriteSessionRecordAsync(record, session).ConfigureAwait(false)
+            is { } writeFailure)
+        {
+            return writeFailure;
+        }
+        sessionReservation?.Dispose();
+
+        if (input.Background)
+        {
+            var fields = new List<ResultField>
+            {
+                new("Session", sessionId),
+                new("Operation", "party:" + sessionId),
+                new("Role", "host"),
+                new("Game", input.Game),
+                new("Status", "running"),
+                new("Expires", expiresText),
+                new("Code", code),
+            };
+            if (invite.Port > 0)
+                fields.Add(new ResultField(
+                    "Port",
+                    invite.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            if (udpPort > 0)
+                fields.Add(new ResultField(
+                    "UdpPort",
+                    udpPort.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            return new ProductCommandResult(
+                true,
+                fields,
+                new NetplayHostView(
+                    sessionId,
+                    "host",
+                    input.Game,
+                    "party:" + sessionId,
+                    code,
+                    null,
+                    invite.Port,
+                    udpPort > 0 ? udpPort : null,
+                    "iroh",
+                    expiresText,
+                    "running"));
         }
 
-        await using var sessionLease = daemonHosted ? null : session;
+        await using var sessionLease = session;
         try
         {
-            var expiresText = expires.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             return await FinishAsync(
-                session, ct, daemonHosted,
+                session, ct,
                 [
                     new ResultField("Session", sessionId),
                     new ResultField("Game", input.Game),
@@ -592,7 +369,7 @@ internal sealed class NetplayOperations(
         }
         finally
         {
-            if (!daemonHosted && sessions is not null)
+            if (sessions is not null)
                 sessions.Remove(sessionId);
         }
     }
@@ -602,6 +379,9 @@ internal sealed class NetplayOperations(
         IExecutionContext context,
         CancellationToken ct)
     {
+        if (input.Background && sessions is null)
+            return ProductCommandResult.Failure(
+                "Background netplay requires a writable session store.");
         if (input.LocalPort is < 0 or > 65535)
             return ProductCommandResult.Refusal(
                 "netplay.invalid-local-port", "The local port must be between 0 and 65535.");
@@ -623,6 +403,24 @@ internal sealed class NetplayOperations(
         if (sessions is not null && !sessions.IsValidId(sessionId))
             return ProductCommandResult.Refusal(
                 "netplay.invalid-session", "The session id is not safe.");
+        PartySessionReservation? reservation;
+        try
+        {
+            reservation = sessions?.TryReserve(sessionId);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException or PathSafetyException)
+        {
+            return ProductCommandResult.Failed(new ProductError(
+                "netplay.session-store-failed",
+                $"Could not reserve netplay session id '{sessionId}': {exception.Message}"));
+        }
+        if (sessions is not null && reservation is null)
+            return SessionAlreadyExists(sessionId);
+        using var sessionReservation = reservation;
+        if (CheckSessionIdAvailable(sessionId) is { } conflict)
+            return conflict;
+        var telemetryFile = sessions?.TelemetryPath(sessionId);
 
         var relayResolution = await ResolveRelaysAsync(input.Relay, invite.Relays, ct)
             .ConfigureAwait(false);
@@ -660,8 +458,9 @@ internal sealed class NetplayOperations(
                     (ushort)input.LocalPort,
                     udp ? input.UdpLocalPort : null,
                     lifetime,
-                    watchParent: !daemonHosted,
-                    ct)
+                    watchParent: !input.Background,
+                    ct,
+                    telemetryFile)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -669,7 +468,7 @@ internal sealed class NetplayOperations(
             return ProductCommandResult.Failure(exception.Message);
         }
 
-        await using var sessionLease = daemonHosted ? null : session;
+        await using var sessionLease = input.Background ? null : session;
         var tcpPort = ready.LocalPort;
         var udpPort = ready.UdpLocalPort;
         var needsTcp = invite.Protocol != "udp";
@@ -677,11 +476,7 @@ internal sealed class NetplayOperations(
         if ((needsTcp && tcpPort is not (>= 1 and <= 65535))
             || (needsUdp && udpPort is not (>= 1 and <= 65535)))
         {
-            const string portError = "rook-net reported an invalid local proxy port.";
-            // Even a daemon-hosted child owns this sidecar; refusing the session must not leak it.
             await StopQuietlyAsync(session).ConfigureAwait(false);
-            if (daemonHosted)
-                WriteError(sessionId, "join", invite.GameId, portError);
             return ProductCommandResult.Failed(new ProductError(
                 "netplay.invalid-local-port",
                 $"rook-net reported an invalid local proxy port ({tcpPort?.ToString() ?? "none"}/"
@@ -690,14 +485,18 @@ internal sealed class NetplayOperations(
         }
         var localPort = invite.Protocol == "udp" ? udpPort!.Value : tcpPort!.Value;
         var address = $"127.0.0.1:{localPort}";
-        console.WriteLine($"Local server: {address}");
-        if (udpPort is { } localUdp)
-            console.WriteLine($"Local UDP server: 127.0.0.1:{localUdp}");
-        console.WriteLine(
-            $"Game: {invite.GameId}; transport: iroh; expires {invite.ExpiresAt:u}");
+        if (!input.Background)
+        {
+            console.WriteLine($"Local server: {address}");
+            if (udpPort is { } localUdp)
+                console.WriteLine($"Local UDP server: 127.0.0.1:{localUdp}");
+            console.WriteLine(
+                $"Game: {invite.GameId}; transport: iroh; expires {invite.ExpiresAt:u}");
+        }
         if (input.Launch)
         {
-            console.WriteLine($"Launching {invite.GameId}...");
+            if (!input.Background)
+                console.WriteLine($"Launching {invite.GameId}...");
             NetplayJoinResult launched;
             try
             {
@@ -711,51 +510,87 @@ internal sealed class NetplayOperations(
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 await StopQuietlyAsync(session).ConfigureAwait(false);
-                if (daemonHosted)
-                    WriteError(sessionId, "join", invite.GameId, exception.Message);
                 return ProductCommandResult.Failure(exception.Message);
             }
             if (!launched.Started)
             {
                 await StopQuietlyAsync(session).ConfigureAwait(false);
                 var launchError = launched.Error ?? "The game adapter did not start the client.";
-                if (daemonHosted)
-                    WriteError(sessionId, "join", invite.GameId, launchError);
                 return ProductCommandResult.Failed(new ProductError(
                     "netplay.launch-failed",
                     launchError,
                     launched.Next));
             }
         }
-        else
+        else if (!input.Background)
         {
             console.WriteLine("Enter this address in the game. Press Ctrl+C to stop.");
         }
 
-        if (sessions is not null)
+        var record = new PartySessionRecord(
+            sessionId,
+            "join",
+            "party:" + sessionId,
+            invite.GameId,
+            null,
+            address,
+            localPort,
+            udpPort,
+            DateTimeOffset.UtcNow,
+            invite.ExpiresAt,
+            "running",
+            null,
+            session.Id,
+            session.ProcessId);
+        if (await TryWriteSessionRecordAsync(record, session).ConfigureAwait(false)
+            is { } writeFailure)
         {
-            sessions.Write(new PartySessionRecord(
-                sessionId,
-                "join",
-                "party:" + sessionId,
-                invite.GameId,
-                null,
-                address,
-                localPort,
-                udpPort,
-                DateTimeOffset.UtcNow,
-                invite.ExpiresAt,
-                "running",
-                null,
-                session.Id,
-                session.ProcessId));
+            return writeFailure;
         }
+        sessionReservation?.Dispose();
+
+        var expiresText = invite.ExpiresAt.ToString(
+            "O", System.Globalization.CultureInfo.InvariantCulture);
+        if (input.Background)
+        {
+            var fields = new List<ResultField>
+            {
+                new("Session", sessionId),
+                new("Operation", "party:" + sessionId),
+                new("Role", "join"),
+                new("Game", invite.GameId),
+                new("Status", "running"),
+                new("Expires", expiresText),
+                new("Address", address),
+                new("Port", localPort.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture)),
+            };
+            if (udpPort is { } localUdp)
+            {
+                fields.Add(new ResultField(
+                    "UdpPort",
+                    localUdp.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            }
+            return new ProductCommandResult(
+                true,
+                fields,
+                new NetplayJoinView(
+                    sessionId,
+                    "join",
+                    invite.GameId,
+                    "party:" + sessionId,
+                    address,
+                    localPort,
+                    udpPort,
+                    "iroh",
+                    expiresText,
+                    "running"));
+        }
+
         try
         {
-            var expiresText = invite.ExpiresAt.ToString(
-                "O", System.Globalization.CultureInfo.InvariantCulture);
             return await FinishAsync(
-                session, ct, daemonHosted,
+                session, ct,
                 [
                     new ResultField("Session", sessionId),
                     new ResultField("Address", address),
@@ -781,7 +616,7 @@ internal sealed class NetplayOperations(
         }
         finally
         {
-            if (!daemonHosted && sessions is not null)
+            if (sessions is not null)
                 sessions.Remove(sessionId);
         }
     }
@@ -798,22 +633,40 @@ internal sealed class NetplayOperations(
         }
     }
 
-    private string ResolveStatus(
+    /// <summary>Writes the durable session record after the sidecar started. A failed write must
+    /// stop the sidecar and remove any partial record before returning the failure.</summary>
+    private async Task<ProductCommandResult?> TryWriteSessionRecordAsync(
         PartySessionRecord record,
-        IReadOnlyDictionary<string, string> daemonStatuses)
+        IProcessSession session)
+    {
+        if (sessions is null)
+            return null;
+        try
+        {
+            sessions.Write(record);
+            return null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            await StopQuietlyAsync(session).ConfigureAwait(false);
+            sessions.Remove(record.SessionId);
+            return ProductCommandResult.Failed(new ProductError(
+                "netplay.session-record-failed",
+                $"Could not persist netplay session '{record.SessionId}': {exception.Message}"));
+        }
+    }
+
+    private string ResolveStatus(PartySessionRecord record)
     {
         if (record.Error is { Length: > 0 })
             return "failed";
         if (processes is not null && !string.IsNullOrWhiteSpace(record.ProcessSessionId))
         {
-            // The durable sidecar wins over a missing daemon operation.
             var process = processes.Find(record.ProcessSessionId);
             return process is { HasExited: false } ? "running" : "not-running";
         }
 
-        return daemonStatuses.TryGetValue(record.OperationId, out var status)
-            ? status.ToLowerInvariant()
-            : "not-running";
+        return "not-running";
     }
 
     private async Task<ProductCommandResult> StatusAsync(CancellationToken ct)
@@ -824,10 +677,6 @@ internal sealed class NetplayOperations(
                 [new ResultField("Sessions", "none")],
                 new NetplaySessionsView([]));
         var records = sessions.List();
-        var statuses = daemon is { IsConfigured: true }
-            ? await daemon.StatusesAsync(
-                records.Select(record => record.OperationId).ToArray(), ct).ConfigureAwait(false)
-            : new Dictionary<string, string>();
         var views = new List<NetplaySessionView>(records.Count);
         foreach (var record in records)
         {
@@ -843,7 +692,7 @@ internal sealed class NetplayOperations(
                 record.Port,
                 record.UdpPort,
                 record.ExpiresAt.ToString("O"),
-                ResolveStatus(record, statuses),
+                ResolveStatus(record),
                 record.Error,
                 telemetry?.RttMs,
                 telemetry?.Path,
@@ -879,11 +728,16 @@ internal sealed class NetplayOperations(
             true, fields, new NetplaySessionsView(views.ToArray()));
     }
 
-    /// <summary>Reads the durable sidecar log and keeps the last stats event. An unreadable log is
-    /// an operational hint, never a reason for `party status` to fail.</summary>
+    /// <summary>Reads the durable sidecar stats file first, then the captured process log. An
+    /// unreadable sink is an operational hint, never a reason for `party status` to fail.</summary>
     private async Task<NetplayTelemetry?> ReadTelemetryAsync(
         PartySessionRecord record, CancellationToken ct)
     {
+        if (sessions is not null
+            && NetplayTelemetry.FindLast(sessions.ReadTelemetry(record.SessionId)) is { } durable)
+        {
+            return durable;
+        }
         if (processes is null || string.IsNullOrWhiteSpace(record.ProcessSessionId))
             return null;
         try
@@ -1024,26 +878,13 @@ internal sealed class NetplayOperations(
                 }
                 catch (Exception)
                 {
-                    // Best effort: a failed stop must not keep the record or block the daemon cancel.
+                    // Best effort: a failed stop must not keep the local record or block other
+                    // remembered sessions from being cleared.
                 }
             }
 
-            var canceled = false;
-            if (daemon is { IsConfigured: true })
-            {
-                try
-                {
-                    canceled = await daemon.CancelAsync(record.OperationId, ct)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception)
-                {
-                    // A missing or failing daemon must not keep the local record or block other
-                    // remembered sessions from being stopped.
-                }
-            }
             sessions.Remove(record.SessionId);
-            if (stoppedProcess || canceled || record.Status != "running")
+            if (stoppedProcess || record.Status != "running")
                 stopped++;
             else
                 cleared++;
@@ -1062,7 +903,6 @@ internal sealed class NetplayOperations(
     private static async Task<ProductCommandResult> FinishAsync(
         IProcessSession session,
         CancellationToken ct,
-        bool keepRunning,
         IReadOnlyList<ResultField> fields,
         Func<string, object>? payloadForStatus = null)
     {
@@ -1081,23 +921,17 @@ internal sealed class NetplayOperations(
         }
         catch (OperationCanceledException)
         {
-            // A daemon-hosted sidecar is a durable session; its command child going away must not
-            // stop it. A foreground sidecar still stops with Ctrl+C.
-            if (!keepRunning)
-                await session.StopAsync(CancellationToken.None).ConfigureAwait(false);
-            var status = keepRunning ? "running" : "stopped";
+            // A foreground sidecar stops with Ctrl+C. The caller already removed any durable record.
+            await session.StopAsync(CancellationToken.None).ConfigureAwait(false);
             return new ProductCommandResult(
                 true,
-                [.. fields, new ResultField("Status", status)],
-                payloadForStatus?.Invoke(status));
+                [.. fields, new ResultField("Status", "stopped")],
+                payloadForStatus?.Invoke("stopped"));
         }
     }
 
     private static TimeSpan Lifetime(int seconds) =>
         TimeSpan.FromSeconds(Math.Clamp(seconds, MinimumTtlSeconds, MaximumTtlSeconds));
-
-    private static string Bound(string value) =>
-        value.Length <= 512 ? value : value[..512];
 }
 
 /// <summary>One session row in the `party status` payload. The trailing fields are the last

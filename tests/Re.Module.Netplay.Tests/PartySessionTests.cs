@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,8 +9,8 @@ using Re.Platform;
 
 namespace Re.Module.Netplay.Tests;
 
-/// <summary>Session records are local capabilities with a small lifecycle; the daemon operation
-/// is still the source of truth for whether a background session is alive.</summary>
+/// <summary>Session records are local capabilities with a small lifecycle; the durable sidecar
+/// process session is the source of truth for whether a background session is alive.</summary>
 public sealed class PartySessionTests
 {
     [Fact]
@@ -164,28 +165,123 @@ public sealed class PartySessionTests
     }
 
     [Fact]
-    public async Task BackgroundHost_SubmitsTheDaemonAndPublishesTheInvite()
+    public void Store_TelemetryNamespaceDoesNotCollideWithDotStatsSessionIds()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        const string baseId = "0123456789abcdef";
+        const string suffixed = baseId + ".stats";
+
+        store.Write(Record(baseId));
+        store.Write(Record(suffixed));
+
+        store.TelemetryPath(baseId).Should().Be(
+            Path.Combine(store.Root, "telemetry", baseId + ".json"));
+        store.TelemetryPath(baseId).Should().NotBe(
+            Path.Combine(store.Root, suffixed + ".json"));
+        const string stats = "{\"event\":\"stats\",\"rttMs\":17}";
+        File.WriteAllText(store.TelemetryPath(baseId), stats);
+
+        store.ReadTelemetry(baseId).Should().Be(stats);
+        store.ReadTelemetry(suffixed).Should().BeNull();
+        store.Read(suffixed).Should().NotBeNull();
+        store.List().Select(record => record.SessionId)
+            .Should().BeEquivalentTo([baseId, suffixed]);
+
+        store.Remove(baseId);
+
+        store.Read(baseId).Should().BeNull();
+        store.ReadTelemetry(baseId).Should().BeNull();
+        store.Read(suffixed).Should().NotBeNull();
+        store.List().Should().ContainSingle(record => record.SessionId == suffixed);
+    }
+
+    [Fact]
+    public async Task Store_ConcurrentStaleClaimTakeoverGrantsExactlyOneReservation()
+    {
+        using var paths = new TempPaths();
+        var storeA = new PartySessionStore(paths);
+        var storeB = new PartySessionStore(paths);
+        const string sessionId = "0123456789abcdef";
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        Directory.CreateDirectory(storeA.Root);
+        var claimPath = Path.Combine(storeA.Root, sessionId + ".claim");
+        File.WriteAllText(
+            claimPath,
+            JsonSerializer.Serialize(
+                new PartySessionClaim(
+                    Guid.NewGuid(), 999, DateTimeOffset.UtcNow.AddMinutes(-10)),
+                json));
+        File.SetLastWriteTimeUtc(claimPath, DateTime.UtcNow.AddMinutes(-10));
+
+        var reservations = await Task.WhenAll(
+            Task.Run(() => storeA.TryReserve(sessionId)),
+            Task.Run(() => storeB.TryReserve(sessionId)));
+
+        var winners = reservations.Where(reservation => reservation is not null).ToArray();
+        winners.Should().ContainSingle();
+        storeA.TryReserve(sessionId).Should().BeNull(
+            "the winner still owns the per-id lock");
+        var current = JsonSerializer.Deserialize<PartySessionClaim>(
+            File.ReadAllText(claimPath), json);
+        current.Should().NotBeNull();
+        current!.Token.Should().NotBe(Guid.Empty);
+
+        winners[0]!.Dispose();
+        File.Exists(claimPath).Should().BeFalse(
+            "the owner deletes its own claim metadata on dispose");
+        var retry = storeB.TryReserve(sessionId);
+        retry.Should().NotBeNull();
+        retry!.Dispose();
+    }
+
+    [Fact]
+    public void Store_DisposeDoesNotDeleteASuccessorClaimWithADifferentToken()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        const string sessionId = "0123456789abcdef";
+        var reservation = store.TryReserve(sessionId);
+        reservation.Should().NotBeNull();
+        var claimPath = Path.Combine(store.Root, sessionId + ".claim");
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var successor = new PartySessionClaim(Guid.NewGuid(), 4242, DateTimeOffset.UtcNow);
+        File.WriteAllText(claimPath, JsonSerializer.Serialize(successor, json));
+
+        reservation!.Dispose();
+
+        File.Exists(claimPath).Should().BeTrue(
+            "disposing an older owner must not remove a successor's claim");
+        var current = JsonSerializer.Deserialize<PartySessionClaim>(
+            File.ReadAllText(claimPath), json);
+        current!.Token.Should().Be(successor.Token);
+        File.Delete(claimPath);
+    }
+
+    [Fact]
+    public async Task BackgroundHost_StartsADurableSidecarAndPublishesTheInvite()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
         var sessionId = "0123456789abcdef";
-        var daemon = new FakeDaemon
+        var process = new FakeSession(4242)
         {
-            OnSubmit = (argv, operationId) =>
-            {
-                argv.Should().Contain("--background");
-                argv.Should().Contain("--session-id");
-                argv.Should().Contain(sessionId);
-                operationId.Should().Be("party:" + sessionId);
-                store.Write(Record(sessionId));
-            },
+            HasExited = false,
+            Wait = _ => throw new InvalidOperationException(
+                "a background command must not wait for the sidecar"),
+        };
+        var sidecar = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)process, new SidecarReady(
+                    "endpoint" + new string('a', 128), "id", null))),
         };
         var operations = new NetplayOperations(
-            new ThrowingSidecar(),
+            sidecar,
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon);
+            new FakeProcesses(process));
 
         var result = await operations.ExecuteAsync(
             "party.host",
@@ -198,15 +294,21 @@ public sealed class PartySessionTests
             new FakeContext(),
             CancellationToken.None);
 
-        result.Succeeded.Should().BeTrue();
+        result.Succeeded.Should().BeTrue(result.Error?.Message);
         result.Fields.Should().Contain(field => field.Label == "Code");
-        daemon.Submitted.Should().Be(1);
-        store.Read(sessionId).Should().NotBeNull();
+        sidecar.HostCalls.Should().Be(1);
+        sidecar.LastWatchParent.Should().BeFalse(
+            "the background sidecar must not watch the CLI process");
+        process.StopCalls.Should().Be(0);
+        var record = store.Read(sessionId);
+        record.Should().NotBeNull();
+        record!.ProcessSessionId.Should().Be(process.Id);
+        record.ProcessId.Should().Be(4242);
         var payload = result.Payload.Should().BeOfType<NetplayHostView>().Subject;
         payload.SessionId.Should().Be(sessionId);
         payload.Role.Should().Be("host");
         payload.Status.Should().Be("running");
-        payload.Code.Should().Be("RLPARTY1:test");
+        payload.Code.Should().NotBeNullOrEmpty();
         System.Text.Json.JsonSerializer.Serialize(
                 payload, new System.Text.Json.JsonSerializerOptions(
                     System.Text.Json.JsonSerializerDefaults.Web))
@@ -220,22 +322,19 @@ public sealed class PartySessionTests
         var store = new PartySessionStore(paths);
         var sessionId = "0123456789abcdef";
         store.Write(Record(sessionId) with { Status = "running", ProcessSessionId = "gone" });
-        var daemon = new FakeDaemon
+        var process = new FakeSession(4242) { HasExited = false };
+        var sidecar = new FakeSidecar
         {
-            OnSubmit = (_, _) => store.Write(Record(sessionId) with
-            {
-                ProcessSessionId = "fresh",
-                StartedAt = DateTimeOffset.UtcNow.AddSeconds(1),
-            }),
+            HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)process, new SidecarReady(
+                    "endpoint" + new string('a', 128), "id", null))),
         };
         var operations = new NetplayOperations(
-            new ThrowingSidecar(),
+            sidecar,
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon,
-            daemonHosted: false,
-            processes: new FakeProcesses());
+            new FakeProcesses());
 
         var result = await operations.ExecuteAsync(
             "party.host",
@@ -245,8 +344,8 @@ public sealed class PartySessionTests
             CancellationToken.None);
 
         result.Succeeded.Should().BeTrue(result.Error?.Message);
-        daemon.Submitted.Should().Be(1);
-        store.Read(sessionId)!.ProcessSessionId.Should().Be("fresh");
+        sidecar.HostCalls.Should().Be(1);
+        store.Read(sessionId)!.ProcessSessionId.Should().Be(process.Id);
     }
 
     [Fact]
@@ -257,15 +356,13 @@ public sealed class PartySessionTests
         var sessionId = "0123456789abcdef";
         var live = new FakeSession(4242) { HasExited = false };
         store.Write(Record(sessionId) with { ProcessSessionId = live.Id });
-        var daemon = new FakeDaemon();
+        var sidecar = new FakeSidecar();
         var operations = new NetplayOperations(
-            new ThrowingSidecar(),
+            sidecar,
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon,
-            daemonHosted: false,
-            processes: new FakeProcesses(live));
+            new FakeProcesses(live));
 
         var result = await operations.ExecuteAsync(
             "party.host",
@@ -276,24 +373,27 @@ public sealed class PartySessionTests
 
         result.Succeeded.Should().BeFalse();
         result.Error!.Code.Should().Be("netplay.session-exists");
-        daemon.Submitted.Should().Be(0);
+        sidecar.HostCalls.Should().Be(0);
         store.Read(sessionId).Should().NotBeNull();
     }
 
     [Fact]
-    public async Task BackgroundHost_TimeoutCancelsTheDaemonOperation()
+    public async Task BackgroundHost_StartFailureLeavesNoRecord()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
         var sessionId = "0123456789abcdef";
-        var daemon = new FakeDaemon();
+        var sidecar = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _, _) =>
+                throw new InvalidOperationException("sidecar failed"),
+        };
         var operations = new NetplayOperations(
-            new ThrowingSidecar(),
+            sidecar,
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon,
-            backgroundReadyTimeout: TimeSpan.FromMilliseconds(80));
+            new FakeProcesses());
 
         var result = await operations.ExecuteAsync(
             "party.host",
@@ -303,8 +403,7 @@ public sealed class PartySessionTests
             CancellationToken.None);
 
         result.Succeeded.Should().BeFalse();
-        result.Error!.Code.Should().Be("netplay.background-submit-failed");
-        daemon.Cancelled.Should().Contain("party:" + sessionId);
+        result.Error!.Message.Should().Contain("sidecar failed");
         store.Read(sessionId).Should().BeNull();
     }
 
@@ -314,37 +413,39 @@ public sealed class PartySessionTests
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
         var sessionId = "0123456789abcdef";
-        var daemon = new FakeDaemon
+        var process = new FakeSession(4242) { HasExited = false };
+        var sidecar = new FakeSidecar
         {
-            OnSubmit = (_, _) => store.Write(new PartySessionRecord(
-                sessionId,
-                "join",
-                "party:" + sessionId,
-                "fake",
-                Code: null,
-                Address: "127.0.0.1:54321",
-                Port: 54321,
-                UdpPort: null,
-                StartedAt: DateTimeOffset.UtcNow,
-                ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
-                Status: "running",
-                Error: null)),
+            JoinResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)process, new SidecarReady(null, null, 54321))),
         };
         var operations = new NetplayOperations(
-            new ThrowingSidecar(),
+            sidecar,
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon);
+            new FakeProcesses(process));
+        var code = PartyCodec.Encode(new PartyInvite(
+            Version: 1,
+            SessionId: sessionId,
+            GameId: "fake",
+            Port: 25565,
+            EndpointTicket: "endpoint" + new string('a', 128),
+            Token: "token-token-token-token-token",
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Transport: "iroh"));
 
         var result = await operations.ExecuteAsync(
             "party.join",
-            new PartyJoinInput(
-                "RLPARTY1:placeholder", Background: true, SessionId: sessionId, Yes: true),
+            new PartyJoinInput(code, Background: true, SessionId: sessionId, Yes: true),
             new FakeContext(),
             CancellationToken.None);
 
         result.Succeeded.Should().BeTrue(result.Error?.Message);
+        sidecar.JoinCalls.Should().Be(1);
+        sidecar.LastWatchParent.Should().BeFalse(
+            "the background sidecar must not watch the CLI process");
+        process.StopCalls.Should().Be(0);
         var payload = result.Payload.Should().BeOfType<NetplayJoinView>().Subject;
         payload.SessionId.Should().Be(sessionId);
         payload.Role.Should().Be("join");
@@ -365,7 +466,7 @@ public sealed class PartySessionTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            new FakeDaemon());
+            new FakeProcesses());
 
         var result = await operations.ExecuteAsync(
             "party.status", new PartyStatusInput(), new FakeContext(), CancellationToken.None);
@@ -376,7 +477,7 @@ public sealed class PartySessionTests
     }
 
     [Fact]
-    public async Task Leave_RemovesTheRecordAndReturnsPayloadWhenDaemonCancelThrows()
+    public async Task Leave_RemovesTheRecordAndReturnsPayloadWhenNoSidecarExists()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
@@ -387,7 +488,7 @@ public sealed class PartySessionTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            new FakeDaemon { CancelThrows = true });
+            new FakeProcesses());
 
         var result = await operations.ExecuteAsync(
             "party.leave",
@@ -407,33 +508,46 @@ public sealed class PartySessionTests
     }
 
     [Fact]
-    public async Task Leave_CancelsTheOperationAndRemovesTheRecord()
+    public async Task Leave_AllStopsEveryRememberedSidecar()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
-        var record = Record("0123456789abcdef");
-        store.Write(record);
-        var daemon = new FakeDaemon();
+        var first = new FakeSession(4101, "session-first") { HasExited = false };
+        var second = new FakeSession(4102, "session-second") { HasExited = false };
+        store.Write(Record("0123456789abcdef") with
+        {
+            ProcessSessionId = first.Id,
+            ProcessId = 4101,
+        });
+        store.Write(Record("fedcba9876543210") with
+        {
+            ProcessSessionId = second.Id,
+            ProcessId = 4102,
+        });
         var operations = new NetplayOperations(
             new ThrowingSidecar(),
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon);
+            new FakeProcesses(first, second));
 
         var result = await operations.ExecuteAsync(
             "party.leave",
-            new PartyLeaveInput(record.SessionId),
+            new PartyLeaveInput(All: true),
             new FakeContext(),
             CancellationToken.None);
 
         result.Succeeded.Should().BeTrue();
-        daemon.Cancelled.Should().ContainSingle().Which.Should().Be(record.OperationId);
-        store.Read(record.SessionId).Should().BeNull();
+        first.StopCalls.Should().BeGreaterThan(0);
+        second.StopCalls.Should().BeGreaterThan(0);
+        result.Fields.Should().Contain(field => field.Label == "Stopped" && field.Value == "2");
+        store.List().Should().BeEmpty();
+        result.Payload.Should().BeOfType<NetplayLeaveView>()
+            .Which.Stopped.Should().Be(2);
     }
 
     [Fact]
-    public async Task Leave_ClearsAStaleRecordWhenTheDaemonNoLongerRunsIt()
+    public async Task Leave_ClearsAStaleRecordWithoutASidecar()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
@@ -444,7 +558,7 @@ public sealed class PartySessionTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            new FakeDaemon { CancelResult = false });
+            new FakeProcesses());
 
         var result = await operations.ExecuteAsync(
             "party.leave",
@@ -458,7 +572,7 @@ public sealed class PartySessionTests
     }
 
     [Fact]
-    public async Task Status_ALiveDurableSidecarWinsOverAMissingDaemonOperation()
+    public async Task Status_ALiveDurableSidecarReportsRunning()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
@@ -474,9 +588,7 @@ public sealed class PartySessionTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            new FakeDaemon { StatusResult = new Dictionary<string, string>(StringComparer.Ordinal) },
-            daemonHosted: false,
-            processes: new FakeProcesses(process));
+            new FakeProcesses(process));
 
         var result = await operations.ExecuteAsync(
             "party.status",
@@ -506,9 +618,7 @@ public sealed class PartySessionTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            new FakeDaemon { CancelResult = false },
-            daemonHosted: false,
-            processes: new FakeProcesses(process));
+            new FakeProcesses(process));
 
         var result = await operations.ExecuteAsync(
             "party.leave",
@@ -538,9 +648,7 @@ public sealed class PartySessionTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            new FakeDaemon { CancelResult = false },
-            daemonHosted: false,
-            processes: new FakeProcesses());
+            new FakeProcesses());
 
         var status = await operations.ExecuteAsync(
             "party.status",
@@ -562,34 +670,31 @@ public sealed class PartySessionTests
     }
 
     [Fact]
-    public async Task HostedBackground_RecordsTheDurableSessionIdAndPid()
+    public async Task BackgroundHost_RecordsTheDurableSessionIdAndPid()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
         var sessionId = "0123456789abcdef";
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var process = new FakeSession(4242)
         {
             HasExited = false,
-            Wait = _ => release.Task.ContinueWith(
-                _ => new ProcessSessionResult(true, true, 0, null, TimeSpan.Zero),
-                TaskScheduler.Default),
+            Wait = _ => throw new InvalidOperationException(
+                "a background command must not wait for the sidecar"),
         };
         var sidecar = new FakeSidecar
         {
             HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
-                ((IProcessSession)process, new SidecarReady("endpoint", "id", null))),
+                ((IProcessSession)process, new SidecarReady(
+                    "endpoint" + new string('a', 128), "id", null))),
         };
         var operations = new NetplayOperations(
             sidecar,
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon: null,
-            daemonHosted: true,
-            processes: null);
+            new FakeProcesses(process));
 
-        var run = operations.ExecuteAsync(
+        var result = await operations.ExecuteAsync(
             "party.host",
             new PartyHostInput(
                 Port: 25565,
@@ -600,22 +705,15 @@ public sealed class PartySessionTests
             new FakeContext(),
             CancellationToken.None);
 
-        PartySessionRecord? record = null;
-        for (var attempt = 0; attempt < 100 && record is null; attempt++)
-        {
-            record = store.Read(sessionId);
-            if (record is null)
-                await Task.Delay(10);
-        }
-
+        result.Succeeded.Should().BeTrue(result.Error?.Message);
+        var record = store.Read(sessionId);
         record.Should().NotBeNull();
         record!.ProcessSessionId.Should().Be(process.Id);
         record.ProcessId.Should().Be(4242);
-        release.SetResult();
-        (await run).Succeeded.Should().BeTrue();
-
-        // The command child leaving must not remove the record a later process uses.
-        store.Read(sessionId).Should().NotBeNull();
+        result.Fields.Should().Contain(field => field.Label == "Status" && field.Value == "running");
+        process.StopCalls.Should().Be(0);
+        store.Read(sessionId).Should().NotBeNull(
+            "the background record outlives the CLI process");
     }
 
     [Fact]
@@ -677,63 +775,293 @@ public sealed class PartySessionTests
     }
 
     [Fact]
-    public async Task HostedCancellationLeavesTheDurableSidecarRunning()
+    public async Task BackgroundJoin_RefusesAReusedSessionIdWithALiveSidecar()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
         var sessionId = "0123456789abcdef";
-        var process = new FakeSession(4242)
-        {
-            HasExited = false,
-            Wait = async ct =>
-            {
-                await Task.Delay(Timeout.Infinite, ct);
-                return new ProcessSessionResult(true, true, 0, null, TimeSpan.Zero);
-            },
-        };
+        var live = new FakeSession(4242, "live-sidecar") { HasExited = false };
+        store.Write(Record(sessionId) with { ProcessSessionId = live.Id });
+        var sidecar = new FakeSidecar();
+        var operations = new NetplayOperations(
+            sidecar,
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            new FakeProcesses(live));
+        var code = PartyCodec.Encode(new PartyInvite(
+            Version: 1,
+            SessionId: sessionId,
+            GameId: "fake",
+            Port: 25565,
+            EndpointTicket: "endpoint" + new string('a', 128),
+            Token: "token-token-token-token-token",
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Transport: "iroh"));
+
+        var result = await operations.ExecuteAsync(
+            "party.join",
+            new PartyJoinInput(code, Background: true, SessionId: sessionId, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Code.Should().Be("netplay.session-exists");
+        sidecar.JoinCalls.Should().Be(0);
+        store.Read(sessionId).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task BackgroundHost_ConcurrentExplicitSessionIdStartsOneSidecarAndRejectsTheOther()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var sessionId = "0123456789abcdef";
+        var process = new FakeSession(4242) { HasExited = false };
+        var sidecarStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSidecar = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         var sidecar = new FakeSidecar
         {
-            HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
-                ((IProcessSession)process, new SidecarReady("endpoint", "id", null))),
+            HostResult = async (_, _, _, _, _, _, _, _, _) =>
+            {
+                sidecarStarted.TrySetResult();
+                await releaseSidecar.Task;
+                return ((IProcessSession)process, new SidecarReady(
+                    "endpoint" + new string('a', 128), "id", null));
+            },
         };
         var operations = new NetplayOperations(
             sidecar,
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon: null,
-            daemonHosted: true,
-            processes: null);
-        using var cancellation = new CancellationTokenSource();
+            new FakeProcesses(process));
 
-        var run = operations.ExecuteAsync(
+        var first = operations.ExecuteAsync(
             "party.host",
             new PartyHostInput(
-                Port: 25565,
-                Game: "fake",
-                Background: true,
-                SessionId: sessionId,
-                Yes: true),
+                Port: 25565, Game: "fake", Background: true, SessionId: sessionId, Yes: true),
             new FakeContext(),
-            cancellation.Token);
+            CancellationToken.None);
+        await sidecarStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        PartySessionRecord? record = null;
-        for (var attempt = 0; attempt < 100 && record is null; attempt++)
-        {
-            record = store.Read(sessionId);
-            if (record is null)
-                await Task.Delay(10);
-        }
+        // The first invocation holds the durable claim while its sidecar is starting and has not
+        // written a record yet. A concurrent process racing on the explicit id must not start a
+        // second sidecar or overwrite the first record.
+        var second = await operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(
+                Port: 25565, Game: "fake", Background: true, SessionId: sessionId, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
 
-        record.Should().NotBeNull();
-        cancellation.Cancel();
-        (await run).Succeeded.Should().BeTrue();
-
+        second.Succeeded.Should().BeFalse();
+        second.Error!.Code.Should().Be("netplay.session-exists");
+        sidecar.HostCalls.Should().Be(1);
         process.StopCalls.Should().Be(0);
-        var durable = store.Read(sessionId);
-        durable.Should().NotBeNull();
-        durable!.ProcessSessionId.Should().Be(process.Id);
-        durable.ProcessId.Should().Be(4242);
+
+        releaseSidecar.TrySetResult();
+        var firstResult = await first.WaitAsync(TimeSpan.FromSeconds(5));
+        firstResult.Succeeded.Should().BeTrue(firstResult.Error?.Message);
+        sidecar.HostCalls.Should().Be(1);
+        store.Read(sessionId).Should().NotBeNull();
+        store.Read(sessionId)!.ProcessSessionId.Should().Be(process.Id);
+    }
+
+    [Fact]
+    public async Task BackgroundHost_RecordWriteFailureStopsSidecarAndReleasesReservation()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var sessionId = "0123456789abcdef";
+        var process = new FakeSession(4242) { HasExited = false };
+        var sidecar = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)process, new SidecarReady(
+                    "endpoint" + new string('a', 128), "id", null))),
+        };
+        var operations = new NetplayOperations(
+            sidecar,
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            new FakeProcesses(process));
+        // A directory at the record path forces the post-start Write to fail after the sidecar
+        // has already started.
+        var blockedRecord = Path.Combine(store.Root, sessionId + ".json");
+        Directory.CreateDirectory(blockedRecord);
+
+        var result = await operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(
+                Port: 25565, Game: "fake", Background: true, SessionId: sessionId, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Code.Should().Be("netplay.session-record-failed");
+        sidecar.HostCalls.Should().Be(1);
+        process.StopCalls.Should().BeGreaterThan(0);
+        store.Read(sessionId).Should().BeNull();
+        File.Exists(Path.Combine(store.Root, sessionId + ".claim")).Should().BeFalse(
+            "a failed start must release the session-id claim");
+    }
+
+    [Fact]
+    public async Task BackgroundHost_TelemetrySinkSurvivesCliExitAndPartyStatusReadsIt()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var sessionId = "0123456789abcdef";
+        var process = new FakeSession(4242) { HasExited = false };
+        var sidecar = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)process, new SidecarReady(
+                    "endpoint" + new string('a', 128), "id", null))),
+        };
+        var operations = new NetplayOperations(
+            sidecar,
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            new FakeProcesses(process));
+
+        var host = await operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(
+                Port: 25565, Game: "fake", Background: true, SessionId: sessionId, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        host.Succeeded.Should().BeTrue(host.Error?.Message);
+        sidecar.LastTelemetryFile.Should().NotBeNull();
+        sidecar.LastTelemetryFile!.Should().Be(store.TelemetryPath(sessionId));
+
+        // The one-shot CLI that started the background sidecar is gone: its stdout pump is no
+        // longer read. After the sidecar's stats interval it persists the latest snapshot to its
+        // durable telemetry file, which a fresh `rl party status` invocation must observe.
+        var statsJson = JsonSerializer.Serialize(new
+        {
+            @event = "stats",
+            role = "host",
+            rttMs = 17,
+            path = "relay",
+            relay = "https://relay.example/",
+            sentBytes = 100,
+            receivedBytes = 200,
+            connections = 2,
+            state = "connected",
+            reconnects = 0,
+            updatedAt = 1234567890123L,
+        });
+        var sidecarStats = Task.Run(async () =>
+        {
+            await Task.Delay(100);
+            await File.WriteAllTextAsync(sidecar.LastTelemetryFile!, statsJson);
+        });
+
+        var statusOperations = new NetplayOperations(
+            new FakeSidecar(),
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            new FakeProcesses(process));
+        NetplaySessionView? view = null;
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var status = await statusOperations.ExecuteAsync(
+                "party.status",
+                new PartyStatusInput(),
+                new FakeContext(),
+                CancellationToken.None);
+            status.Succeeded.Should().BeTrue(status.Error?.Message);
+            view = status.Payload.Should().BeOfType<NetplaySessionsView>().Subject
+                .Sessions.Should().ContainSingle().Subject;
+            if (view.RttMs == 17)
+                break;
+            await Task.Delay(20);
+        }
+        await sidecarStats;
+
+        view.Should().NotBeNull();
+        view!.SessionId.Should().Be(sessionId);
+        view.Status.Should().Be("running");
+        view.RttMs.Should().Be(17);
+        view.Path.Should().Be("relay");
+        view.Relay.Should().Be("https://relay.example/");
+        view.SentBytes.Should().Be(100);
+        view.ReceivedBytes.Should().Be(200);
+        view.Connections.Should().Be(2);
+        view.ConnectionState.Should().Be("connected");
+        view.Reconnects.Should().Be(0);
+        view.TelemetryAt.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task BackgroundJoin_RecordWriteFailureStopsSidecarAndReleasesReservation()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var sessionId = "0123456789abcdef";
+        var process = new FakeSession(4242) { HasExited = false };
+        var sidecar = new FakeSidecar
+        {
+            JoinResult = (_, _, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)process, new SidecarReady(null, null, 25565))),
+        };
+        var operations = new NetplayOperations(
+            sidecar,
+            new NetplayGameRegistry(),
+            new FakeConsole(),
+            store,
+            new FakeProcesses(process));
+        Directory.CreateDirectory(Path.Combine(store.Root, sessionId + ".json"));
+        var code = PartyCodec.Encode(new PartyInvite(
+            Version: 1,
+            SessionId: sessionId,
+            GameId: "fake",
+            Port: 25565,
+            EndpointTicket: "endpoint" + new string('a', 128),
+            Token: "token-token-token-token-token",
+            ExpiresAt: DateTimeOffset.UtcNow.AddHours(1),
+            Transport: "iroh"));
+
+        var result = await operations.ExecuteAsync(
+            "party.join",
+            new PartyJoinInput(code, Background: true, SessionId: sessionId, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeFalse();
+        result.Error!.Code.Should().Be("netplay.session-record-failed");
+        sidecar.JoinCalls.Should().Be(1);
+        process.StopCalls.Should().BeGreaterThan(0);
+        store.Read(sessionId).Should().BeNull();
+        File.Exists(Path.Combine(store.Root, sessionId + ".claim")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Store_TryReserveIsExclusiveUntilDisposed()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        const string sessionId = "0123456789abcdef";
+
+        var reservation = store.TryReserve(sessionId);
+        reservation.Should().NotBeNull();
+        store.TryReserve(sessionId).Should().BeNull();
+        var other = store.TryReserve("fedcba9876543210");
+        other.Should().NotBeNull();
+        other!.Dispose();
+
+        reservation!.Dispose();
+        var retry = store.TryReserve(sessionId);
+        retry.Should().NotBeNull();
+        retry!.Dispose();
     }
 
     private static PartySessionRecord Record(string sessionId) => new(
@@ -750,57 +1078,19 @@ public sealed class PartySessionTests
         "running",
         null);
 
-    private sealed class FakeDaemon : INetplayDaemon
-    {
-        public bool IsConfigured => true;
-        public int Submitted { get; private set; }
-        public List<string> Cancelled { get; } = [];
-        public bool CancelResult { get; init; } = true;
-        public bool CancelThrows { get; init; }
-        public IReadOnlyDictionary<string, string>? StatusResult { get; init; }
-        public Action<IReadOnlyList<string>, string>? OnSubmit { get; init; }
-
-        public Task EnsureRunningAsync(CancellationToken ct) => Task.CompletedTask;
-
-        public Task SubmitCommandAsync(
-            IReadOnlyList<string> argv,
-            string operationId,
-            TimeSpan timeout,
-            CancellationToken ct)
-        {
-            Submitted++;
-            OnSubmit?.Invoke(argv, operationId);
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyDictionary<string, string>> StatusesAsync(
-            IReadOnlyCollection<string> operationIds,
-            CancellationToken ct) =>
-            Task.FromResult(StatusResult
-                ?? operationIds.ToDictionary(id => id, _ => "running", StringComparer.Ordinal));
-
-        public Task<bool> CancelAsync(string operationId, CancellationToken ct)
-        {
-            Cancelled.Add(operationId);
-            if (CancelThrows)
-                throw new InvalidOperationException("daemon cancel failed");
-            return Task.FromResult(CancelResult);
-        }
-    }
-
     private sealed class ThrowingSidecar : IRookNetProcess
     {
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
             int? tcpPort, int? udpPort, string token, IReadOnlyList<string> relays,
             string controlToken, bool admission, TimeSpan lifetime, bool watchParent,
             CancellationToken ct) =>
-            throw new InvalidOperationException("background host must not start a sidecar");
+            throw new InvalidOperationException("this test must not start a sidecar");
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
             string endpointTicket, string token, IReadOnlyList<string> relays, bool reconnect,
             ushort localPort, int? udpLocalPort, TimeSpan lifetime, bool watchParent,
             CancellationToken ct) =>
-            throw new InvalidOperationException("background join must not start a sidecar");
+            throw new InvalidOperationException("this test must not start a sidecar");
     }
 
     private sealed class FakeConsole : INetplayConsole
@@ -821,6 +1111,14 @@ public sealed class PartySessionTests
 
     private sealed class FakeSidecar : IRookNetProcess
     {
+        public int HostCalls { get; private set; }
+
+        public int JoinCalls { get; private set; }
+
+        public bool? LastWatchParent { get; private set; }
+
+        public string? LastTelemetryFile { get; private set; }
+
         public Func<int?, int?, string, IReadOnlyList<string>, string, bool, TimeSpan, bool,
             CancellationToken, Task<(IProcessSession, SidecarReady)>> HostResult
         {
@@ -828,24 +1126,63 @@ public sealed class PartySessionTests
             init;
         } = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("No host result configured.");
 
+        public Func<string, string, IReadOnlyList<string>, bool, ushort, int?, TimeSpan, bool,
+            CancellationToken, Task<(IProcessSession, SidecarReady)>> JoinResult
+        {
+            get;
+            init;
+        } = (_, _, _, _, _, _, _, _, _) => throw new InvalidOperationException("No join result configured.");
+
         public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
             int? tcpPort, int? udpPort, string token, IReadOnlyList<string> relays,
             string controlToken, bool admission, TimeSpan lifetime, bool watchParent,
-            CancellationToken ct) =>
-            HostResult(tcpPort, udpPort, token, relays, controlToken, admission, lifetime, watchParent, ct);
+            CancellationToken ct)
+        {
+            HostCalls++;
+            LastWatchParent = watchParent;
+            return HostResult(
+                tcpPort, udpPort, token, relays, controlToken, admission, lifetime, watchParent, ct);
+        }
+
+        public Task<(IProcessSession Process, SidecarReady Ready)> HostAsync(
+            int? tcpPort, int? udpPort, string token, IReadOnlyList<string> relays,
+            string controlToken, bool admission, TimeSpan lifetime, bool watchParent,
+            CancellationToken ct, string? telemetryFile)
+        {
+            LastTelemetryFile = telemetryFile;
+            return HostAsync(
+                tcpPort, udpPort, token, relays, controlToken, admission, lifetime, watchParent, ct);
+        }
 
         public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
             string endpointTicket, string token, IReadOnlyList<string> relays, bool reconnect,
             ushort localPort, int? udpLocalPort, TimeSpan lifetime, bool watchParent,
-            CancellationToken ct) =>
-            throw new InvalidOperationException("join is not used in this test");
+            CancellationToken ct)
+        {
+            JoinCalls++;
+            LastWatchParent = watchParent;
+            return JoinResult(
+                endpointTicket, token, relays, reconnect, localPort, udpLocalPort, lifetime,
+                watchParent, ct);
+        }
+
+        public Task<(IProcessSession Process, SidecarReady Ready)> JoinAsync(
+            string endpointTicket, string token, IReadOnlyList<string> relays, bool reconnect,
+            ushort localPort, int? udpLocalPort, TimeSpan lifetime, bool watchParent,
+            CancellationToken ct, string? telemetryFile)
+        {
+            LastTelemetryFile = telemetryFile;
+            return JoinAsync(
+                endpointTicket, token, relays, reconnect, localPort, udpLocalPort, lifetime,
+                watchParent, ct);
+        }
     }
 
-    private sealed class FakeSession(int? processId) : IProcessSession
+    private sealed class FakeSession(int? processId, string id = "fake-session") : IProcessSession
     {
         public int StopCalls { get; private set; }
 
-        public string Id => "fake-session";
+        public string Id => id;
 
         public int? ProcessId => processId;
 

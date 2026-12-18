@@ -214,7 +214,7 @@ public sealed class NetplayOperationsTests
     }
 
     [Fact]
-    public async Task Join_InvalidLocalPortOnDaemonHostedStopsSidecarAndRecordsFailure()
+    public async Task Join_BackgroundInvalidLocalPortStopsSidecarAndLeavesNoRecord()
     {
         using var paths = new TempPaths();
         var store = new PartySessionStore(paths);
@@ -226,22 +226,52 @@ public sealed class NetplayOperationsTests
                 ((IProcessSession)session, new SidecarReady(null, null, 0))),
         };
         var operations = new NetplayOperations(
-            process, Games(game), new FakeConsole(), sessions: store, daemonHosted: true);
+            process, Games(game), new FakeConsole(), sessions: store);
 
         var result = await operations.ExecuteAsync(
             "party.join",
             new PartyJoinInput(
-                Code(), LocalPort: 0, SessionId: "0123456789abcdef", Yes: true),
+                Code(), LocalPort: 0, Background: true, SessionId: "0123456789abcdef", Yes: true),
             new FakeContext(),
             CancellationToken.None);
 
         result.Succeeded.Should().BeFalse();
         result.Error!.Code.Should().Be("netplay.invalid-local-port");
         session.StopCalls.Should().BeGreaterThan(0);
-        var record = store.Read("0123456789abcdef");
-        record.Should().NotBeNull();
-        record!.Status.Should().Be("failed");
-        record.Role.Should().Be("join");
+        store.Read("0123456789abcdef").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Host_BackgroundStartsSidecarDetachedAndReturnsRunning()
+    {
+        using var paths = new TempPaths();
+        var store = new PartySessionStore(paths);
+        var session = new FakeSession();
+        var process = new FakeSidecar
+        {
+            HostResult = (_, _, _, _, _, _, _, _) => Task.FromResult(
+                ((IProcessSession)session,
+                    new SidecarReady("endpoint" + new string('a', 128), "id", null))),
+        };
+        var operations = new NetplayOperations(
+            process,
+            Games(new FakeGame("fake", null)),
+            new FakeConsole(),
+            sessions: store,
+            processes: new FakeSessions(session));
+
+        var result = await operations.ExecuteAsync(
+            "party.host",
+            new PartyHostInput(Port: 25565, Game: "fake", Background: true, Yes: true),
+            new FakeContext(),
+            CancellationToken.None);
+
+        result.Succeeded.Should().BeTrue(result.Error?.Message);
+        process.LastWatchParent.Should().BeFalse();
+        session.StopCalls.Should().Be(0);
+        result.Payload.Should().BeOfType<NetplayHostView>()
+            .Which.Status.Should().Be("running");
+        store.List().Should().ContainSingle();
     }
 
     [Fact]
@@ -361,6 +391,39 @@ public sealed class NetplayOperationsTests
                 25565, null, "token", [], "control", false, TimeSpan.FromMinutes(1),
                 watchParent: true, CancellationToken.None);
             sessions.LastSpec!.Environment.Should().ContainKey("ROOK_NET_PARENT_PID");
+        }
+        finally
+        {
+            File.Delete(binaryPath);
+        }
+    }
+
+    [Fact]
+    public async Task Host_TelemetrySinkPathIsPassedToTheSidecarEnvironment()
+    {
+        var binaryPath = Path.Combine(
+            Path.GetTempPath(), "rook-net-test-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(binaryPath, string.Empty);
+        var telemetryFile = Path.Combine(
+            Path.GetTempPath(), "rook-net-stats-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var session = new ReadySession();
+            var sessions = new CapturingSessions(session);
+            var environment = new FakeEnvironment(binaryPath);
+            var sidecar = new RookNetProcess(
+                sessions,
+                new RookNetBinary(environment),
+                environment);
+
+            var launched = await sidecar.HostAsync(
+                25565, null, "token", [], "control", false, TimeSpan.FromMinutes(1),
+                watchParent: false, CancellationToken.None, telemetryFile);
+
+            launched.Ready.EndpointTicket.Should().NotBeNull();
+            sessions.LastSpec!.Environment.Should()
+                .ContainKey("ROOK_NET_STATS_FILE")
+                .WhoseValue.Should().Be(telemetryFile);
         }
         finally
         {
@@ -749,8 +812,6 @@ public sealed class NetplayOperationsTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon: null,
-            daemonHosted: false,
             new FakeSessions(session));
 
         var result = await operations.ExecuteAsync(
@@ -898,8 +959,6 @@ public sealed class NetplayOperationsTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon: null,
-            daemonHosted: false,
             processes: new FakeSessions(session),
             environment: null,
             control: control);
@@ -950,8 +1009,6 @@ public sealed class NetplayOperationsTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon: null,
-            daemonHosted: false,
             processes: new FakeSessions(session),
             environment: null,
             control: control);
@@ -996,8 +1053,6 @@ public sealed class NetplayOperationsTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon: null,
-            daemonHosted: false,
             processes: null,
             environment: null,
             control: control);
@@ -1070,8 +1125,6 @@ public sealed class NetplayOperationsTests
             new NetplayGameRegistry(),
             new FakeConsole(),
             store,
-            daemon: null,
-            daemonHosted: false,
             processes: null,
             environment: null,
             control: control);
@@ -1183,6 +1236,8 @@ public sealed class NetplayOperationsTests
 
         public int JoinCalls { get; private set; }
 
+        public bool? LastWatchParent { get; private set; }
+
         public int? LastHostPort { get; private set; }
 
         public IReadOnlyList<string> LastRelays { get; private set; } = [];
@@ -1221,6 +1276,7 @@ public sealed class NetplayOperationsTests
             CancellationToken ct)
         {
             HostCalls++;
+            LastWatchParent = watchParent;
             LastHostPort = tcpPort;
             LastUdpPort = udpPort;
             LastRelays = relays;

@@ -1,6 +1,6 @@
 namespace Re.Module.Netplay;
 
-/// <summary>The typed result of a host command, foreground or daemon-hosted. The invite code is a
+/// <summary>The typed result of a host command, foreground or background. The invite code is a
 /// user-facing capability; no sidecar token, control token, or endpoint ticket is ever included.</summary>
 public sealed record NetplayHostView(
     string SessionId,
@@ -15,7 +15,7 @@ public sealed record NetplayHostView(
     string ExpiresAt,
     string Status);
 
-/// <summary>The typed result of a join command, foreground or daemon-hosted.</summary>
+/// <summary>The typed result of a join command, foreground or background.</summary>
 public sealed record NetplayJoinView(
     string SessionId,
     string Role,

@@ -137,7 +137,14 @@ internal sealed partial class DevOperations
                 fixtures,
                 run.ExitCode,
                 run.Output,
-                input.Keep));
+                input.Keep))
+        {
+            Error = run.Succeeded
+                ? null
+                : new ProductError(
+                    "dev.run-failed",
+                    "The nested launcher did not exit successfully."),
+        };
     }
 
     private Dictionary<string, string?> ChildEnvironment(string? moduleRoot) =>
@@ -174,7 +181,10 @@ internal sealed partial class DevOperations
                 [
                     new ResultField("Error", error),
                     new ResultField("Output", output),
-                ]);
+                ])
+        {
+            Error = new ProductError("dev.run-failed", error),
+        };
 }
 
 /// <summary>The typed result of a nested development run.</summary>

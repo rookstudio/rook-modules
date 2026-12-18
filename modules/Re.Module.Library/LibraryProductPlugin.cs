@@ -1,5 +1,6 @@
 using Re.Abi;
 using Re.Module.Sdk;
+using Re.Product;
 
 namespace Re.Module.Library;
 
@@ -12,6 +13,7 @@ internal sealed class LibraryProductPlugin(LibraryOperations operations) : IPlug
 
     public void Configure(IPluginBuilder builder)
     {
+        PayloadMetadata.Register(LibraryJsonContext.Default);
         builder.Export<ILibraryOperations>(_ => operations);
         builder.AddLibraryCommands();
     }

@@ -65,8 +65,9 @@ internal sealed partial class DevOperations
             };
             foreach (var check in checks)
                 fields.Add(new ResultField("Check", $"{check.Name}: {check.Status} - {check.Detail}"));
+            var compatible = status != "incompatible";
             return new ProductCommandResult(
-                status != "incompatible",
+                compatible,
                 fields,
                 new DevCompatView(
                     manifest.Module,
@@ -80,7 +81,14 @@ internal sealed partial class DevOperations
                     platform,
                     status,
                     next,
-                    checks));
+                    checks))
+            {
+                Error = compatible
+                    ? null
+                    : new ProductError(
+                        "dev.incompatible",
+                        "The module manifest is not compatible with this host."),
+            };
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or InvalidDataException
