@@ -1,4 +1,3 @@
-using System.Globalization;
 using Re.Abi;
 using Re.Application.Launching;
 using Re.Kernel.Contracts;
@@ -36,15 +35,7 @@ public sealed class LibraryModule : ILauncherModule
         var paths = builder.Services.Find<ProductPaths>();
         var readModelPublisher = paths is null
             ? null
-            : new LibraryReadModelPublisher(
-                LibraryReadModelStore.ForDataRoot(paths.Data),
-                LibraryReadModelPublisher.ActiveLibraryOrigin,
-                LibraryReadModelStore.ScopeFor(paths.ProfileRoot, paths.PortableRoot),
-                new LibraryReadModelValidationContext(
-                    LibraryReadModelPublisher.ProductVersion(),
-                    ModuleContract.Version.ToString(CultureInfo.InvariantCulture),
-                    CatalogGeneration: null,
-                    TrustMode: Environment.GetEnvironmentVariable("RL_MODULE_TRUST_MODE")));
+            : CreateReadModelPublisher(paths, builder.Services.Find<ISettingsService>());
         var catalog = new LibraryCatalog(registry, overlay, playStats, store, readModelPublisher);
         var launchWorkflow = builder.Services.Find<LaunchWorkflow>();
         var managedProcesses = builder.Services.Find<IManagedProcessHost>();
@@ -53,4 +44,44 @@ public sealed class LibraryModule : ILauncherModule
             new LibraryProductPlugin(new LibraryOperations(
                 catalog, overlay, launchWorkflow, playStats, managedProcesses)));
     }
+
+    private static LibraryReadModelPublisher CreateReadModelPublisher(
+        ProductPaths paths,
+        ISettingsService? settings) =>
+        new(
+            LibraryReadModelStore.ForDataRoot(paths.Data),
+            LibraryReadModelPublisher.ActiveLibraryOrigin,
+            LibraryReadModelStore.ScopeFor(paths.ProfileRoot, paths.PortableRoot),
+            ReadModelValidationContext.Current(null, ResolveTrustMode(settings)));
+
+    private static string ResolveTrustMode(ISettingsService? settings)
+    {
+        if (settings is not null)
+        {
+            try
+            {
+                var view = settings.GetAsync(ProductSettingKeys.TrustMode, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+                if (!string.IsNullOrWhiteSpace(view.Value))
+                    return NormalizeTrustMode(view.Value);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException
+                and not OperationCanceledException)
+            {
+                // Fall back to the environment/default below; the read model is best effort.
+            }
+        }
+        var environment = Environment.GetEnvironmentVariable("RL_MODULE_TRUST_MODE");
+        return string.IsNullOrWhiteSpace(environment)
+            ? "Permissive"
+            : NormalizeTrustMode(environment);
+    }
+
+    private static string NormalizeTrustMode(string value) => value.Trim().ToLowerInvariant() switch
+    {
+        "pinned" => "Pinned",
+        "permissive" => "Permissive",
+        // The host module trust policy treats an unknown configured mode as pinned.
+        _ => "Pinned",
+    };
 }
