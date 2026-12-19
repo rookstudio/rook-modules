@@ -17,7 +17,7 @@ public sealed class MicrosoftAccountsModule : ILauncherModule
     public IReadOnlyList<ModuleCommandGroup> Groups => [];
 
     /// <inheritdoc />
-    public void Register(IModuleBuilder builder)
+    public void Configure(IModuleConfiguration builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var services = builder.Services;

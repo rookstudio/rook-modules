@@ -39,7 +39,7 @@ public sealed class ProtonModule : ILauncherModule
     ];
 
     /// <inheritdoc />
-    public void Register(IModuleBuilder builder)
+    public void Configure(IModuleConfiguration builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var options = builder.Services.Require<ModuleOptions>();
@@ -87,7 +87,7 @@ public sealed class ProtonModule : ILauncherModule
         if (builder.Services.Find<IStore>() is not null
             && builder.Services.Find<ILibraryRecipeAuthority>() is not null)
         {
-            new ProtonCompatibilityModule().Register(builder);
+            new ProtonCompatibilityModule().Configure(builder);
         }
     }
 }

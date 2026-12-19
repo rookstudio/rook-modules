@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "accounts.microsoft",
   "assembly": "Re.Module.Accounts.Microsoft.dll",
   "entry": "Re.Module.Accounts.Microsoft.MicrosoftAccountsModule",
-  "minHostApi": 4,
+  "minHostApi": 5,
   "after": [
     "accounts"
   ],
@@ -19,6 +19,12 @@
   ],
   "distribution": "registry",
   "contributes": {
-    "commandRoots": ["library", "minecraft", "party", "sunrise"]
-  }
+    "commandRoots": [
+      "library",
+      "minecraft",
+      "party",
+      "sunrise"
+    ]
+  },
+  "packageFormat": 2
 }

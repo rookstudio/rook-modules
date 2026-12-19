@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "library.import",
@@ -8,7 +8,7 @@
   "after": [
     "library.local"
   ],
-  "minHostApi": 4,
+  "minHostApi": 5,
   "settings": [
     "RL_LUTRIS_DATA",
     "RL_LUTRIS_CONFIG",
@@ -31,6 +31,9 @@
   ],
   "distribution": "registry",
   "contributes": {
-    "commandRoots": ["library"]
-  }
+    "commandRoots": [
+      "library"
+    ]
+  },
+  "packageFormat": 2
 }

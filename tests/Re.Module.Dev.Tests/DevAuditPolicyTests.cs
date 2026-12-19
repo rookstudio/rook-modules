@@ -62,9 +62,9 @@ public sealed class DevAuditPolicyTests
     }
 
     [Fact]
-    public void SchemaFourIsValid()
+    public void SchemaFiveIsValid()
     {
-        using var fixture = new ModuleFixture(schemaVersion: 4);
+        using var fixture = new ModuleFixture(schemaVersion: 5);
 
         var result = DevAuditPolicy.Evaluate(fixture.Root, publish: false);
 
@@ -74,15 +74,15 @@ public sealed class DevAuditPolicyTests
     [Fact]
     public void InvalidSchemaVersionIsAHardFailure()
     {
-        using var fixture = new ModuleFixture(schemaVersion: 5);
+        using var fixture = new ModuleFixture(schemaVersion: 4);
 
         var result = DevAuditPolicy.Evaluate(fixture.Root, publish: false);
 
-        result.Hard.Should().Contain(problem => problem.Contains("schemaVersion must be 1, 2, 3 or 4"));
+        result.Hard.Should().Contain(problem => problem.Contains("schemaVersion must be 5 exactly"));
     }
 
     [Fact]
-    public void SchemaFourRequiresKeepRangesAndDropOptionalFromTheRegistry()
+    public void SchemaFiveRequiresKeepRangesAndDropOptionalFromTheRegistry()
     {
         using var fixture = new ModuleFixture(
             requires:
@@ -385,26 +385,26 @@ public sealed class DevAuditPolicyTests
     }
 
     [Fact]
-    public void PublishRequiresSchemaThree()
+    public void PublishRequiresSchemaFive()
     {
         using var fixture = new ModuleFixture(schemaVersion: 1);
 
         var result = DevAuditPolicy.Evaluate(fixture.Root, publish: true);
 
-        result.Hard.Should().Contain(problem => problem.Contains("schemaVersion 3"));
+        result.Hard.Should().Contain(problem => problem.Contains("schemaVersion must be 5 exactly"));
     }
 
     private sealed class ModuleFixture : IDisposable
     {
         public ModuleFixture(
-            int schemaVersion = 4,
+            int schemaVersion = 5,
             string id = "acme.test",
             string version = "1.0.0",
             string kind = "extension",
             string distribution = "registry",
             string? assembly = "Acme.Test.dll",
             string? entry = "Acme.Test.Module",
-            int? minHostApi = 3,
+            int? minHostApi = 5,
             string? contributes = null,
             string? requires = null)
         {

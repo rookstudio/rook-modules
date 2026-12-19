@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 5,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "discord",
   "assembly": "Re.Module.Discord.dll",
   "entry": "Re.Module.Discord.DiscordModule",
-  "minHostApi": 4,
+  "minHostApi": 5,
   "settings": [
     "RL_DISCORD_CLIENT_ID",
     "RELIB_DISCORD_CLIENT_ID",
@@ -17,5 +17,6 @@
     "discord:presence",
     "discord:status"
   ],
-  "distribution": "registry"
+  "distribution": "registry",
+  "packageFormat": 2
 }

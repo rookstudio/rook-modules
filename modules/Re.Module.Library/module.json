@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "library",
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
-  "minHostApi": 4,
+  "minHostApi": 5,
   "settings": [],
   "capabilities": [
     "library:catalog",
@@ -17,6 +17,9 @@
   ],
   "distribution": "bundled",
   "contributes": {
-    "commandRoots": ["library"]
-  }
+    "commandRoots": [
+      "library"
+    ]
+  },
+  "packageFormat": 2
 }

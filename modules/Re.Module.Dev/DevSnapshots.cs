@@ -130,8 +130,8 @@ internal static class DevSnapshots
             issues.Add("id is missing");
         if (version is null)
             issues.Add("version is missing");
-        if (schema is < 1 or > 4)
-            issues.Add("schemaVersion must be 1, 2, 3 or 4");
+        if (schema != 5)
+            issues.Add("schemaVersion must be 5");
         if (kind is not ("game" or "extension"))
             issues.Add("kind must be game or extension");
         if (assembly is null)

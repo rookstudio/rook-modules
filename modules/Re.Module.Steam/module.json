@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "steam",
   "assembly": "Re.Module.Steam.dll",
   "entry": "Re.Module.Steam.SteamModule",
-  "minHostApi": 4,
+  "minHostApi": 5,
   "settings": [
     "RELIB_STEAM_ROOT",
     "RL_STEAM_ROOT",
@@ -20,6 +20,10 @@
   ],
   "distribution": "registry",
   "contributes": {
-    "commandRoots": ["steam", "library"]
-  }
+    "commandRoots": [
+      "steam",
+      "library"
+    ]
+  },
+  "packageFormat": 2
 }

@@ -91,10 +91,10 @@ public sealed class LibraryImportPointTests
         public IReadOnlyList<ModuleCommandGroup> Groups =>
             modules.SelectMany(module => module.Groups).ToArray();
 
-        public void Register(IModuleBuilder builder)
+        public void Configure(IModuleConfiguration builder)
         {
             foreach (var module in modules)
-                module.Register(builder);
+                module.Configure(builder);
         }
     }
 
@@ -104,7 +104,7 @@ public sealed class LibraryImportPointTests
 
         public IReadOnlyList<ModuleCommandGroup> Groups => [];
 
-        public void Register(IModuleBuilder builder) =>
+        public void Configure(IModuleConfiguration builder) =>
             builder.AddPlugin(
                 new PluginId("re.product.library.import.extra"), new ExtraImportPlugin(source));
     }

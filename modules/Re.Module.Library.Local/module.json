@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "library.local",
   "assembly": "Re.Module.Library.Local.dll",
   "entry": "Re.Module.Library.Local.LocalLibraryModule",
-  "minHostApi": 4,
+  "minHostApi": 5,
   "settings": [],
   "capabilities": [
     "library:local",
@@ -16,6 +16,9 @@
   ],
   "distribution": "bundled",
   "contributes": {
-    "commandRoots": ["library"]
-  }
+    "commandRoots": [
+      "library"
+    ]
+  },
+  "packageFormat": 2
 }

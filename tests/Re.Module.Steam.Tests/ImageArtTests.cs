@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Re.Module.Sdk;
+using Re.GameKit;
 using SkiaSharp;
 
 namespace Re.Module.Steam.Tests;

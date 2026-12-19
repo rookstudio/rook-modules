@@ -19,7 +19,7 @@ public sealed class DevFixtureModule : ILauncherModule
     public IReadOnlyList<ModuleCommandGroup> Groups => [];
 
     /// <inheritdoc />
-    public void Register(IModuleBuilder builder)
+    public void Configure(IModuleConfiguration builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.AddGame(new DevFixtureGame());

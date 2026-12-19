@@ -4052,10 +4052,10 @@ public sealed class LibraryModuleTests
         public IReadOnlyList<ModuleCommandGroup> Groups =>
             modules.SelectMany(module => module.Groups).ToArray();
 
-        public void Register(IModuleBuilder builder)
+        public void Configure(IModuleConfiguration builder)
         {
             foreach (var module in modules)
-                module.Register(builder);
+                module.Configure(builder);
         }
     }
 

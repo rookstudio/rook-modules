@@ -24,7 +24,7 @@ public sealed class ProtonCompatibilityModule : ILauncherModule
     ];
 
     /// <inheritdoc />
-    public void Register(IModuleBuilder builder)
+    public void Configure(IModuleConfiguration builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var store = builder.Services.Require<IStore>();

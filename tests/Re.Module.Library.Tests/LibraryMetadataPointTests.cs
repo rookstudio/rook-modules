@@ -85,7 +85,7 @@ public sealed class LibraryMetadataPointTests
 
         public IReadOnlyList<ModuleCommandGroup> Groups => [];
 
-        public void Register(IModuleBuilder builder) =>
+        public void Configure(IModuleConfiguration builder) =>
             builder.AddPlugin(
                 new PluginId("re.library.metadata.fixture"),
                 new FixtureProviderPlugin(provider));

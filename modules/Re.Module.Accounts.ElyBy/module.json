@@ -1,11 +1,11 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "kind": "extension",
   "version": "0.1.0-pre",
   "id": "accounts.elyby",
   "assembly": "Re.Module.Accounts.ElyBy.dll",
   "entry": "Re.Module.Accounts.ElyBy.ElyByAccountsModule",
-  "minHostApi": 4,
+  "minHostApi": 5,
   "after": [
     "accounts"
   ],
@@ -18,6 +18,11 @@
   ],
   "distribution": "registry",
   "contributes": {
-    "commandRoots": ["library", "minecraft", "party"]
-  }
+    "commandRoots": [
+      "library",
+      "minecraft",
+      "party"
+    ]
+  },
+  "packageFormat": 2
 }

@@ -17,7 +17,7 @@ public sealed class ThunderstoreModule : ILauncherModule
     public IReadOnlyList<ModuleCommandGroup> Groups => [];
 
     /// <inheritdoc />
-    public void Register(IModuleBuilder builder)
+    public void Configure(IModuleConfiguration builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Provide(PackageSourceRegistry.FromProviders(

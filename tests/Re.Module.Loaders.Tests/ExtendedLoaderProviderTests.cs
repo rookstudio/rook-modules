@@ -46,7 +46,7 @@ public sealed class ExtendedLoaderProviderTests
             new MelonLoaderProvider());
         services.Provide(existing);
 
-        new LoadersModule().Register(new TestModuleBuilder(services));
+        new LoadersModule().Configure(new TestModuleBuilder(services));
 
         Assert.Same(existing, services.Find<LoaderFamilyRegistry>());
         Assert.NotNull(existing.Find("bepinex5.loader"));
@@ -299,7 +299,7 @@ public sealed class ExtendedLoaderProviderTests
         return stream.ToArray();
     }
 
-    private sealed class TestModuleBuilder(ModuleServices services) : IModuleBuilder
+    private sealed class TestModuleBuilder(ModuleServices services) : IModuleConfiguration
     {
         public ModuleServices Services { get; } = services;
 

@@ -745,7 +745,7 @@ public static class LoaderFamilyComposition
 
     /// <summary>Registers every provider through a module builder's service bag.</summary>
     public static LoaderFamilyRegistry Register(
-        IModuleBuilder builder,
+        IModuleConfiguration builder,
         string owner,
         params ILoaderFamilyProvider[] providers)
     {
@@ -764,7 +764,7 @@ public sealed class LoadersModule : ILauncherModule
     public IReadOnlyList<ModuleCommandGroup> Groups => [];
 
     /// <inheritdoc />
-    public void Register(IModuleBuilder builder)
+    public void Configure(IModuleConfiguration builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         LoaderFamilyComposition.Register(builder, Id, [.. FirstPartyLoaderFamilies.Providers]);

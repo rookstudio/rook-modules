@@ -68,14 +68,14 @@ internal sealed partial class DevOperations
             var version = TextOf(sourceManifest?["version"]) ?? "1.0.0";
             var manifest = new JsonObject
             {
-                ["schemaVersion"] = 1,
+                ["schemaVersion"] = 5,
                 ["kind"] = "extension",
                 ["distribution"] = "registry",
                 ["version"] = version,
                 ["id"] = DevFixtures.ModuleId,
                 ["assembly"] = "Re.Module.Dev.Fixtures.dll",
                 ["entry"] = "Re.Module.Dev.Fixtures.DevFixtureModule",
-                ["minHostApi"] = 4,
+                ["minHostApi"] = 5,
                 ["capabilities"] = new JsonArray(
                     "fixture:fake-game",
                     "fixture:content",

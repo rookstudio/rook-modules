@@ -82,7 +82,7 @@ public sealed class LibraryCompatibilityPointTests
 
         public IReadOnlyList<ModuleCommandGroup> Groups => [];
 
-        public void Register(IModuleBuilder builder) =>
+        public void Configure(IModuleConfiguration builder) =>
             builder.AddPlugin(
                 new PluginId($"test.{id}"),
                 new StubContributionPlugin(runtime));

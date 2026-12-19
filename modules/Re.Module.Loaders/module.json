@@ -1,13 +1,14 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 5,
   "kind": "extension",
   "distribution": "registry",
   "version": "0.6.1-pre",
   "id": "loaders",
   "assembly": "Re.Module.Loaders.dll",
   "entry": "Re.Module.Loaders.LoadersModule",
-  "minHostApi": 4,
+  "minHostApi": 5,
   "capabilities": [
     "loaders:families"
-  ]
+  ],
+  "packageFormat": 2
 }

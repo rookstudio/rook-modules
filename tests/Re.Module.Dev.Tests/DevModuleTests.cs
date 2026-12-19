@@ -84,14 +84,14 @@ public sealed class DevModuleTests
                 Path.Combine(root, "module.json"),
                 """
                 {
-                  "schemaVersion": 3,
+                  "schemaVersion": 5,
                   "kind": "extension",
                   "distribution": "registry",
                   "version": "1.2.3",
                   "id": "acme.inspect",
                   "assembly": "Acme.Inspect.dll",
                   "entry": "Acme.Inspect.Module",
-                  "minHostApi": 4,
+                  "minHostApi": 5,
                   "capabilities": ["inspect:demo"],
                   "after": ["base"]
                 }
@@ -147,14 +147,14 @@ public sealed class DevModuleTests
     private static string Manifest(string version) =>
         $$"""
         {
-          "schemaVersion": 3,
+          "schemaVersion": 5,
           "kind": "extension",
           "distribution": "registry",
           "version": "{{version}}",
           "id": "acme.diff",
           "assembly": "Acme.Diff.dll",
           "entry": "Acme.Diff.Module",
-          "minHostApi": 4
+          "minHostApi": 5
         }
         """;
 
@@ -226,7 +226,7 @@ public sealed class DevModuleTests
         {
             await File.WriteAllTextAsync(
                 Path.Combine(root, "module.json"),
-                CompatManifest(minHostApi: 4, schema: 3, contractVersion: 4));
+                CompatManifest(minHostApi: 5, schema: 5, contractVersion: 5));
             await using var host = await ModuleTestHost.StartAsync(new DevModule());
 
             var compat = await host.RunAsync("dev", "compat", root);
@@ -249,7 +249,7 @@ public sealed class DevModuleTests
         {
             await File.WriteAllTextAsync(
                 Path.Combine(root, "module.json"),
-                CompatManifest(minHostApi: 99, schema: 3, contractVersion: 4));
+                CompatManifest(minHostApi: 99, schema: 5, contractVersion: 5));
             await using var host = await ModuleTestHost.StartAsync(new DevModule());
 
             var compat = await host.RunAsync("dev", "compat", root);
@@ -271,7 +271,7 @@ public sealed class DevModuleTests
         {
             await File.WriteAllTextAsync(
                 Path.Combine(root, "module.json"),
-                CompatManifest(minHostApi: 4, schema: 3, contractVersion: 1));
+                CompatManifest(minHostApi: 5, schema: 5, contractVersion: 1));
             await using var host = await ModuleTestHost.StartAsync(new DevModule());
 
             var compat = await host.RunAsync("dev", "compat", root);
@@ -365,15 +365,15 @@ public sealed class DevModuleTests
                 Path.Combine(root, "module.json"),
                 """
                 {
-                  "schemaVersion": 3,
+                  "schemaVersion": 5,
                   "kind": "game",
                   "distribution": "registry",
                   "version": "1.0.0",
                   "id": "acme.compat.game",
                   "assembly": "Acme.Compat.Game.dll",
                   "entry": "Acme.Compat.Game.Module",
-                  "minHostApi": 4,
-                  "contractVersion": 4,
+                  "minHostApi": 5,
+                  "contractVersion": 5,
                   "contributes": {
                     "games": [{ "id": "eco:acme-compat", "name": "Acme Compat" }]
                   }

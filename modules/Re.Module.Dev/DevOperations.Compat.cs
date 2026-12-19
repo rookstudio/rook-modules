@@ -7,9 +7,8 @@ namespace Re.Module.Dev;
 
 internal sealed partial class DevOperations
 {
-    private const int MaximumSchemaVersion = 4;
+    private const int RequiredSchemaVersion = 5;
     private const string InProcessExecution = "in-process";
-    private const string IsolatedExecution = "isolated";
 
     private static ProductCommandResult Compat(DevCompatInput input)
     {
@@ -113,17 +112,13 @@ internal sealed partial class DevOperations
     }
 
     private static DevCompatCheck SchemaCheck(DevManifestFacts manifest) =>
-        manifest.SchemaVersion switch
-        {
-            > MaximumSchemaVersion => new DevCompatCheck(
+        manifest.SchemaVersion == RequiredSchemaVersion
+            ? new DevCompatCheck(
+                "schema", "pass", $"schema {manifest.SchemaVersion} exactly.")
+            : new DevCompatCheck(
                 "schema",
                 "fail",
-                $"declares manifest schema {manifest.SchemaVersion}; this host supports 1 through {MaximumSchemaVersion}."),
-            < 1 => new DevCompatCheck(
-                "schema", "warning", $"declares manifest schema {manifest.SchemaVersion}; the minimum is 1."),
-            _ => new DevCompatCheck(
-                "schema", "pass", $"schema {manifest.SchemaVersion} of 1 through {MaximumSchemaVersion}."),
-        };
+                $"declares manifest schema {manifest.SchemaVersion}; this host requires schema {RequiredSchemaVersion} exactly (legacy manifests are refused).");
 
     private static DevCompatCheck ContractCheck(DevManifestFacts manifest)
     {
@@ -146,12 +141,12 @@ internal sealed partial class DevOperations
         var execution = string.IsNullOrWhiteSpace(manifest.Execution)
             ? InProcessExecution
             : manifest.Execution.Trim().ToLowerInvariant();
-        return execution is InProcessExecution or IsolatedExecution
+        return execution == InProcessExecution
             ? new DevCompatCheck("execution", "pass", $"{execution}.")
             : new DevCompatCheck(
                 "execution",
                 "fail",
-                $"declares '{manifest.Execution}'; supported values are '{InProcessExecution}' and '{IsolatedExecution}'.");
+                $"declares '{manifest.Execution}'; this contract accepts only '{InProcessExecution}'.");
     }
 
     private static DevCompatCheck PlatformCheck(DevManifestFacts manifest, string platform)

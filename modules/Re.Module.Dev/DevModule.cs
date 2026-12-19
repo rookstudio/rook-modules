@@ -56,7 +56,7 @@ public sealed class DevModule : ILauncherModule
     ];
 
     /// <inheritdoc />
-    public void Register(IModuleBuilder builder)
+    public void Configure(IModuleConfiguration builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var info = builder.Services.Require<IHostInfo>();

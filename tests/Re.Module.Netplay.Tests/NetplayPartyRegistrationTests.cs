@@ -104,7 +104,7 @@ public sealed class NetplayPartyRegistrationTests
         services.Provide<IProcessSessions>(new NoProcessSessions());
         var builder = new RecordingModuleBuilder(services);
 
-        new NetplayModule().Register(builder);
+        new NetplayModule().Configure(builder);
 
         builder.Plugins.Should().ContainSingle(plugin => plugin.Id == NetplayProductPlugin.Id);
         (await parties.CurrentAsync()).Should().BeNull("registration never adds an invite source");
@@ -132,7 +132,7 @@ public sealed class NetplayPartyRegistrationTests
             Error: null);
     }
 
-    private sealed class RecordingModuleBuilder(ModuleServices services) : IModuleBuilder
+    private sealed class RecordingModuleBuilder(ModuleServices services) : IModuleConfiguration
     {
         public ModuleServices Services { get; } = services;
 
