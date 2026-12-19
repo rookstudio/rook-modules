@@ -1,6 +1,6 @@
 using FluentAssertions;
-using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Content;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.Module.Sdk;
 using Re.Platform.Local;
@@ -31,9 +31,11 @@ public sealed class RecipeCapabilitiesTests
         instance.Selected.Should().BeTrue();
         instance.Installed.Should().BeFalse();
         instance.Facts.Should().ContainKeys(
-            "loader", "loaderVersion", "packVersion", "profile", "enabledMods",
-            "storeKind", "storeId");
-        instance.Facts["loader"].Should().Be("BepInEx");
+            "loader", "loaderSummary", "side", "loaderVersion", "packVersion", "profile",
+            "enabledMods", "storeKind", "storeId");
+        instance.Facts["loader"].Should().Be("bepinex5.loader");
+        instance.Facts["loaderSummary"].Should().Be("BepInEx");
+        instance.Facts["side"].Should().Be("client");
         instance.Facts["packVersion"].Should().Be(pack.Version);
         instance.Facts["storeKind"].Should().Be(RecipeTestProviders.SteamKind);
         instance.Facts["storeId"].Should().Be(pack.Game.Stores[0].AppId.Value);
@@ -59,6 +61,25 @@ public sealed class RecipeCapabilitiesTests
         status.Facts["storeKind"].Should().Be(RecipeTestProviders.SteamKind);
         status.Facts["storeId"].Should().Be(pack.Game.Stores[0].AppId.Value);
         status.Facts["launchModes"].Should().Be("steam-handoff");
+    }
+
+    [Fact]
+    public async Task LoaderFactPublishesCanonicalTokenForRuleFiltersAndSummaryForDisplay()
+    {
+        using var temp = new TempRoot();
+        var runtime = Runtime(temp.Path);
+        foreach (var id in new[] { "repo", "gorilla-tag" })
+        {
+            var pack = runtime.Find(id);
+            if (pack is null)
+                continue;
+            var status = await new RecipeGameStatus(runtime, pack).InspectAsync();
+            var instance = status.Instances.Should().ContainSingle().Subject;
+            instance.Facts["loader"].Should().Be(pack.Loader.Primitive.ToLowerInvariant());
+            instance.Facts["loader"].Should().MatchRegex("^[a-z0-9][a-z0-9._-]{0,31}$");
+            instance.Facts["loaderSummary"].Should().Be(runtime.LoaderLabel(pack));
+            instance.Facts["side"].Should().Be("client");
+        }
     }
 
     [Fact]

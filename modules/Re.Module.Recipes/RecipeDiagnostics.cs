@@ -44,13 +44,27 @@ internal static class RecipeDiagnostics
         ArgumentNullException.ThrowIfNull(pack);
         if (NewestLog(runtime, pack, gameDirectory) is not { } path)
             return [];
+        string root;
+        try
+        {
+            root = Path.GetFullPath(gameDirectory!);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException
+            or PathTooLongException)
+        {
+            return [];
+        }
         return
         [
             new DiagnosticSource(
                 SourceId,
                 DiagnosticSourceKinds.SessionLog,
-                path,
-                $"{runtime.LoaderLabel(pack)} log"),
+                Path.GetFullPath(path),
+                $"{runtime.LoaderLabel(pack)} log")
+            {
+                Root = root,
+            },
         ];
     }
 

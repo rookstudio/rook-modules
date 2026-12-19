@@ -852,6 +852,12 @@ internal sealed partial class RecipeRuntime
     public string LoaderLabel(GamePack pack) =>
         LoaderFamily(pack)?.Label ?? "loader";
 
+    /// <summary>The canonical lowercase loader token published as the standard instance fact and
+    /// matched by diagnostics rule-pack loader filters. The display label stays in
+    /// <c>loaderSummary</c>.</summary>
+    public string LoaderToken(GamePack pack) =>
+        (LoaderFamily(pack)?.Primitive ?? pack.Loader.Primitive).ToLowerInvariant();
+
     /// <summary>The game's own user-data roots, computed from the pack's semantic storage anchors.
     /// They are sealed against every loader and profile write and never accepted from a pack as an
     /// absolute path.</summary>
@@ -1270,7 +1276,9 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
                 : null;
         var instanceFacts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["loader"] = runtime.LoaderLabel(pack),
+            ["loader"] = runtime.LoaderToken(pack),
+            ["loaderSummary"] = runtime.LoaderLabel(pack),
+            ["side"] = "client",
             ["loaderVersion"] = status.Loader.Version ?? string.Empty,
             ["packVersion"] = pack.Version,
             ["profile"] = activeName,
@@ -1305,7 +1313,8 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             ["family"] = pack.Family,
             ["launchModes"] = string.Join(",", pack.Launch.Modes),
             ["loaderIntegrity"] = status.Loader.Integrity.ToString().ToLowerInvariant(),
-            ["loader"] = runtime.LoaderLabel(pack),
+            ["loader"] = runtime.LoaderToken(pack),
+            ["loaderSummary"] = runtime.LoaderLabel(pack),
             ["loaderVersion"] = status.Loader.Version ?? string.Empty,
             ["profile"] = activeName,
             ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
