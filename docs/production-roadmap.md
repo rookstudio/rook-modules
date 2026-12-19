@@ -30,7 +30,7 @@ What is signed now:
 - Every package and child registry in `rook-registry` is signed by the role key for its kind.
 - The root `rook-registry/index.json` is signed by the registry key.
 - `rook-registry/revocations.json` is signed by the revocation key.
-- A production-key gate signs the bundled `accounts` and `sharing` modules and `SHA256SUMS`.
+- A production-key gate signs the bundled `library`, `library.local`, `sharing` and Linux-only `proton` modules and `SHA256SUMS`.
 - `artifacts/update.json` is signed by the update key and names the signed CLI and desktop archives.
 - The full 17-registry set, including `loaders` 0.6.1-pre, `thunderstore` 0.2.0-pre and `recipes` 0.9.0-pre, is published as
   `registry-v2026-12-14.13`; the child registries, root index, recipe-pack feed and
@@ -156,7 +156,7 @@ Verification must use the embedded anchors, not a development key override:
 rl module registry verify --registry rook-registry/index.json
 RL_MODULE_TRUST_MODE=pinned rl module verify \
   rook-registry/registries/recipes/packages/recipes-1.1.0.tar.gz
-RL_MODULE_TRUST_MODE=pinned rl --help   # bundled accounts/sharing must be `signed`
+RL_MODULE_TRUST_MODE=pinned rl --help   # bundled library/library.local/sharing (and Linux proton) must be `signed`
 ```
 
 The private-key directory, CI secret names and release credentials are operator configuration. They

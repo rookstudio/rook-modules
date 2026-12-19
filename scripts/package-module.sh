@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build the official modules. The base launcher is a sibling checkout; these modules are never part
-# of the base artifact. Third-party providers can use the same package/registry shape from their
+# Build the official registry modules. The base launcher is a sibling checkout; manifests that
+# declare distribution: bundled (library, library.local, proton) ship in the base artifact instead
+# and are skipped here. Third-party providers can use the same package/registry shape from their
 # own repository.
 #
 # Usage: scripts/package-module.sh [--portable] [--rid RID] [module-id ...]

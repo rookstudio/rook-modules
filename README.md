@@ -1,6 +1,6 @@
 # Rook Modules
 
-Official non-game modules for Rook, published independently from the base launcher.
+Official non-game modules for Rook, including the bundled base modules and optional registry packages.
 
 > **Project status: active development.** Rook is early-stage and the module host contract is
 > stabilizing. External module development is experimental and not a supported workflow at this
@@ -14,7 +14,7 @@ library, netplay and optional Discord Rich Presence:
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
 - `accounts.elyby` — Ely.by device-code sign-in for the launcher account broker.
 - `steam` — list, inspect, install and launch any installed Steam app through Steam's own client.
-- `proton` — Linux Proton/Wine compatibility-tool discovery, managed runners and components,
+- `proton` — bundled with the base launcher on Linux; Proton/Wine compatibility-tool discovery, managed runners and components,
   prefix tools, structured launch options and safe Steam mappings. The pinned catalog carries
   GE-Proton, Proton-CachyOS (stable and preview), DW-Proton, Proton-Wineland, Proton-EM,
   Proton-RTSP and Luxtorpeda; `proton catalog` filters by provider, channel, search text and
@@ -88,10 +88,11 @@ local commands. Each package carries its own copy for standalone resolution, whi
 shares one module-owned copy per generation; the host does not reference it, so it never becomes
 a second cross-module contract.
 
-The account providers, Steam, netplay, Discord, loaders, thunderstore, recipes and the three
-optional `library.*` providers (`library.import`, `library.install`, `library.metadata`) are
-`optional` registry entries; the base launcher does not bundle them. The bundled `library` and
-`library.local` modules are not registry entries. Ely.by is an
+The `accounts` module, the account providers, Steam, netplay, Discord, loaders, thunderstore,
+recipes and the three optional `library.*` providers (`library.import`, `library.install`,
+`library.metadata`) are `optional` registry entries; the base launcher does not bundle them. The
+bundled `library`, `library.local` and Linux-only `proton` modules ship with the base launcher and
+are not registry entries. Ely.by is an
 independent identity provider, not a game or a piracy shortcut, so it lives beside Microsoft in
 the official account-provider set. The Steam and local-library modules are generic: they take an
 app id or a local recipe and never name a game in the launcher. The module architecture is public,
@@ -120,13 +121,13 @@ The Steam module is published in the central index under the `Steam games` child
 rl module registry install steam
 ```
 
-`library` and `library.local` are not installed from a registry: they ship in the base launcher
-archive and are removed by deleting their directories from the module set. The old `library`
-registry entry is retired so a user-installed copy cannot shadow the bundled one. The optional
-providers are installed from the `library` child registry:
+`library`, `library.local` and the Linux-only `proton` module are not installed from a registry:
+they ship in the base launcher archive (the base launcher omits `proton` on Windows and macOS) and
+are removed by deleting their directories from the module set. Their old registry entries are
+retired so a user-installed copy cannot shadow the bundled one. The optional library providers are
+installed from the `library` child registry:
 
 ```bash
-rl module registry install proton
 rl module registry install library.import
 rl module registry install library.install
 rl module registry install library.metadata
@@ -136,6 +137,8 @@ rl module registry install library.metadata
 fallback, and only the optional commands disappear. The optional providers depend on
 `library.local` through `after: ["library.local"]` and write recipes through its
 `ILibraryRecipeAuthority`; installing one without the bundled module is refused by the loader.
+The `accounts` module and its Microsoft/Ely.by providers are optional registry packages too; the
+base launcher ships none of them.
 
 The game-pack runtime is published as the signed `recipes` registry entry:
 
@@ -597,9 +600,9 @@ manifest live under `<prefix>/.rook/`; the managed archives live under
 embedded catalog for tests or mirrors. VKD3D-Proton's `.tar.zst` archive needs a system `tar` with
 zstd support. Applying is explicit; launch never downloads or mutates a prefix.
 
-The runner, prefix and component commands below are provided by the optional
-`proton` module; `library.local` still launches with an explicit system runner when it is not
-installed.
+The runner, prefix and component commands below are provided by the `proton` module, which is
+bundled with the base launcher on Linux and omitted on Windows and macOS; `library.local` still
+launches with an explicit system runner where it is not installed.
 
 Prefix configuration tools use the same runner and prefix as the profile. `winetricks` waits for
 the process and reports its exit code; only Wine profiles are supported, because winetricks expects

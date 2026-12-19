@@ -49,7 +49,7 @@
     "proton:install",
     "proton:mapping"
   ],
-  "distribution": "registry",
+  "distribution": "bundled",
   "platforms": [
     "linux"
   ],
