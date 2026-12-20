@@ -5,7 +5,7 @@ using Re.Vocab.Core;
 namespace Re.Module.Library.Local;
 
 /// <summary>The launchable contribution for one local recipe. A recipe is a platform subject like
-/// any game instance: the shared <c>LaunchWorkflow</c> owns consent, the kernel journal, process
+/// any game instance: the shared <c>ILaunchWorkflow</c> owns consent, the kernel journal, process
 /// supervision and play-time, while this class only describes the exact argv and starts the
 /// approved request verbatim.</summary>
 internal sealed class LocalRecipeLaunch(LibraryRecipeStore repository) : ILaunchable

@@ -37,7 +37,7 @@ public sealed class LibraryModule : ILauncherModule
             ? null
             : CreateReadModelPublisher(paths, builder.Services.Find<ISettingsService>());
         var catalog = new LibraryCatalog(registry, overlay, playStats, store, readModelPublisher);
-        var launchWorkflow = builder.Services.Find<LaunchWorkflow>();
+        var launchWorkflow = builder.Services.Find<ILaunchWorkflow>();
         var managedProcesses = builder.Services.Find<IManagedProcessHost>();
         builder.AddPlugin(
             LibraryProductPlugin.Id,

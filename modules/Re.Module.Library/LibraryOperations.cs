@@ -10,7 +10,7 @@ namespace Re.Module.Library;
 internal sealed partial class LibraryOperations(
     LibraryCatalog catalog,
     LibraryOverlayRepository overlay,
-    LaunchWorkflow? launchWorkflow,
+    ILaunchWorkflow? launchWorkflow,
     IPlayStats? playStats,
     IManagedProcessHost? managedProcesses)
     : ILibraryOperations

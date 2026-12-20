@@ -6,7 +6,7 @@ using Re.Vocab.Core;
 namespace Re.Module.Library.Local;
 
 /// <summary>Registers the local-recipe surface, its platform card provider and the launchable
-/// subject the core library routes through <c>LaunchWorkflow</c>.</summary>
+/// subject the core library routes through <c>ILaunchWorkflow</c>.</summary>
 internal sealed class LocalLibraryPlugin(
     LibraryRecipeStore repository,
     LibraryOverlayRepository overlay,
