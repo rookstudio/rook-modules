@@ -108,6 +108,13 @@ cargo test --manifest-path net/Cargo.toml --release --locked --quiet || fail 'ne
 step 'release custody policy'
 ./scripts/check-release-custody.sh || fail 'release custody policy is missing'
 
+step 'developer-only registry channel'
+if [ -f ../rook-registry/scripts/build-registry-set.py ]; then
+    ./scripts/test-dev-registry.sh || fail 'developer-only registry channel check failed'
+else
+    printf '  skipped: ../rook-registry sibling is not checked out\n'
+fi
+
 step 'module manifests match their registry entries'
 contract_version=$(sed -n 's/.*public const int Version = \([0-9][0-9]*\);.*/\1/p' \
     "$CONTRACT_SOURCE" | head -n 1)

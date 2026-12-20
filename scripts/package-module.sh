@@ -4,9 +4,12 @@
 # and are skipped here. Third-party providers can use the same package/registry shape from their
 # own repository.
 #
-# Usage: scripts/package-module.sh [--portable] [--rid RID] [module-id ...]
+# Usage: scripts/package-module.sh [--portable] [--rid RID] [--list] [module-id ...]
 #
-# No module ids packages every module; naming ids packages only those. The project list, versions and
+# No module ids packages every release module; naming ids packages only those, including a
+# developer-only module named explicitly. A module whose registry source is disabled or declares
+# the developer channel is skipped by default so the release bundle never re-adds it silently.
+# --list prints the resolved module ids without building. The project list, versions and
 # registry homes are read from modules/*/module.json and registries/*/modules/*.json, never from a
 # hardcoded table, so adding a module here does not require editing this script.
 set -euo pipefail
@@ -17,11 +20,16 @@ portable=false
 if [ "${RL_MODULE_PORTABLE:-0}" = 1 ]; then
   portable=true
 fi
+list_only=false
 requested=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --portable)
       portable=true
+      shift
+      ;;
+    --list)
+      list_only=true
       shift
       ;;
     --rid)
@@ -57,10 +65,6 @@ stage="$(pwd)/artifacts/modules/publish"
 # the launcher's provenance helper remove those shared copies; the package then contains only the
 # module assemblies and its private dependencies.
 rook_root=${RookRoot:-../rook}
-[ -x "$rook_root/scripts/check-module-provenance.sh" ] || {
-  printf 'package-module: provenance helper not found under %s\n' "$rook_root" >&2
-  exit 1
-}
 
 # Parallel indexed arrays rather than an associative map: the module ids are few, and the lookup
 # keeps this script readable without relying on hashed-array ordering.
@@ -69,6 +73,8 @@ module_projects=()
 module_versions=()
 module_registries=()
 module_entries=()
+module_skip_default=()
+module_skip_reason=()
 
 index_of() {
   local wanted=$1 i
@@ -120,11 +126,29 @@ for project in modules/*/Re.Module.*.csproj; do
   registry=${entry#registries/}
   registry=${registry%%/*}
 
+  skip_default=false
+  skip_reason=
+  source="registries/$registry/source.json"
+  if [ -f "$source" ]; then
+    enabled=$(jq -r '.enabled != false' "$source")
+    developer_only=$(jq -r '.developerOnly == true' "$source")
+    channel=$(jq -r '.channel // empty' "$source")
+    if [ "$enabled" != true ]; then
+      skip_default=true
+      skip_reason="disabled${channel:+ ($channel channel)}"
+    elif [ "$developer_only" = true ] || [ "$channel" = developer ]; then
+      skip_default=true
+      skip_reason="developer-only${channel:+ ($channel channel)}"
+    fi
+  fi
+
   module_ids+=("$id")
   module_projects+=("$project")
   module_versions+=("$version")
   module_registries+=("$registry")
   module_entries+=("$entry")
+  module_skip_default+=("$skip_default")
+  module_skip_reason+=("$skip_reason")
 done
 [ ${#module_ids[@]} -gt 0 ] || {
   printf 'package-module: no module projects found under modules/\n' >&2
@@ -133,15 +157,26 @@ done
 
 ids=()
 if [ ${#requested[@]} -eq 0 ]; then
-  ids=("${module_ids[@]}")
+  for i in "${!module_ids[@]}"; do
+    if [ "${module_skip_default[$i]}" = true ]; then
+      printf 'package-module: skipping %s module %s (registry %s); pass its id explicitly to package it\n' \
+        "${module_skip_reason[$i]}" "${module_ids[$i]}" "${module_registries[$i]}" >&2
+      continue
+    fi
+    ids+=("${module_ids[$i]}")
+  done
 else
   for id in "${requested[@]}"; do
-    index_of "$id" >/dev/null || {
+    i=$(index_of "$id") || {
       printf 'package-module: unknown module id %s (known: %s)\n' \
         "$id" "$(printf '%s ' "${module_ids[@]}")" >&2
       exit 1
     }
     ids+=("$id")
+    if [ "${module_skip_default[$i]}" = true ]; then
+      printf 'package-module: explicitly packaging %s module %s (registry %s)\n' \
+        "${module_skip_reason[$i]}" "$id" "${module_registries[$i]}" >&2
+    fi
   done
 fi
 
@@ -156,11 +191,23 @@ for id in "${ids[@]}"; do
   [ "$duplicate" = true ] || unique+=("$id")
 done
 ids=()
-while IFS= read -r id; do
-  ids+=("$id")
-done < <(printf '%s\n' "${unique[@]}" | sort)
+if [ ${#unique[@]} -gt 0 ]; then
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    ids+=("$id")
+  done < <(printf '%s\n' "${unique[@]}" | sort)
+fi
 [ ${#ids[@]} -gt 0 ] || {
   printf 'package-module: no modules selected\n' >&2
+  exit 1
+}
+if [ "$list_only" = true ]; then
+  printf '%s\n' "${ids[@]}"
+  exit 0
+fi
+
+[ -x "$rook_root/scripts/check-module-provenance.sh" ] || {
+  printf 'package-module: provenance helper not found under %s\n' "$rook_root" >&2
   exit 1
 }
 

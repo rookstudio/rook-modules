@@ -122,6 +122,9 @@ jobs:
         with:
           global-json-file: rook/global.json
 
+      - name: Verify developer-only registry channel
+        run: ./rook-modules/scripts/test-dev-registry.sh
+
       - uses: rookstudio/rook/workspace@main
         with:
           caller: rook-modules

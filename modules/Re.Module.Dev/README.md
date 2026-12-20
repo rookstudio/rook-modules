@@ -1,5 +1,11 @@
 # Rook developer tools
 
+> **Developer-only channel.** `dev` is never part of the normal catalog, root index, release
+> bundle or official-addons allowlist. Its registry source is `enabled: false` with
+> `channel: "developer"` and `developerOnly: true`, so `rl module registry install dev` against the
+> default index does not offer it. Install it only through an isolated profile and an explicit
+> local package or standalone developer feed.
+
 The optional `dev` extension works against the active isolated launcher profile. It does not
 install into the base launcher, edit the user module root, implement a second host, or launch a
 game by itself.
@@ -8,6 +14,29 @@ game by itself.
 rl module pack modules/Re.Module.Dev --output /tmp/rook-dev
 rl --profile /tmp/rook-dev-profile module install /tmp/rook-dev/dev-0.19.0-pre.tar.gz
 ```
+
+## Explicit developer registry feed
+
+`scripts/build-dev-registry.sh` is the explicit developer-only registry path. It refuses to write
+inside either source checkout or as an ancestor of the workspace, `$HOME` or `$TMPDIR`, and emits
+a standalone feed containing only `dev`:
+
+```bash
+./scripts/build-dev-registry.sh --out /tmp/rook-dev-registry
+rl --profile /tmp/rook-dev-profile module registry list \
+  --registry /tmp/rook-dev-registry/index.json
+rl --profile /tmp/rook-dev-profile module registry install dev \
+  --registry /tmp/rook-dev-registry/index.json
+```
+
+Pass `--package FILE` to reuse an existing `dev-<version>.tar.gz` instead of packing from source,
+and `--key PEM` to sign the feed's root index and child registry (an unsigned feed is accepted
+only under permissive trust). `--force` replaces an existing output only when it is a recognizable
+prior developer feed. `RL_REGISTRY=/tmp/rook-dev-registry/index.json` is equivalent to
+`--registry`; never point the default index at it. Normal `package-module.sh`,
+`sign-registry.sh`, `build-registry-set.py` and `verify-packages.sh` skip disabled developer
+sources. `scripts/test-dev-registry.sh` proves the normal root index has no `dev` entry, the
+explicit feed contains it, and normal packaging/signing selections skip it.
 
 Every typed `--json` payload carries `payloadSchemaVersion` (`1`); additive fields keep that
 version, incompatible shape changes bump it.
