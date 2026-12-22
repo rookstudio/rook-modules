@@ -68,6 +68,12 @@
     <Project Path="tools/Re.Tool.EcosystemSync/Re.Tool.EcosystemSync.csproj" />
     <Project Path="tools/Re.Module.Library.OverlayWriter/Re.Module.Library.OverlayWriter.csproj" />
   </Folder>
+  <Folder Name="/src/Re.Accounts.Hytale/">
+    <Project Path="src/Re.Accounts.Hytale/Re.Accounts.Hytale.csproj" />
+  </Folder>
+  <Folder Name="/src/Re.Accounts.SS14/">
+    <Project Path="src/Re.Accounts.SS14/Re.Accounts.SS14.csproj" />
+  </Folder>
   <Folder Name="/src/Re.Accounts.ElyBy/">
     <Project Path="src/Re.Accounts.ElyBy/Re.Accounts.ElyBy.csproj" />
   </Folder>

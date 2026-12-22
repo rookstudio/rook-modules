@@ -8,7 +8,7 @@ Official non-game modules for Rook, including the bundled base modules and optio
 > [support matrix](https://github.com/rookstudio/rook/blob/main/docs/support-matrix.md) before
 > relying on a compatibility or support claim.
 
-This repository currently owns the account providers, the generic Steam surface, the local game
+This repository owns the shared account providers, the generic Steam surface, the local game
 library, netplay and optional Discord Rich Presence:
 
 - `accounts.microsoft` — Microsoft/Xbox device-code sign-in.
@@ -78,6 +78,11 @@ library, netplay and optional Discord Rich Presence:
 - `library.install` — optional typed, checksum-verified installer recipes.
 - `library.metadata` — optional artwork cache and online metadata providers.
 
+Game-specific official account providers ship as host-trusted package components inside their
+game packages (`rook-games`): `accounts.hytale` in `hytale` and `accounts.ss14` in `ss14`; they
+are not separate modules or registry entries here. The provider libraries they compile against
+remain under `src/Re.Accounts.Hytale` and `src/Re.Accounts.SS14`.
+
 The optional library behavior seams are typed broker points: `library.local` owns
 `library/compatibility@1` and `proton` contributes the managed-runner runtime; `library.metadata`
 owns `library/metadata@1` and contributes the Steam/IGDB/SteamGridDB providers; `library.import`
@@ -93,7 +98,7 @@ local commands. Each package carries its own copy for standalone resolution, whi
 shares one module-owned copy per generation; the host does not reference it, so it never becomes
 a second cross-module contract.
 
-The `accounts` module, the account providers, Steam, netplay, Discord, loaders, thunderstore,
+The `accounts` module, the shared account providers, Steam, netplay, Discord, loaders, thunderstore,
 recipes and the three optional `library.*` providers (`library.import`, `library.install`,
 `library.metadata`) are `optional` registry entries; the base launcher does not bundle them. The
 bundled `library`, `library.local` and Linux-only `proton` modules ship with the base launcher and
@@ -113,7 +118,7 @@ their own repositories without a compatibility or official-registry guarantee.
 
 The central registry index is published from the `registry` branch of
 [rook-registry](https://github.com/rookstudio/rook-registry) and signed with the embedded official
-key. The account providers can be installed from the default source:
+key. The shared account providers can be installed from the default source:
 
 ```bash
 rl module registry install accounts.microsoft

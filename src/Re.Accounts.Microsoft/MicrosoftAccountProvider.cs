@@ -242,9 +242,9 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId)
 
         return Task.FromResult(new AccountSessionResult(
         [
-            new AccountSessionValue("username", account.Username),
-            new AccountSessionValue("uuid", uuid.ToString()),
-            new AccountSessionValue("user-type", "msa"),
+            new AccountSessionValue("username", account.Username, Secret: false),
+            new AccountSessionValue("uuid", uuid.ToString(), Secret: false),
+            new AccountSessionValue("user-type", "msa", Secret: false),
             new AccountSessionValue("access-token", accessToken),
         ]));
     }

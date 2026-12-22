@@ -237,9 +237,9 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId)
 
         return Task.FromResult(new AccountSessionResult(
         [
-            new AccountSessionValue("username", account.Username),
-            new AccountSessionValue("uuid", uuid.ToString()),
-            new AccountSessionValue("user-type", "elyby"),
+            new AccountSessionValue("username", account.Username, Secret: false),
+            new AccountSessionValue("uuid", uuid.ToString(), Secret: false),
+            new AccountSessionValue("user-type", "elyby", Secret: false),
             new AccountSessionValue("access-token", accessToken),
         ]));
     }

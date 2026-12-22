@@ -156,9 +156,9 @@ public sealed class AccountProviderTests
             result.ExpiryUtc.Should().BeNull();
             result.Values.Should().BeEquivalentTo(
             [
-                new AccountSessionValue("username", "Steve"),
-                new AccountSessionValue("uuid", canonicalUuid),
-                new AccountSessionValue("user-type", "msa"),
+                new AccountSessionValue("username", "Steve", Secret: false),
+                new AccountSessionValue("uuid", canonicalUuid, Secret: false),
+                new AccountSessionValue("user-type", "msa", Secret: false),
                 new AccountSessionValue("access-token", "access-token"),
             ]);
         }
@@ -194,7 +194,8 @@ public sealed class AccountProviderTests
             account,
             "access-token",
             new AccountSessionRequest(MicrosoftAccountProvider.GameSessionCapability));
-        result.Values.Should().Contain(new AccountSessionValue("uuid", canonicalUuid));
+        result.Values.Should().Contain(new AccountSessionValue("uuid", canonicalUuid, Secret: false));
+        result.Values.Should().Contain(new AccountSessionValue("access-token", "access-token"));
 
         var invalid = await FluentActions.Awaiting(() => provider.CreateSessionAsync(
                 account with { ProfileId = "not-a-uuid" },
@@ -229,9 +230,9 @@ public sealed class AccountProviderTests
         result.ExpiryUtc.Should().BeNull();
         result.Values.Should().BeEquivalentTo(
         [
-            new AccountSessionValue("username", "Alex"),
-            new AccountSessionValue("uuid", canonicalUuid),
-            new AccountSessionValue("user-type", "elyby"),
+            new AccountSessionValue("username", "Alex", Secret: false),
+            new AccountSessionValue("uuid", canonicalUuid, Secret: false),
+            new AccountSessionValue("user-type", "elyby", Secret: false),
             new AccountSessionValue("access-token", "access-token"),
         ]);
 
