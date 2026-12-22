@@ -80,8 +80,8 @@ library, netplay and optional Discord Rich Presence:
 
 Game-specific official account providers ship as host-trusted package components inside their
 game packages (`rook-games`): `accounts.hytale` in `hytale` and `accounts.ss14` in `ss14`; they
-are not separate modules or registry entries here. The provider libraries they compile against
-remain under `src/Re.Accounts.Hytale` and `src/Re.Accounts.SS14`.
+are not separate modules or registry entries here. Their provider libraries and tests live with
+the Hytale and SS14 game packages under `rook-games/games/hytale` and `rook-games/games/ss14`.
 
 The optional library behavior seams are typed broker points: `library.local` owns
 `library/compatibility@1` and `proton` contributes the managed-runner runtime; `library.metadata`
