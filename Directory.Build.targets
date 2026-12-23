@@ -11,4 +11,16 @@
          cannot scope Version: it evaluates before the module project declares the marker. -->
     <Version>$(ModuleVersion)</Version>
   </PropertyGroup>
+  <!-- Strip native runtime .pdb symbols under runtimes/ from build copy-local outputs;
+       keep managed/project PDBs and native DLL/SO assets. -->
+  <Target Name="_StripNativeRuntimePdbs"
+          DependsOnTargets="ResolveReferences"
+          BeforeTargets="_CopyFilesMarkedCopyLocal;CopyFilesToOutputDirectory">
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+          Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.pdb' and ($([MSBuild]::ValueOrDefault('%(ReferenceCopyLocalPaths.DestinationSubDirectory)', '').Replace('\', '/').ToLowerInvariant().StartsWith('runtimes/')) or $([System.String]::Copy('%(ReferenceCopyLocalPaths.Identity)').Replace('\', '/').ToLowerInvariant().Contains('/runtimes/')))" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
+          Condition="'%(RuntimeTargetsCopyLocalItems.Extension)' == '.pdb' and ($([MSBuild]::ValueOrDefault('%(RuntimeTargetsCopyLocalItems.DestinationSubDirectory)', '').Replace('\', '/').ToLowerInvariant().StartsWith('runtimes/')) or $([System.String]::Copy('%(RuntimeTargetsCopyLocalItems.Identity)').Replace('\', '/').ToLowerInvariant().Contains('/runtimes/')))" />
+    </ItemGroup>
+  </Target>
 </Project>
