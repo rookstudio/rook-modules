@@ -90,7 +90,7 @@ internal sealed class ProtonInstaller(ModuleOptions options, Func<string> toolsR
                 entry.Version,
                 entry.Url,
                 entry.Sha512,
-                new FileInfo(archive).Length,
+                DownloadedArchive.Complete(archive),
                 DateTimeOffset.UtcNow,
                 destination,
                 entry.Provider,

@@ -139,7 +139,7 @@ internal static class ManagedComponentInstaller
                 url,
                 expected,
                 algorithm,
-                new FileInfo(archive).Length,
+                DownloadedArchive.Complete(archive),
                 files,
                 DateTimeOffset.UtcNow,
                 channel);

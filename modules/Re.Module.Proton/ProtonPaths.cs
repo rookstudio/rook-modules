@@ -246,6 +246,8 @@ internal sealed class ProtonCatalog(ModuleOptions options)
         var candidate = Parse(bytes, "runtime catalog");
         Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
         await AtomicFile.WriteAsync(CachePath, bytes, ct: ct).ConfigureAwait(false);
+        if (!localFile)
+            DownloadedArchive.TryDelete(path);
         Reload();
         return new ProtonCatalogRefreshResult(
             false,
