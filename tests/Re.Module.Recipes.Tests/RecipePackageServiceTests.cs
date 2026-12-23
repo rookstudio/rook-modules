@@ -667,6 +667,232 @@ public sealed class RecipePackageServiceTests
     }
 
     [Fact]
+    public async Task ApplyResolvesFileDependenciesFromTheProfileDocumentAndGameTree()
+    {
+        const string installedConfig = """
+            <config>
+              <moduleName>Installed</moduleName>
+              <installSteps>
+                <installStep name="Main">
+                  <optionalFileGroups>
+                    <group name="All" type="SelectAll">
+                      <plugins>
+                        <plugin name="Base">
+                          <files><file source="installed.esp" destination="installed.esp" /></files>
+                        </plugin>
+                      </plugins>
+                    </group>
+                  </optionalFileGroups>
+                </installStep>
+              </installSteps>
+            </config>
+            """;
+        const string dependentConfig = """
+            <config>
+              <moduleName>Dependent</moduleName>
+              <installSteps>
+                <installStep name="Main">
+                  <optionalFileGroups>
+                    <group name="All" type="SelectAll">
+                      <plugins>
+                        <plugin name="Base">
+                          <files><file source="base.esp" destination="base.esp" /></files>
+                        </plugin>
+                      </plugins>
+                    </group>
+                  </optionalFileGroups>
+                </installStep>
+              </installSteps>
+              <conditionalFileInstalls>
+                <patterns>
+                  <pattern>
+                    <dependencies><fileDependency file="BepInEx/plugins/installed.esp" /></dependencies>
+                    <files><file source="extra-profile.esp" destination="extra-profile.esp" /></files>
+                  </pattern>
+                  <pattern>
+                    <dependencies><fileDependency file="Data/game.esp" /></dependencies>
+                    <files><file source="extra-game.esp" destination="extra-game.esp" /></files>
+                  </pattern>
+                  <pattern>
+                    <dependencies><fileDependency file="BepInEx/plugins/absent.esp" /></dependencies>
+                    <files><file source="never.esp" destination="never.esp" /></files>
+                  </pattern>
+                </patterns>
+              </conditionalFileInstalls>
+            </config>
+            """;
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var steamRoot = Path.Combine(root.Path, "steam");
+        var families = FirstPartyLoaderFamilies.CreateRegistry("recipes-tests");
+        var bepinex = families.Find("bepinex5.loader")!;
+        families.Remove("bepinex5.loader");
+        families.Register(bepinex with
+        {
+            InstallRules =
+            [
+                ProviderInstallRules.FomodInstallRule(
+                    "bepinex.fomod",
+                    "bepinex.plugin",
+                    100,
+                    gameVersion: "1.0",
+                    mapDestination: destination => $"BepInEx/plugins/{destination}"),
+            ],
+        }, "recipes-tests");
+        var runtime = RecipeTestRuntime.Create(
+            root.Path,
+            http,
+            families: families,
+            configuration: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RL_STEAM_ROOT"] = steamRoot,
+            });
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var steamApps = Path.Combine(steamRoot, "steamapps");
+        var gameDirectory = Path.Combine(steamApps, "common", "repo");
+        Directory.CreateDirectory(Path.Combine(gameDirectory, "Data"));
+        File.WriteAllText(Path.Combine(gameDirectory, "Data", "game.esp"), "game");
+        File.WriteAllText(
+            Path.Combine(steamApps, $"appmanifest_{pack.Game.Stores[0].AppId}.acf"),
+            $$"""
+            "AppState"
+            {
+                "appid" "{{pack.Game.Stores[0].AppId}}"
+                "name" "{{pack.DisplayName}}"
+                "StateFlags" "4"
+                "installdir" "repo"
+            }
+            """);
+        var client = new FakeThunderstoreClient();
+        client
+            .Add(
+                "Author",
+                "Installed",
+                "1.0.0",
+                RecipeTestRuntime.Archive(
+                    ("fomod/ModuleConfig.xml", installedConfig),
+                    ("installed.esp", "installed")))
+            .Add(
+                "Author",
+                "Dependent",
+                "1.0.0",
+                RecipeTestRuntime.Archive(
+                    ("fomod/ModuleConfig.xml", dependentConfig),
+                    ("base.esp", "base"),
+                    ("extra-profile.esp", "profile"),
+                    ("extra-game.esp", "game"),
+                    ("never.esp", "never")));
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+
+        var installed = await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Author", "Installed", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None);
+        installed.Succeeded.Should().BeTrue(installed.Detail);
+
+        var dependent = await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Author", "Dependent", "1.0.0", true)],
+            replace: false,
+            CancellationToken.None);
+
+        dependent.Succeeded.Should().BeTrue(dependent.Detail);
+        dependent.Warnings.Should().NotContain(warning =>
+            warning.Contains("file dependency"));
+        dependent.Warnings.Should().NotContain(warning =>
+            warning.Contains("installed-file inventory"));
+        var profileRoot = runtime.InspectContext(pack).Layout.ProfileRoot("shared");
+        File.Exists(Path.Combine(profileRoot, "BepInEx/plugins/installed.esp"))
+            .Should().BeTrue();
+        File.Exists(Path.Combine(profileRoot, "BepInEx/plugins/base.esp"))
+            .Should().BeTrue();
+        File.Exists(Path.Combine(profileRoot, "BepInEx/plugins/extra-profile.esp"))
+            .Should().BeTrue();
+        File.Exists(Path.Combine(profileRoot, "BepInEx/plugins/extra-game.esp"))
+            .Should().BeTrue();
+        File.Exists(Path.Combine(profileRoot, "BepInEx/plugins/never.esp"))
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ApplyReportsUnresolvedFileDependenciesWhenTheGameTreeIsUnavailable()
+    {
+        const string fomod = """
+            <config>
+              <moduleName>Unresolved</moduleName>
+              <installSteps>
+                <installStep name="Main">
+                  <optionalFileGroups>
+                    <group name="All" type="SelectAll">
+                      <plugins>
+                        <plugin name="Base">
+                          <files><file source="base.esp" destination="base.esp" /></files>
+                        </plugin>
+                      </plugins>
+                    </group>
+                  </optionalFileGroups>
+                </installStep>
+              </installSteps>
+              <conditionalFileInstalls>
+                <patterns>
+                  <pattern>
+                    <dependencies><fileDependency file="Data/game.esp" /></dependencies>
+                    <files><file source="extra.esp" destination="extra.esp" /></files>
+                  </pattern>
+                </patterns>
+              </conditionalFileInstalls>
+            </config>
+            """;
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var families = FirstPartyLoaderFamilies.CreateRegistry("recipes-tests");
+        var bepinex = families.Find("bepinex5.loader")!;
+        families.Remove("bepinex5.loader");
+        families.Register(bepinex with
+        {
+            InstallRules =
+            [
+                ProviderInstallRules.FomodInstallRule(
+                    "bepinex.fomod",
+                    "bepinex.plugin",
+                    100,
+                    gameVersion: "1.0",
+                    mapDestination: destination => $"BepInEx/plugins/{destination}"),
+            ],
+        }, "recipes-tests");
+        var runtime = RecipeTestRuntime.Create(root.Path, http, families: families);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var client = new FakeThunderstoreClient().Add(
+            "Author",
+            "Mod",
+            "1.0.0",
+            RecipeTestRuntime.Archive(
+                ("fomod/ModuleConfig.xml", fomod),
+                ("base.esp", "base"),
+                ("extra.esp", "extra")));
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+
+        var change = await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Author", "Mod", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None);
+
+        change.Succeeded.Should().BeTrue(change.Detail);
+        change.Warnings.Should().Contain(warning =>
+            warning.Contains("cannot be resolved from the available installed-file inventory"));
+        var profileRoot = runtime.InspectContext(pack).Layout.ProfileRoot("shared");
+        File.Exists(Path.Combine(profileRoot, "BepInEx/plugins/base.esp"))
+            .Should().BeTrue();
+        File.Exists(Path.Combine(profileRoot, "BepInEx/plugins/extra.esp"))
+            .Should().BeFalse();
+    }
+
+    [Fact]
     public async Task NamedProfileOutdatedUpdateAndToggleLeaveActiveUntouched()
     {
         using var root = new TempRoot();

@@ -70,6 +70,8 @@ public sealed record LoaderFamily(
     /// <param name="variant">The pack's profile variant.</param>
     /// <param name="choices">Explicit headless answers, or null when none are known.</param>
     /// <param name="warnings">Receives non-fatal mapping notes.</param>
+    /// <param name="inventory">Optional read-only installed-file inventory for rules that resolve
+    /// file dependencies. Null keeps those dependencies explicitly unresolved.</param>
     public LoaderInstallPlan PlanInstall(
         byte[] zip,
         string packageNamespace,
@@ -77,7 +79,8 @@ public sealed record LoaderFamily(
         string version,
         string variant,
         IReadOnlyDictionary<string, string>? choices,
-        ICollection<string> warnings)
+        ICollection<string> warnings,
+        IInstalledFileInventory? inventory = null)
     {
         ArgumentNullException.ThrowIfNull(zip);
         ArgumentException.ThrowIfNullOrWhiteSpace(packageNamespace);
@@ -88,7 +91,10 @@ public sealed record LoaderFamily(
             packageName,
             version ?? string.Empty,
             variant ?? string.Empty,
-            choices ?? EmptyChoices);
+            choices ?? EmptyChoices)
+        {
+            Inventory = inventory,
+        };
         foreach (var rule in InstallRules.OrderByDescending(rule => rule.Priority))
         {
             var proposed = rule.TryPlan(zip, request, warnings);

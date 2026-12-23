@@ -113,27 +113,157 @@ public sealed class RecipePackFeedTests
     }
 
     [Fact]
-    public async Task LegacyFlatFeedIsMigratedToAGenerationBeforeUpdate()
+    public async Task LegacyFlatFeedIsIgnoredByTheGenerationStore()
     {
         using var root = new TempRoot();
         var admission = new FakeAdmission();
         var basePack = BasePack();
+        var data = DataRoot(root.Path);
         var legacy = WriteFeed(
-            DataRoot(root.Path), "recipe-packs", basePack with { Version = "9.0.0" });
-        var manager = new RecipePackFeed(DataRoot(root.Path), admission, RecipeTestProviders.Vocabulary);
-        var next = WriteFeed(root.Path, "feed-v10", basePack with { Version = "9.1.0" });
+            data, "recipe-packs", basePack with { Version = "10.0.0" });
+        var manager = new RecipePackFeed(data, admission, RecipeTestProviders.Vocabulary);
+        var next = WriteFeed(root.Path, "feed-v91", basePack with { Version = "9.1.0" });
 
+        PackFeedLayout.ActiveDirectory(data).Should().Be(
+            Path.Combine(PackFeedLayout.Root(data), ".empty"));
+        PackFeedLayout.ActiveGeneration(data).Should().BeNull();
+        (await manager.ListAsync()).Should().BeEmpty();
+
+        var check = await manager.CheckAsync(next);
         var change = await manager.UpdateAsync(next, true, true);
         var rolledBack = await manager.RollbackAsync(null, true, true);
 
+        check.CanApply.Should().BeTrue(check.Errors.FirstOrDefault());
+        check.Rows.Should().ContainSingle().Which.Action.Should().Be("update");
         change.Succeeded.Should().BeTrue(change.Detail);
-        change.Previous.Should().NotBeNull();
-        rolledBack.Succeeded.Should().BeTrue(rolledBack.Detail);
+        change.Previous.Should().BeNull("a flat legacy feed is not a recorded generation");
+        rolledBack.Succeeded.Should().BeFalse();
+        rolledBack.Code.Should().Be(RecipeFeedCodes.NoPrevious);
         PackCatalog.LoadExternal(
-                PackFeedLayout.ActiveDirectory(DataRoot(root.Path)), admission,
+                PackFeedLayout.ActiveDirectory(data), admission,
+                RecipeTestProviders.Vocabulary)
+            .Find("repo")!.Version.Should().Be("9.1.0");
+        Directory.Exists(legacy).Should().BeTrue("the legacy files are left untouched");
+    }
+
+    [Fact]
+    public async Task FeedInstallGenerationStoreIsReadByCheckUpdateAndRollback()
+    {
+        using var root = new TempRoot();
+        var admission = new FakeAdmission();
+        var basePack = BasePack();
+        var data = DataRoot(root.Path);
+        var firstSource = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
+        var secondSource = WriteFeed(root.Path, "feed-v91", basePack with { Version = "9.1.0" });
+        var firstId = WriteInstalledGeneration(data, firstSource, "feed-v9");
+        var manager = new RecipePackFeed(data, admission, RecipeTestProviders.Vocabulary);
+
+        PackFeedLayout.ActiveDirectory(data).Should().Be(
+            Path.Combine(PackFeedLayout.GenerationsRoot(data), firstId));
+        var installed = await manager.ListAsync();
+        installed.Should().ContainSingle(generation =>
+            generation.Id == firstId && generation.Active && generation.Packs == 1);
+
+        var sameCheck = await manager.CheckAsync(firstSource);
+        var check = await manager.CheckAsync(secondSource);
+        var update = await manager.UpdateAsync(secondSource, true, true);
+        var updatedListing = await manager.ListAsync();
+        var rollback = await manager.RollbackAsync(null, true, true);
+        var rolledBackCheck = await manager.CheckAsync(firstSource);
+
+        sameCheck.CanApply.Should().BeTrue(sameCheck.Errors.FirstOrDefault());
+        sameCheck.Rows.Should().ContainSingle().Which.Action.Should().Be("same");
+        check.CanApply.Should().BeTrue(check.Errors.FirstOrDefault());
+        check.Rows.Should().ContainSingle().Which.Action.Should().Be("update");
+        update.Succeeded.Should().BeTrue(update.Detail);
+        update.Previous.Should().Be(firstId);
+        update.Active.Should().NotBe(firstId);
+        updatedListing.Should().Contain(generation =>
+            generation.Id == firstId && generation.Previous);
+        updatedListing.Should().Contain(generation =>
+            generation.Id == update.Active && generation.Active);
+        rollback.Succeeded.Should().BeTrue(rollback.Detail);
+        rollback.Active.Should().Be(firstId);
+        rollback.Previous.Should().Be(update.Active);
+        rolledBackCheck.CanApply.Should().BeTrue(rolledBackCheck.Errors.FirstOrDefault());
+        rolledBackCheck.Rows.Should().ContainSingle().Which.Action.Should().Be("same");
+        PackCatalog.LoadExternal(
+                PackFeedLayout.ActiveDirectory(data), admission,
                 RecipeTestProviders.Vocabulary)
             .Find("repo")!.Version.Should().Be("9.0.0");
-        Directory.Exists(legacy).Should().BeTrue("the legacy feed is not deleted");
+    }
+
+    [Fact]
+    public async Task CommandSourceChecksAndUpdatesAFeedInstallGeneration()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var admission = new FakeAdmission();
+        var basePack = BasePack();
+        var runtime = RecipeTestRuntime.Create(root.Path, http, admission: admission);
+        var data = runtime.Paths.Data;
+        var firstSource = WriteFeed(root.Path, "feed-v9", basePack with { Version = "9.0.0" });
+        var secondSource = WriteFeed(root.Path, "feed-v91", basePack with { Version = "9.1.0" });
+        var firstId = WriteInstalledGeneration(data, firstSource, "feed-v9");
+        var source = new RecipeCommandSource(runtime);
+
+        var check = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.packs.check",
+            new Dictionary<string, object?> { ["source"] = secondSource },
+            [],
+            false));
+        var update = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.packs.update",
+            new Dictionary<string, object?>
+            {
+                ["source"] = secondSource,
+                ["allow-write"] = true,
+                ["yes"] = true,
+            },
+            [],
+            false));
+        var afterUpdate = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.packs.check",
+            new Dictionary<string, object?> { ["source"] = secondSource },
+            [],
+            false));
+        var generations = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.packs.generations",
+            new Dictionary<string, object?>(),
+            [],
+            false));
+        var rollback = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.packs.rollback",
+            new Dictionary<string, object?>
+            {
+                ["allow-write"] = true,
+                ["yes"] = true,
+            },
+            [],
+            false));
+
+        var checkView = check.Should().BeAssignableTo<RecipeFeedCheckView>().Subject;
+        checkView.Check.CanApply.Should().BeTrue(checkView.Check.Errors.FirstOrDefault());
+        checkView.Check.Rows.Should().ContainSingle().Which.Action.Should().Be("update");
+        var updateView = update.Should().BeAssignableTo<RecipeFeedChangeView>().Subject;
+        updateView.Change.Succeeded.Should().BeTrue(updateView.Change.Detail);
+        updateView.Change.Previous.Should().Be(firstId);
+        updateView.Change.Active.Should().NotBe(firstId);
+        var afterUpdateView = afterUpdate.Should().BeAssignableTo<RecipeFeedCheckView>().Subject;
+        afterUpdateView.Check.Rows.Should().ContainSingle().Which.Action.Should().Be("same");
+        var generationView = generations.Should()
+            .BeAssignableTo<RecipeFeedGenerationView>().Subject;
+        generationView.Generations.Should().Contain(generation =>
+            generation.Id == firstId && generation.Previous);
+        generationView.Generations.Should().Contain(generation =>
+            generation.Id == updateView.Change.Active && generation.Active);
+        var rollbackView = rollback.Should().BeAssignableTo<RecipeFeedChangeView>().Subject;
+        rollbackView.Change.Succeeded.Should().BeTrue(rollbackView.Change.Detail);
+        rollbackView.Change.Active.Should().Be(firstId);
+        PackCatalog.LoadExternal(
+                PackFeedLayout.ActiveDirectory(data), admission,
+                RecipeTestProviders.Vocabulary)
+            .Find("repo")!.Version.Should().Be("9.0.0");
     }
 
     [Fact]
@@ -324,6 +454,37 @@ public sealed class RecipePackFeedTests
         PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
 
     private static string DataRoot(string root) => Path.Combine(root, "data");
+
+    /// <summary>Writes the exact generation store `rl feed install` writes: an immutable
+    /// <c>generations/&lt;index-sha256&gt;</c> tree selected by <c>feed.json</c>.</summary>
+    private static string WriteInstalledGeneration(
+        string data,
+        string sourceDirectory,
+        string sourceLabel)
+    {
+        var index = File.ReadAllBytes(Path.Combine(sourceDirectory, "index.json"));
+        var id = Convert.ToHexStringLower(SHA256.HashData(index));
+        var root = Path.Combine(data, "recipe-packs");
+        var generation = Path.Combine(root, "generations", id);
+        Directory.CreateDirectory(generation);
+        foreach (var path in Directory.EnumerateFiles(sourceDirectory))
+        {
+            File.Copy(path, Path.Combine(generation, Path.GetFileName(path)), overwrite: true);
+        }
+        File.WriteAllBytes(
+            Path.Combine(root, "feed.json"),
+            JsonSerializer.SerializeToUtf8Bytes(
+                new
+                {
+                    schema = 1,
+                    active = id,
+                    previous = (string?)null,
+                    updatedUtc = "2026-01-01T00:00:00.0000000+00:00",
+                    source = sourceLabel,
+                },
+                new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+        return id;
+    }
 
     private static string WriteFeed(
         string root,

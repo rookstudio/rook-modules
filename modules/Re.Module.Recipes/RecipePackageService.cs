@@ -879,6 +879,7 @@ internal sealed class RecipePackageService
                 + "loader-family provider is registered for it.");
         }
         var warnings = new List<string>();
+        var inventory = BuildInstalledFileInventory(context.Layout, document);
         var prepared = new List<(InstalledPackage Package, IReadOnlyList<PackageFile> Files)>();
         foreach (var pin in pins.Values.OrderBy(
             pin => pin.Namespace + "/" + pin.Name,
@@ -911,7 +912,8 @@ internal sealed class RecipePackageService
                 version,
                 pack.Profile.Variant,
                 effectiveChoices,
-                warnings);
+                warnings,
+                inventory);
             if (installPlan.NeedsChoice)
             {
                 return RecipePackageChange.Failed(
@@ -1082,7 +1084,8 @@ internal sealed class RecipePackageService
         PackageVersion version,
         string variant,
         IReadOnlyDictionary<string, string>? choices,
-        ICollection<string> warnings)
+        ICollection<string> warnings,
+        IInstalledFileInventory? inventory = null)
     {
         ArgumentNullException.ThrowIfNull(family);
         ArgumentNullException.ThrowIfNull(bytes);
@@ -1096,11 +1099,80 @@ internal sealed class RecipePackageService
                 version.Version,
                 variant,
                 choices,
-                warnings);
+                warnings,
+                inventory);
         }
         catch (LoaderInstallPlanException exception)
         {
             throw new InvalidOperationException(exception.Message, exception);
+        }
+    }
+
+    /// <summary>Builds the read-only inventory a FOMOD file dependency sees: the current profile
+    /// document's installed paths (active by enabled state) plus the current game tree. An absent
+    /// game directory contributes no paths; dependency evaluation only reports paths it observed.</summary>
+    private static IInstalledFileInventory BuildInstalledFileInventory(
+        LoaderLayout layout,
+        ProfileDocument document)
+    {
+        var states = new Dictionary<string, InstalledFileState>(StringComparer.Ordinal);
+        foreach (var package in document.Packages)
+        {
+            var state = package.Enabled
+                ? InstalledFileState.Active
+                : InstalledFileState.Inactive;
+            foreach (var file in package.Files)
+            {
+                if (file is null || string.IsNullOrWhiteSpace(file.Path))
+                    continue;
+                if (!states.TryGetValue(file.Path, out var existing) || state > existing)
+                    states[file.Path] = state;
+            }
+        }
+        return new ProfileGameTreeInventory(layout, states);
+    }
+
+    private sealed class ProfileGameTreeInventory(
+        LoaderLayout layout,
+        IReadOnlyDictionary<string, InstalledFileState> profileStates)
+        : IInstalledFileInventory
+    {
+        private readonly string? _gameDirectory =
+            string.IsNullOrWhiteSpace(layout.GameDirectory) ? null : layout.GameDirectory;
+
+        private bool GameTreeObserved =>
+            _gameDirectory is not null && Directory.Exists(_gameDirectory);
+
+        public InstalledFileState State(string relativePath)
+        {
+            ArgumentNullException.ThrowIfNull(relativePath);
+            if (profileStates.TryGetValue(relativePath, out var profileState))
+            {
+                if (profileState == InstalledFileState.Active || GameFileExists(relativePath))
+                    return InstalledFileState.Active;
+                return profileState;
+            }
+            if (!GameTreeObserved)
+                return InstalledFileState.Unknown;
+            return GameFileExists(relativePath)
+                ? InstalledFileState.Active
+                : InstalledFileState.Missing;
+        }
+
+        private bool GameFileExists(string relativePath)
+        {
+            if (_gameDirectory is null || !PathSafety.TryRelative(relativePath, out var normalized))
+                return false;
+            try
+            {
+                return File.Exists(PathSafety.CombineWithin(_gameDirectory, normalized));
+            }
+            catch (Exception exception) when (exception is PathSafetyException
+                or IOException or UnauthorizedAccessException or ArgumentException
+                or NotSupportedException)
+            {
+                return false;
+            }
         }
     }
 

@@ -1,7 +1,52 @@
+using Re.Product;
+
 namespace Re.GameFamilies.Loaders.Tests;
 
 public sealed class LoaderInstallPlanTests
 {
+    [Fact]
+    public void The_plan_install_api_passes_the_optional_file_inventory_to_rules()
+    {
+        IInstalledFileInventory? observed = null;
+        var warnings = new List<string>();
+        var family = Family(
+            warnings,
+            new LoaderInstallRule(
+                "inventory",
+                "inventory.mod",
+                10,
+                (_, request, _) =>
+                {
+                    observed = request.Inventory;
+                    return Plan("inventory", "inventory.mod", "inventory/mod.dll");
+                }));
+        var archive = TestArchives.Zip(("payload.bin", "bytes"));
+        var inventory = new InstalledFileInventory(["existing.esp"]);
+
+        var withInventory = family.PlanInstall(
+            archive,
+            "Author",
+            "Mod",
+            "1.0.0",
+            string.Empty,
+            choices: null,
+            warnings,
+            inventory);
+        Assert.Equal("inventory", withInventory.RuleId);
+        Assert.Same(inventory, observed);
+
+        observed = null;
+        family.PlanInstall(
+            archive,
+            "Author",
+            "Mod",
+            "1.0.0",
+            string.Empty,
+            choices: null,
+            warnings);
+        Assert.Null(observed);
+    }
+
     [Fact]
     public void The_highest_priority_rule_wins_and_records_its_mod_type()
     {

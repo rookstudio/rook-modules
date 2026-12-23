@@ -131,7 +131,10 @@ FOMOD groups that still need an answer as `InstallChoiceGroup`s; with answers it
 sources from the same archive bytes and preserves `LoaderInstallPlan.PlanHash`. It refuses a
 selected source the archive does not carry with `LoaderInstallPlanException.InvalidPlan`. The
 optional destination mapping receives the FOMOD destination and returns a provider-relative
-profile path.
+profile path. File dependencies use `LoaderInstallRequest.Inventory` (an optional read-only
+`IInstalledFileInventory`): explicit `Missing`/`Inactive`/`Active` states resolve them, while an
+absent inventory or `Unknown` observation warns and leaves the dependency unresolved rather than
+guessing; Recipes builds the inventory from the current profile and observed game tree.
 
 `ManualInstallRule` maps literal archive prefixes to profile-relative target prefixes, skips
 directories and archive-root documentation, and refuses an unsafe target. It returns `null` when
@@ -246,7 +249,8 @@ provider diagnostic; effectful operations are refused until the provider is regi
 - The pack schema remains data-only. A provider compiles its rules; a pack cannot carry a rule,
   script, regex, glob or arbitrary destination.
 - FOMOD and manual mapping are provider responsibilities, but no longer provider boilerplate:
-  `ProviderInstallRules` compiles both dialects over the neutral `Re.GameKit` FOMOD planner.
+  `ProviderInstallRules` compiles both dialects over the neutral `Re.GameKit` FOMOD planner,
+  including optional installed-file inventory evaluation for FOMOD file dependencies.
   `recipe mods plan` exposes the `InstallChoiceGroup`s as data. The desktop Add Mod sheet renders
   them and starts `recipe mods install --choices`; other surfaces still need to answer the same
   groups and replay the answers as `installChoices`.

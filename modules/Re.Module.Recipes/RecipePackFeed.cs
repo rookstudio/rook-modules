@@ -27,8 +27,9 @@ internal static class PackFeedJson
     };
 }
 
-/// <summary>Paths and state for feed generations. A legacy flat feed is still accepted; a state
-/// file selects a generation only when the target directory contains an index and signature.</summary>
+/// <summary>Paths and state for the one immutable feed revision store. Every writer, including
+/// the host's <c>rl feed install</c>, places an admitted generation under
+/// <c>generations/&lt;index-sha256&gt;</c> and selects it in <c>feed.json</c>; no flat feed is read.</summary>
 internal static class PackFeedLayout
 {
     internal const string RootName = "recipe-packs";
@@ -44,47 +45,25 @@ internal static class PackFeedLayout
     public static string GenerationsRoot(string dataRoot) =>
         Path.Combine(Root(dataRoot), GenerationsName);
 
-    /// <summary>The directory the runtime should load. A missing feed returns a non-existent
-    /// child so the catalog loader treats it as an empty feed rather than an error.</summary>
+    /// <summary>The directory the runtime should load. A missing or invalid pointer returns a
+    /// non-existent child so the catalog loader treats it as an empty feed rather than an error.</summary>
     public static string ActiveDirectory(string dataRoot)
     {
         var (state, _) = ReadState(dataRoot);
-        if (state?.Active is { } active)
-        {
-            // A valid state pointer that names a missing generation must not silently fall back
-            // to the unversioned legacy feed: that would be an unrecorded pack rollback.
-            return TryGeneration(dataRoot, active, out var generation)
-                ? generation
-                : Path.Combine(Root(dataRoot), ".empty");
-        }
-
-        var root = Root(dataRoot);
-        return File.Exists(Path.Combine(root, "index.json"))
-            && File.Exists(Path.Combine(root, "index.sig"))
-            ? root
-            : Path.Combine(root, ".empty");
+        if (state?.Active is { } active && TryGeneration(dataRoot, active, out var generation))
+            return generation;
+        // A valid state pointer that names a missing generation must not silently fall back to
+        // any other directory: that would be an unrecorded pack rollback.
+        return Path.Combine(Root(dataRoot), ".empty");
     }
 
-    /// <summary>The active generation id, or the digest of a legacy flat index. Null when no
-    /// external feed is installed.</summary>
+    /// <summary>The active generation id. Null when no generation is selected and valid.</summary>
     public static string? ActiveGeneration(string dataRoot)
     {
         var (state, _) = ReadState(dataRoot);
-        if (state?.Active is { } active)
-            return TryGeneration(dataRoot, active, out _) ? active : null;
-
-        var root = Root(dataRoot);
-        var index = Path.Combine(root, "index.json");
-        if (!File.Exists(index) || !File.Exists(Path.Combine(root, "index.sig")))
-            return null;
-        try
-        {
-            return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(index)));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        return state?.Active is { } active && TryGeneration(dataRoot, active, out _)
+            ? active
+            : null;
     }
 
     public static (PackFeedState? State, string? Error) ReadState(string dataRoot)
@@ -445,23 +424,6 @@ internal sealed class RecipePackFeed
             }
         }
 
-        var root = PackFeedLayout.Root(_dataRoot);
-        if (File.Exists(Path.Combine(root, "index.json"))
-            && File.Exists(Path.Combine(root, "index.sig"))
-            && PackFeedLayout.ActiveGeneration(_dataRoot) is { } legacyId
-            && rows.All(row => !string.Equals(row.Id, legacyId, StringComparison.Ordinal)))
-        {
-            var catalog = _admission is null
-                ? null
-                : PackCatalog.LoadExternal(root, _admission, _vocabulary);
-            rows.Add(new RecipeFeedGeneration(
-                legacyId,
-                state?.Active is null,
-                false,
-                catalog?.Packs.Count ?? 0,
-                catalog?.Errors.FirstOrDefault()));
-        }
-
         if (state?.Active is { } active
             && rows.All(row => !string.Equals(row.Id, active, StringComparison.Ordinal)))
         {
@@ -809,27 +771,14 @@ internal sealed class RecipePackFeed
 
     private string? EnsureCurrentGeneration(PackFeedState? state)
     {
-        if (state?.Active is { } active)
-        {
-            if (PackFeedLayout.TryGeneration(_dataRoot, active, out _))
-                return active;
-            throw new RecipeFeedException(
-                RecipeFeedCodes.Invalid,
-                $"The active feed generation '{active}' is missing; restore its directory or "
-                + "roll back to a recorded generation.");
-        }
-
-        var root = PackFeedLayout.Root(_dataRoot);
-        if (!File.Exists(Path.Combine(root, "index.json"))
-            || !File.Exists(Path.Combine(root, "index.sig")))
-        {
+        if (state?.Active is not { } active)
             return null;
-        }
-        var legacy = PrepareDirectory(root);
-        CopyGeneration(legacy);
-        WriteState(new PackFeedState(
-            1, legacy.Id, null, DateTimeOffset.UtcNow.ToString("O"), "legacy"));
-        return legacy.Id;
+        if (PackFeedLayout.TryGeneration(_dataRoot, active, out _))
+            return active;
+        throw new RecipeFeedException(
+            RecipeFeedCodes.Invalid,
+            $"The active feed generation '{active}' is missing; restore its directory or "
+            + "roll back to a recorded generation.");
     }
 
     private void CopyGeneration(PreparedFeed prepared)

@@ -519,6 +519,35 @@ public sealed class ProfileTests
     }
 
     [Fact]
+    public void Activation_adopt_failure_rolls_back_files_directories_and_links()
+    {
+        using var temp = new TempDirectory();
+        var launcher = temp.Combine("launcher");
+        var game = temp.Combine("game");
+        Directory.CreateDirectory(launcher);
+        var plugins = Path.Combine(game, "BepInEx", "plugins");
+        Directory.CreateDirectory(plugins);
+        var gameFile = Path.Combine(plugins, "game-mod.dll");
+        File.WriteAllText(gameFile, "mod bytes");
+        var layout = new LoaderLayout(launcher, game);
+        var linker = new ThrowingProfileLinker();
+        var profiles = BuildWith(layout, linker);
+        profiles.Create("default");
+        linker.FailLink = Path.Combine(game, "BepInEx", "config");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            profiles.Activate("default", adopt: true));
+
+        Assert.Equal("mod bytes", File.ReadAllText(gameFile));
+        Assert.False(Directory.Exists(Path.Combine(
+            layout.ProfileRoot("default"), "BepInEx", "plugins", "game-mod.dll")));
+        Assert.False(File.Exists(Path.Combine(
+            layout.ProfileRoot("default"), "BepInEx", "plugins", "game-mod.dll")));
+        Assert.Empty(linker.Links);
+        Assert.Null(profiles.ActiveName);
+    }
+
+    [Fact]
     public void Import_overwrite_swaps_in_the_new_profile_and_removes_the_old_files()
     {
         using var temp = new TempDirectory();
@@ -593,7 +622,7 @@ public sealed class ProfileTests
         public string? LinkTarget(string path) =>
             _links.TryGetValue(path, out var target) ? target : null;
 
-        public void CreateLink(string linkPath, string targetPath)
+        public void CreateLink(string root, string linkPath, string targetPath)
         {
             if (!_failed && string.Equals(linkPath, FailLink, StringComparison.Ordinal))
             {
@@ -603,6 +632,6 @@ public sealed class ProfileTests
             _links[linkPath] = targetPath;
         }
 
-        public void RemoveLink(string linkPath) => _links.Remove(linkPath);
+        public void RemoveLink(string root, string linkPath) => _links.Remove(linkPath);
     }
 }

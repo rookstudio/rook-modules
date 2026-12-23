@@ -76,8 +76,8 @@ internal sealed class FakeProfileLinker : IProfileLinker
     public string? LinkTarget(string path) =>
         _links.TryGetValue(path, out var target) ? target : null;
 
-    public void CreateLink(string linkPath, string targetPath) =>
+    public void CreateLink(string root, string linkPath, string targetPath) =>
         _links[linkPath] = targetPath;
 
-    public void RemoveLink(string linkPath) => _links.Remove(linkPath);
+    public void RemoveLink(string root, string linkPath) => _links.Remove(linkPath);
 }

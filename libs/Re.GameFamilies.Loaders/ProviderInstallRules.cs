@@ -18,8 +18,10 @@ public static class ProviderInstallRules
 {
     /// <summary>A rule that claims archives carrying <c>fomod/ModuleConfig.xml</c>. With no
     /// answers it returns the FOMOD groups still needing an answer; with answers it resolves the
-    /// selected sources from the same archive bytes and preserves the FOMOD plan hash. A selected
-    /// source that the archive does not carry is refused with
+    /// selected sources from the same archive bytes and preserves the FOMOD plan hash. File
+    /// dependencies use the request's optional installed-file inventory when present; an absent
+    /// inventory stays an explicit unresolved warning rather than a guess. A selected source that
+    /// the archive does not carry is refused with
     /// <see cref="LoaderInstallPlanException.InvalidPlan"/>.</summary>
     /// <param name="id">Stable rule id recorded on the installed package.</param>
     /// <param name="modType">Stable provider mod type recorded on the installed package.</param>
@@ -94,7 +96,8 @@ public static class ProviderInstallRules
             plan = ContentFomodPlanner.Plan(
                 zip,
                 gameVersion,
-                new ContentInstallChoices(request.Choices));
+                new ContentInstallChoices(request.Choices),
+                request.Inventory);
         }
         catch (ContentCapabilityException exception)
         {

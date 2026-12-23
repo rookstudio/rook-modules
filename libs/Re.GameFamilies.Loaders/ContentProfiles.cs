@@ -209,7 +209,7 @@ public sealed class ContentProfiles : IContentProfiles
     /// <returns>The active profile name.</returns>
     public string EnsureDefaultActive()
     {
-        Directory.CreateDirectory(_layout.ProfilesRoot);
+        ConfinedFileSystem.CreateDirectory(Path.GetFullPath(_layout.LauncherRoot), "profiles");
         var names = List().Select(profile => profile.Name).ToArray();
         var active = ActiveName;
         if (active is null || !Directory.Exists(_layout.ProfileRoot(active)))
@@ -396,7 +396,11 @@ public sealed class ContentProfiles : IContentProfiles
         var root = _layout.ProfileRoot(name);
         if (!Directory.Exists(root))
             throw new DirectoryNotFoundException($"Profile '{name}' does not exist.");
-        Directory.Delete(root, recursive: true);
+        var launcherRoot = Path.GetFullPath(_layout.LauncherRoot);
+        _ = ConfinedFileSystem.DeleteDirectory(
+            launcherRoot,
+            RelativeTo(launcherRoot, Path.GetFullPath(root)),
+            recursive: true);
     }
 
     /// <summary>Writes a profile document to an explicit path.</summary>
@@ -515,15 +519,15 @@ public sealed class ContentProfiles : IContentProfiles
         }
         writes.Add(ProfileDocument(name, document with { Name = name }));
         var change = new ProfileChange(name, writes, []);
-        Directory.CreateDirectory(_layout.LauncherRoot);
-        var stagingBase = Path.Combine(
-            _layout.LauncherRoot, ".profile-staging-" + Guid.NewGuid().ToString("N"));
+        var launcherRoot = Path.GetFullPath(_layout.LauncherRoot);
+        var stagingName = ".profile-staging-" + Guid.NewGuid().ToString("N");
+        var stagingBase = Path.Combine(launcherRoot, stagingName);
         var preserveStaging = false;
         try
         {
             var stageLayout = new LoaderLayout(stagingBase, _layout.GameDirectory);
             var effective = WithActivation(change, stageLayout, previous: null);
-            Directory.CreateDirectory(stagingBase);
+            ConfinedFileSystem.CreateDirectory(launcherRoot, stagingName);
             EnsureProfileDirectoriesOnly(stageLayout.ProfileRoot(name));
             using (var set = new ConfinedFileSet(stagingBase))
             {
@@ -548,8 +552,11 @@ public sealed class ContentProfiles : IContentProfiles
                 throw new InvalidDataException(
                     $"The staged profile '{name}' did not produce profile.json.");
             }
-            Directory.CreateDirectory(_layout.ProfilesRoot);
+            ConfinedFileSystem.CreateDirectory(launcherRoot, "profiles");
             var root = _layout.ProfileRoot(name);
+            var profileRelative = RelativeTo(launcherRoot, Path.GetFullPath(root));
+            var stagedProfileRelative = RelativeTo(
+                launcherRoot, Path.GetFullPath(stagedRoot));
             var nowExists = Directory.Exists(root);
             if (nowExists && !existed)
             {
@@ -569,16 +576,32 @@ public sealed class ContentProfiles : IContentProfiles
             if (nowExists)
             {
                 var backup = Path.Combine(stagingBase, "previous");
-                Directory.Move(root, backup);
+                var backupRelative = $"{stagingName}/previous";
+                ConfinedFileSystem.MoveDirectory(
+                    launcherRoot,
+                    profileRelative,
+                    launcherRoot,
+                    backupRelative,
+                    replace: false);
                 try
                 {
-                    Directory.Move(stagedRoot, root);
+                    ConfinedFileSystem.MoveDirectory(
+                        launcherRoot,
+                        stagedProfileRelative,
+                        launcherRoot,
+                        profileRelative,
+                        replace: false);
                 }
                 catch (Exception swapError)
                 {
                     try
                     {
-                        Directory.Move(backup, root);
+                        ConfinedFileSystem.MoveDirectory(
+                            launcherRoot,
+                            backupRelative,
+                            launcherRoot,
+                            profileRelative,
+                            replace: false);
                     }
                     catch (Exception restoreError)
                     {
@@ -594,14 +617,21 @@ public sealed class ContentProfiles : IContentProfiles
             }
             else
             {
-                Directory.Move(stagedRoot, root);
+                ConfinedFileSystem.MoveDirectory(
+                    launcherRoot,
+                    stagedProfileRelative,
+                    launcherRoot,
+                    profileRelative,
+                    replace: false);
             }
             try
             {
-                Directory.Delete(stagingBase, recursive: true);
+                _ = ConfinedFileSystem.DeleteDirectory(
+                    launcherRoot, stagingName, recursive: true);
             }
             catch (Exception exception) when (exception is IOException
-                or UnauthorizedAccessException)
+                or UnauthorizedAccessException
+                or PathSafetyException)
             {
                 // The new profile is already in place; a leftover hidden backup hurts nothing.
             }
@@ -615,14 +645,16 @@ public sealed class ContentProfiles : IContentProfiles
         }
         finally
         {
-            if (!preserveStaging && Directory.Exists(stagingBase))
+            if (!preserveStaging)
             {
                 try
                 {
-                    Directory.Delete(stagingBase, recursive: true);
+                    _ = ConfinedFileSystem.DeleteDirectory(
+                        launcherRoot, stagingName, recursive: true);
                 }
                 catch (Exception exception) when (exception is IOException
-                    or UnauthorizedAccessException)
+                    or UnauthorizedAccessException
+                    or PathSafetyException)
                 {
                 }
             }
@@ -829,7 +861,10 @@ public sealed class ContentProfiles : IContentProfiles
             name,
             [ProfileDocument(name, normalized)],
             deletes.Values.ToArray()));
-        DeleteEmptyDirectories(root);
+        var launcherRoot = Path.GetFullPath(_layout.LauncherRoot);
+        DeleteEmptyDirectories(
+            launcherRoot,
+            RelativeTo(launcherRoot, Path.GetFullPath(root)));
         return new RemoveResult(removed, forced, kept, warnings);
     }
 
@@ -1064,10 +1099,12 @@ public sealed class ContentProfiles : IContentProfiles
     private sealed record LinkAction(
         string Content,
         string Target,
+        string TargetRelative,
         string ProfileDirectory,
+        string ProfileRelative,
         LinkActionKind Kind,
         string? PreviousLinkTarget,
-        List<(string From, string To)>? Moves = null);
+        List<(string SourceRelative, string DestinationRelative)>? Moves = null);
 
     private Action PrepareAndApplyLinks(
         string game,
@@ -1076,27 +1113,43 @@ public sealed class ContentProfiles : IContentProfiles
         List<string> adopted,
         List<string> warnings)
     {
+        var gameRoot = Path.GetFullPath(game);
+        var launcherRoot = Path.GetFullPath(_layout.LauncherRoot);
         var actions = new List<LinkAction>(_contentDirectories.Count);
         foreach (var content in _contentDirectories)
         {
-            var profileDirectory = Path.Combine(
-                _layout.ProfileRoot(name), _contentRoot, content);
-            var target = Path.Combine(game, _contentRoot, content);
+            var profileDirectory = Path.GetFullPath(Path.Combine(
+                _layout.ProfileRoot(name), _contentRoot, content));
+            var target = Path.GetFullPath(Path.Combine(game, _contentRoot, content));
+            var targetRelative = RelativeTo(gameRoot, target);
+            var profileRelative = RelativeTo(launcherRoot, profileDirectory);
             if (_linker.IsLink(target))
             {
                 var current = _linker.LinkTarget(target);
                 if (current is not null
                     && string.Equals(
                         Path.TrimEndingDirectorySeparator(current),
-                        Path.TrimEndingDirectorySeparator(Path.GetFullPath(profileDirectory)),
+                        Path.TrimEndingDirectorySeparator(profileDirectory),
                         StringComparison.Ordinal))
                 {
                     actions.Add(new LinkAction(
-                        content, target, profileDirectory, LinkActionKind.Keep, current));
+                        content,
+                        target,
+                        targetRelative,
+                        profileDirectory,
+                        profileRelative,
+                        LinkActionKind.Keep,
+                        current));
                     continue;
                 }
                 actions.Add(new LinkAction(
-                    content, target, profileDirectory, LinkActionKind.ReplaceLink, current));
+                    content,
+                    target,
+                    targetRelative,
+                    profileDirectory,
+                    profileRelative,
+                    LinkActionKind.ReplaceLink,
+                    current));
             }
             else if (Directory.Exists(target))
             {
@@ -1113,7 +1166,9 @@ public sealed class ContentProfiles : IContentProfiles
                     actions.Add(new LinkAction(
                         content,
                         target,
+                        targetRelative,
                         profileDirectory,
+                        profileRelative,
                         LinkActionKind.Adopt,
                         null,
                         []));
@@ -1121,7 +1176,13 @@ public sealed class ContentProfiles : IContentProfiles
                 else
                 {
                     actions.Add(new LinkAction(
-                        content, target, profileDirectory, LinkActionKind.EmptyDirectory, null));
+                        content,
+                        target,
+                        targetRelative,
+                        profileDirectory,
+                        profileRelative,
+                        LinkActionKind.EmptyDirectory,
+                        null));
                 }
             }
             else if (File.Exists(target))
@@ -1132,36 +1193,46 @@ public sealed class ContentProfiles : IContentProfiles
             else
             {
                 actions.Add(new LinkAction(
-                    content, target, profileDirectory, LinkActionKind.Create, null));
+                    content,
+                    target,
+                    targetRelative,
+                    profileDirectory,
+                    profileRelative,
+                    LinkActionKind.Create,
+                    null));
             }
         }
 
         var applied = new List<LinkAction>(actions.Count);
         try
         {
-            Directory.CreateDirectory(Path.Combine(game, _contentRoot));
+            if (_contentRoot.Length > 0)
+                ConfinedFileSystem.CreateDirectory(gameRoot, _contentRoot);
             foreach (var action in actions)
             {
-                Directory.CreateDirectory(action.ProfileDirectory);
+                ConfinedFileSystem.CreateDirectory(launcherRoot, action.ProfileRelative);
                 if (action.Kind == LinkActionKind.Keep)
                     continue;
                 applied.Add(action);
                 if (action.Kind == LinkActionKind.ReplaceLink)
-                    _linker.RemoveLink(action.Target);
+                    _linker.RemoveLink(gameRoot, action.Target);
                 else if (action.Kind == LinkActionKind.EmptyDirectory)
-                    Directory.Delete(action.Target);
+                    _ = ConfinedFileSystem.DeleteDirectory(
+                        gameRoot, action.TargetRelative, recursive: false);
                 else if (action.Kind == LinkActionKind.Adopt)
                 {
                     Adopt(
-                        action.Target,
-                        action.ProfileDirectory,
+                        gameRoot,
+                        action.TargetRelative,
+                        launcherRoot,
+                        action.ProfileRelative,
                         name,
                         action.Content,
                         adopted,
                         warnings,
                         action.Moves);
                 }
-                _linker.CreateLink(action.Target, action.ProfileDirectory);
+                _linker.CreateLink(gameRoot, action.Target, action.ProfileDirectory);
                 var verified = _linker.LinkTarget(action.Target);
                 if (verified is null && !Directory.Exists(action.Target))
                 {
@@ -1174,7 +1245,7 @@ public sealed class ContentProfiles : IContentProfiles
         {
             try
             {
-                RollbackLinks(applied);
+                RollbackLinks(applied, gameRoot, launcherRoot);
             }
             catch (Exception rollbackError)
             {
@@ -1185,10 +1256,13 @@ public sealed class ContentProfiles : IContentProfiles
             }
             throw;
         }
-        return () => RollbackLinks(applied);
+        return () => RollbackLinks(applied, gameRoot, launcherRoot);
     }
 
-    private void RollbackLinks(IReadOnlyList<LinkAction> applied)
+    private void RollbackLinks(
+        IReadOnlyList<LinkAction> applied,
+        string gameRoot,
+        string launcherRoot)
     {
         var errors = new List<Exception>();
         for (var index = applied.Count - 1; index >= 0; index--)
@@ -1197,30 +1271,46 @@ public sealed class ContentProfiles : IContentProfiles
             try
             {
                 if (_linker.IsLink(action.Target))
-                    _linker.RemoveLink(action.Target);
+                    _linker.RemoveLink(gameRoot, action.Target);
                 switch (action.Kind)
                 {
                     case LinkActionKind.ReplaceLink:
                         if (action.PreviousLinkTarget is not null)
-                            _linker.CreateLink(action.Target, action.PreviousLinkTarget);
+                        {
+                            _linker.CreateLink(
+                                gameRoot,
+                                action.Target,
+                                action.PreviousLinkTarget);
+                        }
                         break;
                     case LinkActionKind.EmptyDirectory:
-                        if (!Directory.Exists(action.Target))
-                            Directory.CreateDirectory(action.Target);
+                        ConfinedFileSystem.CreateDirectory(gameRoot, action.TargetRelative);
                         break;
                     case LinkActionKind.Adopt:
-                        Directory.CreateDirectory(action.Target);
+                        ConfinedFileSystem.CreateDirectory(gameRoot, action.TargetRelative);
                         if (action.Moves is not null)
                         {
                             for (var move = action.Moves.Count - 1; move >= 0; move--)
                             {
-                                var (from, to) = action.Moves[move];
-                                if (!File.Exists(to))
+                                var (source, destination) = action.Moves[move];
+                                var current = PathSafety.CombineWithin(
+                                    launcherRoot, destination);
+                                if (!File.Exists(current))
                                     continue;
-                                Directory.CreateDirectory(Path.GetDirectoryName(from)!);
-                                File.Move(to, from, overwrite: false);
+                                var parent = ParentRelative(source);
+                                if (parent.Length > 0)
+                                {
+                                    ConfinedFileSystem.CreateDirectory(
+                                        gameRoot, parent);
+                                }
+                                ConfinedFileSystem.MoveFile(
+                                    launcherRoot,
+                                    destination,
+                                    gameRoot,
+                                    source,
+                                    replace: false);
                             }
-                            DeleteEmptyDirectories(action.ProfileDirectory);
+                            DeleteEmptyDirectories(launcherRoot, action.ProfileRelative);
                         }
                         break;
                     case LinkActionKind.Create:
@@ -1231,7 +1321,8 @@ public sealed class ContentProfiles : IContentProfiles
             }
             catch (Exception exception) when (exception is IOException
                 or UnauthorizedAccessException
-                or InvalidOperationException)
+                or InvalidOperationException
+                or PathSafetyException)
             {
                 errors.Add(exception);
             }
@@ -1310,50 +1401,95 @@ public sealed class ContentProfiles : IContentProfiles
     }
 
     private void Adopt(
-        string source,
-        string destination,
+        string gameRoot,
+        string sourceRelative,
+        string launcherRoot,
+        string destinationRelative,
         string profile,
         string content,
         List<string> adopted,
         List<string> warnings,
-        List<(string From, string To)>? moves = null)
+        List<(string SourceRelative, string DestinationRelative)>? moves = null)
     {
+        var source = PathSafety.CombineWithin(gameRoot, sourceRelative);
+        var destination = PathSafety.CombineWithin(launcherRoot, destinationRelative);
         var backupRoot = Path.Combine(
-            _layout.LauncherRoot,
+            launcherRoot,
             "backups",
             $"adopt-{profile}-{content}-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}");
         foreach (var file in EnumerateFilesWithoutLinks(source))
         {
             var relative = Path.GetRelativePath(source, file);
+            var normalized = relative.Replace('\\', '/');
+            var sourceFile = sourceRelative + "/" + normalized;
             var target = Path.Combine(destination, relative);
+            var targetRelative = destinationRelative + "/" + normalized;
             if (!File.Exists(target))
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Move(file, target);
-                moves?.Add((file, target));
-                adopted.Add($"{content}/{relative.Replace('\\', '/')}");
+                var parent = ParentRelative(targetRelative);
+                if (parent.Length > 0)
+                    ConfinedFileSystem.CreateDirectory(launcherRoot, parent);
+                ConfinedFileSystem.MoveFile(
+                    gameRoot,
+                    sourceFile,
+                    launcherRoot,
+                    targetRelative,
+                    replace: false);
+                moves?.Add((sourceFile, targetRelative));
+                adopted.Add($"{content}/{normalized}");
                 continue;
             }
             var backup = Path.Combine(backupRoot, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
-            File.Move(file, backup);
-            moves?.Add((file, backup));
+            var backupRelative = RelativeTo(launcherRoot, backup);
+            var backupParent = ParentRelative(backupRelative);
+            if (backupParent.Length > 0)
+                ConfinedFileSystem.CreateDirectory(launcherRoot, backupParent);
+            ConfinedFileSystem.MoveFile(
+                gameRoot,
+                sourceFile,
+                launcherRoot,
+                backupRelative,
+                replace: false);
+            moves?.Add((sourceFile, backupRelative));
             warnings.Add(
-                $"Kept existing {content}/{relative.Replace('\\', '/')}; the game copy is in "
-                + $"{backup}.");
+                $"Kept existing {content}/{normalized}; the game copy is in {backup}.");
         }
-        DeleteEmptyDirectories(source);
+        DeleteEmptyDirectories(gameRoot, sourceRelative);
         if (Directory.Exists(source) && !Directory.EnumerateFileSystemEntries(source).Any())
-            Directory.Delete(source);
+        {
+            _ = ConfinedFileSystem.DeleteDirectory(
+                gameRoot, sourceRelative, recursive: false);
+        }
     }
 
-    private static void DeleteEmptyDirectories(string root)
+    private static string RelativeTo(string root, string path)
     {
-        if (!Directory.Exists(root))
+        var rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var full = Path.GetFullPath(path);
+        if (!PathSafety.IsWithin(rootFull, full)
+            || string.Equals(rootFull, full, StringComparison.Ordinal))
+        {
+            throw new PathSafetyException($"'{path}' is outside '{root}'.");
+        }
+        var relative = Path.GetRelativePath(rootFull, full).Replace('\\', '/');
+        return PathSafety.Relative(relative);
+    }
+
+    private static string ParentRelative(string relative)
+    {
+        var slash = relative.LastIndexOf('/');
+        return slash < 0 ? string.Empty : relative[..slash];
+    }
+
+    private static void DeleteEmptyDirectories(string root, string relativeRoot)
+    {
+        var fullRoot = Path.GetFullPath(root);
+        var targetRoot = PathSafety.CombineWithin(fullRoot, relativeRoot);
+        if (!Directory.Exists(targetRoot))
             return;
         var directories = new List<string>();
         var pending = new Stack<string>();
-        pending.Push(root);
+        pending.Push(targetRoot);
         while (pending.Count > 0)
         {
             var directory = pending.Pop();
@@ -1370,7 +1506,10 @@ public sealed class ContentProfiles : IContentProfiles
             if (Directory.Exists(directory)
                 && !Directory.EnumerateFileSystemEntries(directory).Any())
             {
-                Directory.Delete(directory);
+                _ = ConfinedFileSystem.DeleteDirectory(
+                    fullRoot,
+                    RelativeTo(fullRoot, directory),
+                    recursive: false);
             }
         }
     }
@@ -1434,8 +1573,15 @@ public sealed class ContentProfiles : IContentProfiles
 
     private void EnsureProfileDirectoriesOnly(string root)
     {
+        var launcherRoot = Path.GetFullPath(_layout.LauncherRoot);
+        var relativeRoot = RelativeTo(launcherRoot, Path.GetFullPath(root));
         foreach (var content in _contentDirectories)
-            Directory.CreateDirectory(Path.Combine(root, _contentRoot, content));
+        {
+            var relative = _contentRoot.Length == 0
+                ? $"{relativeRoot}/{content}"
+                : $"{relativeRoot}/{_contentRoot}/{content}";
+            ConfinedFileSystem.CreateDirectory(launcherRoot, relative);
+        }
     }
 
     private ProfileDocument? TryRead(string name)

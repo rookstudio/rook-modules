@@ -165,7 +165,7 @@ public sealed class MelonLoaderTests
             {
                 var link = Path.Combine(game, content);
                 if (linker.IsLink(link))
-                    linker.RemoveLink(link);
+                    linker.RemoveLink(game, link);
             }
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);

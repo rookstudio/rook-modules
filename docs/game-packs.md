@@ -9,8 +9,8 @@ profile sharing are enabled per pack only when the signed embedded digest index 
 pack's bytes. Each pack with local content publishes one `install` instance with loader
 diagnostics, file verification and bounded repair, a mod search/update/enable/disable lifecycle,
 platform content/update adapters, launcher-layout backup and Steam screenshot captures. Separately
-shipped packs still need the trust-anchor work below. The pack schema and contracts may change
-between releases.
+shipped packs are admitted through the signed feed trust path below. The pack schema and
+contracts may change between releases.
 
 Audience: launcher platform, `rook-games`, `rook-modules`, security review, release engineering.
 
@@ -635,7 +635,8 @@ facts before an effectful install is possible.
 ### 8.5 `bepinex.content-profile`
 
 - Owns content roots (`plugins`, `config`, `patchers`, `monomod`), default profile, active pointer,
-  adoption of loader-owned directories, symlink/junction creation, per-file ownership hashes,
+  adoption of loader-owned directories, symlink/junction creation through handle-relative
+  `ConfinedFileSystem` primitives, per-file ownership hashes,
   removal only when hashes match, running-game refusal.
 - Pack cannot choose arbitrary link targets or content roots.
 - Extra first-party routes (e.g. Valheim `SlimVML`) are a closed, compiled primitive extension,
@@ -982,16 +983,17 @@ public sealed record DynamicCommandDiagnostic(
   embedded pack stays. A feed therefore cannot silently downgrade or shadow bundled bytes, while a
   deliberately published newer pack can supersede the embedded data without a module release.
 - Update/rollback retain the previous signed generation; rollback re-verifies signature and
-  revocation. The launcher stores immutable generations under
-  `<data>/recipe-packs/generations/<index-sha256>/` and selects one in `feed.json`.
-  `rl recipe packs check SOURCE [--allow-network]` is a signed plan; `update SOURCE [--allow-network]
+  revocation. Every writer, including `rl feed install`, uses the same immutable generation store
+  under `<data>/recipe-packs/generations/<index-sha256>/` selected by `feed.json`. `rl recipe packs
+  check SOURCE [--allow-network]` is a signed plan; `update SOURCE [--allow-network]
   --allow-write --yes` copies and re-admits the candidate before writing the pointer. `SOURCE` may
   be a directory, the released archive or an HTTPS URL; a URL is size-bounded and needs network
   consent. `rollback [GENERATION]` re-admits a recorded
   generation. An update that would downgrade or remove an external pack is refused. Activation is
-  restart-scoped because cards and commands are composed at module load. A legacy flat feed is
-  migrated into a generation on the first update; a malformed pointer falls back to it and is a
-  doctor warning.
+  restart-scoped because cards and commands are composed at module load. A flat legacy feed is
+  ignored without migration; old generations are not pruned automatically. A malformed state file
+  or missing active generation is reported by the doctor and the runtime uses only embedded packs
+  (never a flat feed).
 
 ### 12.2 Loader packages
 
@@ -1160,8 +1162,11 @@ Thunderstore → download; shared profile → adapter; user → consent.
   on, version 4 adds the dependency graph, version 5 adds declared platforms, and the file set is
   compared ordinally), **G5** (module revocation is loaded from the verified
   cache before module admission; a separately shipped pack is checked against pack-level revocation
-  through the host admission port), **G6** (family writes use `ConfinedFileSet`; the configured root
-  is trusted, every segment below it is opened no-follow, and declared user-data roots are sealed),
+  through the host admission port), **G6** (family writes use `ConfinedFileSet` and recipe profile
+  activation/adopt/import/rollback and link creation use handle-relative `ConfinedFileSystem`;
+  the configured root is trusted, every segment below it is opened no-follow on Linux/macOS/Windows,
+  and declared user-data roots are sealed; the Windows CI adversarial run remains pending per
+  `production-roadmap.md` PR-2),
   **G7** (the install mapping is compiled per family; install rules are never a pack field), **G8**
   (one failed pack produces a diagnostic card and the other packs keep their cards), **G9**
   (static/provider collisions are recorded and a pack effect is refused when a compiled module owns

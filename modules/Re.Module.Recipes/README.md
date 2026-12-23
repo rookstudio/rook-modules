@@ -85,8 +85,9 @@ remote image URL.
 
 ## Separately shipped packs
 
-A separately shipped feed is signed data, not a module package. The runtime reads the active
-generation or, for an older installation, a flat legacy feed:
+A separately shipped feed is signed data, not a module package. Every writer (including
+`rl feed install`) stores the active generation in the same immutable generation store and
+selects it in `feed.json`; a flat legacy feed is ignored without migration:
 
 ```text
 <data>/recipe-packs/feed.json                         active/previous generation pointer
@@ -94,7 +95,6 @@ generation or, for an older installation, a flat legacy feed:
   index.json                                           exact bytes signed by the publisher
   index.sig                                            base64 ECDSA P-256 signature over index.json
   <pack>.json                                          one pack document
-<data>/recipe-packs/index.json                        legacy flat feed (still accepted)
 ```
 
 `index.json` is `{ "schema": 1, "packs": [{ "id", "version", "sha256", "file" }] }`. The host
@@ -115,14 +115,15 @@ rl recipe packs rollback [GENERATION] --allow-write --yes
 
 `SOURCE` is a feed directory, the released `recipe-packs-<tag>.tar.gz`, or an HTTPS URL to
 that archive. A URL requires `--allow-network`; the download is size-bounded, then extracted
-through the shared archive reader and admitted exactly like a directory. An update
-copies the candidate into `generations/<index-sha256>/`, validates the copy again, and only then
-writes `feed.json`. A downgrade or a removal of an external pack is refused as an update; use a
+through the shared archive reader and admitted exactly like a directory. An update or
+`rl feed install` copies the candidate into `generations/<index-sha256>/`, validates the copy
+again, and only then writes `feed.json`; old generations are retained without automatic pruning.
+A downgrade or a removal of an external pack is refused as an update; use a
 recorded generation for rollback. Activation is restart-scoped because pack cards and commands are
-composed at module load. A malformed state file falls back to the legacy flat feed and is reported
-by the doctor; it does not make the embedded packs disappear. A valid state file whose active
-generation directory is missing never falls back to the legacy feed: the runtime uses only the
-embedded packs and the doctor warns until the generation is restored or rolled back.
+composed at module load. A malformed state file is reported by the doctor and the runtime uses only
+the embedded packs (never a flat feed); a valid state file whose active generation directory is
+missing also falls back to the embedded packs only and the doctor warns until the generation is
+restored or rolled back.
 
 Publish a feed from the tracked packs with the module publisher key:
 
@@ -134,8 +135,9 @@ RL_MODULE_SIGNING_KEY=/secure/module-private.pem \
 The producer derives the public key, refuses anything but the official module anchor fingerprint
 (`4d441e2f5f99e67aac00bc0c2cc6d7c5573899c7ac80a1c6434cac9a93ee5dca`), runs
 `publish-pack-feed.py`, verifies `index.sig` and every indexed digest, and writes
-`artifacts/recipe-packs-<tag>.tar.gz` plus `.sha256` for the release. The feed directory itself is
-the launcher-facing `<data>/recipe-packs/` tree; the archive is only the release transport.
+`artifacts/recipe-packs-<tag>.tar.gz` plus `.sha256` for the release. The feed directory is the
+input to `rl feed install`; the archive is its release transport, and the launcher stores an
+immutable generation under `<data>/recipe-packs/generations/`.
 
 The raw publisher writes the exact `index.json` bytes, `index.sig`, and one `<pack>.json` per
 entry. It refuses non-`storageKey == id` packs and unrelated files in the output directory; `--force`

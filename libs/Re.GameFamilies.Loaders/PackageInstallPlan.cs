@@ -1,3 +1,5 @@
+using Re.Product;
+
 namespace Re.GameFamilies.Loaders;
 
 /// <summary>Everything a loader-family install rule may use to choose files. The context carries
@@ -8,7 +10,13 @@ public sealed record LoaderInstallRequest(
     string Name,
     string Version,
     string Variant,
-    IReadOnlyDictionary<string, string> Choices);
+    IReadOnlyDictionary<string, string> Choices)
+{
+    /// <summary>Optional read-only installed-file inventory for rules that evaluate file
+    /// dependencies. Null means the caller supplied no inventory and such dependencies stay
+    /// explicitly unresolved.</summary>
+    public IInstalledFileInventory? Inventory { get; init; }
+}
 
 /// <summary>One value a provider offers for an install choice group.</summary>
 public sealed record InstallChoiceOption(string Id, string Label);

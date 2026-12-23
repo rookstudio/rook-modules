@@ -240,11 +240,13 @@ internal static class FileTargetSnapshots
         if (snapshot.IsLink)
         {
             RemoveCurrentEntry(root, seals, relative, target);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var parent = ParentRelative(relative);
+            if (parent.Length > 0)
+                ConfinedFileSystem.CreateDirectory(root, parent);
             if (snapshot.LinkIsDirectory)
-                Directory.CreateSymbolicLink(target, snapshot.LinkTarget!);
+                ConfinedFileSystem.CreateDirectoryLink(root, relative, snapshot.LinkTarget!);
             else
-                File.CreateSymbolicLink(target, snapshot.LinkTarget!);
+                ConfinedFileSystem.CreateFileLink(root, relative, snapshot.LinkTarget!);
             return;
         }
         if (snapshot.Existed)
@@ -257,22 +259,19 @@ internal static class FileTargetSnapshots
         RemoveCurrentEntry(root, seals, relative, target);
     }
 
+    private static string ParentRelative(string relative)
+    {
+        var slash = relative.LastIndexOf('/');
+        return slash < 0 ? string.Empty : relative[..slash];
+    }
+
     private static void RemoveCurrentEntry(
         string root,
         IReadOnlyList<string>? seals,
         string relative,
         string target)
     {
-        var linked = IsLink(target);
-        if (linked)
-        {
-            if (Directory.Exists(target))
-                Directory.Delete(target);
-            else
-                File.Delete(target);
-            return;
-        }
-        if (!File.Exists(target))
+        if (Directory.Exists(target) && !IsLink(target))
             return;
         using var set = new ConfinedFileSet(root, seals);
         set.Remove(relative);
