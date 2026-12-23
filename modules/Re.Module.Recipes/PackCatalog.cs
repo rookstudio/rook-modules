@@ -44,21 +44,24 @@ internal sealed record PackRegistration(
 
 internal sealed class PackCatalog
 {
-    private Dictionary<string, PackRegistration>? _registrations;
-    private Dictionary<string, GamePack>? _byId;
+    private readonly GamePack[] _packs;
+    private PackRegistration[]? _registrations;
 
     private PackCatalog(
-        IReadOnlyList<GamePack> packs,
+        IEnumerable<GamePack> packs,
         IReadOnlyList<string> errors,
         bool isTrusted)
     {
-        Packs = packs;
+        // Lookup is a binary search over these parallel arrays; every construction path funnels
+        // through here so ordinal id order is the class invariant.
+        _packs = packs.OrderBy(pack => pack.Id, StringComparer.Ordinal).ToArray();
+        Packs = _packs;
         Errors = errors;
         IsTrusted = isTrusted;
-        Registrations = packs.Select(PackRegistration.From).ToArray();
     }
 
-    public IReadOnlyList<PackRegistration> Registrations { get; }
+    public IReadOnlyList<PackRegistration> Registrations =>
+        Volatile.Read(ref _registrations) ?? CreateRegistrations();
 
     public IReadOnlyList<GamePack> Packs { get; }
 
@@ -68,14 +71,45 @@ internal sealed class PackCatalog
     /// id, version and SHA-256 exactly. The module signature covers both files.</summary>
     public bool IsTrusted { get; }
 
-    public PackRegistration? FindRegistration(string id) =>
-        (_registrations ??= Registrations.ToDictionary(
-            pack => pack.Id, StringComparer.Ordinal))
-        .TryGetValue(id, out var pack) ? pack : null;
+    public PackRegistration? FindRegistration(string id)
+    {
+        var index = IndexOf(id);
+        return index < 0 ? null : Registrations[index];
+    }
 
-    public GamePack? Find(string id) =>
-        (_byId ??= Packs.ToDictionary(pack => pack.Id, StringComparer.Ordinal))
-        .TryGetValue(id, out var pack) ? pack : null;
+    public GamePack? Find(string id)
+    {
+        var index = IndexOf(id);
+        return index < 0 ? null : _packs[index];
+    }
+
+    private PackRegistration[] CreateRegistrations()
+    {
+        var registrations = new PackRegistration[_packs.Length];
+        for (var index = 0; index < _packs.Length; index++)
+            registrations[index] = PackRegistration.From(_packs[index]);
+        return Interlocked.CompareExchange(
+            ref _registrations, registrations, comparand: null) ?? registrations;
+    }
+
+    private int IndexOf(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        int low = 0;
+        int high = _packs.Length - 1;
+        while (low <= high)
+        {
+            var middle = low + ((high - low) >> 1);
+            var order = string.CompareOrdinal(_packs[middle].Id, id);
+            if (order == 0)
+                return middle;
+            if (order < 0)
+                low = middle + 1;
+            else
+                high = middle - 1;
+        }
+        return -1;
+    }
 
     /// <summary>The one legacy pack-cache directory the recipes module knows about. The cache is
     /// no longer read or written (the signed embedded resources are the only source and are
@@ -112,11 +146,18 @@ internal sealed class PackCatalog
             ? null
             : ReadEmbeddedOrNull(assembly, indexName);
         var snapshot = vocabulary.CreateValidationSnapshot();
-        var documents = resources
-            .Where(name => !string.Equals(name, indexName, StringComparison.Ordinal))
-            .Select(name => (Name: name, Bytes: ReadEmbedded(assembly, name)))
-            .ToArray();
-        return Load(documents, indexBytes, requireIndex: true, snapshot);
+        var packNames = indexName is null
+            ? resources
+            : resources.Where(name => !string.Equals(name, indexName, StringComparison.Ordinal)).ToArray();
+        // Read each embedded document inside the parse loop so all pack byte buffers are never
+        // held in memory at the same time.
+        return LoadCore(
+            packNames.Length,
+            position => packNames[position],
+            position => ReadEmbedded(assembly, packNames[position]),
+            indexBytes,
+            requireIndex: true,
+            snapshot);
     }
 
     private static void TryDeleteCache(string path)
@@ -178,7 +219,24 @@ internal sealed class PackCatalog
         PackValidationSnapshot snapshot)
     {
         var documentList = documents as (string Name, byte[] Bytes)[] ?? documents.ToArray();
-        var packs = new List<GamePack>(documentList.Length);
+        return LoadCore(
+            documentList.Length,
+            position => documentList[position].Name,
+            position => documentList[position].Bytes,
+            indexBytes,
+            requireIndex,
+            snapshot);
+    }
+
+    private static PackCatalog LoadCore(
+        int documentCount,
+        Func<int, string> nameAt,
+        Func<int, byte[]> bytesAt,
+        byte[]? indexBytes,
+        bool requireIndex,
+        PackValidationSnapshot snapshot)
+    {
+        var packs = new List<GamePack>(documentCount);
         var errors = new List<string>();
         var providerErrors = snapshot.ProviderErrors;
         var validateProviders = providerErrors.Count == 0;
@@ -212,16 +270,17 @@ internal sealed class PackCatalog
 
         errors.AddRange(providerErrors);
         var expected = index?.Packs?.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
-        var results = new DocumentResult[documentList.Length];
+        var results = new DocumentResult[documentCount];
         var parallelOptions = new ParallelOptions
         {
             MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8),
         };
-        Parallel.For(0, documentList.Length, parallelOptions, index =>
+        Parallel.For(0, documentCount, parallelOptions, position =>
         {
-            var (name, bytes) = documentList[index];
+            var name = nameAt(position);
             try
             {
+                var bytes = bytesAt(position);
                 var pack = JsonSerializer.Deserialize<GamePack>(bytes.AsSpan(), GamePackJson.Options)
                     ?? throw new InvalidDataException("The embedded pack is empty.");
                 var validation = validateProviders
@@ -229,18 +288,18 @@ internal sealed class PackCatalog
                     : [];
                 if (validation.Count > 0)
                 {
-                    results[index] = new DocumentResult(
+                    results[position] = new DocumentResult(
                         name, null, null, $"{name}: {string.Join("; ", validation)}");
                     return;
                 }
                 var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
-                results[index] = new DocumentResult(name, pack, digest, null);
+                results[position] = new DocumentResult(name, pack, digest, null);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // A malformed pack is one diagnostic. A pack must never take down the
                 // catalog or hide the other packs.
-                results[index] = new DocumentResult(name, null, null, $"{name}: {exception.Message}");
+                results[position] = new DocumentResult(name, null, null, $"{name}: {exception.Message}");
             }
         });
 
@@ -480,14 +539,6 @@ internal sealed class PackCatalog
                     + "equal its id");
                 continue;
             }
-            if (packs.Any(existing => string.Equals(
-                    existing.Game.StorageKey, pack.Game.StorageKey, StringComparison.Ordinal)))
-            {
-                errors.Add(
-                    $"{entry.Id}: storageKey '{pack.Game.StorageKey}' is already owned by "
-                    + "another external pack");
-                continue;
-            }
             packs.Add(pack with
             {
                 Trusted = true,
@@ -496,10 +547,7 @@ internal sealed class PackCatalog
             });
         }
 
-        return new PackCatalog(
-            packs.OrderBy(pack => pack.Id, StringComparer.Ordinal).ToArray(),
-            errors,
-            isTrusted: errors.Count == 0);
+        return new PackCatalog(packs, errors, isTrusted: errors.Count == 0);
     }
 
     private sealed record ExternalDocumentResult(
@@ -519,7 +567,7 @@ internal sealed class PackCatalog
         ArgumentNullException.ThrowIfNull(external);
         // The common profile has no external feed.
         if (ReferenceEquals(external, EmptyExternal)
-            || (external.Registrations.Count == 0 && external.Errors.Count == 0))
+            || (external.Packs.Count == 0 && external.Errors.Count == 0))
             return embedded;
         return CombineCore(embedded, external);
     }
@@ -580,7 +628,7 @@ internal sealed class PackCatalog
             packs.Add(pack.Id, pack);
         }
         return new PackCatalog(
-            packs.Values.OrderBy(pack => pack.Id, StringComparer.Ordinal).ToArray(),
+            packs.Values,
             errors,
             isTrusted: embedded.IsTrusted && external.IsTrusted);
     }
@@ -649,10 +697,7 @@ internal sealed class PackCatalog
     {
         if (packs.Count == 0 && errors.Count == 0)
             errors.Add("No embedded game packs were found.");
-        return new PackCatalog(
-            packs.OrderBy(pack => pack.Id, StringComparer.Ordinal).ToArray(),
-            errors,
-            isTrusted);
+        return new PackCatalog(packs, errors, isTrusted);
     }
 
     private static byte[] ReadEmbedded(Assembly assembly, string name)

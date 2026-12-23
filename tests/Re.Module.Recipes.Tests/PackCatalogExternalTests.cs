@@ -201,6 +201,57 @@ public sealed class PackCatalogExternalTests
         }
     }
 
+    [Fact]
+    public void CombinedCatalogLooksUpPacksAndRegistrationsAcrossEmbeddedAndExternal()
+    {
+        var basePack = PackCatalog.LoadEmbedded(
+            typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary).Find("repo")!;
+        var embedded = EmbeddedCatalog(
+            basePack with { Version = "1.0.0" },
+            basePack with
+            {
+                Id = "alpha",
+                Version = "1.0.0",
+                Game = basePack.Game with { StorageKey = "alpha" },
+            });
+        var root = TempRoot();
+        try
+        {
+            var external = ExternalFeed(
+                root,
+                basePack with { Version = "1.1.0" },
+                basePack with
+                {
+                    Id = "gamma",
+                    Version = "2.0.0",
+                    Game = basePack.Game with { StorageKey = "gamma" },
+                });
+
+            var combined = PackCatalog.Combine(embedded, external);
+
+            combined.Errors.Should().BeEmpty();
+            combined.Packs.Select(pack => pack.Id).Should().Equal("alpha", "gamma", "repo");
+            combined.Registrations.Select(registration => registration.Id)
+                .Should().Equal(combined.Packs.Select(pack => pack.Id));
+            foreach (var id in new[] { "alpha", "gamma", "repo" })
+            {
+                combined.Find(id)!.Id.Should().Be(id);
+                combined.FindRegistration(id)!.Id.Should().Be(id);
+            }
+            var repo = combined.FindRegistration("repo")!;
+            repo.Version.Should().Be("1.1.0");
+            repo.External.Should().BeTrue();
+            repo.Trusted.Should().BeTrue();
+            repo.AdmissionDigest.Should().NotBeNullOrEmpty();
+            combined.Find("missing").Should().BeNull();
+            combined.FindRegistration("missing").Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static PackCatalog EmbeddedCatalog(params GamePack[] packs) =>
         PackCatalog.LoadDocuments(
             packs.Select(pack =>

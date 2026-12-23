@@ -33,6 +33,34 @@ public sealed class PackCatalogTests
     }
 
     [Fact]
+    public void LookupsResolveEverySortedPackAndRegistration()
+    {
+        var valid = ValidPack();
+        GamePack Pack(string id) => valid with
+        {
+            Id = id,
+            Game = valid.Game with { StorageKey = id },
+        };
+        var catalog = PackCatalog.LoadDocuments(
+        [
+            ("z.json", JsonSerializer.Serialize(Pack("z"), GamePackJson.Options)),
+            ("a.json", JsonSerializer.Serialize(Pack("a"), GamePackJson.Options)),
+            ("m.json", JsonSerializer.Serialize(Pack("m"), GamePackJson.Options)),
+        ],
+        RecipeTestProviders.Vocabulary);
+
+        catalog.Packs.Select(pack => pack.Id).Should().Equal("a", "m", "z");
+        catalog.Registrations.Select(registration => registration.Id).Should().Equal("a", "m", "z");
+        foreach (var id in new[] { "a", "m", "z" })
+        {
+            catalog.Find(id)!.Id.Should().Be(id);
+            catalog.FindRegistration(id)!.Id.Should().Be(id);
+        }
+        catalog.Find("missing").Should().BeNull();
+        catalog.FindRegistration("missing").Should().BeNull();
+    }
+
+    [Fact]
     public void CuratedPacksCarryAValidatedSignedIcon()
     {
         var catalog = PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary);

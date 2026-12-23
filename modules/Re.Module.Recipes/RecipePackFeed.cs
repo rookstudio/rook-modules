@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Re.GameKit;
@@ -733,7 +732,7 @@ internal sealed class RecipePackFeed
         try
         {
             parsed = JsonSerializer.Deserialize<PackIndex>(
-                Encoding.UTF8.GetString(index), PackIndexJson.Options);
+                index.AsSpan(), PackIndexJson.Options);
         }
         catch (JsonException exception)
         {
