@@ -331,16 +331,8 @@ internal sealed class ProtonOperations(
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var installed = await installer.InstallAsync(entry, input.Replace, ct)
+            var installed = await InstallLockedAsync(entry, input.Replace, report: null, ct)
                 .ConfigureAwait(false);
-            var current = state.Read();
-            var tools = current.Tools
-                .Where(tool => !tool.Id.Equals(installed.Id, StringComparison.OrdinalIgnoreCase)
-                    && !tool.Folder.Equals(installed.Folder, StringComparison.OrdinalIgnoreCase))
-                .Append(installed)
-                .OrderBy(tool => tool.Id, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            await state.WriteAsync(current with { Tools = tools }, ct).ConfigureAwait(false);
             var result = new ProtonActionResult(
                 true, "install", installed.Id, installed.Path, true,
                 $"Installed {installed.Version} under {installed.Path}.");
@@ -353,6 +345,202 @@ internal sealed class ProtonOperations(
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Installs one offer from the current catalog snapshot for the surface path. The
+    /// requested revision is checked again under the shared mutation gate against the pinned
+    /// entry and destination scope, and existing builds are never replaced.</summary>
+    internal async Task InstallPinnedAsync(
+        string itemId,
+        string revision,
+        Action<string> report,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            report("Validating offer");
+            if (!ProtonOfferIdentity.IsValidRevision(revision))
+            {
+                throw new SurfaceEditException(
+                    "surface.install-stale",
+                    "The offer revision must be a 128-character lowercase SHA-512 token.");
+            }
+
+            var catalog = catalogProvider();
+            var entry = ProtonOfferIdentity.Find(catalog, itemId)
+                ?? throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested offer is unknown or no longer in the Proton catalog.");
+            if (!ProtonArchitectures.IsCompatible(ProtonArchitectures.Host, entry.Architecture))
+            {
+                throw new SurfaceEditException(
+                    "surface.install-incompatible",
+                    $"'{entry.DisplayName}' targets {entry.Architecture}; this host is "
+                    + ProtonArchitectures.Host + ".");
+            }
+
+            var toolsRoot = discovery.ToolsRoot;
+            if (string.IsNullOrWhiteSpace(toolsRoot))
+            {
+                throw new SurfaceEditException(
+                    "surface.install-rejected",
+                    "No compatibilitytools.d destination is configured; the offer cannot be installed.");
+            }
+
+            var expected = ProtonOfferIdentity.Revision(toolsRoot, entry);
+            if (!string.Equals(expected, revision, StringComparison.Ordinal))
+            {
+                throw new SurfaceEditException(
+                    "surface.install-stale",
+                    "The offer changed since it was read; refresh the surface and try again.");
+            }
+
+            var current = state.Read();
+            if (ProtonOfferIdentity.IsInstalled(current.Tools, entry))
+            {
+                throw new SurfaceEditException(
+                    "surface.install-installed",
+                    $"'{entry.DisplayName}' is already installed; this action never replaces a build.");
+            }
+
+            if (Directory.Exists(Path.Combine(toolsRoot, entry.Folder)))
+            {
+                throw new SurfaceEditException(
+                    "surface.install-rejected",
+                    $"The destination folder '{entry.Folder}' already exists; this action never replaces a build.");
+            }
+
+            await InstallLockedAsync(entry, replace: false, report, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Removes one managed Steam compatibility tool through the reviewed surface path.
+    /// Under the shared mutation gate it re-reads discovery, ownership, the exact revision and
+    /// current Steam mappings; an in-use or externally owned build is never deleted or remapped
+    /// implicitly.</summary>
+    internal async Task RemoveManagedAsync(
+        string itemId,
+        string revision,
+        Action<string> report,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            report("Validating managed build");
+            if (!ProtonOfferIdentity.IsValidRevision(revision))
+            {
+                throw new SurfaceEditException(
+                    "surface.remove-stale",
+                    "The managed build revision is malformed; refresh the surface and try again.");
+            }
+            var toolsRoot = discovery.ToolsRoot;
+            if (string.IsNullOrWhiteSpace(toolsRoot))
+            {
+                throw new SurfaceEditException(
+                    "surface.remove-rejected",
+                    "No compatibilitytools.d destination is configured; the build cannot be removed.");
+            }
+
+            var managedSection = itemId.StartsWith(
+                ProtonSurfaceProvider.ManagedItemPrefix, StringComparison.Ordinal);
+            if (!managedSection
+                && !itemId.StartsWith(ProtonSurfaceProvider.ToolItemPrefix, StringComparison.Ordinal))
+            {
+                throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested item is not a Steam compatibility tool.");
+            }
+
+            var current = state.Read();
+            var tools = discovery.List(catalog: null, checkUpdates: false);
+            var snapshot = discovery.SteamSnapshot(tools);
+            var rows = ProtonSurfaceProvider.ProjectToolRows(
+                tools, managedSection, current, toolsRoot, snapshot);
+            var row = rows.Rows.FirstOrDefault(candidate =>
+                candidate.ItemId.Equals(itemId, StringComparison.Ordinal))
+                ?? throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The managed compatibility tool is no longer present; refresh the surface and try again.");
+            if (!string.Equals(row.Package.Revision, revision, StringComparison.Ordinal))
+            {
+                throw new SurfaceEditException(
+                    "surface.remove-stale",
+                    "The compatibility tool changed since it was read; refresh the surface and try again.");
+            }
+            if (!row.Owned)
+            {
+                throw new SurfaceEditException(
+                    "surface.remove-rejected",
+                    $"'{row.Title}' is not a managed build owned by Rook in this compatibilitytools.d; refusing to remove it.");
+            }
+            if (row.InUse || !row.Package.CanRemove)
+            {
+                throw new SurfaceEditException(
+                    "surface.remove-in-use",
+                    $"'{row.Title}' is in use by Steam games or Steam's default mapping; change those mappings before removing it.");
+            }
+
+            var record = current.Tools.FirstOrDefault(candidate =>
+                candidate.Folder.Equals(row.Tool.Folder, StringComparison.OrdinalIgnoreCase)
+                && PathsEqual(candidate.Path, row.Tool.Path)
+                && (row.Tool.ManagedId is null
+                    || candidate.Id.Equals(row.Tool.ManagedId, StringComparison.OrdinalIgnoreCase)))
+                ?? throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The managed compatibility tool record is no longer present; refresh the surface and try again.");
+            if (!row.Tool.MappingName.Equals(
+                    ProtonDiscovery.MappingNameFor(record.Path, record.Folder),
+                    StringComparison.Ordinal))
+            {
+                throw new SurfaceEditException(
+                    "surface.remove-stale",
+                    "The compatibility tool manifest changed since it was read; refresh the surface and try again.");
+            }
+
+            report("Removing managed build");
+            installer.Remove(record, toolsRoot);
+            current = state.Read();
+            var remaining = current.Tools
+                .Where(candidate =>
+                    !candidate.Id.Equals(record.Id, StringComparison.OrdinalIgnoreCase)
+                    && !candidate.Folder.Equals(record.Folder, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            await state.WriteAsync(current with { Tools = remaining }, ct).ConfigureAwait(false);
+            report("Completed");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<ProtonManagedTool> InstallLockedAsync(
+        ProtonCatalogEntry entry,
+        bool replace,
+        Action<string>? report,
+        CancellationToken ct)
+    {
+        var installed = await installer.InstallAsync(entry, replace, ct, report)
+            .ConfigureAwait(false);
+        report?.Invoke("Recording managed build");
+        var current = state.Read();
+        var tools = current.Tools
+            .Where(tool => !tool.Id.Equals(installed.Id, StringComparison.OrdinalIgnoreCase)
+                && !tool.Folder.Equals(installed.Folder, StringComparison.OrdinalIgnoreCase))
+            .Append(installed)
+            .OrderBy(tool => tool.Id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        await state.WriteAsync(current with { Tools = tools }, ct).ConfigureAwait(false);
+        report?.Invoke("Completed");
+        return installed;
     }
 
     private async Task<ProductCommandResult> UpdateAsync(
@@ -386,11 +574,18 @@ internal sealed class ProtonOperations(
         }
 
         var preview = input.Check || !input.Yes;
+        var oldMappingNames = plans
+            .Where(plan => plan.Changed)
+            .ToDictionary(
+                plan => plan.Tool.Id,
+                plan => ProtonDiscovery.MappingNameFor(plan.Tool.Path, plan.Tool.Folder),
+                StringComparer.OrdinalIgnoreCase);
+        var previewSnapshot = discovery.SteamSnapshot();
         var impacts = plans.Where(plan => plan.Changed).ToDictionary(
             plan => plan.Tool.Id,
             plan => (
-                Apps: MappedApps(ProtonDiscovery.MappingName(plan.Tool.Folder)),
-                Global: GlobalMapping(ProtonDiscovery.MappingName(plan.Tool.Folder))),
+                Apps: ExplicitAppsFor(previewSnapshot, oldMappingNames[plan.Tool.Id]),
+                Global: previewSnapshot.IsGlobal(oldMappingNames[plan.Tool.Id])),
             StringComparer.OrdinalIgnoreCase);
 
         var results = new List<ProtonActionResult>();
@@ -440,6 +635,19 @@ internal sealed class ProtonOperations(
             }
 
             results.Clear();
+            var liveSnapshot = discovery.SteamSnapshot();
+            var liveImpacts = plans.Where(plan => plan.Changed).ToDictionary(
+                plan => plan.Tool.Id,
+                plan =>
+                {
+                    var mapping = ProtonDiscovery.MappingNameFor(
+                        plan.Tool.Path, plan.Tool.Folder);
+                    return (
+                        Mapping: mapping,
+                        Apps: ExplicitAppsFor(liveSnapshot, mapping),
+                        Global: liveSnapshot.IsGlobal(mapping));
+                },
+                StringComparer.OrdinalIgnoreCase);
             foreach (var tool in skipped)
             {
                 results.Add(new ProtonActionResult(
@@ -476,23 +684,24 @@ internal sealed class ProtonOperations(
                         .ConfigureAwait(false);
                 }
 
-                var impact = impacts[plan.Tool.Id];
+                var liveImpact = liveImpacts[plan.Tool.Id];
+                var targetMapping = ProtonDiscovery.MappingNameFor(
+                    targetRecord!.Path, targetRecord.Folder);
                 var migrated = 0;
-                if (!plan.Tool.Folder.Equals(plan.Target.Folder, StringComparison.OrdinalIgnoreCase))
+                if (!liveImpact.Mapping.Equals(targetMapping, StringComparison.Ordinal))
                 {
-                    foreach (var appId in impact.Apps)
+                    foreach (var appId in liveImpact.Apps)
                     {
                         if (_mapping.Apply(appId, plan.Target.Folder, global: false).Changed)
                             migrated++;
                     }
-                    if (impact.Global
+                    if (liveImpact.Global
                         && _mapping.Apply(0, plan.Target.Folder, global: true).Changed)
                     {
                         migrated++;
                     }
                 }
-                if (targetRecord is not null
-                    && !plan.Tool.Path.Equals(targetRecord.Path, StringComparison.OrdinalIgnoreCase))
+                if (!PathsEqual(plan.Tool.Path, targetRecord.Path))
                 {
                     installer.Remove(plan.Tool, discovery.ToolsRoot);
                 }
@@ -548,9 +757,10 @@ internal sealed class ProtonOperations(
                 item.Id.Equals(input.Id, StringComparison.OrdinalIgnoreCase));
             if (tool is null)
                 throw new InvalidOperationException($"No managed Proton build has id '{input.Id}'.");
-            var mappingName = ProtonDiscovery.MappingName(tool.Folder);
-            var mappedApps = MappedApps(mappingName);
-            var globalMapped = GlobalMapping(mappingName);
+            var mappingName = ProtonDiscovery.MappingNameFor(tool.Path, tool.Folder);
+            var snapshot = discovery.SteamSnapshot();
+            var mappedApps = ExplicitAppsFor(snapshot, mappingName);
+            var globalMapped = snapshot.IsGlobal(mappingName);
             if (!input.Yes)
             {
                 var preview = new ProtonActionResult(
@@ -867,32 +1077,27 @@ internal sealed class ProtonOperations(
         return entry;
     }
 
-    private uint[] MappedApps(string mappingName)
-    {
-        var steam = steamProvider();
-        if (steam is null)
-            return [];
-        return steam.Apps
-            .Where(app =>
-            {
-                var configuration = SteamLaunchConfigurationProbe.Inspect(
-                    steam.Root, app.AppId, steam.Libraries);
-                return !configuration.CompatToolIsGlobal
-                    && string.Equals(configuration.CompatTool, mappingName, StringComparison.Ordinal);
-            })
-            .Select(app => app.AppId)
-            .ToArray();
-    }
+    private static uint[] ExplicitAppsFor(ProtonSteamSnapshot snapshot, string mappingName) =>
+        snapshot.ExplicitApps.TryGetValue(mappingName, out var apps)
+            ? apps.ToArray()
+            : [];
 
-    private bool GlobalMapping(string mappingName)
+    private static bool PathsEqual(string? left, string? right)
     {
-        var steam = steamProvider();
-        if (steam is null)
+        try
+        {
+            if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+                return false;
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(left))
+                .Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+                    StringComparison.Ordinal);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException or PathTooLongException)
+        {
             return false;
-        return string.Equals(
-            SteamLaunchConfigurationProbe.Inspect(steam.Root, 0, steam.Libraries).CompatTool,
-            mappingName,
-            StringComparison.Ordinal);
+        }
     }
 
     private uint ResolveApp(string selector)

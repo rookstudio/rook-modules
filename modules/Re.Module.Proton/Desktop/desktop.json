@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "surfaceId": "proton.tools",
+  "entry": "Re.Module.Proton.Desktop.ProtonDesktop",
+  "assembly": "Re.Module.Proton.Desktop.dll",
+  "dependencies": []
+}

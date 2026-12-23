@@ -1,0 +1,14 @@
+<Project>
+  <!-- Trusted build-time wiring for compiled desktop companions. The launcher imports this file
+       only when the sibling rook-modules checkout exists; all provider names stay here. -->
+  <PropertyGroup>
+    <ProtonDesktopProject>$(MSBuildThisFileDirectory)..\modules\Re.Module.Proton\Desktop\Re.Module.Proton.Desktop.csproj</ProtonDesktopProject>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(ProtonDesktopProject)') and
+                        (('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))) or
+                         $(RuntimeIdentifier.StartsWith('linux-')))">
+    <ProjectReference Include="$(ProtonDesktopProject)" />
+    <Compile Include="$(MSBuildThisFileDirectory)DesktopCompanions.cs"
+             Link="Composition\DesktopCompanions.cs" />
+  </ItemGroup>
+</Project>

@@ -45,7 +45,8 @@ public sealed record ProtonCatalogEntry(
     string Sha512,
     long Bytes,
     string Provider = "proton-ge",
-    string Architecture = ProtonArchitectures.X86_64);
+    string Architecture = ProtonArchitectures.X86_64,
+    string? ReleaseTag = null);
 
 /// <summary>The pinned catalog plus optional online metadata the caller supplied.</summary>
 public sealed record ProtonCatalogView(
@@ -63,7 +64,11 @@ public sealed record ProtonToolView(
     bool Managed,
     string? CatalogId,
     bool UpdateAvailable,
-    string Architecture = ProtonArchitectures.X86_64);
+    string Architecture = ProtonArchitectures.X86_64,
+    string? DisplayName = null,
+    string Provider = "custom",
+    string Channel = "custom",
+    string? ManagedId = null);
 
 /// <summary>The local tool inventory.</summary>
 public sealed record ProtonToolsView(
@@ -196,3 +201,55 @@ public sealed record ProtonActionResult(
 public sealed record ProtonUpdateView(
     bool Preview,
     IReadOnlyList<ProtonActionResult> Items);
+
+/// <summary>Exact upstream release tags derived from a pinned catalog entry. A tag is display
+/// data for release notes and is never a URL; unsafe values are rejected or ignored.</summary>
+internal static class ProtonReleaseTag
+{
+    private const int MaxLength = 128;
+
+    internal static string? Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        var tag = value.Trim();
+        if (tag.Length is 0 or > MaxLength || !char.IsAsciiLetterOrDigit(tag[0]))
+            return null;
+        foreach (var character in tag)
+        {
+            if (!char.IsAsciiLetterOrDigit(character)
+                && character is not ('.' or '_' or '-' or '+' or '@'))
+            {
+                return null;
+            }
+        }
+        return tag;
+    }
+
+    internal static string? FromUrl(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return null;
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        for (var index = 0; index + 2 < segments.Length; index++)
+        {
+            if (!segments[index].Equals("releases", StringComparison.OrdinalIgnoreCase)
+                || segments[index + 1] is not ("download" or "tag"))
+            {
+                continue;
+            }
+            var raw = segments[index + 2];
+            string tag;
+            try
+            {
+                tag = Uri.UnescapeDataString(raw);
+            }
+            catch (UriFormatException)
+            {
+                continue;
+            }
+            return Normalize(tag);
+        }
+        return null;
+    }
+}

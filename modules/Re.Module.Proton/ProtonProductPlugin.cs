@@ -76,6 +76,15 @@ public sealed class ProtonModule : ILauncherModule
             state,
             mapping,
             launchOptions);
+        var store = builder.Services.Find<IStore>();
+        var repository = builder.Services.Find<ILibraryRecipeAuthority>();
+        var runners = store is not null && repository is not null
+            ? new RookRunnerSurface(store, repository, options)
+            : null;
+        var surfaceRegistry = builder.Services.Find<IModuleSurfaceRegistry>();
+        if (surfaceRegistry is not null)
+            surfaceRegistry.Register(new ProtonSurfaceProvider(
+                discovery, () => catalog.Value, operations, runners));
         builder.AddPlugin(ProtonProductPlugin.Id, new ProtonProductPlugin(operations));
         builder.AddDoctorProbe(new ProtonDoctorProbe(
             () => steam.Value, discovery, () => catalog.Value, state));
@@ -84,8 +93,7 @@ public sealed class ProtonModule : ILauncherModule
         // prefix tools register from the same module that owns Steam's Proton mappings. The
         // recipe authority is supplied by the bundled library.local module; a standalone test
         // composition without it still gets the Proton surface.
-        if (builder.Services.Find<IStore>() is not null
-            && builder.Services.Find<ILibraryRecipeAuthority>() is not null)
+        if (store is not null && repository is not null)
         {
             new ProtonCompatibilityModule().Configure(builder);
         }

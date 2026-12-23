@@ -152,7 +152,11 @@ internal sealed class ProtonCatalog(ModuleOptions options)
         return Entries.FirstOrDefault(candidate =>
             candidate.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase)
             && candidate.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase)
-            && ProtonArchitectures.IsCompatible(host, candidate.Architecture));
+            && candidate.Architecture.Equals(host, StringComparison.OrdinalIgnoreCase))
+            ?? Entries.FirstOrDefault(candidate =>
+                candidate.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase)
+                && candidate.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase)
+                && ProtonArchitectures.IsCompatible(host, candidate.Architecture));
     }
 
     /// <summary>The newest offer for a managed record. Legacy records without explicit provider
@@ -160,13 +164,24 @@ internal sealed class ProtonCatalog(ModuleOptions options)
     public ProtonCatalogEntry? LatestFor(ProtonManagedTool tool)
     {
         if (Find(tool.Id) is { } entry)
-            return LatestFor(entry);
+            return LatestExact(entry.Provider, entry.Channel, entry.Architecture) ?? entry;
         if (tool.Provider.Equals("proton-ge", StringComparison.OrdinalIgnoreCase)
             && !tool.Id.StartsWith("ge-proton-", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
-        return LatestFor(tool.Provider, tool.Channel, tool.Architecture);
+        return LatestExact(tool.Provider, tool.Channel, tool.Architecture);
+    }
+
+    private ProtonCatalogEntry? LatestExact(string provider, string channel, string architecture)
+    {
+        var normalized = ProtonArchitectures.Normalize(architecture);
+        if (!ProtonArchitectures.IsKnown(normalized))
+            return null;
+        return Entries.FirstOrDefault(candidate =>
+            candidate.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase)
+            && candidate.Channel.Equals(channel, StringComparison.OrdinalIgnoreCase)
+            && candidate.Architecture.Equals(normalized, StringComparison.OrdinalIgnoreCase));
     }
 
     public bool UpdateAvailable(ProtonManagedTool tool)
@@ -375,6 +390,8 @@ internal sealed class ProtonCatalog(ModuleOptions options)
             {
                 throw new InvalidOperationException($"Catalog folder '{entry.Folder}' is unsafe.");
             }
+            string? releaseTag = ProtonReleaseTag.Normalize(entry.ReleaseTag)
+                ?? ProtonReleaseTag.FromUrl(entry.Url);
 
             validated.Add(entry with
             {
@@ -382,6 +399,7 @@ internal sealed class ProtonCatalog(ModuleOptions options)
                 Channel = channel,
                 Architecture = architecture,
                 Sha512 = sha,
+                ReleaseTag = releaseTag,
             });
         }
         return validated;

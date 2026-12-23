@@ -45,6 +45,7 @@
   </Folder>
   <Folder Name="/modules/proton/">
     <Project Path="modules/Re.Module.Proton/Re.Module.Proton.csproj" />
+    <Project Path="modules/Re.Module.Proton/Desktop/Re.Module.Proton.Desktop.csproj" />
   </Folder>
   <Folder Name="/modules/netplay/">
     <Project Path="modules/Re.Module.Netplay/Re.Module.Netplay.csproj" />

@@ -38,6 +38,15 @@
       "bytes": 100876760
     },
     {
+      "id": "proton-ge-11-19",
+      "kind": "proton",
+      "version": "GE-Proton11-19",
+      "url": "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-19/GE-Proton11-19-x86_64.tar.gz",
+      "hash": "b50f3727df97500a25964e17325383498a9aab774851197cb08f78b3c4dd91a05b40b299b33816eb5dfbadabe8bb8ac988a1cd9890c9aef3c5c2eee596e71dc5",
+      "hashAlgorithm": "sha512",
+      "bytes": 599002993
+    },
+    {
       "id": "proton-ge-11-18",
       "kind": "proton",
       "version": "GE-Proton11-18",
@@ -128,6 +137,24 @@
       "bytes": 564697280
     },
     {
+      "id": "proton-cachyos-11.0-20261204-slr",
+      "kind": "proton",
+      "version": "11.0-20261204-slr",
+      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261204-slr/proton-cachyos-11.0-20261204-slr-x86_64.tar.xz",
+      "hash": "107a7eed1eff32bd603abc770d384a2db06299e1eeeed73d90b102c0cc294407a5dfb1ed3770a519a1dc21c5142ccf1325f3aee4904073f8e141fa2abfb9754c",
+      "hashAlgorithm": "sha512",
+      "bytes": 349527564
+    },
+    {
+      "id": "proton-cachyos-11.0-20261203-slr",
+      "kind": "proton",
+      "version": "11.0-20261203-slr",
+      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261203-slr/proton-cachyos-11.0-20261203-slr-x86_64.tar.xz",
+      "hash": "e7737ccef9283d8d4d3fd63142290bdc92aa4802d853fb5ccb13a35983d8313c2243a88e154e2454bf7a984a28d7fef7e756999c332bd855bbcecca1becc93c3",
+      "hashAlgorithm": "sha512",
+      "bytes": 359486672
+    },
+    {
       "id": "proton-cachyos-11.0-20261015-slr",
       "kind": "proton",
       "version": "11.0-20261015-slr",
@@ -137,13 +164,49 @@
       "bytes": 347335620
     },
     {
-      "id": "proton-cachyos-11.0-20261203-base-244-g204a4679",
+      "id": "proton-cachyos-11.0-20261014-slr",
       "kind": "proton",
-      "version": "11.0-20261203-base-244-g204a4679",
-      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261203-nightly/proton-cachyos-11.0-20261203-base-244-g204a4679-x86_64.tar.xz",
-      "hash": "d74f6044889b5b02641eb2726bf3309e3fcec192d506cfe37ef33f20c35b8941136961a65dc2035e3620b8e6d120c832050ade04f2f151a968f7bb1eb4dd5a29",
+      "version": "11.0-20261014-slr",
+      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261014-slr/proton-cachyos-11.0-20261014-slr-x86_64.tar.xz",
+      "hash": "ebc91d12bd1098aa4b50e5f6fa0fd35109922921c70ecb80eba788a36f75b36ef58a7ffa814858602497ece8333aa07580c91c6245a6ec3c16ad38ed79655a9c",
       "hashAlgorithm": "sha512",
-      "bytes": 359038820
+      "bytes": 347254516
+    },
+    {
+      "id": "proton-cachyos-11.0-20261005-slr",
+      "kind": "proton",
+      "version": "11.0-20261005-slr",
+      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261005-slr/proton-cachyos-11.0-20261005-slr-x86_64.tar.xz",
+      "hash": "457bee6051ee671509e1cd6b865246df00685e508908cd0cf98c62fd311d0c781ce80fca3e9500e89fd7e48463fa26335806cdb1c38e528fd0e3e2b6b66c4469",
+      "hashAlgorithm": "sha512",
+      "bytes": 346993320
+    },
+    {
+      "id": "proton-cachyos-11.0-20261205-base-12-g72665dd1",
+      "kind": "proton",
+      "version": "11.0-20261205-base-12-g72665dd1",
+      "url": "https://github.com/CachyOS/proton-cachyos/releases/download/cachyos-11.0-20261205-nightly/proton-cachyos-11.0-20261205-base-12-g72665dd1-x86_64.tar.xz",
+      "hash": "eb1e73a6b5bc891442aeb44d838e786362076d4729036d71791df70872e156c0eafb670026dc7cf3236c9716cc7793f318054f6a7520b8a2569d4e802d7b53dc",
+      "hashAlgorithm": "sha512",
+      "bytes": 349735404
+    },
+    {
+      "id": "dw-proton-11.0-20",
+      "kind": "proton",
+      "version": "11.0-20",
+      "url": "https://github.com/dawn-winery/dwproton-mirror/releases/download/dwproton-11.0-20/dwproton-11.0-20-x86_64.tar.xz",
+      "hash": "91bfd795d8e79018f0690c9944d7f35196c37a4665610fcc9bd10f47d3ab829d58c50355aee670bfa7765710c21cb501987d64364056f3679f6223ba4e5e3908",
+      "hashAlgorithm": "sha512",
+      "bytes": 353132780
+    },
+    {
+      "id": "dw-proton-11.0-19",
+      "kind": "proton",
+      "version": "11.0-19",
+      "url": "https://github.com/dawn-winery/dwproton-mirror/releases/download/dwproton-11.0-19/dwproton-11.0-19-x86_64.tar.xz",
+      "hash": "cb64c3e89805782df920bad86d56ed84589da22694c886c6f74276f8a2647e4a4392f1e28514ba5297ec9a752a6c505585027957ce28ad042d7cd17cedca2fba",
+      "hashAlgorithm": "sha512",
+      "bytes": 353136544
     },
     {
       "id": "dw-proton-11.0-18",
@@ -155,6 +218,42 @@
       "bytes": 342163436
     },
     {
+      "id": "dw-proton-11.0-17",
+      "kind": "proton",
+      "version": "11.0-17",
+      "url": "https://github.com/dawn-winery/dwproton-mirror/releases/download/dwproton-11.0-17/dwproton-11.0-17-x86_64.tar.xz",
+      "hash": "4cba612f9e4ba0cf6c8bcc5349f319d07b19fdf4699180215c73d0ac8ffe59a0d0325713b74d1e5d43af1a52e0fd3f2be8bf404898b90a314847c113f46488a8",
+      "hashAlgorithm": "sha512",
+      "bytes": 342043716
+    },
+    {
+      "id": "dw-proton-11.0-16",
+      "kind": "proton",
+      "version": "11.0-16",
+      "url": "https://github.com/dawn-winery/dwproton-mirror/releases/download/dwproton-11.0-16/dwproton-11.0-16-x86_64.tar.xz",
+      "hash": "37fdb1c223461bc11b1db64550266c90b75759146fbee6f9e56f5282632c8f374dba6e51f624ab8f279eb8426a2c56150ed9f4c7c4977b7741e3ebdd54601ec5",
+      "hashAlgorithm": "sha512",
+      "bytes": 339558796
+    },
+    {
+      "id": "proton-wineland-11.0-20261222",
+      "kind": "proton",
+      "version": "11.0-20261222",
+      "url": "https://github.com/nanomatters/proton-salkim/releases/download/wineland-11.0-20261222/proton-wineland-11.0-20261222-x86_64.tar.xz",
+      "hash": "f12ebdb51c521d6a30c53eb7eb098e6e0fb6c0bbc67b3c23da655c6bcb42d463d49b62b09a11aa0847401a2df65e155202c85d7a9e22ac971e30105d3efa8cc2",
+      "hashAlgorithm": "sha512",
+      "bytes": 356455300
+    },
+    {
+      "id": "proton-wineland-11.0-20261217",
+      "kind": "proton",
+      "version": "11.0-20261217",
+      "url": "https://github.com/nanomatters/proton-salkim/releases/download/wineland-11.0-20261217/proton-wineland-11.0-20261217-x86_64.tar.xz",
+      "hash": "9d353dc7200e2af7a66152a0b34d24c5b2a898916562302684377ab5e6244faf1c8cf7b9faa1869e6de1642959c346adbf5d34a05764907a084f0dde576b32c5",
+      "hashAlgorithm": "sha512",
+      "bytes": 356359536
+    },
+    {
       "id": "proton-wineland-11.0-20261211-hf1",
       "kind": "proton",
       "version": "11.0-20261211-hf1",
@@ -162,6 +261,24 @@
       "hash": "f19e9838d801c6cfd62878da5349f473ee118f2f503f7406064b0f5ad66d6e390e98fb380fa1a5307c307e1cfeffbae1d01645da163c9c6303119a66d48684a4",
       "hashAlgorithm": "sha512",
       "bytes": 356184056
+    },
+    {
+      "id": "proton-wineland-11.0-20261211",
+      "kind": "proton",
+      "version": "11.0-20261211",
+      "url": "https://github.com/nanomatters/proton-salkim/releases/download/wineland-11.0-20261211/proton-wineland-11.0-20261211-x86_64.tar.xz",
+      "hash": "b256b995139edca1c562047b3c8ef3a3f4f1f365f031f181876490ae7f9ff547cb231c9f89a573c8d2c357dac71f83ce49b45876bf9fbd9e7ef5b9eaead8fd03",
+      "hashAlgorithm": "sha512",
+      "bytes": 356240304
+    },
+    {
+      "id": "proton-wineland-11.0-20261202",
+      "kind": "proton",
+      "version": "11.0-20261202",
+      "url": "https://github.com/nanomatters/proton-salkim/releases/download/wineland-11.0-20261202/proton-wineland-11.0-20261202-x86_64.tar.xz",
+      "hash": "399f87ebc50cc9e316c8591fef077ec85d14db93f3b0da7134e5551af90e320ff2524e6eda73aba79b0766c247400b3bb2d0ad983c25d5269ec55d18afdc8a89",
+      "hashAlgorithm": "sha512",
+      "bytes": 356032204
     },
     {
       "id": "proton-rtsp-11.0-20260609-4",
@@ -173,6 +290,42 @@
       "bytes": 509633334
     },
     {
+      "id": "proton-rtsp-11.0-20260609-3",
+      "kind": "proton",
+      "version": "11.0-20260609-3",
+      "url": "https://github.com/SpookySkeletons/proton-rtsp/releases/download/proton-rtsp-11.0-20260609-3/proton-rtsp-11.0-20260609-3.tar.gz",
+      "hash": "a3fc8ed2da5f6a837f0242901f6b5dd24d923ff0b4a5483385aef0f16761e3dab1a7944704cfebfcf6e2d35339b6207cea52ef5fcfa95d6e496d3f5b656d6136",
+      "hashAlgorithm": "sha512",
+      "bytes": 509639177
+    },
+    {
+      "id": "proton-rtsp-11.0-20260609-2",
+      "kind": "proton",
+      "version": "11.0-20260609-2",
+      "url": "https://github.com/SpookySkeletons/proton-rtsp/releases/download/proton-rtsp-11.0-20260609-2/proton-rtsp-11.0-20260609-2.tar.gz",
+      "hash": "a8ca6f700b033f7619544028687d2b35ece7ed7621b05aefa868a9a036f18752807019c301d6b41924ca83b34e5d1613ee37c83e01b0c32a8e518dc8a7e67911",
+      "hashAlgorithm": "sha512",
+      "bytes": 509625431
+    },
+    {
+      "id": "proton-rtsp-11.0-20260609-1",
+      "kind": "proton",
+      "version": "11.0-20260609-1",
+      "url": "https://github.com/SpookySkeletons/proton-rtsp/releases/download/proton-rtsp-11.0-20260609-1/proton-rtsp-11.0-20260609-1.tar.gz",
+      "hash": "b231fc083c5b8c129b2a5ff26a07c4d6a41bb95a2d526110ef4e7aff1818dced555fedf4f553a8fce22f7e1620cf802cf5e16f84bce9835df512a1a90d98d146",
+      "hashAlgorithm": "sha512",
+      "bytes": 509643753
+    },
+    {
+      "id": "luxtorpeda-v78.0.0",
+      "kind": "proton",
+      "version": "v78.0.0",
+      "url": "https://codeberg.org/luxtorpeda/luxtorpeda/releases/download/v78.0.0/luxtorpeda-v78.0.0.tar.xz",
+      "hash": "6c9064053eba7d893039dbf31abc2cfe2cf46556466bb95469af493d55cd6cd41c65e147c192a16e3bbf71cc501114b098d63c1f534d2318113f98ad05429a75",
+      "hashAlgorithm": "sha512",
+      "bytes": 23802004
+    },
+    {
       "id": "luxtorpeda-v77.1.0",
       "kind": "proton",
       "version": "v77.1.0",
@@ -180,6 +333,24 @@
       "hash": "f014328dd356da1f2fc357da30b68e335c8d18e52aeab293aecca4414c6cc199ed316518a0e925734f089386b7902afcd0e5482c199d31883c95ee01b7984f82",
       "hashAlgorithm": "sha512",
       "bytes": 23447584
+    },
+    {
+      "id": "luxtorpeda-v77.0.0",
+      "kind": "proton",
+      "version": "v77.0.0",
+      "url": "https://codeberg.org/luxtorpeda/luxtorpeda/releases/download/v77.0.0/luxtorpeda-v77.0.0.tar.xz",
+      "hash": "364e62dd0f001524ef32fcd7cb560df0527504ced1e45bcd41c946706bb4101282f0046daf45477395a36da2013a72b0adcec0ea2e2a9c62dd7f39bbcc039140",
+      "hashAlgorithm": "sha512",
+      "bytes": 23433988
+    },
+    {
+      "id": "luxtorpeda-v76.3.0",
+      "kind": "proton",
+      "version": "v76.3.0",
+      "url": "https://codeberg.org/luxtorpeda/luxtorpeda/releases/download/v76.3.0/luxtorpeda-v76.3.0.tar.xz",
+      "hash": "5ef2add1e70003a42207ee6b66519cbdcc162d1eb4060a13a6bd43e8875000793749992fb1acb3a09e392251f5039b2599a5a4fefa87ab56fd8a3899b5f505a5",
+      "hashAlgorithm": "sha512",
+      "bytes": 23429136
     },
     {
       "id": "proton-em-10.0-37-hdr",

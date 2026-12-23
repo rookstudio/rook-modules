@@ -5,6 +5,9 @@
     <AssemblyName>Re.Module.Proton</AssemblyName>
     <RootNamespace>Re.Module.Proton</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- The desktop view is a separate trusted project under this module directory; the backend
+         must not compile it or propagate its UI dependencies. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Desktop/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Re.Product" />

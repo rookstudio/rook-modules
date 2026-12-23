@@ -273,6 +273,7 @@ pack() {
     publish_args+=(--runtime "$rid")
   fi
   dotnet publish "$project" "${publish_args[@]}"
+  "$rook_root/scripts/package-module-view.sh" "$(dirname "$project")" "$stage/modules/$id" "$version"
   find "$stage/modules/$id" -type f \( -name '*.pdb' -o -name '*.xml' \) -delete
   if [ "$id" = netplay ]; then
     case "$rid" in

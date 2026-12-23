@@ -2,13 +2,16 @@
 """Refresh the pinned compatibility catalogs from the upstream release APIs.
 
 Proton offers come from GE-Proton, Proton-CachyOS (stable and preview), DW-Proton,
-Proton-Wineland, Proton-RTSP and Luxtorpeda. Proton-EM is pinned manually because its release
-publishes a SHA-256 sum while the Proton catalog stores SHA-512; it is preserved byte-for-byte.
-The Wine entries in the library runner catalog are preserved; only Proton entries are regenerated.
+Proton-Wineland, Proton-RTSP and Luxtorpeda. GE-Proton keeps the newest builds, and every other
+provider keeps several releases per channel. Retain older stable pins, but publish only
+previews with live upstream assets: nightly releases are routinely withdrawn. Proton-EM is pinned
+manually because its release publishes a SHA-256 sum while the Proton catalog stores SHA-512;
+it is preserved byte-for-byte. The Wine entries in the library runner catalog are preserved;
+only Proton entries are regenerated.
 
 The embedded catalogs are generated here. The runtime can additionally install a SHA-512-pinned
 catalog document with `rl proton catalog refresh`; it never fetches unpinned release metadata.
-This script reads each provider's published SHA-512 sidecar and refuses to shrink a catalog.
+This script reads each provider's published SHA-512 sidecar and requires every managed channel.
 """
 
 from __future__ import annotations
@@ -30,6 +33,8 @@ CODEBERG_API = "https://codeberg.org/api/v1/repos/{repo}/releases?limit=30"
 
 _SHA512 = re.compile(r"^[0-9a-f]{128}$")
 _GE_TAG = re.compile(r"^GE-Proton(?P<major>\d+)-(?P<minor>\d+)$")
+
+HISTORY = 5
 
 GE = {
     "provider": "proton-ge",
@@ -190,7 +195,29 @@ def _entry(
     }
 
 
-def _ge_entries(token: str | None, maximum: int) -> list[dict]:
+def _preserve(
+    fresh: list[dict],
+    existing: list[dict],
+    provider: str,
+    channel: str,
+) -> list[dict]:
+    """Keep already-pinned builds that the current upstream scan did not return."""
+    seen = {entry["id"] for entry in fresh}
+    preserved = []
+    for entry in existing:
+        if (entry.get("provider") == provider
+                and entry.get("channel") == channel
+                and entry.get("id") not in seen):
+            preserved.append(entry)
+            seen.add(entry.get("id"))
+    return fresh + preserved
+
+
+def _ge_entries(
+    token: str | None,
+    maximum: int,
+    existing: list[dict] = (),
+) -> list[dict]:
     entries = []
     for release in _releases(GE, token):
         if release.get("draft") or release.get("prerelease"):
@@ -218,27 +245,36 @@ def _ge_entries(token: str | None, maximum: int) -> list[dict]:
             "architecture": "x86_64",
         })
         if len(entries) == maximum:
-            return entries
+            return _preserve(entries, existing, GE["provider"], "stable")
     raise SystemExit(
         f"Only {len(entries)} stable GE-Proton releases with an x86_64 archive and "
         f"SHA-512 were found; expected {maximum}")
 
 
-def _provider_entries(spec: dict, token: str | None) -> list[dict]:
+def _provider_entries(
+    spec: dict,
+    token: str | None,
+    history: int = HISTORY,
+    existing: list[dict] = (),
+) -> list[dict]:
     releases = _releases(spec, token)
     entries = []
     for channel, prerelease in spec["channels"]:
+        fresh = []
         for release in releases:
             if release.get("draft") or bool(release.get("prerelease")) != prerelease:
                 continue
             asset = _matching_asset(release, spec)
-            if asset is not None:
-                entries.append(_entry(spec, release, asset, channel, token))
+            if asset is None:
+                continue
+            fresh.append(_entry(spec, release, asset, channel, token))
+            if len(fresh) == history:
                 break
-        else:
+        if not fresh:
             raise SystemExit(
                 f"{spec['provider']}: no {channel} release with asset "
                 f"{spec['asset_prefix']}*{spec['asset_suffix']}")
+        entries.extend(fresh if prerelease else _preserve(fresh, existing, spec["provider"], channel))
     return entries
 
 
@@ -269,7 +305,14 @@ def _runner_catalog(entries: list[dict]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--max", type=int, default=10, help="GE-Proton offers to keep (1-50)")
+    parser.add_argument(
+        "--max", type=int, default=10,
+        help="newest GE-Proton releases to fetch (1-50; older pinned builds are preserved)")
+    parser.add_argument(
+        "--history",
+        type=int,
+        default=HISTORY,
+        help=f"newest releases per non-GE provider/channel to fetch (1-50, default {HISTORY})")
     parser.add_argument(
         "--check",
         action="store_true",
@@ -279,6 +322,8 @@ def main() -> int:
     options = parser.parse_args()
     if not 1 <= options.max <= 50:
         parser.error("--max must be between 1 and 50")
+    if not 1 <= options.history <= 50:
+        parser.error("--history must be between 1 and 50")
     token = options.token or os.environ.get("GITHUB_TOKEN")
 
     try:
@@ -286,14 +331,16 @@ def main() -> int:
     except (OSError, json.JSONDecodeError) as error:
         raise SystemExit(f"Could not read {PROTON_CATALOG}: {error}") from error
     managed = {"proton-ge"} | {spec["provider"] for spec in PROVIDERS}
+    current_entries = current.get("entries", [])
     manual = [
-        entry for entry in current.get("entries", [])
+        entry for entry in current_entries
         if entry.get("provider") not in managed
     ]
 
-    entries = _ge_entries(token, options.max)
+    entries = _ge_entries(token, options.max, current_entries)
     for spec in PROVIDERS:
-        entries.extend(_provider_entries(spec, token))
+        entries.extend(
+            _provider_entries(spec, token, options.history, current_entries))
     entries.extend(manual)
 
     outputs = {
