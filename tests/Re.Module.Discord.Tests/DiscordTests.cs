@@ -236,7 +236,19 @@ public sealed class DiscordPresenceServiceTests
         state.Details.Should().Be("Playing Example");
     }
 
+    [Fact]
+    public async Task DisabledTicksDoNotReplaceLastObservation()
+    {
+        var (service, _, store) = CreateService(current: null);
+        var states = new DiscordStateStore(store);
+        await service.TickAsync(default);
+        var baseline = (await states.ReadAsync(default))! with { UpdatedAt = DateTimeOffset.UnixEpoch };
+        await states.WriteAsync(baseline, default);
 
+        await service.TickAsync(default);
+
+        (await states.ReadAsync(default)).Should().Be(baseline);
+    }
 
     [Fact]
     public async Task JoinOptInPublishesPartyAndSecret()

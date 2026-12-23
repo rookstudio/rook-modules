@@ -687,6 +687,11 @@ internal sealed class DiscordPresenceService : IDiscordOperations
     {
         try
         {
+            // An enabled service needs a fresh observation for status clients. An idle,
+            // disabled service only needs to record the transition into that state.
+            if (!state.Enabled && await _states.ReadAsync(ct).ConfigureAwait(false) is { } previous &&
+                (previous with { UpdatedAt = state.UpdatedAt }) == state)
+                return;
             await _states.WriteAsync(state, ct).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
