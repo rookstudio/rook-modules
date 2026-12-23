@@ -5,6 +5,7 @@ using Re.Application.Play;
 using Re.Platform.Local;
 using Re.Product;
 using Re.Testing;
+using Re.Vocab.Core;
 
 namespace Re.Module.Library.Tests;
 
@@ -331,6 +332,38 @@ public sealed class LibrarySnapshotTests
 
         entry.GameId.Should().Be("eco:a");
         (await catalog.FindAsync("eco:b"))!.GameId.Should().Be("eco:a");
+    }
+
+    [Fact]
+    public async Task SteamAppIdentityWithoutStoreRowUsesExternalArtworkAsFallback()
+    {
+        var registry = new GameStatusRegistry();
+        var identity = new GameExternalIdentity("steam-app", "42");
+        registry.Add(new IdentifiedGame("eco:external", "External", GameCardSources.Module)
+        {
+            Kind = "module",
+            ExternalIdentity = identity,
+        });
+        var cover = new ImageRef(ImageRole.Emblem, "/steam/cover.jpg");
+        var logo = new ImageRef(ImageRole.Emblem, "/steam/logo.png");
+        var backdrop = new ImageRef(ImageRole.Generic, "/steam/hero.jpg");
+        var catalog = new LibraryCatalog(
+            registry,
+            new LibraryOverlayRepository(new InMemoryStore()),
+            null,
+            externalArtwork: candidate =>
+                candidate == identity
+                    ? new LibraryExternalArtwork(
+                        cover,
+                        new GameBranding { Logo = logo, Backdrop = backdrop })
+                    : null);
+
+        var entry = (await catalog.ListAsync(refresh: true)).Should().ContainSingle().Subject;
+
+        entry.SourceImage.Should().Be(cover);
+        entry.SourceBranding!.Logo.Should().Be(logo);
+        entry.SourceBranding.Backdrop.Should().Be(backdrop);
+        entry.ArtworkPath.Should().Be(cover.Source);
     }
 
     [Fact]

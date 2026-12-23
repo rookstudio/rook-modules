@@ -36,13 +36,24 @@ public sealed class LibraryModule : ILauncherModule
         var readModelPublisher = paths is null
             ? null
             : CreateReadModelPublisher(paths, builder.Services.Find<ISettingsService>());
-        var catalog = new LibraryCatalog(registry, overlay, playStats, store, readModelPublisher);
+        var externalArtwork = LibrarySteamArtwork.CreateResolver(
+            builder.Services.Find<ModuleOptions>());
+        var catalog = new LibraryCatalog(
+            registry, overlay, playStats, store, readModelPublisher, externalArtwork);
+        var collections = new LibraryCollectionsService(
+            catalog, overlay, new LibraryCollectionRepository(store));
+        var surfaceRegistry = builder.Services.Find<IModuleSurfaceRegistry>();
+        if (surfaceRegistry is not null)
+        {
+            surfaceRegistry.Register(new LibrarySurfaceProvider(
+                catalog, overlay, collections));
+        }
         var launchWorkflow = builder.Services.Find<ILaunchWorkflow>();
         var managedProcesses = builder.Services.Find<IManagedProcessHost>();
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(
-                catalog, overlay, launchWorkflow, playStats, managedProcesses)));
+                catalog, overlay, launchWorkflow, playStats, managedProcesses, collections)));
     }
 
     private static LibraryReadModelPublisher CreateReadModelPublisher(

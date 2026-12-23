@@ -8,6 +8,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Re.Module.Library.Runtime" />
+    <Compile Include="$(ModulesRoot)\tests\Re.Module.Steam.Tests\SteamArtImages.cs" Link="SteamArtImages.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\modules\Re.Module.Library\Re.Module.Library.csproj" />

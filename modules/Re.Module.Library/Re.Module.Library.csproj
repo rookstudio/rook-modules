@@ -18,6 +18,7 @@
     <ProjectReference Include="$(RookRoot)\src\Re.Application\Re.Application.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.GameKit\Re.GameKit.csproj" />
+    <ProjectReference Include="$(ModulesRoot)\libs\Re.Steam\Re.Steam.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Abi\Re.Abi.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Vocab.Core\Re.Vocab.Core.csproj" />
   </ItemGroup>

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Re.Abi;
 using Re.Application.Product;
 using Re.Product;
+using Re.Vocab.Core;
 
 namespace Re.Module.Library;
 
@@ -57,6 +58,13 @@ public sealed record LibraryEntryView(
     /// <summary>The external-store identity shared with another card for the same install, or
     /// null when the card has no cross-source merge key.</summary>
     public GameExternalIdentity? ExternalIdentity { get; init; }
+
+    /// <summary>The contribution's own card image, before any user overlay override. Kept raw in
+    /// snapshots so a stale surface can still apply or clear individual overlay roles.</summary>
+    public ImageRef? SourceImage { get; init; }
+
+    /// <summary>The contribution's own title and scene artwork before any user overlay override.</summary>
+    public GameBranding? SourceBranding { get; init; }
 }
 
 /// <summary>One platform target as the library row reads it.</summary>
@@ -104,7 +112,8 @@ internal sealed class LibraryCatalog(
     LibraryOverlayRepository overlay,
     IPlayStats? playStats,
     IStore? store = null,
-    LibraryReadModelPublisher? readModelPublisher = null)
+    LibraryReadModelPublisher? readModelPublisher = null,
+    Func<GameExternalIdentity, LibraryExternalArtwork?>? externalArtwork = null)
 {
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(1);
 
@@ -190,21 +199,17 @@ internal sealed class LibraryCatalog(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         var entries = await ListAsync(refresh: true, ct).ConfigureAwait(false);
-        var direct = entries.FirstOrDefault(entry =>
-                         entry.Id.Equals(id, StringComparison.Ordinal)
-                         || entry.GameId.Equals(id, StringComparison.Ordinal))
-                     ?? entries.FirstOrDefault(entry =>
-                         entry.GameId.Equals("library:" + id, StringComparison.Ordinal));
-        if (direct is not null)
-            return direct;
-        var canonical = ResolveAlias(id)
-            ?? (_aliasLookup.TryGetValue("library:" + id, out var prefixed)
-                ? prefixed
-                : null);
-        return canonical is null
-            ? null
-            : entries.FirstOrDefault(entry =>
-                entry.GameId.Equals(canonical, StringComparison.Ordinal));
+        return Resolve(entries, _aliasLookup, id);
+    }
+
+    /// <summary>Reads the current rows together with the alias maps built with them, so one
+    /// surface or edit pass resolves every id and alias against the same catalog snapshot.</summary>
+    internal async Task<LibraryCatalogIndex> IndexAsync(
+        bool refresh = false,
+        CancellationToken ct = default)
+    {
+        var entries = await ListAsync(refresh, ct).ConfigureAwait(false);
+        return new LibraryCatalogIndex(entries, _aliasLookup, _aliasEntries);
     }
 
     /// <summary>The full game ids of losing cards that alias <paramref name="canonicalId"/>. An
@@ -216,8 +221,28 @@ internal sealed class LibraryCatalog(
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToArray();
 
-    private string? ResolveAlias(string id) =>
-        _aliasLookup.TryGetValue(id, out var canonical) ? canonical : null;
+    internal static LibraryEntryView? Resolve(
+        IReadOnlyList<LibraryEntryView> entries,
+        IReadOnlyDictionary<string, string> aliasLookup,
+        string id)
+    {
+        var direct = entries.FirstOrDefault(entry =>
+                         entry.Id.Equals(id, StringComparison.Ordinal)
+                         || entry.GameId.Equals(id, StringComparison.Ordinal))
+                     ?? entries.FirstOrDefault(entry =>
+                         entry.GameId.Equals("library:" + id, StringComparison.Ordinal));
+        if (direct is not null)
+            return direct;
+        var canonical = aliasLookup.TryGetValue(id, out var alias)
+            ? alias
+            : aliasLookup.TryGetValue("library:" + id, out var prefixed)
+                ? prefixed
+                : null;
+        return canonical is null
+            ? null
+            : entries.FirstOrDefault(entry =>
+                entry.GameId.Equals(canonical, StringComparison.Ordinal));
+    }
 
     private async Task<IReadOnlyList<LibraryEntryView>> BuildAsync(CancellationToken ct)
     {
@@ -230,7 +255,7 @@ internal sealed class LibraryCatalog(
 
         var projections = await Task.WhenAll(statuses.Select(status =>
             ProjectAsync(status, overlays, stats, ct))).ConfigureAwait(false);
-        var merged = MergeProjections(projections, overlays);
+        var merged = MergeProjections(projections, overlays, externalArtwork);
         _aliasLookup = merged.AliasLookup;
         _aliasEntries = merged.AliasEntries;
         var live = merged.Live.Select(projection => projection.Entry).ToArray();
@@ -324,7 +349,9 @@ internal sealed class LibraryCatalog(
             Favorite = user?.Favorite ?? BoolFact(entry.Facts, "favorite") ?? false,
             Hidden = user?.Hidden ?? BoolFact(entry.Facts, "hidden") ?? false,
             Notes = user?.Notes ?? Fact(entry.Facts, "notes"),
-            ArtworkPath = user?.Artwork?.Primary ?? Fact(entry.Facts, "artwork"),
+            ArtworkPath = user?.Artwork?.Primary
+                ?? Fact(entry.Facts, "artwork")
+                ?? (LibraryArtwork.ValidImage(entry.SourceImage) ? entry.SourceImage!.Source : null),
             Ready = false,
             InstallState = LauncherGameInstallState.Unavailable,
             InstallDetail = "Live status unavailable; showing the last known state.",
@@ -549,6 +576,8 @@ internal sealed class LibraryCatalog(
         {
             OwningStore = status.OwningStore,
             ExternalIdentity = status.ExternalIdentity,
+            SourceImage = status.Image,
+            SourceBranding = status.Branding,
         },
             healthy);
     }
@@ -566,7 +595,8 @@ internal sealed class LibraryCatalog(
     /// precedence.</summary>
     private static MergeResult MergeProjections(
         IReadOnlyList<(LibraryEntryView Entry, bool Healthy)> projections,
-        IReadOnlyDictionary<string, LibraryOverlayEntry> overlays)
+        IReadOnlyDictionary<string, LibraryOverlayEntry> overlays,
+        Func<GameExternalIdentity, LibraryExternalArtwork?>? externalArtwork)
     {
         var losersByWinner = new Dictionary<string, List<LibraryEntryView>>(StringComparer.Ordinal);
         var loserIds = new HashSet<string>(StringComparer.Ordinal);
@@ -632,21 +662,94 @@ internal sealed class LibraryCatalog(
                 && winners.Contains(entry.GameId)
                 && losersByWinner.TryGetValue(entry.GameId, out var losers))
             {
+                var withArtwork = ApplySourceArtwork(entry, losers, externalArtwork);
                 var winnerOverlay = overlays.GetValueOrDefault(entry.GameId);
                 var combined = MergeOverlays(
                     winnerOverlay,
                     losers.Select(loser => overlays.GetValueOrDefault(loser.GameId))
                         .Where(item => item is not null)
                         .Select(item => item!));
-                live.Add((ApplyOverlay(entry, combined), projection.Healthy));
+                live.Add((ApplyOverlay(withArtwork, combined), projection.Healthy));
                 continue;
             }
 
-            live.Add(projection);
+            live.Add(projection.Healthy
+                ? (ApplySourceArtwork(entry, [], externalArtwork), projection.Healthy)
+                : projection);
         }
 
         return new MergeResult(live, aliasLookup, aliasEntries, winnerByIdentity);
     }
+
+    /// <summary>Adds the artwork of losing alias cards (store covers, logos and scenes) and, for a
+    /// <c>steam-app</c> identity with no store row, the local Steam cache to a card whose own
+    /// contribution has none or only a generated square icon. The winner keeps its own real
+    /// artwork and overlay-opinion fields; a real cover always outranks an icon.</summary>
+    private static LibraryEntryView ApplySourceArtwork(
+        LibraryEntryView entry,
+        IReadOnlyList<LibraryEntryView> losers,
+        Func<GameExternalIdentity, LibraryExternalArtwork?>? externalArtwork)
+    {
+        var images = new List<ImageRef?>(losers.Count + 2)
+        {
+            LibraryArtwork.SourceImageOf(entry),
+        };
+        var brandings = new List<GameBranding?>(losers.Count + 2)
+        {
+            entry.SourceBranding,
+        };
+        foreach (var loser in losers)
+        {
+            images.Add(LibraryArtwork.SourceImageOf(loser));
+            brandings.Add(loser.SourceBranding);
+        }
+
+        var image = LibraryArtwork.SelectImage(images);
+        var branding = LibraryArtwork.MergeBranding(brandings);
+        var storeCardPresent = string.Equals(
+                entry.Source,
+                GameCardSources.Store,
+                StringComparison.Ordinal)
+            || losers.Any(loser => string.Equals(
+                loser.Source,
+                GameCardSources.Store,
+                StringComparison.Ordinal));
+        if (externalArtwork is not null
+            && !storeCardPresent
+            && entry.ExternalIdentity is { } identity
+            && NeedsExternalArtwork(image, branding)
+            && externalArtwork(identity) is { } external)
+        {
+            images.Add(external.Image);
+            brandings.Add(external.Branding);
+            image = LibraryArtwork.SelectImage(images);
+            branding = LibraryArtwork.MergeBranding(brandings);
+        }
+
+        var artworkPath = LibraryArtwork.ValidPath(entry.ArtworkPath)
+            ? entry.ArtworkPath
+            : LibraryArtwork.ValidImage(image)
+                ? image!.Source
+                : null;
+        if (ReferenceEquals(image, entry.SourceImage)
+            && Equals(branding, entry.SourceBranding)
+            && string.Equals(artworkPath, entry.ArtworkPath, StringComparison.Ordinal))
+        {
+            return entry;
+        }
+        return entry with
+        {
+            SourceImage = image,
+            SourceBranding = branding,
+            ArtworkPath = artworkPath,
+        };
+    }
+
+    private static bool NeedsExternalArtwork(ImageRef? image, GameBranding? branding) =>
+        !LibraryArtwork.ValidImage(image)
+        || image!.Role == ImageRole.Icon
+        || !LibraryArtwork.ValidImage(branding?.Logo)
+        || !LibraryArtwork.ValidImage(branding?.Backdrop);
 
     /// <summary>Merges overlay records field by field with <paramref name="winner"/> first and
     /// losers in game-id order. A null member means "no opinion", so the first source that has a
@@ -735,7 +838,7 @@ internal sealed class LibraryCatalog(
             Favorite = user.Favorite ?? BoolFact(facts, "favorite") ?? false,
             Hidden = user.Hidden ?? BoolFact(facts, "hidden") ?? false,
             Notes = user.Notes ?? Fact(facts, "notes"),
-            ArtworkPath = user.Artwork?.Primary ?? Fact(facts, "artwork"),
+            ArtworkPath = user.Artwork?.Primary ?? entry.ArtworkPath,
         };
     }
 

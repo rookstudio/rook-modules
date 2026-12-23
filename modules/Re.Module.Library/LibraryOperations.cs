@@ -12,7 +12,8 @@ internal sealed partial class LibraryOperations(
     LibraryOverlayRepository overlay,
     ILaunchWorkflow? launchWorkflow,
     IPlayStats? playStats,
-    IManagedProcessHost? managedProcesses)
+    IManagedProcessHost? managedProcesses,
+    LibraryCollectionsService collections)
     : ILibraryOperations
 {
     public async Task<ProductCommandResult> ExecuteAsync(
@@ -39,9 +40,23 @@ internal sealed partial class LibraryOperations(
                     .ConfigureAwait(false),
                 ("library.stop", LibraryStopInput value) => await StopAsync(value, ct)
                     .ConfigureAwait(false),
+                ("library.collection.list", LibraryCollectionListInput) =>
+                    await CollectionListAsync(ct).ConfigureAwait(false),
+                ("library.collection.add", LibraryCollectionAddInput value) =>
+                    await CollectionAddAsync(value, ct).ConfigureAwait(false),
+                ("library.collection.rename", LibraryCollectionRenameInput value) =>
+                    await CollectionRenameAsync(value, ct).ConfigureAwait(false),
+                ("library.collection.remove", LibraryCollectionRemoveInput value) =>
+                    await CollectionRemoveAsync(value, ct).ConfigureAwait(false),
+                ("library.collection.member", LibraryCollectionMemberInput value) =>
+                    await CollectionMemberAsync(value, ct).ConfigureAwait(false),
                 _ => ProductCommandResult.Failure(
                     $"Library operation '{operation}' is not available in this build."),
             };
+        }
+        catch (LibraryCollectionException exception)
+        {
+            return ProductCommandResult.Refusal(exception.Code, exception.Message);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -138,33 +153,8 @@ internal sealed partial class LibraryOperations(
                 new LibraryEntryDetail(entry));
         }
 
-        // Organize always writes the canonical winner. A losing alias' overlay is migrated first
-        // under the winner's precedence, then deleted so a later clear cannot resurrect it.
-        var aliasIds = catalog.AliasedEntryIds(entry.GameId);
-        IReadOnlyDictionary<string, LibraryOverlayEntry>? existing =
-            aliasIds.Count == 0 ? null : await overlay.ListAsync(ct).ConfigureAwait(false);
-        await overlay.UpdateAsync(
-            entry.GameId,
-            current =>
-            {
-                var aliasOverlays = aliasIds.Count == 0
-                    ? Enumerable.Empty<LibraryOverlayEntry>()
-                    : aliasIds
-                        .Select(id => existing is not null
-                            && existing.TryGetValue(id, out var value) ? value : null)
-                        .Where(value => value is not null)
-                        .Select(value => value!);
-                var seed = LibraryCatalog.MergeOverlays(current, aliasOverlays);
-                return LibraryOverlayMerge.Apply(
-                    seed,
-                    entry.GameId,
-                    patch,
-                    LibraryOverlayArtworkOwner.Overlay);
-            },
-            ct).ConfigureAwait(false);
-        foreach (var aliasId in aliasIds)
-            await overlay.DeleteAsync(aliasId, ct).ConfigureAwait(false);
-        catalog.Invalidate();
+        await LibraryOverlayOperations.UpdateAsync(catalog, overlay, entry, patch, ct)
+            .ConfigureAwait(false);
 
         var updated = await catalog.FindAsync(entry.GameId, ct).ConfigureAwait(false) ?? entry;
         return new FetchProductResult(

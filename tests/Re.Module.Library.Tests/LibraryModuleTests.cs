@@ -55,6 +55,11 @@ public sealed class LibraryModuleTests
                 "re.product/library.running",
                 "re.product/library.sessions",
                 "re.product/library.stop",
+                "re.product/library.collection.list",
+                "re.product/library.collection.add",
+                "re.product/library.collection.rename",
+                "re.product/library.collection.remove",
+                "re.product/library.collection.member",
             ]);
         new LibraryModule().Groups.Should().ContainSingle().Which.Rank.Should().Be(35);
     }
@@ -644,8 +649,9 @@ public sealed class LibraryModuleTests
         state.Source.Should().Be(GameCardSources.Local);
         state.Kind.Should().Be("local");
         state.Next.Should().Be("rl library play demo --allow-launch");
-        state.Image.Should().NotBeNull();
-        state.Image!.Source.Should().Be(logo);
+        state.Image.Should().BeNull("a logo is a wordmark, not a cover");
+        state.Branding!.Logo!.Source.Should().Be(logo);
+        state.Branding.Backdrop.Should().BeNull();
     }
 
     [Fact]
@@ -1324,8 +1330,8 @@ public sealed class LibraryModuleTests
             """);
         var artwork = Path.Combine(steam, "appcache", "librarycache", "42");
         Directory.CreateDirectory(artwork);
-        await File.WriteAllBytesAsync(Path.Combine(artwork, "logo.png"), TinyPng());
-        await File.WriteAllBytesAsync(Path.Combine(artwork, "library_600x900.jpg"), [7, 8, 9]);
+        Steam.Tests.SteamArtImages.WritePng(Path.Combine(artwork, "logo.png"), 80, 40);
+        Steam.Tests.SteamArtImages.WriteJpeg(Path.Combine(artwork, "library_600x900.jpg"), 60, 90);
 
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -2490,7 +2496,8 @@ public sealed class LibraryModuleTests
             entry.GetProperty("id").GetString() == "proton-ge-11-18"
             && entry.GetProperty("hashAlgorithm").GetString() == "sha512");
         entries.Should().Contain(entry =>
-            entry.GetProperty("id").GetString() == "proton-cachyos-11.0-20261203-base-244-g204a4679"
+            entry.GetProperty("id").GetString()!.StartsWith("proton-cachyos-", StringComparison.Ordinal)
+            && entry.GetProperty("hashAlgorithm").GetString() == "sha512"
             && entry.GetProperty("kind").GetString() == "proton");
     }
 

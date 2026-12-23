@@ -206,5 +206,6 @@ public static class LibraryCommandRegistration
         builder.AddCommand<LibraryRunningCommand, LibraryRunningInput, ProductCommandResult>();
         builder.AddCommand<LibrarySessionsCommand, LibrarySessionsInput, ProductCommandResult>();
         builder.AddCommand<LibraryStopCommand, LibraryStopInput, ProductCommandResult>();
+        builder.AddLibraryCollectionCommands();
     }
 }

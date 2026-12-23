@@ -89,8 +89,14 @@ internal sealed class LibraryGameStatus(
             new("Ready to play", readiness.Ready, readiness.Ready ? null : next),
         };
         var artwork = game.ArtworkOrEmpty;
-        var image = new[] { artwork.Logo, artwork.Cover, artwork.Banner, artwork.Hero, artwork.Icon }
-            .FirstOrDefault(path => path is { Length: > 0 } && File.Exists(path));
+        var logo = Existing(artwork.Logo);
+        var backdrop = Existing(artwork.Hero) ?? Existing(artwork.Banner);
+        var cover = Existing(artwork.Cover);
+        var icon = Existing(artwork.Icon);
+        var image = cover ?? backdrop ?? icon;
+        var imageRole = cover is null && backdrop is null && icon is not null
+            ? ImageRole.Icon
+            : ImageRole.Emblem;
         return new GameStatus(
             Id,
             game.Name,
@@ -112,9 +118,16 @@ internal sealed class LibraryGameStatus(
             InstallDetail = $"{LibraryPresentation.DisplayRunner(profile.Runner)} · "
                 + DisplayNameOf(profile.Executable),
             InstallEvidence = new LauncherGameInstallEvidence("local", null, null),
-            Image = image is null ? null : new ImageRef(ImageRole.Emblem, image),
-            Facts = FactsOf(id, game.Name, game, profile),
+            Image = image is null ? null : new ImageRef(imageRole, image),
+            Branding = logo is null && backdrop is null ? null : new GameBranding
+            {
+                Logo = logo is null ? null : new(ImageRole.Emblem, logo),
+                Backdrop = backdrop is null ? null : new(ImageRole.Generic, backdrop),
+            },
+            Facts = FactsOf(id, game.Name, game, profile, image),
         };
+
+        static string? Existing(string? path) => File.Exists(path) ? path : null;
     }
 
     private static GameTarget TargetOf(LocalGame game, LocalLaunchProfile profile)
@@ -152,7 +165,8 @@ internal sealed class LibraryGameStatus(
         string id,
         string name,
         LocalGame? game,
-        LocalLaunchProfile? profile)
+        LocalLaunchProfile? profile,
+        string? artworkPath = null)
     {
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -165,7 +179,6 @@ internal sealed class LibraryGameStatus(
             return facts;
 
         var metadata = game.MetadataOrEmpty;
-        var artwork = game.ArtworkOrEmpty;
         facts["runner"] = profile is null
             ? LibraryRunner.Native
             : LibraryPresentation.DisplayRunner(profile.Runner);
@@ -202,7 +215,7 @@ internal sealed class LibraryGameStatus(
             facts["tags"] = string.Join('\u001f', tags);
         if (game.Notes is { Length: > 0 } notes)
             facts["notes"] = notes;
-        if (artwork.Primary is { Length: > 0 } image)
+        if (artworkPath is { Length: > 0 } image)
             facts["artwork"] = image;
         if (game.AddedAt is { } addedAt)
             facts["addedAt"] = addedAt.ToString("O", CultureInfo.InvariantCulture);

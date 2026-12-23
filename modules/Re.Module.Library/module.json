@@ -6,7 +6,11 @@
   "assembly": "Re.Module.Library.dll",
   "entry": "Re.Module.Library.LibraryModule",
   "minHostApi": 5,
-  "settings": [],
+  "settings": [
+    "RL_STEAM_ROOT",
+    "RELIB_STEAM_ROOT",
+    "RL_STEAM_HOME"
+  ],
   "capabilities": [
     "library:catalog",
     "library:overlay",

@@ -15,4 +15,6 @@ namespace Re.Module.Library;
 [JsonSerializable(typeof(LibrarySessionView))]
 [JsonSerializable(typeof(LibrarySessionActionResult))]
 [JsonSerializable(typeof(LibraryLaunchResult))]
+[JsonSerializable(typeof(LibraryCollectionView))]
+[JsonSerializable(typeof(LibraryCollectionList))]
 internal sealed partial class LibraryJsonContext : JsonSerializerContext;
