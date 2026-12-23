@@ -11,19 +11,12 @@ internal static class BottlesImport
     internal static IReadOnlyList<LibraryImportCandidate> Discover(ModuleOptions options)
     {
         var configured = LibraryImportSupport.Setting(options, "RL_BOTTLES_ROOT");
-        var root = configured is not null
-            ? LibraryImportSupport.ExistingDirectory(configured)
-            : DefaultRoots().Select(LibraryImportSupport.ExistingDirectory)
-                .FirstOrDefault(path => path is not null);
-        if (root is null)
-        {
-            throw new LibraryImportException(
-                LocalGameErrors.ImportSourceMissing,
-                configured is null
-                    ? "No Bottles root was found. Install Bottles or set RL_BOTTLES_ROOT."
-                    : $"Bottles root not found at {configured}.");
-        }
-
+        var roots = LibraryImportSupport.RequiredRoots(
+            configured,
+            () => DefaultRoots().Select(LibraryImportSupport.ExistingDirectory),
+            "No Bottles root was found. Install Bottles or set RL_BOTTLES_ROOT.",
+            value => $"Bottles root not found at {value}.");
+        var root = roots[0];
         var candidates = new List<LibraryImportCandidate>();
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var bottle in SafeDirectories(root))
@@ -31,21 +24,18 @@ internal static class BottlesImport
             var metadata = Path.Combine(bottle, "bottle.yml");
             if (!File.Exists(metadata))
                 continue;
-            try
-            {
-                ReadBottle(bottle, metadata, used, candidates);
-            }
-            catch (Exception exception) when (exception is
-                IOException or UnauthorizedAccessException or FormatException
-                or FormatException or ArgumentException)
-            {
-                candidates.Add(new LibraryImportCandidate(
-                    new LocalGame(
-                        "bottles-" + LibraryImportSupport.Slug(Path.GetFileName(bottle)),
-                        "Bottles: " + Path.GetFileName(bottle),
-                        Profiles: []),
-                    $"Could not read {metadata}: {exception.Message}"));
-            }
+            var bottleName = Path.GetFileName(bottle);
+            LibraryImportSupport.ReadOrCorrupt(
+                metadata,
+                candidates,
+                () => ReadBottle(bottle, metadata, used, candidates),
+                (path, exception) => LibraryImportSupport.Unreadable(
+                    "bottles-" + LibraryImportSupport.Slug(bottleName),
+                    "Bottles: " + bottleName,
+                    $"Could not read {path}: {exception.Message}"),
+                exception => exception is
+                    IOException or UnauthorizedAccessException or FormatException
+                    or ArgumentException);
         }
 
         return candidates;

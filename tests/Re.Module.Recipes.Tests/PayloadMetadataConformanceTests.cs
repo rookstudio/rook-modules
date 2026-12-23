@@ -1,4 +1,3 @@
-using System.Reflection;
 using FluentAssertions;
 using Re.GameFamilies.Content;
 using Re.GameFamilies.Loaders;
@@ -14,14 +13,6 @@ namespace Re.Module.Recipes.Tests;
 /// returned payload must still be covered by the registered Recipes context, not reflection.</summary>
 public sealed class PayloadMetadataConformanceTests
 {
-    private static readonly MethodInfo HasGeneratedMetadataMethod =
-        typeof(PayloadMetadata).Assembly
-            .GetType("Re.Product.PayloadJson", throwOnError: true)!
-            .GetMethod(
-                "HasGeneratedMetadata",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException("Re.Product.PayloadJson.HasGeneratedMetadata is missing.");
-
     private static readonly Type[] Payloads =
     [
         typeof(RecipeFeedGenerationPayload),
@@ -90,9 +81,7 @@ public sealed class PayloadMetadataConformanceTests
                     PayloadMetadataRegistration.AlreadyRegistered,
                     "RecipesModule registration must register RecipesJsonContext once");
 
-            foreach (var payload in Payloads)
-                HasGeneratedMetadata(payload).Should().BeTrue(
-                    $"registered contexts must cover {payload.FullName}");
+            ModulePayloadConformance.AssertGenerated(Payloads);
         }
         finally
         {
@@ -100,7 +89,4 @@ public sealed class PayloadMetadataConformanceTests
                 Directory.Delete(root, recursive: true);
         }
     }
-
-    private static bool HasGeneratedMetadata(Type payload) =>
-        (bool)HasGeneratedMetadataMethod.Invoke(null, [payload])!;
 }

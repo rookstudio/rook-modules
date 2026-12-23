@@ -15,12 +15,10 @@ internal static class LutrisImport
     {
         var configuredData = LibraryImportSupport.Setting(options, "RL_LUTRIS_DATA");
         var configuredConfig = LibraryImportSupport.Setting(options, "RL_LUTRIS_CONFIG");
-        var dataRoot = Path.GetFullPath(configuredData is null
-            ? LibraryImportSupport.Xdg("XDG_DATA_HOME", ".local/share") + "/lutris"
-            : LibraryText.ExpandPath(configuredData));
-        var configRoot = Path.GetFullPath(configuredConfig is null
-            ? LibraryImportSupport.Xdg("XDG_CONFIG_HOME", ".config") + "/lutris"
-            : LibraryText.ExpandPath(configuredConfig));
+        var dataRoot = LibraryImportSupport.XdgRoot(
+            configuredData, "XDG_DATA_HOME", ".local/share", "lutris");
+        var configRoot = LibraryImportSupport.XdgRoot(
+            configuredConfig, "XDG_CONFIG_HOME", ".config", "lutris");
         var database = Path.Combine(dataRoot, "pga.db");
         if (!File.Exists(database))
         {

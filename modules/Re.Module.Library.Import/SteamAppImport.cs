@@ -28,7 +28,7 @@ internal static class SteamAppImport
         var candidates = new List<LibraryImportCandidate>();
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var app in environment.Apps
-            .Where(app => app.FullyInstalled && !IsSteamTool(app))
+            .Where(app => app.FullyInstalled && !app.IsSteamTool())
             .OrderBy(app => app.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(app => app.AppId))
         {
@@ -76,49 +76,20 @@ internal static class SteamAppImport
                 ? "macOS"
                 : "Linux";
 
-    private static bool IsSteamTool(SteamApp app)
-    {
-        var directory = Path.GetFileName(Path.TrimEndingDirectorySeparator(
-            app.InstallDirectory));
-        return directory.Equals("Proton - Experimental", StringComparison.OrdinalIgnoreCase)
-            || directory.Equals("Proton Hotfix", StringComparison.OrdinalIgnoreCase)
-            || (directory.StartsWith("Proton ", StringComparison.OrdinalIgnoreCase)
-                && directory.Length > "Proton ".Length
-                && char.IsAsciiDigit(directory["Proton ".Length]))
-            || directory.StartsWith("SteamLinuxRuntime", StringComparison.OrdinalIgnoreCase)
-            || directory.StartsWith("Steamworks", StringComparison.OrdinalIgnoreCase)
-            || directory.Equals("SteamVR", StringComparison.OrdinalIgnoreCase);
-    }
-
     private static LocalGameArtwork ArtworkOf(SteamEnvironment environment, uint appId)
     {
-        string? logo = null;
-        string? cover = null;
-        string? banner = null;
-        string? hero = null;
-        string? icon = null;
-        foreach (var artwork in environment.Artworks(appId))
-        {
-            switch (artwork.Kind)
-            {
-                case SteamArtworkKind.Logo when logo is null:
-                    logo = artwork.Path;
-                    break;
-                case SteamArtworkKind.Capsule when cover is null:
-                    cover = artwork.Path;
-                    break;
-                case SteamArtworkKind.Header when banner is null:
-                    banner = artwork.Path;
-                    break;
-                case SteamArtworkKind.Hero when hero is null:
-                    hero = artwork.Path;
-                    break;
-                case SteamArtworkKind.Icon when icon is null:
-                    icon = artwork.Path;
-                    break;
-            }
-        }
-
-        return new LocalGameArtwork(logo, cover, banner, hero, icon);
+        var artworks = environment.Artworks(appId);
+        // Keep each role separate: the portrait capsule is the recipe cover, the header is the
+        // landscape banner, the hero is the scene, the logo is the wordmark and only a real square
+        // cache icon fills the square-icon slot. SteamEnvironment already drops placeholders and
+        // mismatched shapes, so a tiny icon never masquerades as a cover or backdrop.
+        static string? First(IReadOnlyList<SteamArtwork> items, string kind) =>
+            items.FirstOrDefault(artwork => artwork.Kind == kind)?.Path;
+        return new LocalGameArtwork(
+            Logo: First(artworks, SteamArtworkKind.Logo),
+            Cover: First(artworks, SteamArtworkKind.Capsule),
+            Banner: First(artworks, SteamArtworkKind.Header),
+            Hero: First(artworks, SteamArtworkKind.Hero),
+            Icon: First(artworks, SteamArtworkKind.Icon));
     }
 }

@@ -26,43 +26,27 @@ internal static class RetroArchImport
             return [];
         var candidates = new List<LibraryImportCandidate>();
         var used = new HashSet<string>(StringComparer.Ordinal);
-        string[] files;
-        try
-        {
-            files = Directory.EnumerateFiles(playlists, "*.lpl")
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .ToArray();
-        }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
-        {
-            return
-            [
-                new LibraryImportCandidate(
-                    new LocalGame("retroarch-playlists-unreadable", "RetroArch playlists",
-                        Profiles: []),
-                    $"Could not read {playlists}: {exception.Message}"),
-            ];
-        }
-
-        foreach (var file in files)
-        {
-            var playlist = Path.GetFileNameWithoutExtension(file);
-            try
+        LibraryImportSupport.ScanFiles(
+            () => Directory.EnumerateFiles(playlists, "*.lpl")
+                .OrderBy(path => path, StringComparer.Ordinal),
+            candidates,
+            file =>
             {
+                var playlist = Path.GetFileNameWithoutExtension(file);
                 ReadPlaylist(configRoot, playlist, file, used, candidates);
-            }
-            catch (Exception exception) when (exception is
-                IOException or UnauthorizedAccessException or JsonException)
+            },
+            exception => LibraryImportSupport.Unreadable(
+                "retroarch-playlists-unreadable",
+                "RetroArch playlists",
+                $"Could not read {playlists}: {exception.Message}"),
+            (file, exception) =>
             {
-                candidates.Add(new LibraryImportCandidate(
-                    new LocalGame(
-                        "retroarch-unreadable-" + LibraryImportSupport.Slug(playlist),
-                        "RetroArch " + playlist,
-                        Profiles: []),
-                    $"Could not read {file}: {exception.Message}"));
-            }
-        }
+                var playlist = Path.GetFileNameWithoutExtension(file);
+                return LibraryImportSupport.Unreadable(
+                    "retroarch-unreadable-" + LibraryImportSupport.Slug(playlist),
+                    "RetroArch " + playlist,
+                    $"Could not read {file}: {exception.Message}");
+            });
 
         return candidates;
     }
@@ -84,8 +68,10 @@ internal static class RetroArchImport
             if (item.ValueKind != JsonValueKind.Object)
                 continue;
             var playlistDirectory = Path.GetDirectoryName(file) ?? configRoot;
-            var rom = Text(item, "path");
-            var label = Text(item, "label") ?? Text(item, "name") ?? Path.GetFileNameWithoutExtension(rom);
+            var rom = LibraryImportSupport.Json.String(item, "path");
+            var label = LibraryImportSupport.Json.String(item, "label")
+                ?? LibraryImportSupport.Json.String(item, "name")
+                ?? Path.GetFileNameWithoutExtension(rom);
             if (string.IsNullOrWhiteSpace(rom) || string.IsNullOrWhiteSpace(label))
                 continue;
             var fullRom = LibraryImportSupport.ExistingFile(
@@ -104,7 +90,8 @@ internal static class RetroArchImport
 
             var core = LibraryImportSupport.ExistingFile(
                 LibraryImportSupport.ResolveRelative(
-                    playlistDirectory, Text(item, "core_path")));
+                    playlistDirectory,
+                    LibraryImportSupport.Json.String(item, "core_path")));
             var runnerArguments = core is null
                 ? null
                 : "-L " + LibraryText.Quote(core);
@@ -164,34 +151,5 @@ internal static class RetroArchImport
         }
 
         return null;
-    }
-
-    private static string? Text(JsonElement parent, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            if (!TryProperty(parent, out var value, name))
-                continue;
-            return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-        }
-
-        return null;
-    }
-
-    private static bool TryProperty(JsonElement element, out JsonElement value, string name)
-    {
-        if (element.TryGetProperty(name, out value))
-            return true;
-        foreach (var property in element.EnumerateObject())
-        {
-            if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                value = property.Value;
-                return true;
-            }
-        }
-
-        value = default;
-        return false;
     }
 }

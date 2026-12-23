@@ -39,20 +39,14 @@ internal static class HeroicImport
             var path = FindStoreFile(configRoot, file);
             if (path is null)
                 continue;
-            try
-            {
-                ReadStore(path, label, configRoot, used, candidates);
-            }
-            catch (Exception exception) when (exception is
-                IOException or UnauthorizedAccessException or JsonException)
-            {
-                candidates.Add(new LibraryImportCandidate(
-                    new LocalGame(
-                        $"heroic-{LibraryImportSupport.Slug(label)}-unreadable",
-                        $"Heroic {label} library",
-                        Profiles: []),
+            LibraryImportSupport.ReadOrCorrupt(
+                path,
+                candidates,
+                () => ReadStore(path, label, configRoot, used, candidates),
+                (path, exception) => LibraryImportSupport.Unreadable(
+                    $"heroic-{LibraryImportSupport.Slug(label)}-unreadable",
+                    $"Heroic {label} library",
                     $"Could not read {path}: {exception.Message}"));
-            }
         }
 
         return candidates;
@@ -98,23 +92,25 @@ internal static class HeroicImport
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         foreach (var entry in Entries(document.RootElement))
         {
-            var appName = Text(entry, "app_name", "appName", "id");
-            var title = Text(entry, "title", "name") ?? appName;
+            var appName = LibraryImportSupport.Json.Text(entry, "app_name", "appName", "id");
+            var title = LibraryImportSupport.Json.Text(entry, "title", "name") ?? appName;
             if (string.IsNullOrWhiteSpace(title))
                 continue;
 
-            var install = Object(entry, "install");
-            var installPath = Text(install, "install_path", "installPath")
-                ?? Text(entry, "install_path", "installPath");
-            var executable = Text(install, "executable")
-                ?? Text(entry, "executable", "exe", "path");
-            var installed = Bool(entry, "is_installed", "isInstalled");
+            var install = LibraryImportSupport.Json.Object(entry, "install");
+            var installPath = LibraryImportSupport.Json.Text(
+                install, "install_path", "installPath")
+                ?? LibraryImportSupport.Json.Text(entry, "install_path", "installPath");
+            var executable = LibraryImportSupport.Json.Text(install, "executable")
+                ?? LibraryImportSupport.Json.Text(entry, "executable", "exe", "path");
+            var installed = LibraryImportSupport.Json.Bool(
+                entry, "is_installed", "isInstalled");
             if (installed == false)
                 continue;
 
             var config = ReadGameConfig(configRoot, appName);
             var winePrefix = config.WinePrefix
-                ?? Text(entry, "winePrefix", "wine_prefix");
+                ?? LibraryImportSupport.Json.Text(entry, "winePrefix", "wine_prefix");
             var resolved = ResolveExecutable(installPath, executable, winePrefix);
             if (resolved is null)
             {
@@ -132,8 +128,10 @@ internal static class HeroicImport
             var runner = kind == LibraryRunnerKinds.Wine
                 ? LibraryImportSupport.ExistingFile(config.WineBinary) ?? "wine"
                 : LibraryRunner.Native;
-            var arguments = Text(install, "launch_parameters", "launchParameters")
-                ?? Text(entry, "launch_parameters", "arguments", "args");
+            var arguments = LibraryImportSupport.Json.Text(
+                install, "launch_parameters", "launchParameters")
+                ?? LibraryImportSupport.Json.Text(
+                    entry, "launch_parameters", "arguments", "args");
             var id = LibraryImportSupport.UniqueId(
                 "heroic-" + LibraryImportSupport.Slug(label)
                 + "-" + LibraryImportSupport.Slug(appName ?? title),
@@ -152,19 +150,21 @@ internal static class HeroicImport
                 RunnerKind: kind,
                 WineArch: kind == LibraryRunnerKinds.Wine ? "win64" : null);
             var artwork = new LocalGameArtwork(
-                Logo: LocalImage(Text(entry, "art_logo", "artLogo")),
-                Cover: LocalImage(Text(entry, "art_cover", "artCover")),
-                Banner: LocalImage(Text(entry, "art_background", "artBackground")),
-                Hero: LocalImage(Text(entry, "art_hero", "artHero")),
-                Icon: LocalImage(Text(entry, "art_square", "artSquare")));
+                Logo: LocalImage(LibraryImportSupport.Json.Text(entry, "art_logo", "artLogo")),
+                Cover: LocalImage(LibraryImportSupport.Json.Text(entry, "art_cover", "artCover")),
+                Banner: LocalImage(LibraryImportSupport.Json.Text(
+                    entry, "art_background", "artBackground")),
+                Hero: LocalImage(LibraryImportSupport.Json.Text(entry, "art_hero", "artHero")),
+                Icon: LocalImage(LibraryImportSupport.Json.Text(
+                    entry, "art_square", "artSquare")));
             var game = new LocalGame(
                 id,
                 title,
                 Metadata: new LocalGameMetadata(
-                    Developer: Text(entry, "developer"),
-                    Publisher: Text(entry, "publisher"),
+                    Developer: LibraryImportSupport.Json.Text(entry, "developer"),
+                    Publisher: LibraryImportSupport.Json.Text(entry, "publisher"),
                     Platform: kind == LibraryRunnerKinds.Wine ? "Windows" : "Linux",
-                    Description: Text(entry, "description"),
+                    Description: LibraryImportSupport.Json.Text(entry, "description"),
                     Source: Source,
                     SourceId: appName),
                 Artwork: artwork,
@@ -192,11 +192,13 @@ internal static class HeroicImport
                 {
                     using var document = JsonDocument.Parse(File.ReadAllText(path));
                     var root = document.RootElement;
-                    var wineVersion = Object(root, "wineVersion");
+                    var wineVersion = LibraryImportSupport.Json.Object(root, "wineVersion");
                     return new HeroicGameConfig(
-                        Text(root, "winePrefix", "wine_prefix"),
-                        Text(wineVersion, "name") ?? Text(root, "wineVersion"),
-                        Text(wineVersion, "bin") ?? Text(root, "wineBinary"));
+                        LibraryImportSupport.Json.Text(root, "winePrefix", "wine_prefix"),
+                        LibraryImportSupport.Json.Text(wineVersion, "name")
+                            ?? LibraryImportSupport.Json.Text(root, "wineVersion"),
+                        LibraryImportSupport.Json.Text(wineVersion, "bin")
+                            ?? LibraryImportSupport.Json.Text(root, "wineBinary"));
                 }
                 catch (Exception exception) when (exception is
                     IOException or UnauthorizedAccessException or JsonException)
@@ -245,8 +247,11 @@ internal static class HeroicImport
             return [];
         foreach (var name in new[] { "library", "games", "apps" })
         {
-            if (TryProperty(root, out var value, name) && value.ValueKind == JsonValueKind.Array)
+            if (LibraryImportSupport.Json.TryProperty(root, out var value, name)
+                && value.ValueKind == JsonValueKind.Array)
+            {
                 return value.EnumerateArray().ToArray();
+            }
         }
 
         // Sideload and some store caches use a store-specific object property rather than the
@@ -267,76 +272,6 @@ internal static class HeroicImport
                 string.IsNullOrWhiteSpace(name) ? "Heroic entry" : name,
                 Profiles: []),
             detail);
-
-    private static JsonElement? Object(JsonElement? parent, params string[] names)
-    {
-        if (parent is not { ValueKind: JsonValueKind.Object } value)
-            return null;
-        foreach (var name in names)
-        {
-            if (TryProperty(value, out var child, name) && child.ValueKind == JsonValueKind.Object)
-                return child;
-        }
-
-        return null;
-    }
-
-    private static string? Text(JsonElement? parent, params string[] names)
-    {
-        if (parent is not { ValueKind: JsonValueKind.Object } value)
-            return null;
-        foreach (var name in names)
-        {
-            if (!TryProperty(value, out var child, name))
-                continue;
-            return child.ValueKind switch
-            {
-                JsonValueKind.String => child.GetString(),
-                JsonValueKind.Number => child.GetRawText(),
-                _ => null,
-            };
-        }
-
-        return null;
-    }
-
-    private static bool? Bool(JsonElement? parent, params string[] names)
-    {
-        if (parent is not { ValueKind: JsonValueKind.Object } value)
-            return null;
-        foreach (var name in names)
-        {
-            if (!TryProperty(value, out var child, name))
-                continue;
-            return child.ValueKind switch
-            {
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                JsonValueKind.Number => child.GetInt32() != 0,
-                JsonValueKind.String when bool.TryParse(child.GetString(), out var parsed) => parsed,
-                _ => null,
-            };
-        }
-
-        return null;
-    }
-
-    private static bool TryProperty(JsonElement element, out JsonElement value, string name)
-    {
-        if (element.TryGetProperty(name, out value))
-            return true;
-        foreach (var property in element.EnumerateObject())
-        {
-            if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                value = property.Value;
-                return true;
-            }
-        }
-
-        value = default;
-        return false;
-    }
 
     private sealed record HeroicGameConfig(
         string? WinePrefix = null,

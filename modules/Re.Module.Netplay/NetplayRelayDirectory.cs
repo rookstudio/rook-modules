@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Re.Platform;
 
@@ -20,12 +17,22 @@ internal static class NetplayRelayDirectory
     internal const int SchemaVersion = 1;
     internal const int MaxRelays = 16;
     internal const int MaxLabelLength = 64;
-    internal const int MaxFileBytes = 64 * 1024;
-    internal const string SignatureAlgorithm = "ES256";
+    internal const int MaxFileBytes = NetplaySignedDocument.MaxFileBytes;
+    internal const string SignatureAlgorithm = NetplaySignedDocument.SignatureAlgorithm;
     internal const string EnvironmentVariable = "ROOK_NET_RELAY_DIRECTORY";
     internal const string KeyEnvironmentVariable = "ROOK_NET_RELAY_DIRECTORY_KEY";
     internal const string AllowUnsignedEnvironmentVariable =
         "ROOK_NET_ALLOW_UNSIGNED_RELAY_DIRECTORY";
+
+    internal static readonly NetplaySignedDocumentShape Shape = new(
+        Label: "netplay relay directory",
+        Kind: Kind,
+        SchemaVersion: SchemaVersion,
+        StrictUtcTimestamp: false,
+        KeyLabel: "relay directory",
+        DefaultPublicKeyPem: null,
+        KeyEnvironmentVariable: KeyEnvironmentVariable,
+        UnsignedOptInEnvironmentVariable: AllowUnsignedEnvironmentVariable);
 
     /// <summary>The official registry public key, used when a directory is configured without a
     /// key override. The registry release signs the relay directory with this key by default, so
@@ -51,34 +58,8 @@ internal static class NetplayRelayDirectory
     {
         relays = [];
         error = string.Empty;
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            error = "No netplay relay directory file is configured.";
+        if (!NetplaySignedDocument.TryReadFile(path, Shape.Label, out var bytes, out error))
             return false;
-        }
-
-        byte[] bytes;
-        try
-        {
-            var file = new FileInfo(path.Trim());
-            if (!file.Exists)
-            {
-                error = "The configured netplay relay directory file does not exist.";
-                return false;
-            }
-            if (file.Length is <= 0 or > MaxFileBytes)
-            {
-                error = $"The netplay relay directory must be between 1 and {MaxFileBytes} bytes.";
-                return false;
-            }
-            bytes = File.ReadAllBytes(file.FullName);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            error = "The configured netplay relay directory file could not be read.";
-            return false;
-        }
-
         return TryParse(bytes, keyText, allowUnsigned, now, out relays, out error);
     }
 
@@ -92,113 +73,27 @@ internal static class NetplayRelayDirectory
         out IReadOnlyList<NetplayRelayEntry> relays,
         out string error)
     {
-        relays = [];
-        error = string.Empty;
-        if (bytes is null || bytes.Length is <= 0 or > MaxFileBytes)
-        {
-            error = $"The netplay relay directory must be between 1 and {MaxFileBytes} bytes.";
-            return false;
-        }
+        var succeeded = NetplaySignedDocument.TryParse(
+            bytes,
+            Shape,
+            allowUnsigned,
+            keyText,
+            now,
+            ParsePayload,
+            CanonicalBytes,
+            out var parsed,
+            out _,
+            out error);
+        relays = succeeded ? parsed : [];
+        return succeeded;
+    }
 
-        JsonDocument document;
-        try
-        {
-            document = JsonDocument.Parse(bytes);
-        }
-        catch (JsonException)
-        {
-            error = "The netplay relay directory is not valid JSON.";
-            return false;
-        }
-
-        using (document)
-        {
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                error = "The netplay relay directory must be a JSON object.";
-                return false;
-            }
-            if (!TryReadString(root, "kind", out var kind) || kind != Kind)
-            {
-                error = $"The netplay relay directory kind must be '{Kind}'.";
-                return false;
-            }
-            if (!root.TryGetProperty("schemaVersion", out var schema)
-                || schema.ValueKind != JsonValueKind.Number
-                || !schema.TryGetInt32(out var schemaVersion)
-                || schemaVersion != SchemaVersion)
-            {
-                error = $"The netplay relay directory schemaVersion must be {SchemaVersion}.";
-                return false;
-            }
-            if (!TryReadTimestamp(root, "issuedAt", out var issuedAt, out error))
-                return false;
-            if (!TryReadTimestamp(root, "expiresAt", out var expiresAt, out error))
-                return false;
-            if (expiresAt <= issuedAt)
-            {
-                error = "The netplay relay directory expiresAt must be after issuedAt.";
-                return false;
-            }
-            if (expiresAt <= now)
-            {
-                error = "The netplay relay directory has expired.";
-                return false;
-            }
-            if (!TryReadString(root, "signatureAlgorithm", out var algorithm)
-                || algorithm != SignatureAlgorithm)
-            {
-                error = $"The netplay relay directory signatureAlgorithm must be "
-                    + $"'{SignatureAlgorithm}'.";
-                return false;
-            }
-            if (!TryReadRelays(root, out var entries, out error))
-                return false;
-
-            var hasSignature = root.TryGetProperty("signature", out var signatureElement);
-            if (!hasSignature)
-            {
-                if (!allowUnsigned)
-                {
-                    error = "The netplay relay directory is not signed. Set "
-                        + $"{AllowUnsignedEnvironmentVariable}=1 only for local development.";
-                    return false;
-                }
-                relays = entries;
-                return true;
-            }
-            if (signatureElement.ValueKind != JsonValueKind.String
-                || !NetplayRelaySigning.TryDecodeSignature(
-                    signatureElement.GetString(), out var signature))
-            {
-                error = "The netplay relay directory signature is not a valid ES256 signature.";
-                return false;
-            }
-            if (string.IsNullOrWhiteSpace(keyText))
-            {
-                error = "The netplay relay directory is signed but no trusted key is configured "
-                    + $"({KeyEnvironmentVariable} names a PEM file or inline public key).";
-                return false;
-            }
-
-            using var key = NetplayRelaySigning.LoadKey(keyText, "relay directory", out error);
-            if (key is null)
-                return false;
-            var canonical = CanonicalBytes(issuedAt, expiresAt, entries);
-            if (!key.VerifyData(
-                    canonical,
-                    signature,
-                    HashAlgorithmName.SHA256,
-                    DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
-            {
-                error = "The netplay relay directory signature does not verify against the "
-                    + "trusted key.";
-                return false;
-            }
-            relays = entries;
-            return true;
-        }
+    private static NetplayPayloadParseResult<IReadOnlyList<NetplayRelayEntry>> ParsePayload(
+        JsonElement root)
+    {
+        if (!TryReadRelays(root, out var entries, out var error))
+            return NetplayPayloadParseResult<IReadOnlyList<NetplayRelayEntry>>.Fail(error);
+        return NetplayPayloadParseResult<IReadOnlyList<NetplayRelayEntry>>.Ok(entries);
     }
 
     /// <summary>The exact bytes an ES256 signature covers, documented in the module README:
@@ -208,57 +103,16 @@ internal static class NetplayRelayDirectory
     internal static byte[] CanonicalBytes(
         DateTimeOffset issuedAt,
         DateTimeOffset expiresAt,
-        IReadOnlyList<NetplayRelayEntry> relays)
-    {
-        var text = new StringBuilder();
-        text.Append(Kind).Append('\n');
-        text.Append("schemaVersion=")
-            .Append(SchemaVersion.ToString(CultureInfo.InvariantCulture))
-            .Append('\n');
-        text.Append("issuedAt=").Append(FormatTimestamp(issuedAt)).Append('\n');
-        text.Append("expiresAt=").Append(FormatTimestamp(expiresAt)).Append('\n');
-        foreach (var relay in relays)
+        IReadOnlyList<NetplayRelayEntry> relays) =>
+        NetplaySignedDocument.CanonicalBytes(Shape, issuedAt, expiresAt, text =>
         {
-            text.Append("relay=").Append(relay.Url).Append('\n');
-            text.Append("region=").Append(relay.Region ?? string.Empty).Append('\n');
-            text.Append("contact=").Append(relay.Contact ?? string.Empty).Append('\n');
-        }
-        return Encoding.UTF8.GetBytes(text.ToString());
-    }
-
-    private static string FormatTimestamp(DateTimeOffset value) =>
-        value.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
-
-    private static bool TryReadString(JsonElement root, string name, out string value)
-    {
-        value = string.Empty;
-        if (!root.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.String)
-            return false;
-        value = element.GetString() ?? string.Empty;
-        return true;
-    }
-
-    private static bool TryReadTimestamp(
-        JsonElement root,
-        string name,
-        out DateTimeOffset value,
-        out string error)
-    {
-        value = default;
-        error = string.Empty;
-        if (!root.TryGetProperty(name, out var element)
-            || element.ValueKind != JsonValueKind.String
-            || !DateTimeOffset.TryParse(
-                element.GetString(),
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out value))
-        {
-            error = $"The netplay relay directory has no valid '{name}' ISO-8601 timestamp.";
-            return false;
-        }
-        return true;
-    }
+            foreach (var relay in relays)
+            {
+                text.Append("relay=").Append(relay.Url).Append('\n');
+                text.Append("region=").Append(relay.Region ?? string.Empty).Append('\n');
+                text.Append("contact=").Append(relay.Contact ?? string.Empty).Append('\n');
+            }
+        });
 
     private static bool TryReadRelays(
         JsonElement root,
@@ -282,7 +136,7 @@ internal static class NetplayRelayDirectory
         foreach (var item in array.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object
-                || !TryReadString(item, "url", out var rawUrl))
+                || !NetplaySignedDocument.TryReadString(item, "url", out var rawUrl))
             {
                 error = "Every netplay relay directory entry needs a string url.";
                 return false;
@@ -343,94 +197,6 @@ internal static class NetplayRelayDirectory
     }
 }
 
-/// <summary>Shared ES256 signature and P-256 key handling for signed relay documents. Error text
-/// names the document kind so a refusal is attributable without echoing key material.</summary>
-internal static class NetplayRelaySigning
-{
-    internal const int MaxKeyBytes = 8 * 1024;
-    internal const int MaxSignatureChars = 512;
-    internal const int SignatureBytes = 64;
-
-    internal static bool TryDecodeSignature(string? text, out byte[] signature)
-    {
-        signature = [];
-        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxSignatureChars)
-            return false;
-        var normalized = text.Trim().Replace('-', '+').Replace('_', '/');
-        normalized = normalized.PadRight(
-            normalized.Length + ((4 - (normalized.Length % 4)) % 4), '=');
-        try
-        {
-            signature = Convert.FromBase64String(normalized);
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-        return signature.Length == SignatureBytes;
-    }
-
-    /// <summary>Loads a P-256 public key from inline PEM text or from a PEM file path. Returns
-    /// null and a description without the key material on any failure.</summary>
-    internal static ECDsa? LoadKey(string keyText, string label, out string error)
-    {
-        error = string.Empty;
-        var value = keyText.Trim();
-        string pem;
-        if (value.Contains("-----BEGIN", StringComparison.Ordinal))
-        {
-            pem = value;
-        }
-        else
-        {
-            try
-            {
-                var file = new FileInfo(value);
-                if (!file.Exists)
-                {
-                    error = $"The configured netplay {label} key file does not exist.";
-                    return null;
-                }
-                if (file.Length is <= 0 or > MaxKeyBytes)
-                {
-                    error = $"The netplay {label} key file has an invalid size.";
-                    return null;
-                }
-                pem = File.ReadAllText(file.FullName);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                error = $"The configured netplay {label} key file could not be read.";
-                return null;
-            }
-        }
-        if (pem.Length is 0 or > MaxKeyBytes)
-        {
-            error = $"The netplay {label} key is empty or too large.";
-            return null;
-        }
-
-        var key = ECDsa.Create();
-        try
-        {
-            key.ImportFromPem(pem);
-        }
-        catch (Exception exception) when (exception is ArgumentException or CryptographicException)
-        {
-            key.Dispose();
-            error = $"The netplay {label} key is not a valid PEM ECDSA public key.";
-            return null;
-        }
-        if (key.KeySize != 256)
-        {
-            key.Dispose();
-            error = $"The netplay {label} key must be an ECDSA P-256 public key.";
-            return null;
-        }
-        return key;
-    }
-}
-
 /// <summary>Loads and verifies a signed relay-revocation document. Revocations are a security
 /// control, so an unsigned document is always refused, even when the directory development
 /// opt-in is set. Trust defaults to the embedded official registry key and never borrows the
@@ -440,8 +206,8 @@ internal static class NetplayRelayRevocations
     internal const string Kind = "rook-relay-revocations";
     internal const int SchemaVersion = 1;
     internal const int MaxRevoked = 64;
-    internal const int MaxFileBytes = 64 * 1024;
-    internal const string SignatureAlgorithm = "ES256";
+    internal const int MaxFileBytes = NetplaySignedDocument.MaxFileBytes;
+    internal const string SignatureAlgorithm = NetplaySignedDocument.SignatureAlgorithm;
     internal const string EnvironmentVariable = "ROOK_NET_RELAY_REVOCATIONS";
     internal const string KeyEnvironmentVariable = "ROOK_NET_RELAY_REVOCATIONS_KEY";
     internal const string UrlEnvironmentVariable = "ROOK_NET_RELAY_REVOCATIONS_URL";
@@ -450,7 +216,15 @@ internal static class NetplayRelayRevocations
     internal const string OfficialRegistryPublicKeyPem =
         NetplayRelayDirectory.OfficialRegistryPublicKeyPem;
 
-    private const string TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
+    internal static readonly NetplaySignedDocumentShape Shape = new(
+        Label: "netplay relay revocation",
+        Kind: Kind,
+        SchemaVersion: SchemaVersion,
+        StrictUtcTimestamp: true,
+        KeyLabel: "relay revocation",
+        DefaultPublicKeyPem: OfficialRegistryPublicKeyPem,
+        KeyEnvironmentVariable: null,
+        UnsignedOptInEnvironmentVariable: null);
 
     /// <summary>Reads <paramref name="path"/> and returns the revoked URLs in file order. A local
     /// revocation file is a configured security control: a missing or malformed file is a
@@ -474,34 +248,8 @@ internal static class NetplayRelayRevocations
         revoked = new HashSet<string>(StringComparer.Ordinal);
         issuedAt = default;
         error = string.Empty;
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            error = "No netplay relay revocation file is configured.";
+        if (!NetplaySignedDocument.TryReadFile(path, Shape.Label, out var bytes, out error))
             return false;
-        }
-
-        byte[] bytes;
-        try
-        {
-            var file = new FileInfo(path.Trim());
-            if (!file.Exists)
-            {
-                error = "The configured netplay relay revocation file does not exist.";
-                return false;
-            }
-            if (file.Length is <= 0 or > MaxFileBytes)
-            {
-                error = $"The netplay relay revocation must be between 1 and {MaxFileBytes} bytes.";
-                return false;
-            }
-            bytes = File.ReadAllBytes(file.FullName);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            error = "The configured netplay relay revocation file could not be read.";
-            return false;
-        }
-
         return TryParse(bytes, keyText, now, out revoked, out issuedAt, out error);
     }
 
@@ -515,6 +263,17 @@ internal static class NetplayRelayRevocations
         out string error) =>
         TryParse(bytes, keyText, now, out revoked, out _, out error);
 
+    private sealed record RevocationPayload(
+        IReadOnlyList<string> Urls,
+        IReadOnlySet<string> Revoked);
+
+    private static NetplayPayloadParseResult<RevocationPayload> ParsePayload(JsonElement root)
+    {
+        if (!TryReadRevoked(root, out var urls, out var set, out var error))
+            return NetplayPayloadParseResult<RevocationPayload>.Fail(error);
+        return NetplayPayloadParseResult<RevocationPayload>.Ok(new RevocationPayload(urls, set));
+    }
+
     internal static bool TryParse(
         byte[] bytes,
         string? keyText,
@@ -523,105 +282,22 @@ internal static class NetplayRelayRevocations
         out DateTimeOffset issuedAt,
         out string error)
     {
-        revoked = new HashSet<string>(StringComparer.Ordinal);
-        issuedAt = default;
-        error = string.Empty;
-        if (bytes is null || bytes.Length is <= 0 or > MaxFileBytes)
-        {
-            error = $"The netplay relay revocation must be between 1 and {MaxFileBytes} bytes.";
-            return false;
-        }
-
-        JsonDocument document;
-        try
-        {
-            document = JsonDocument.Parse(bytes);
-        }
-        catch (JsonException)
-        {
-            error = "The netplay relay revocation is not valid JSON.";
-            return false;
-        }
-
-        using (document)
-        {
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                error = "The netplay relay revocation must be a JSON object.";
-                return false;
-            }
-            if (!TryReadString(root, "kind", out var kind) || kind != Kind)
-            {
-                error = $"The netplay relay revocation kind must be '{Kind}'.";
-                return false;
-            }
-            if (!root.TryGetProperty("schemaVersion", out var schema)
-                || schema.ValueKind != JsonValueKind.Number
-                || !schema.TryGetInt32(out var schemaVersion)
-                || schemaVersion != SchemaVersion)
-            {
-                error = $"The netplay relay revocation schemaVersion must be {SchemaVersion}.";
-                return false;
-            }
-            if (!TryReadTimestamp(root, "issuedAt", out var documentIssuedAt, out error))
-                return false;
-            if (!TryReadTimestamp(root, "expiresAt", out var expiresAt, out error))
-                return false;
-            if (expiresAt <= documentIssuedAt)
-            {
-                error = "The netplay relay revocation expiresAt must be after issuedAt.";
-                return false;
-            }
-            if (expiresAt <= now)
-            {
-                error = "The netplay relay revocation has expired.";
-                return false;
-            }
-            if (!TryReadString(root, "signatureAlgorithm", out var algorithm)
-                || algorithm != SignatureAlgorithm)
-            {
-                error = $"The netplay relay revocation signatureAlgorithm must be "
-                    + $"'{SignatureAlgorithm}'.";
-                return false;
-            }
-            if (!TryReadRevoked(root, out var urls, out var set, out error))
-                return false;
-
-            if (!root.TryGetProperty("signature", out var signatureElement))
-            {
-                error = "The netplay relay revocation is not signed.";
-                return false;
-            }
-            if (signatureElement.ValueKind != JsonValueKind.String
-                || !NetplayRelaySigning.TryDecodeSignature(
-                    signatureElement.GetString(), out var signature))
-            {
-                error = "The netplay relay revocation signature is not a valid ES256 signature.";
-                return false;
-            }
-
-            var trust = string.IsNullOrWhiteSpace(keyText)
-                ? OfficialRegistryPublicKeyPem
-                : keyText;
-            using var key = NetplayRelaySigning.LoadKey(trust, "relay revocation", out error);
-            if (key is null)
-                return false;
-            if (!key.VerifyData(
-                    CanonicalBytes(documentIssuedAt, expiresAt, urls),
-                    signature,
-                    HashAlgorithmName.SHA256,
-                    DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
-            {
-                error = "The netplay relay revocation signature does not verify against the "
-                    + "trusted key.";
-                return false;
-            }
-
-            revoked = set;
-            issuedAt = documentIssuedAt;
-            return true;
-        }
+        var succeeded = NetplaySignedDocument.TryParse(
+            bytes,
+            Shape,
+            allowUnsigned: false,
+            keyText,
+            now,
+            ParsePayload,
+            (from, to, payload) => CanonicalBytes(from, to, payload.Urls),
+            out var payload,
+            out var parsedIssuedAt,
+            out error);
+        revoked = succeeded
+            ? payload.Revoked
+            : new HashSet<string>(StringComparer.Ordinal);
+        issuedAt = succeeded ? parsedIssuedAt : default;
+        return succeeded;
     }
 
     /// <summary>The exact bytes the ES256 signature covers: the kind, schema version,
@@ -630,19 +306,12 @@ internal static class NetplayRelayRevocations
     internal static byte[] CanonicalBytes(
         DateTimeOffset issuedAt,
         DateTimeOffset expiresAt,
-        IReadOnlyList<string> revoked)
-    {
-        var text = new StringBuilder();
-        text.Append(Kind).Append('\n');
-        text.Append("schemaVersion=")
-            .Append(SchemaVersion.ToString(CultureInfo.InvariantCulture))
-            .Append('\n');
-        text.Append("issuedAt=").Append(FormatTimestamp(issuedAt)).Append('\n');
-        text.Append("expiresAt=").Append(FormatTimestamp(expiresAt)).Append('\n');
-        foreach (var url in revoked)
-            text.Append("revoked=").Append(url).Append('\n');
-        return Encoding.UTF8.GetBytes(text.ToString());
-    }
+        IReadOnlyList<string> revoked) =>
+        NetplaySignedDocument.CanonicalBytes(Shape, issuedAt, expiresAt, text =>
+        {
+            foreach (var url in revoked)
+                text.Append("revoked=").Append(url).Append('\n');
+        });
 
     /// <summary>Derives the sibling <c>relay-revocations.json</c> URL from a directory URL. Returns
     /// null when the directory URL cannot yield an absolute http(s) sibling.</summary>
@@ -657,41 +326,6 @@ internal static class NetplayRelayRevocations
             return null;
         }
         return new Uri(baseUri, CacheFileName).ToString();
-    }
-
-    private static string FormatTimestamp(DateTimeOffset value) =>
-        value.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
-
-    private static bool TryReadString(JsonElement root, string name, out string value)
-    {
-        value = string.Empty;
-        if (!root.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.String)
-            return false;
-        value = element.GetString() ?? string.Empty;
-        return true;
-    }
-
-    private static bool TryReadTimestamp(
-        JsonElement root,
-        string name,
-        out DateTimeOffset value,
-        out string error)
-    {
-        value = default;
-        error = string.Empty;
-        if (!root.TryGetProperty(name, out var element)
-            || element.ValueKind != JsonValueKind.String
-            || !DateTimeOffset.TryParseExact(
-                element.GetString(),
-                TimestampFormat,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out value))
-        {
-            error = $"The netplay relay revocation has no valid '{name}' UTC O-format timestamp.";
-            return false;
-        }
-        return true;
     }
 
     private static bool TryReadRevoked(

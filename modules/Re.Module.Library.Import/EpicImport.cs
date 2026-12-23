@@ -13,66 +13,34 @@ internal static class EpicImport
     internal static IReadOnlyList<LibraryImportCandidate> Discover(ModuleOptions options)
     {
         var configured = LibraryImportSupport.Setting(options, "RL_EPIC_MANIFESTS");
-        var roots = configured is not null
-            ? [LibraryImportSupport.ExistingDirectory(configured)]
-            : DefaultRoots();
-        var existing = roots
-            .Where(root => root is not null)
-            .Cast<string>()
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (existing.Length == 0)
-        {
-            throw new LibraryImportException(
-                LocalGameErrors.ImportSourceMissing,
-                configured is null
-                    ? "No Epic Games manifest directory was found. Set RL_EPIC_MANIFESTS or install Epic."
-                    : $"Epic manifest directory not found at {configured}.");
-        }
-
+        var existing = LibraryImportSupport.RequiredRoots(
+            configured,
+            () => DefaultRoots(),
+            "No Epic Games manifest directory was found. Set RL_EPIC_MANIFESTS or install Epic.",
+            value => $"Epic manifest directory not found at {value}.");
         var candidates = new List<LibraryImportCandidate>();
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var root in existing)
         {
-            string[] files;
-            try
-            {
-                files = Directory
+            LibraryImportSupport.ScanFiles(
+                () => Directory
                     .EnumerateFiles(root, "*.item", SearchOption.TopDirectoryOnly)
-                    .OrderBy(path => path, StringComparer.Ordinal)
-                    .ToArray();
-            }
-            catch (Exception exception) when (exception is
-                IOException or UnauthorizedAccessException)
-            {
-                candidates.Add(new LibraryImportCandidate(
-                    new LocalGame(
-                        "epic-unreadable-" + LibraryImportSupport.Slug(root),
-                        "Epic installs",
-                        Profiles: []),
-                    $"Could not scan {root}: {exception.Message}"));
-                continue;
-            }
-
-            foreach (var file in files)
-            {
-                try
+                    .OrderBy(path => path, StringComparer.Ordinal),
+                candidates,
+                file =>
                 {
                     var candidate = Read(file, used);
                     if (candidate is not null)
                         candidates.Add(candidate);
-                }
-                catch (Exception exception) when (exception is
-                    IOException or UnauthorizedAccessException or JsonException)
-                {
-                    candidates.Add(new LibraryImportCandidate(
-                        new LocalGame(
-                            "epic-unreadable-" + LibraryImportSupport.Slug(Path.GetFileName(file)),
-                            "Epic game",
-                            Profiles: []),
-                        $"Could not read {file}: {exception.Message}"));
-                }
-            }
+                },
+                exception => LibraryImportSupport.Unreadable(
+                    "epic-unreadable-" + LibraryImportSupport.Slug(root),
+                    "Epic installs",
+                    $"Could not scan {root}: {exception.Message}"),
+                (file, exception) => LibraryImportSupport.Unreadable(
+                    "epic-unreadable-" + LibraryImportSupport.Slug(Path.GetFileName(file)),
+                    "Epic game",
+                    $"Could not read {file}: {exception.Message}"));
         }
 
         return candidates;
@@ -168,7 +136,7 @@ internal static class EpicImport
                 Description: Text(root, "Description"),
                 Source: Source,
                 SourceId: appName),
-            Artwork: Artwork(installDirectory),
+            Artwork: LibraryImportSupport.Artwork(installDirectory),
             Profiles: [profile],
             Categories: ["Epic Games"],
             AddedAt: DateTimeOffset.UtcNow);
@@ -244,17 +212,4 @@ internal static class EpicImport
         && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
-
-    private static LocalGameArtwork Artwork(string directory)
-    {
-        static string? Find(string path, string role) =>
-            LibraryImportSupport.FindNamedFile(
-                path, role, ".jpg", ".png", ".jpeg", ".webp");
-        return new LocalGameArtwork(
-            Logo: Find(directory, "logo"),
-            Cover: Find(directory, "cover"),
-            Banner: Find(directory, "banner"),
-            Hero: Find(directory, "hero"),
-            Icon: Find(directory, "icon"));
-    }
 }

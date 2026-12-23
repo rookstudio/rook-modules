@@ -33,85 +33,69 @@ internal static class SteamShortcutImport
         var candidates = new List<LibraryImportCandidate>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        string[] shortcutsFiles;
-        try
-        {
-            shortcutsFiles = Directory
+        LibraryImportSupport.ScanFiles(
+            () => Directory
                 .EnumerateDirectories(userdata)
                 .Select(directory => Path.Combine(directory, "config", "shortcuts.vdf"))
                 .Where(File.Exists)
-                .OrderBy(path => path, StringComparer.Ordinal)
-                .ToArray();
-        }
-        catch (Exception exception) when (exception is
-            IOException or UnauthorizedAccessException)
-        {
-            candidates.Add(new LibraryImportCandidate(
-                new LocalGame("steam-shortcuts-unreadable", "Steam shortcuts", Profiles: []),
-                $"Steam userdata is unreadable: {exception.Message}"));
-            return candidates;
-        }
-
-        foreach (var shortcuts in shortcutsFiles)
-        {
-            IReadOnlyList<SteamShortcut> shortcutsRead;
-            try
+                .OrderBy(path => path, StringComparer.Ordinal),
+            candidates,
+            shortcuts => SteamShortcutReader.Read(shortcuts),
+            shortcutsRead =>
             {
-                shortcutsRead = SteamShortcutReader.Read(shortcuts);
-            }
-            catch (Exception exception) when (exception is
-                IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                candidates.Add(UnreadableShortcut(shortcuts, exception));
-                continue;
-            }
-
-            foreach (var shortcut in shortcutsRead)
-            {
-                if (shortcut.Hidden || string.IsNullOrWhiteSpace(shortcut.Name)
-                    || string.IsNullOrWhiteSpace(shortcut.Executable))
-                    continue;
-                var key = shortcut.Name + "\0" + shortcut.Executable;
-                if (!seen.Add(key))
-                    continue;
-                var baseId = ShortcutId(shortcut);
-                var id = baseId;
-                var suffix = 2;
-                while (!ids.Add(id))
-                    id = $"{baseId}-{suffix++}";
-                var executable = NormalizeExecutable(shortcut.Executable);
-                var profile = new LocalLaunchProfile(
-                    "default",
-                    "Default",
-                    executable,
-                    LibraryRunner.Native,
-                    null,
-                    NormalizeDirectory(shortcut.StartDirectory)
-                        ?? Path.GetDirectoryName(executable),
-                    null,
-                    string.IsNullOrWhiteSpace(shortcut.Arguments)
-                        ? null
-                        : shortcut.Arguments.Trim(),
-                    null,
-                    IsDefault: true);
-                var game = new LocalGame(
-                    id,
-                    shortcut.Name.Trim(),
-                    Metadata: new LocalGameMetadata(
-                        Platform: PlatformFor(shortcut.Executable),
-                        Source: Source,
-                        SourceId: shortcut.AppId == 0
+                foreach (var shortcut in shortcutsRead)
+                {
+                    if (shortcut.Hidden || string.IsNullOrWhiteSpace(shortcut.Name)
+                        || string.IsNullOrWhiteSpace(shortcut.Executable))
+                        continue;
+                    var key = shortcut.Name + "\0" + shortcut.Executable;
+                    if (!seen.Add(key))
+                        continue;
+                    var baseId = ShortcutId(shortcut);
+                    var id = baseId;
+                    var suffix = 2;
+                    while (!ids.Add(id))
+                        id = $"{baseId}-{suffix++}";
+                    var executable = NormalizeExecutable(shortcut.Executable);
+                    var profile = new LocalLaunchProfile(
+                        "default",
+                        "Default",
+                        executable,
+                        LibraryRunner.Native,
+                        null,
+                        NormalizeDirectory(shortcut.StartDirectory)
+                            ?? Path.GetDirectoryName(executable),
+                        null,
+                        string.IsNullOrWhiteSpace(shortcut.Arguments)
                             ? null
-                            : shortcut.AppId.ToString(CultureInfo.InvariantCulture)),
-                    Artwork: new LocalGameArtwork(Logo: NormalizeLogo(shortcut.Icon)),
-                    Profiles: [profile],
-                    AddedAt: DateTimeOffset.UtcNow);
-                candidates.Add(new LibraryImportCandidate(
-                    game,
-                    "Steam shortcut; Steam normally applies its own compatibility settings. "
-                    + "Edit --runner or --prefix if the command needs Wine."));
-            }
-        }
+                            : shortcut.Arguments.Trim(),
+                        null,
+                        IsDefault: true);
+                    var game = new LocalGame(
+                        id,
+                        shortcut.Name.Trim(),
+                        Metadata: new LocalGameMetadata(
+                            Platform: PlatformFor(shortcut.Executable),
+                            Source: Source,
+                            SourceId: shortcut.AppId == 0
+                                ? null
+                                : shortcut.AppId.ToString(CultureInfo.InvariantCulture)),
+                        Artwork: new LocalGameArtwork(Logo: NormalizeLogo(shortcut.Icon)),
+                        Profiles: [profile],
+                        AddedAt: DateTimeOffset.UtcNow);
+                    candidates.Add(new LibraryImportCandidate(
+                        game,
+                        "Steam shortcut; Steam normally applies its own compatibility settings. "
+                        + "Edit --runner or --prefix if the command needs Wine."));
+                }
+            },
+            exception => LibraryImportSupport.Unreadable(
+                "steam-shortcuts-unreadable",
+                "Steam shortcuts",
+                $"Steam userdata is unreadable: {exception.Message}"),
+            (path, exception) => UnreadableShortcut(path, exception),
+            exception => exception is
+                IOException or UnauthorizedAccessException or InvalidDataException);
 
         return candidates;
     }
@@ -159,8 +143,9 @@ internal static class SteamShortcutImport
         var id = "steam-shortcuts-" + SafeSlug(account);
         if (id.Length > 64)
             id = id[..64].TrimEnd('-');
-        return new LibraryImportCandidate(
-            new LocalGame(id, "Steam shortcuts", Profiles: []),
+        return LibraryImportSupport.Unreadable(
+            id,
+            "Steam shortcuts",
             $"Could not read {path}: {exception.Message}");
     }
 

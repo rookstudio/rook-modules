@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Text.Json.Serialization;
 using FluentAssertions;
-using Re.Abi;
 using Re.Module.Library.Install;
 using Re.Module.Library.Local;
 using Re.Module.Library.Metadata;
@@ -17,14 +16,6 @@ namespace Re.Module.Library.Tests;
 /// must not redeclare the host-shared payload roots.</summary>
 public sealed class PayloadMetadataConformanceTests
 {
-    private static readonly MethodInfo HasGeneratedMetadataMethod =
-        typeof(PayloadMetadata).Assembly
-            .GetType("Re.Product.PayloadJson", throwOnError: true)!
-            .GetMethod(
-                "HasGeneratedMetadata",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-        ?? throw new InvalidOperationException("Re.Product.PayloadJson.HasGeneratedMetadata is missing.");
-
     private static readonly Type[] SharedPayloads =
     [
         typeof(LibraryExport),
@@ -62,28 +53,21 @@ public sealed class PayloadMetadataConformanceTests
             PayloadMetadata.Register(context).Should().Be(
                 PayloadMetadataRegistration.AlreadyRegistered,
                 $"{assemblyName} registration must register {contextType.Name} once");
-            var declared = Assembly.Load(assemblyName).GetTypes()
-                .SelectMany(type => type.GetCustomAttributes<PayloadAttribute>(inherit: true))
-                .Select(attribute => attribute.PayloadType)
-                .Distinct()
-                .ToArray();
-            declared.Should().NotBeEmpty($"{assemblyName} declares payload-bearing commands");
-
-            foreach (var payload in declared)
-                HasGeneratedMetadata(payload).Should().BeTrue(
-                    $"registered contexts must cover {payload.FullName}");
+            ModulePayloadConformance.AssertGenerated(
+                Assembly.Load(assemblyName),
+                inheritAttributes: true);
             foreach (var shared in SharedPayloads)
+            {
                 HasContextMetadata(context, shared).Should().BeFalse(
                     $"{assemblyName} must not redeclare host-shared payload {shared.FullName}");
+            }
         }
 
         foreach (var shared in SharedPayloads)
-            HasGeneratedMetadata(shared).Should().BeTrue(
+            ModulePayloadConformance.AssertGenerated(
+                shared,
                 $"the host shared context must own {shared.FullName}");
     }
-
-    private static bool HasGeneratedMetadata(Type payload) =>
-        (bool)HasGeneratedMetadataMethod.Invoke(null, [payload])!;
 
     private static bool HasContextMetadata(JsonSerializerContext context, Type payload)
     {

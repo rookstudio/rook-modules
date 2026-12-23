@@ -21,6 +21,79 @@ internal interface INetplayRelayHttpTransport
     Task<NetplayRelayHttpResponse> SendAsync(Uri url, CancellationToken ct);
 }
 
+/// <summary>Result of a signed-document URL fetch or fresh-cache read.</summary>
+internal sealed record NetplaySignedTransferResult<TPayload>(
+    TPayload? Payload,
+    string? Error)
+    where TPayload : class;
+
+/// <summary>Shared fetch-or-cache pipeline for signed relay documents. It bounds URL validation,
+/// document parsing, fresh-cache trust and cache writes identically; callers add only their
+/// document-specific payload parser and optional revocation-watermark checks.</summary>
+internal static class NetplaySignedDocumentTransfer
+{
+    internal static bool TryValidateUrl(string url, string label, out string error)
+    {
+        if (!NetplayRelays.TryValidateUrl(url, out var urlError))
+        {
+            error = $"The configured {label} URL is invalid: {urlError}";
+            return false;
+        }
+        error = string.Empty;
+        return true;
+    }
+
+    internal static async Task<NetplaySignedTransferResult<TPayload>> LoadAsync<TPayload>(
+        INetplayRelayHttpTransport transport,
+        string url,
+        string label,
+        string resolvedCache,
+        DateTimeOffset now,
+        Func<byte[], NetplayPayloadParseResult<TPayload>> parse,
+        Func<TPayload, DateTimeOffset, bool, string?>? validate,
+        Action<TPayload, DateTimeOffset>? onAccepted,
+        CancellationToken ct)
+        where TPayload : class
+    {
+        var fetched = await new NetplayRelayFetcher(transport)
+            .FetchAsync(new Uri(url.Trim()), ct)
+            .ConfigureAwait(false);
+        if (fetched.Error is null)
+        {
+            var parsed = parse(fetched.Body!);
+            if (!parsed.Success)
+                return new NetplaySignedTransferResult<TPayload>(null, parsed.Error);
+            var rejection = validate?.Invoke(parsed.Payload, parsed.IssuedAt, false);
+            if (rejection is not null)
+                return new NetplaySignedTransferResult<TPayload>(null, rejection);
+            NetplayRelayFetcher.TryWriteCache(resolvedCache, fetched.Body!, now);
+            onAccepted?.Invoke(parsed.Payload, parsed.IssuedAt);
+            return new NetplaySignedTransferResult<TPayload>(parsed.Payload, null);
+        }
+
+        if (NetplayRelayFetcher.TryReadFreshCacheBytes(
+                resolvedCache, label, now, out var bytes, out var cacheError))
+        {
+            var parsed = parse(bytes);
+            if (!parsed.Success)
+                return new NetplaySignedTransferResult<TPayload>(
+                    null, $"The cached {label} is not trusted: " + parsed.Error);
+            var rejection = validate?.Invoke(parsed.Payload, parsed.IssuedAt, true);
+            if (rejection is not null)
+                return new NetplaySignedTransferResult<TPayload>(null, rejection);
+            onAccepted?.Invoke(parsed.Payload, parsed.IssuedAt);
+            return new NetplaySignedTransferResult<TPayload>(parsed.Payload, null);
+        }
+
+        if (cacheError is not null)
+            return new NetplaySignedTransferResult<TPayload>(null, cacheError);
+        return new NetplaySignedTransferResult<TPayload>(
+            null,
+            $"The configured {label} URL could not be fetched and no recent cache is available: "
+            + fetched.Error);
+    }
+}
+
 /// <summary>Fetches a registry-published signed <c>relays.json</c> over HTTP(S), verifies it with
 /// the same parser as a local directory, and caches the verified bytes. A cached document is
 /// reused only while it is within its TTL and still verifies; a tampered or expired cache refuses
@@ -50,41 +123,39 @@ internal sealed class NetplayRelayFetcher
         DateTimeOffset now,
         CancellationToken ct)
     {
-        if (!NetplayRelays.TryValidateUrl(url, out var urlError))
-            return NetplayRelayFetchOutcome.Failure(
-                $"The configured netplay relay directory URL is invalid: {urlError}");
+        if (!NetplaySignedDocumentTransfer.TryValidateUrl(
+                url, NetplayRelayDirectory.Shape.Label, out var urlError))
+        {
+            return NetplayRelayFetchOutcome.Failure(urlError);
+        }
 
         var resolvedCache = ResolveCachePath(cachePath, environment);
-        var fetched = await FetchAsync(new Uri(url.Trim()), ct).ConfigureAwait(false);
-        if (fetched.Error is null)
-        {
-            if (!NetplayRelayDirectory.TryParse(
-                    fetched.Body!,
-                    keyText,
-                    allowUnsigned,
-                    now,
-                    out var relays,
-                    out var parseError))
-            {
-                return NetplayRelayFetchOutcome.Failure(parseError);
-            }
-
-            TryWriteCache(resolvedCache, fetched.Body!, now);
-            return NetplayRelayFetchOutcome.Success(relays);
-        }
-
-        if (TryReadFreshCache(
-                resolvedCache, keyText, allowUnsigned, now, out var cached, out var cacheError))
-        {
-            return cached;
-        }
-
-        if (cacheError is not null)
-            return NetplayRelayFetchOutcome.Failure(cacheError);
-        return NetplayRelayFetchOutcome.Failure(
-            "The configured netplay relay directory URL could not be fetched and no recent "
-            + $"cache is available: {fetched.Error}");
+        var transferred = await NetplaySignedDocumentTransfer
+            .LoadAsync<IReadOnlyList<NetplayRelayEntry>>(
+                _transport,
+                url,
+                NetplayRelayDirectory.Shape.Label,
+                resolvedCache,
+                now,
+                bytes => ParseBytes(bytes, keyText, allowUnsigned, now),
+                validate: null,
+                onAccepted: null,
+                ct)
+            .ConfigureAwait(false);
+        return transferred.Error is null
+            ? NetplayRelayFetchOutcome.Success(transferred.Payload!)
+            : NetplayRelayFetchOutcome.Failure(transferred.Error);
     }
+
+    private static NetplayPayloadParseResult<IReadOnlyList<NetplayRelayEntry>> ParseBytes(
+        byte[] bytes,
+        string? keyText,
+        bool allowUnsigned,
+        DateTimeOffset now) =>
+        NetplayRelayDirectory.TryParse(
+            bytes, keyText, allowUnsigned, now, out var relays, out var error)
+            ? NetplayPayloadParseResult<IReadOnlyList<NetplayRelayEntry>>.Ok(relays)
+            : NetplayPayloadParseResult<IReadOnlyList<NetplayRelayEntry>>.Fail(error);
 
     /// <summary>The default cache path: <c>ROOK_NET_RELAY_DIRECTORY_CACHE</c> when set, otherwise
     /// the platform cache root plus <c>rook/netplay/relays.json</c>.</summary>
@@ -136,33 +207,6 @@ internal sealed class NetplayRelayFetcher
         var home = environment?.GetFolderPath(Environment.SpecialFolder.UserProfile)
             ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return string.IsNullOrWhiteSpace(home) ? Path.GetTempPath() : home;
-    }
-
-    private bool TryReadFreshCache(
-        string path,
-        string? keyText,
-        bool allowUnsigned,
-        DateTimeOffset now,
-        out NetplayRelayFetchOutcome outcome,
-        out string? error)
-    {
-        outcome = NetplayRelayFetchOutcome.Failure(string.Empty);
-        error = null;
-        if (!TryReadFreshCacheBytes(
-                path, "netplay relay directory", now, out var bytes, out error))
-        {
-            return false;
-        }
-
-        if (!NetplayRelayDirectory.TryParse(
-                bytes, keyText, allowUnsigned, now, out var relays, out error))
-        {
-            error = "The cached netplay relay directory is not trusted: " + error;
-            return false;
-        }
-
-        outcome = NetplayRelayFetchOutcome.Success(relays);
-        return true;
     }
 
     /// <summary>Reads a cache file only when it exists and was written within <see cref="CacheTtl"/>.
@@ -366,10 +410,10 @@ internal sealed class NetplayRevocationsFetcher
         DateTimeOffset now,
         CancellationToken ct)
     {
-        if (!NetplayRelays.TryValidateUrl(url, out var urlError))
+        if (!NetplaySignedDocumentTransfer.TryValidateUrl(
+                url, NetplayRelayRevocations.Shape.Label, out var urlError))
         {
-            return NetplayRevocationFetchOutcome.Failure(
-                $"The configured netplay relay revocation URL is invalid: {urlError}");
+            return NetplayRevocationFetchOutcome.Failure(urlError);
         }
 
         var resolvedCache = NetplayRelayFetcher.ResolveCachePath(
@@ -378,64 +422,54 @@ internal sealed class NetplayRevocationsFetcher
         if (!TryReadWatermark(watermarkPath, out var watermark, out var watermarkError))
             return NetplayRevocationFetchOutcome.Failure(watermarkError!);
 
-        var fetched = await new NetplayRelayFetcher(_transport)
-            .FetchAsync(new Uri(url.Trim()), ct)
+        var transferred = await NetplaySignedDocumentTransfer
+            .LoadAsync<IReadOnlySet<string>>(
+                _transport,
+                url,
+                NetplayRelayRevocations.Shape.Label,
+                resolvedCache,
+                now,
+                bytes => ParseBytes(bytes, keyText, now),
+                validate: (_, issuedAt, cached) =>
+                {
+                    if (watermark is { } floor && issuedAt < floor)
+                    {
+                        return cached
+                            ? "The cached netplay relay revocation is older than the recorded "
+                                + "revocation watermark (possible rollback)."
+                            : "The fetched netplay relay revocation is older than the recorded "
+                                + "revocation watermark.";
+                    }
+                    return null;
+                },
+                onAccepted: (_, issuedAt) =>
+                {
+                    if (watermark is null || issuedAt > watermark)
+                        TryWriteWatermark(watermarkPath, issuedAt, now);
+                },
+                ct)
             .ConfigureAwait(false);
-        if (fetched.Error is null)
+        if (transferred.Error is not null)
+            return NetplayRevocationFetchOutcome.Failure(transferred.Error);
+        return NetplayRevocationFetchOutcome.Success(transferred.Payload!);
+    }
+
+    private static NetplayPayloadParseResult<IReadOnlySet<string>> ParseBytes(
+        byte[] bytes,
+        string? keyText,
+        DateTimeOffset now)
+    {
+        if (!NetplayRelayRevocations.TryParse(
+                bytes,
+                keyText,
+                now,
+                out var revoked,
+                out var issuedAt,
+                out var error))
         {
-            if (!NetplayRelayRevocations.TryParse(
-                    fetched.Body!,
-                    keyText,
-                    now,
-                    out var revoked,
-                    out var issuedAt,
-                    out var parseError))
-            {
-                return NetplayRevocationFetchOutcome.Failure(parseError);
-            }
-            if (watermark is { } floor && issuedAt < floor)
-            {
-                return NetplayRevocationFetchOutcome.Failure(
-                    "The fetched netplay relay revocation is older than the recorded revocation "
-                    + "watermark.");
-            }
-
-            NetplayRelayFetcher.TryWriteCache(resolvedCache, fetched.Body!, now);
-            if (watermark is null || issuedAt > watermark)
-                TryWriteWatermark(watermarkPath, issuedAt, now);
-            return NetplayRevocationFetchOutcome.Success(revoked);
+            return NetplayPayloadParseResult<IReadOnlySet<string>>.Fail(error);
         }
-
-        if (NetplayRelayFetcher.TryReadFreshCacheBytes(
-                resolvedCache, "netplay relay revocation", now, out var bytes, out var cacheError))
-        {
-            if (!NetplayRelayRevocations.TryParse(
-                    bytes,
-                    keyText,
-                    now,
-                    out var revoked,
-                    out var issuedAt,
-                    out var parseError))
-            {
-                return NetplayRevocationFetchOutcome.Failure(
-                    "The cached netplay relay revocation is not trusted: " + parseError);
-            }
-            if (watermark is { } floor && issuedAt < floor)
-            {
-                return NetplayRevocationFetchOutcome.Failure(
-                    "The cached netplay relay revocation is older than the recorded revocation "
-                    + "watermark (possible rollback).");
-            }
-            if (watermark is null || issuedAt > watermark)
-                TryWriteWatermark(watermarkPath, issuedAt, now);
-            return NetplayRevocationFetchOutcome.Success(revoked);
-        }
-
-        if (cacheError is not null)
-            return NetplayRevocationFetchOutcome.Failure(cacheError);
-        return NetplayRevocationFetchOutcome.Failure(
-            "The configured netplay relay revocation URL could not be fetched and no recent "
-            + $"cache is available: {fetched.Error}");
+        return NetplayPayloadParseResult<IReadOnlySet<string>>.Ok(revoked, issuedAt);
     }
 
     internal static string WatermarkPath(string cachePath) => cachePath + ".watermark";

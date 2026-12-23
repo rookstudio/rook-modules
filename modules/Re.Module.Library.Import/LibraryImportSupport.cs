@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Re.Module.Sdk;
 
 namespace Re.Module.Library.Import;
@@ -58,6 +59,42 @@ internal static class LibraryImportSupport
         {
             return null;
         }
+    }
+
+    internal static string[] RequiredRoots(
+        string? configured,
+        Func<IEnumerable<string?>> defaults,
+        string missingDefault,
+        Func<string, string> missingConfigured)
+    {
+        IEnumerable<string?> candidates = configured is not null
+            ? [ExistingDirectory(configured)]
+            : defaults();
+        var existing = candidates
+            .Where(root => root is not null)
+            .Cast<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (existing.Length == 0)
+        {
+            throw new LibraryImportException(
+                LocalGameErrors.ImportSourceMissing,
+                configured is null ? missingDefault : missingConfigured(configured));
+        }
+
+        return existing;
+    }
+
+    internal static string XdgRoot(
+        string? configured,
+        string variable,
+        string fallback,
+        string child)
+    {
+        var path = configured is null
+            ? Xdg(variable, fallback) + "/" + child
+            : LibraryText.ExpandPath(configured);
+        return Path.GetFullPath(path);
     }
 
     internal static string? Program(string? value)
@@ -238,6 +275,101 @@ internal static class LibraryImportSupport
         return null;
     }
 
+    internal static LocalGameArtwork Artwork(string directory)
+    {
+        string? Find(string role) =>
+            FindNamedFile(directory, role, ".jpg", ".png", ".jpeg", ".webp");
+        return new LocalGameArtwork(
+            Logo: Find("logo"),
+            Cover: Find("cover"),
+            Banner: Find("banner"),
+            Hero: Find("hero"),
+            Icon: Find("icon"));
+    }
+
+    internal static LibraryImportCandidate Unreadable(string id, string name, string detail) =>
+        new(new LocalGame(id, name, Profiles: []), detail);
+
+    internal static void ScanFiles(
+        Func<IEnumerable<string>> files,
+        List<LibraryImportCandidate> candidates,
+        Action<string> read,
+        Func<Exception, LibraryImportCandidate> scanFailure,
+        Func<string, Exception, LibraryImportCandidate> fileFailure,
+        Func<Exception, bool>? handled = null) =>
+        ScanFiles(
+            files,
+            candidates,
+            path =>
+            {
+                read(path);
+                return true;
+            },
+            _ => { },
+            scanFailure,
+            fileFailure,
+            handled);
+
+    internal static void ScanFiles<T>(
+        Func<IEnumerable<string>> files,
+        List<LibraryImportCandidate> candidates,
+        Func<string, T> read,
+        Action<T> process,
+        Func<Exception, LibraryImportCandidate> scanFailure,
+        Func<string, Exception, LibraryImportCandidate> fileFailure,
+        Func<Exception, bool>? handled = null)
+    {
+        string[] paths;
+        try
+        {
+            paths = files().ToArray();
+        }
+        catch (Exception exception) when (exception is
+            IOException or UnauthorizedAccessException)
+        {
+            candidates.Add(scanFailure(exception));
+            return;
+        }
+
+        foreach (var path in paths)
+        {
+            T value;
+            try
+            {
+                value = read(path);
+            }
+            catch (Exception exception) when (
+                handled is null ? IsReadFailure(exception) : handled(exception))
+            {
+                candidates.Add(fileFailure(path, exception));
+                continue;
+            }
+
+            process(value);
+        }
+    }
+
+    internal static void ReadOrCorrupt(
+        string path,
+        List<LibraryImportCandidate> candidates,
+        Action read,
+        Func<string, Exception, LibraryImportCandidate> failure,
+        Func<Exception, bool>? handled = null)
+    {
+        try
+        {
+            read();
+        }
+        catch (Exception exception) when (
+            handled is null ? IsReadFailure(exception) : handled(exception))
+        {
+            candidates.Add(failure(path, exception));
+        }
+    }
+
+    private static bool IsReadFailure(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or JsonException;
+
     internal static DateTimeOffset? Date(object? value)
     {
         if (value is null)
@@ -306,6 +438,113 @@ internal static class LibraryImportSupport
         catch (Exception exception) when (exception is
             ArgumentException or NotSupportedException or PathTooLongException)
         {
+            return null;
+        }
+    }
+
+    internal static class Json
+    {
+        internal static bool TryProperty(
+            JsonElement element,
+            out JsonElement value,
+            string name)
+        {
+            if (element.TryGetProperty(name, out value))
+                return true;
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+
+            value = default;
+            return false;
+        }
+
+        internal static JsonElement? Property(JsonElement? parent, params string[] names)
+        {
+            if (parent is not { ValueKind: JsonValueKind.Object } value)
+                return null;
+            foreach (var name in names)
+            {
+                if (TryProperty(value, out var child, name))
+                    return child;
+            }
+
+            return null;
+        }
+
+        internal static JsonElement? Object(JsonElement? parent, params string[] names)
+        {
+            if (parent is not { ValueKind: JsonValueKind.Object } value)
+                return null;
+            foreach (var name in names)
+            {
+                if (TryProperty(value, out var child, name)
+                    && child.ValueKind == JsonValueKind.Object)
+                {
+                    return child;
+                }
+            }
+
+            return null;
+        }
+
+        internal static string? Text(JsonElement? parent, params string[] names)
+        {
+            if (parent is not { ValueKind: JsonValueKind.Object } value)
+                return null;
+            foreach (var name in names)
+            {
+                if (!TryProperty(value, out var child, name))
+                    continue;
+                return child.ValueKind switch
+                {
+                    JsonValueKind.String => child.GetString(),
+                    JsonValueKind.Number => child.GetRawText(),
+                    _ => null,
+                };
+            }
+
+            return null;
+        }
+
+        internal static string? String(JsonElement? parent, params string[] names)
+        {
+            if (parent is not { ValueKind: JsonValueKind.Object } value)
+                return null;
+            foreach (var name in names)
+            {
+                if (!TryProperty(value, out var child, name))
+                    continue;
+                return child.ValueKind == JsonValueKind.String ? child.GetString() : null;
+            }
+
+            return null;
+        }
+
+        internal static bool? Bool(JsonElement? parent, params string[] names)
+        {
+            if (parent is not { ValueKind: JsonValueKind.Object } value)
+                return null;
+            foreach (var name in names)
+            {
+                if (!TryProperty(value, out var child, name))
+                    continue;
+                return child.ValueKind switch
+                {
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    JsonValueKind.Number => child.GetInt32() != 0,
+                    JsonValueKind.String when bool.TryParse(child.GetString(), out var parsed) =>
+                        parsed,
+                    _ => null,
+                };
+            }
+
             return null;
         }
     }
