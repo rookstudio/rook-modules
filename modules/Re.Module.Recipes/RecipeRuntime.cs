@@ -1274,6 +1274,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             && !string.IsNullOrWhiteSpace(storeId)
                 ? store.ExternalIdentity(storeId)
                 : null;
+        var art = runtime.Art(pack);
         var instanceFacts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["loader"] = runtime.LoaderToken(pack),
@@ -1299,7 +1300,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
                 AccountId: null)
             {
                 Facts = instanceFacts,
-                Image = runtime.Art(pack),
+                Image = art,
             },
         };
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -1319,6 +1320,8 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             ["profile"] = activeName,
             ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
         };
+        if (art is { Source.Length: > 0 } artwork)
+            facts["artwork"] = artwork.Source;
         return new GameStatus(
             Id,
             DisplayName,
@@ -1360,7 +1363,7 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             ExternalIdentity = externalIdentity,
             SelectedSubject = new GameSubjectRef("recipe:profile", activeName, activeName),
             Facts = facts,
-            Image = runtime.Art(pack),
+            Image = art,
         };
     }
 
