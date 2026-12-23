@@ -22,8 +22,9 @@ internal sealed record SteamResolution(
 internal sealed class SteamCatalog
 {
     private readonly SteamCatalogSource _source;
-    private readonly Dictionary<uint, SteamArtwork?> _artwork = [];
+    private readonly Dictionary<uint, IReadOnlyList<SteamArtwork>> _artwork = [];
     private readonly Lock _artworkGate = new();
+    private SteamEnvironment? _artworkEnvironment;
 
     /// <summary>A frozen catalog seam: callers that already discovered once keep that snapshot and
     /// never re-read the disk. Production surfaces use the live source below.</summary>
@@ -228,18 +229,23 @@ internal sealed class SteamCatalog
     /// <summary>Finds one app by id, or null when Steam has no manifest for it.</summary>
     public SteamApp? FindApp(uint appId) => Current.Environment?.FindApp(appId);
 
-    /// <summary>The best locally cached artwork for an app, or null when Steam has none. The
-    /// result is cached because a home-screen snapshot inspects many cards and cached artwork does
-    /// not change while the client is running.</summary>
-    public SteamArtwork? Artwork(uint appId) => Artwork(Current.Environment, appId);
+    /// <summary>Keep all named roles from the same disk scan for status and game cards.</summary>
+    internal IReadOnlyList<SteamArtwork> Artworks(uint appId) => Artworks(Current.Environment, appId);
 
-    private SteamArtwork? Artwork(SteamEnvironment? environment, uint appId)
+    private IReadOnlyList<SteamArtwork> Artworks(SteamEnvironment? environment, uint appId)
     {
         lock (_artworkGate)
         {
+            // A refresh builds a new environment; keep art in step with it instead of pinning the
+            // first scan's paths forever (a cache that fills after launch must become visible).
+            if (!ReferenceEquals(_artworkEnvironment, environment))
+            {
+                _artwork.Clear();
+                _artworkEnvironment = environment;
+            }
             if (_artwork.TryGetValue(appId, out var cached))
                 return cached;
-            var artwork = environment?.Artwork(appId);
+            var artwork = environment?.Artworks(appId) ?? [];
             _artwork[appId] = artwork;
             return artwork;
         }
@@ -248,31 +254,6 @@ internal sealed class SteamCatalog
     /// <summary>App manifests that could not be read or safely resolved.</summary>
     public IReadOnlyList<SteamManifestIssue> ManifestIssues =>
         Current.Environment?.ManifestIssues ?? [];
-
-    /// <summary>Steam installs runtimes and Proton beside games; the default listing hides the
-    /// obvious tools while <c>--all</c> keeps them for diagnostics.</summary>
-    internal static bool IsSteamTool(SteamApp app)
-    {
-        // The display name alone is not evidence: a real game can begin with "Proton". Steam's
-        // runtime/tool install directories are the stable signal we can read from a manifest.
-        var directory = Path.GetFileName(Path.TrimEndingDirectorySeparator(
-            app.InstallDirectory));
-        return directory.Equals("Proton - Experimental", StringComparison.OrdinalIgnoreCase)
-            || directory.Equals("Proton Hotfix", StringComparison.OrdinalIgnoreCase)
-            || IsVersionedProton(directory)
-            || directory.StartsWith("SteamLinuxRuntime", StringComparison.OrdinalIgnoreCase)
-            || directory.StartsWith("Steamworks", StringComparison.OrdinalIgnoreCase)
-            || directory.Equals("SteamVR", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsVersionedProton(string directory)
-    {
-        var prefix = "Proton ";
-        if (!directory.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            return false;
-        var rest = directory[prefix.Length..];
-        return rest.Length > 0 && (char.IsAsciiDigit(rest[0]));
-    }
 
     /// <summary>Resolves one selector: a decimal app id, an exact name, or a unique name
     /// substring.</summary>
@@ -333,7 +314,7 @@ internal sealed class SteamCatalog
         var (prefixExists, prefixVersion) = Prefix(environment, appId);
         var installState = app?.InstallState
             ?? (steamFound ? SteamInstallState.NotInstalled : SteamInstallState.Unavailable);
-        var artwork = Artwork(environment, appId);
+        var artwork = Artworks(environment, appId).FirstOrDefault();
         return new SteamAppStatus(
             steamFound,
             environment?.Root,

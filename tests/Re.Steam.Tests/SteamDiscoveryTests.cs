@@ -1,3 +1,4 @@
+using SteamImageFixtures = Re.Module.Steam.Tests.SteamArtImages;
 using FluentAssertions;
 
 namespace Re.Steam.Tests;
@@ -104,30 +105,103 @@ public sealed class SteamDiscoveryTests : IDisposable
         var root = Path.Combine(_root, "steam");
         WriteApp(root, 105600, "Terraria", "Terraria");
         WriteApp(root, 440, "Team Fortress 2", "Team Fortress 2");
+        WriteApp(root, 620, "Portal 2", "Portal 2");
         var terraria = Path.Combine(root, "appcache", "librarycache", "105600");
         var tf2 = Path.Combine(root, "appcache", "librarycache", "440");
+        var portal = Path.Combine(root, "appcache", "librarycache", "620");
         var terrariaArt = Path.Combine(terraria, "content-hash");
-        Directory.CreateDirectory(terrariaArt);
         Directory.CreateDirectory(tf2);
-        File.WriteAllText(Path.Combine(terraria, "header.jpg"), string.Empty);
-        File.WriteAllText(Path.Combine(terraria, "library_600x900.jpg"), string.Empty);
-        File.WriteAllText(Path.Combine(terrariaArt, "logo.png"), string.Empty);
-        File.WriteAllText(Path.Combine(tf2, "0f1e2d3c.jpg"), string.Empty);
-        File.WriteAllText(Path.Combine(tf2, "hero_blur.jpg"), string.Empty);
+        Directory.CreateDirectory(portal);
+        SteamImageFixtures.WritePng(Path.Combine(terraria, "header.jpg"), 460, 215);
+        SteamImageFixtures.WritePng(Path.Combine(terraria, "library_600x900.jpg"), 300, 450);
+        SteamImageFixtures.WritePng(
+            Path.Combine(terrariaArt, "logo.png"), 640, 360, SteamImageFixtures.Pattern.Wordmark);
+        SteamImageFixtures.WritePng(Path.Combine(terrariaArt, "library_hero.jpg"), 640, 206);
+        SteamImageFixtures.WritePng(Path.Combine(terrariaArt, "library_hero_blur.jpg"), 192, 62);
+        SteamImageFixtures.WriteJpeg(Path.Combine(terraria, "0f1e2d3c.jpg"), 32, 32);
+        SteamImageFixtures.WriteJpeg(Path.Combine(tf2, "0f1e2d3c.jpg"), 32, 32);
+        SteamImageFixtures.WritePng(Path.Combine(tf2, "hero_blur.jpg"), 192, 62);
+        SteamImageFixtures.WritePng(
+            Path.Combine(portal, "logo.png"), 640, 360, SteamImageFixtures.Pattern.Wordmark);
 
         var environment = SteamEnvironment.DiscoverAll(
             new SteamDiscoveryOptions(Root: root, Home: _root));
 
-        var logo = environment!.Artwork(105600);
+        var artworks = environment!.Artworks(105600);
+        artworks.Select(artwork => artwork.Kind).Should().Equal(
+            SteamArtworkKind.Logo,
+            SteamArtworkKind.Capsule,
+            SteamArtworkKind.Header,
+            SteamArtworkKind.Hero,
+            SteamArtworkKind.Icon);
+        var logo = environment.Artwork(105600);
         logo.Should().NotBeNull();
         logo!.Kind.Should().Be(SteamArtworkKind.Logo);
         logo.Path.Should().Be(Path.Combine(terrariaArt, "logo.png"));
+        artworks.Single(artwork => artwork.Kind == SteamArtworkKind.Hero).Path.Should()
+            .Be(Path.Combine(terrariaArt, "library_hero.jpg"));
+        artworks.Any(artwork => artwork.Path.EndsWith("hero_blur.jpg", StringComparison.Ordinal))
+            .Should().BeFalse();
 
         var icon = environment.Artwork(440);
         icon.Should().NotBeNull();
         icon!.Kind.Should().Be(SteamArtworkKind.Icon);
         icon.Path.Should().EndWith("0f1e2d3c.jpg");
-        environment.Artwork(620).Should().BeNull();
+
+        environment.Artworks(620).Select(artwork => artwork.Kind).Should()
+            .Equal(SteamArtworkKind.Logo);
+        environment.Artwork(999).Should().BeNull();
+    }
+
+    [Fact]
+    public void ArtworkSkipsPlaceholdersCheckerboardsAndMismatchedShapes()
+    {
+        var root = Path.Combine(_root, "steam");
+        WriteApp(root, 105600, "Terraria", "Terraria");
+        var cache = Path.Combine(root, "appcache", "librarycache", "105600");
+        Directory.CreateDirectory(cache);
+        SteamImageFixtures.WritePng(
+            Path.Combine(cache, "header.jpg"), 460, 215, SteamImageFixtures.Pattern.Solid);
+        SteamImageFixtures.WritePng(
+            Path.Combine(cache, "library_hero.jpg"), 480, 155, SteamImageFixtures.Pattern.Checkerboard);
+        SteamImageFixtures.WritePng(
+            Path.Combine(cache, "logo.png"), 640, 360, SteamImageFixtures.Pattern.Transparent);
+        SteamImageFixtures.WritePng(
+            Path.Combine(cache, "library_header.jpg"), 300, 300);
+        SteamImageFixtures.WritePng(
+            Path.Combine(cache, "unrelated.jpg"), 460, 215);
+        SteamImageFixtures.WritePng(Path.Combine(cache, "library_capsule.jpg"), 300, 450);
+        SteamImageFixtures.WriteJpeg(Path.Combine(cache, "square-icon.jpg"), 32, 32);
+
+        var environment = SteamEnvironment.DiscoverAll(
+            new SteamDiscoveryOptions(Root: root, Home: _root));
+
+        environment!.Artworks(105600).Select(artwork => artwork.Kind).Should().Equal(
+            SteamArtworkKind.Capsule,
+            SteamArtworkKind.Icon);
+    }
+
+    [Fact]
+    public void ArtworkReadsLegacyFlatCacheNames()
+    {
+        var root = Path.Combine(_root, "steam");
+        WriteApp(root, 105600, "Terraria", "Terraria");
+        var cache = Path.Combine(root, "appcache", "librarycache");
+        Directory.CreateDirectory(cache);
+        SteamImageFixtures.WritePng(
+            Path.Combine(cache, "105600_logo.png"), 640, 360, SteamImageFixtures.Pattern.Wordmark);
+        SteamImageFixtures.WritePng(Path.Combine(cache, "105600_header.jpg"), 460, 215);
+        SteamImageFixtures.WritePng(Path.Combine(cache, "105600_library_hero.jpg"), 640, 206);
+        SteamImageFixtures.WriteJpeg(Path.Combine(cache, "105600_icon.jpg"), 32, 32);
+
+        var environment = SteamEnvironment.DiscoverAll(
+            new SteamDiscoveryOptions(Root: root, Home: _root));
+
+        environment!.Artworks(105600).Select(artwork => artwork.Kind).Should().Equal(
+            SteamArtworkKind.Logo,
+            SteamArtworkKind.Header,
+            SteamArtworkKind.Hero,
+            SteamArtworkKind.Icon);
     }
 
     [Fact]

@@ -40,6 +40,9 @@ public sealed class SteamModule : ILauncherModule
             discoveryOptions,
             time: time);
         var catalog = source.Catalog;
+        var surfaceRegistry = builder.Services.Find<IModuleSurfaceRegistry>();
+        if (surfaceRegistry is not null)
+            surfaceRegistry.Register(new SteamSurfaceProvider(source));
         builder.AddStoreIntegration(new SteamStoreIntegration(
             discoveryOptions,
             time: time));

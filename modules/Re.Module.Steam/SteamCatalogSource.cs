@@ -25,7 +25,7 @@ internal sealed class SteamCatalogSnapshot
                 .ToArray();
         Apps = apps;
         Games = apps
-            .Where(app => !SteamCatalog.IsSteamTool(app)
+            .Where(app => !app.IsSteamTool()
                 && SteamInstallState.IsPresent(app.InstallState))
             .ToArray();
     }

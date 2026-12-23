@@ -25,7 +25,8 @@ public static class SteamArtworkKind
     /// <summary>The wide hero image.</summary>
     public const string Hero = "hero";
 
-    /// <summary>A small app icon, the last fallback before generated block letters.</summary>
+    /// <summary>A real square app icon from the cache (a hash-named icon or legacy icon file),
+    /// the last fallback before generated block letters.</summary>
     public const string Icon = "icon";
 }
 
@@ -85,6 +86,21 @@ public sealed record SteamApp(
 {
     /// <summary>The stable install-state token for <see cref="StateFlags"/>.</summary>
     public string InstallState => SteamInstallState.FromStateFlags(StateFlags, FullyInstalled);
+
+    /// <summary>Steam installs tools beside games. Match the directory, not the localized
+    /// display name: games can also have titles starting with “Proton”.</summary>
+    public bool IsSteamTool()
+    {
+        var directory = Path.GetFileName(Path.TrimEndingDirectorySeparator(InstallDirectory));
+        return directory.Equals("Proton - Experimental", StringComparison.OrdinalIgnoreCase)
+            || directory.Equals("Proton Hotfix", StringComparison.OrdinalIgnoreCase)
+            || (directory.StartsWith("Proton ", StringComparison.OrdinalIgnoreCase)
+                && directory.Length > "Proton ".Length
+                && char.IsAsciiDigit(directory["Proton ".Length]))
+            || directory.StartsWith("SteamLinuxRuntime", StringComparison.OrdinalIgnoreCase)
+            || directory.StartsWith("Steamworks", StringComparison.OrdinalIgnoreCase)
+            || directory.Equals("SteamVR", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>The transfer counters Steam last wrote for this app, or null when it wrote none.</summary>
     public SteamTransferProgress? Transfer { get; init; }

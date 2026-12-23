@@ -138,57 +138,87 @@ public sealed class SteamEnvironment
     /// own mark before a store banner.</summary>
     public SteamArtwork? Artwork(uint appId) => Artworks(appId).FirstOrDefault();
 
-    /// <summary>Every locally cached image for an app, best first. The list is path-only evidence:
-    /// callers decide whether and how to decode it.</summary>
+    /// <summary>Locally cached artwork, best first. Use the original file role and
+    /// image dimensions to distinguish covers, wordmarks, scenes and icons.</summary>
     public IReadOnlyList<SteamArtwork> Artworks(uint appId)
     {
         var id = appId.ToString(CultureInfo.InvariantCulture);
         var cache = Path.Combine(Root, "appcache", "librarycache");
         var appCache = Path.Combine(cache, id);
         var artworks = new List<SteamArtwork>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var considered = new HashSet<string>(StringComparer.Ordinal);
+
+        var files = Directory.Exists(appCache)
+            ? EnumerateFilesSafe(appCache, "*")
+            : [];
+        var byName = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in files)
+        {
+            var name = Path.GetFileName(path);
+            if (!byName.TryGetValue(name, out var matching))
+                byName[name] = matching = [];
+            matching.Add(path);
+        }
 
         void Add(string path, string kind)
         {
-            if (seen.Add(path) && File.Exists(path))
-                artworks.Add(new SteamArtwork(path, kind));
+            if (!considered.Add(path) || SteamArtworkProbe.ResolveRole(path, kind) is not { } role)
+                return;
+            artworks.Add(new SteamArtwork(path, role));
         }
 
         // Steam keeps the real library art under a content-hash directory rather than directly
-        // beside the manifest; the named file inside is the stable part. Search those directories
-        // before the legacy flat layout or the tiny hash-named icon.
+        // beside the manifest; the named file inside is the stable part. Look the names up from
+        // one recursive scan, then fall back to the legacy flat layout in the cache root.
         void AddNamed(string name, string kind)
         {
-            if (!Directory.Exists(appCache))
+            if (!byName.TryGetValue(name, out var paths))
                 return;
-            foreach (var path in EnumerateFilesSafe(appCache, name))
+            foreach (var path in paths)
                 Add(path, kind);
         }
 
-        AddNamed("logo.png", SteamArtworkKind.Logo);
-        Add(Path.Combine(cache, $"{id}_logo.png"), SteamArtworkKind.Logo);
-        AddNamed("library_capsule.jpg", SteamArtworkKind.Capsule);
-        AddNamed("library_600x900.jpg", SteamArtworkKind.Capsule);
-        AddNamed("library_600x900_2x.jpg", SteamArtworkKind.Capsule);
-        AddNamed("library_header.jpg", SteamArtworkKind.Header);
-        AddNamed("header.jpg", SteamArtworkKind.Header);
-        AddNamed("header_2x.jpg", SteamArtworkKind.Header);
-        Add(Path.Combine(cache, $"{id}_header.jpg"), SteamArtworkKind.Header);
-        AddNamed("library_hero.jpg", SteamArtworkKind.Hero);
-        AddNamed("library_hero_2x.jpg", SteamArtworkKind.Hero);
+        void AddFlat(string name, string kind) => Add(Path.Combine(cache, name), kind);
 
-        // Older Steam clients and some CDN misses leave only a hash-named icon. Use it after the
-        // named roles so a full logo is never replaced by a tiny app icon.
-        if (Directory.Exists(appCache))
+        AddNamed("logo.png", SteamArtworkKind.Logo);
+        AddNamed("library_logo.png", SteamArtworkKind.Logo);
+        AddFlat($"{id}_logo.png", SteamArtworkKind.Logo);
+
+        AddNamed("library_600x900_2x.jpg", SteamArtworkKind.Capsule);
+        AddNamed("library_600x900.jpg", SteamArtworkKind.Capsule);
+        AddNamed("library_capsule_2x.jpg", SteamArtworkKind.Capsule);
+        AddNamed("library_capsule.jpg", SteamArtworkKind.Capsule);
+        AddFlat($"{id}_library_600x900.jpg", SteamArtworkKind.Capsule);
+        AddFlat($"{id}_library_capsule.jpg", SteamArtworkKind.Capsule);
+
+        AddNamed("library_header_2x.jpg", SteamArtworkKind.Header);
+        AddNamed("library_header.jpg", SteamArtworkKind.Header);
+        AddNamed("header_2x.jpg", SteamArtworkKind.Header);
+        AddNamed("header.jpg", SteamArtworkKind.Header);
+        AddFlat($"{id}_library_header_2x.jpg", SteamArtworkKind.Header);
+        AddFlat($"{id}_library_header.jpg", SteamArtworkKind.Header);
+        AddFlat($"{id}_header_2x.jpg", SteamArtworkKind.Header);
+        AddFlat($"{id}_header.jpg", SteamArtworkKind.Header);
+
+        AddNamed("library_hero_2x.jpg", SteamArtworkKind.Hero);
+        AddNamed("library_hero.jpg", SteamArtworkKind.Hero);
+        AddFlat($"{id}_library_hero_2x.jpg", SteamArtworkKind.Hero);
+        AddFlat($"{id}_library_hero.jpg", SteamArtworkKind.Hero);
+        AddFlat($"{id}_hero.jpg", SteamArtworkKind.Hero);
+
+        AddFlat($"{id}_icon.jpg", SteamArtworkKind.Icon);
+        AddFlat($"{id}_icon.png", SteamArtworkKind.Icon);
+
+        // Older Steam clients and some CDN misses leave only a hash-named square icon beside the
+        // manifest. Accept only a real square image there, never a blur, banner or placeholder.
+        foreach (var path in files)
         {
-            foreach (var path in EnumerateFilesSafe(appCache, "*")
-                .Where(path => !Path.GetFileName(path).Contains(
-                    "blur", StringComparison.OrdinalIgnoreCase))
-                .Where(path => Path.GetExtension(path).ToLowerInvariant()
-                    is ".png" or ".jpg" or ".jpeg"))
-            {
-                Add(path, SteamArtworkKind.Icon);
-            }
+            if (Path.GetFileName(path).Contains("blur", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            if (extension is not (".png" or ".jpg" or ".jpeg"))
+                continue;
+            Add(path, SteamArtworkKind.Icon);
         }
 
         return artworks;

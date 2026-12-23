@@ -7,6 +7,7 @@ using Re.Module.Sdk;
 using Re.Module.Testing;
 using Re.Product;
 using Re.Steam;
+using Re.Vocab.Core;
 
 namespace Re.Module.Steam.Tests;
 
@@ -166,6 +167,18 @@ public sealed class SteamModuleTests : IDisposable
 
         // Tools are runtimes, not games: only the installed title is a card.
         (await host.ListGamesAsync()).Select(game => game.Id).Should().Equal("steam:105600");
+        var before = await (await host.ListGamesAsync()).Single().InspectAsync();
+        before.Image.Should().BeNull();
+        before.Branding.Should().BeNull();
+
+        // Artwork that appears after an empty first read becomes visible on the next refresh.
+        var logo = Path.Combine(
+            steamRoot, "appcache", "librarycache", "105600", "logo.png");
+        SteamArtImages.WritePng(logo, 640, 360, SteamArtImages.Pattern.Wordmark);
+        clock.Advance(SteamGameStatusProvider.RefreshInterval + TimeSpan.FromSeconds(1));
+        var after = await (await host.ListGamesAsync()).Single(g => g.Id == "steam:105600")
+            .InspectAsync();
+        after.Branding!.Logo!.Source.Should().Be(logo);
 
         WriteInstalled(steamRoot, 620, "Portal 2", "Portal 2");
         clock.Advance(SteamGameStatusProvider.RefreshInterval + TimeSpan.FromSeconds(1));
@@ -481,15 +494,66 @@ public sealed class SteamModuleTests : IDisposable
         var steamRoot = Path.Combine(_root, "steam");
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
         var cache = Path.Combine(steamRoot, "appcache", "librarycache", "105600", "hash");
-        Directory.CreateDirectory(cache);
         var logo = Path.Combine(cache, "logo.png");
-        File.WriteAllText(logo, "not a real image");
+        SteamArtImages.WritePng(logo, 640, 360, SteamArtImages.Pattern.Wordmark);
+        var cover = Path.Combine(cache, "library_600x900.jpg");
+        var hero = Path.Combine(cache, "library_hero.jpg");
+        SteamArtImages.WritePng(cover, 300, 450);
+        SteamArtImages.WritePng(hero, 640, 206);
+        SteamArtImages.WriteJpeg(Path.Combine(cache, "0f1e2d3c.jpg"), 32, 32);
         await using var host = await StartAsync(steamRoot);
 
         var state = await (await host.ListGamesAsync()).Single().InspectAsync();
 
         state.Image.Should().NotBeNull();
-        state.Image!.Source.Should().Be(logo);
+        state.Image!.Source.Should().Be(cover);
+        state.Image.Role.Should().Be(ImageRole.Emblem);
+        state.Branding!.Logo!.Source.Should().Be(logo);
+        state.Branding.Logo.Role.Should().Be(ImageRole.Emblem);
+        state.Branding.Backdrop!.Source.Should().Be(hero);
+        state.Branding.Backdrop.Role.Should().Be(ImageRole.Generic);
+    }
+
+    [Fact]
+    public async Task LauncherCardSkipsPlaceholdersAndUsesASquareIconOnlyAsTheLastCover()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        WriteInstalled(steamRoot, 620, "Portal 2", "Portal 2");
+        WriteInstalled(steamRoot, 203770, "Crusader Kings II", "Crusader Kings II");
+        var terraria = Path.Combine(steamRoot, "appcache", "librarycache", "105600");
+        SteamArtImages.WritePng(
+            Path.Combine(terraria, "header.jpg"), 460, 215, SteamArtImages.Pattern.Solid);
+        SteamArtImages.WritePng(
+            Path.Combine(terraria, "library_hero.jpg"), 480, 155, SteamArtImages.Pattern.Checkerboard);
+        var terrariaLogo = Path.Combine(terraria, "logo.png");
+        SteamArtImages.WritePng(terrariaLogo, 640, 360, SteamArtImages.Pattern.Wordmark);
+        var terrariaIcon = Path.Combine(terraria, "0f1e2d3c.jpg");
+        SteamArtImages.WriteJpeg(terrariaIcon, 32, 32);
+        var portal = Path.Combine(steamRoot, "appcache", "librarycache", "620");
+        var portalLogo = Path.Combine(portal, "logo.png");
+        SteamArtImages.WritePng(portalLogo, 640, 360, SteamArtImages.Pattern.Wordmark);
+        var crusader = Path.Combine(steamRoot, "appcache", "librarycache", "203770");
+        var crusaderHeader = Path.Combine(crusader, "library_header.jpg");
+        SteamArtImages.WritePng(crusaderHeader, 460, 215);
+        SteamArtImages.WritePng(
+            Path.Combine(crusader, "logo.png"), 640, 360, SteamArtImages.Pattern.Wordmark);
+        await using var host = await StartAsync(steamRoot);
+
+        var cards = (await host.ListGamesAsync()).ToDictionary(game => game.Id);
+
+        var terrariaState = await cards["steam:105600"].InspectAsync();
+        terrariaState.Image.Should().Be(new ImageRef(ImageRole.Icon, terrariaIcon));
+        terrariaState.Branding!.Logo!.Source.Should().Be(terrariaLogo);
+        terrariaState.Branding.Backdrop.Should().BeNull();
+
+        var portalState = await cards["steam:620"].InspectAsync();
+        portalState.Image.Should().BeNull();
+        portalState.Branding!.Logo!.Source.Should().Be(portalLogo);
+
+        var crusaderState = await cards["steam:203770"].InspectAsync();
+        crusaderState.Image!.Source.Should().Be(crusaderHeader);
+        crusaderState.Image.Role.Should().Be(ImageRole.Emblem);
     }
 
     [Fact]
@@ -544,8 +608,8 @@ public sealed class SteamModuleTests : IDisposable
         var steamRoot = Path.Combine(_root, "steam");
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
         var cache = Path.Combine(steamRoot, "appcache", "librarycache", "105600");
-        Directory.CreateDirectory(cache);
-        File.WriteAllText(Path.Combine(cache, "logo.png"), "not a real image");
+        var logo = Path.Combine(cache, "logo.png");
+        SteamArtImages.WritePng(logo, 640, 360, SteamArtImages.Pattern.Wordmark);
         await using var host = await StartAsync(steamRoot);
 
         var run = await host.RunAsync("--json", "steam", "status", "Terraria");
@@ -715,6 +779,138 @@ public sealed class SteamModuleTests : IDisposable
         run.StandardOutput.Should().Contain("preview")
             .And.Contain("rl steam install 620 --allow-launch");
     }
+
+    [Fact]
+    public async Task RegisteredSurfaceListsInstalledGamesWithExistingCardLinks()
+    {
+        var steamRoot = Path.Combine(_root, "steam");
+        WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
+        WriteInstalled(steamRoot, 620, "Portal 2", "Portal 2");
+        WriteInstalled(steamRoot, 9, "Proton Experimental", "Proton - Experimental");
+        var config = Path.Combine(steamRoot, "config");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(
+            Path.Combine(config, "loginusers.vdf"),
+            """
+            "users"
+            {
+                "76561198000000000"
+                {
+                    "AccountName" "secret-account"
+                    "PersonaName" "Secret Persona"
+                    "MostRecent" "1"
+                }
+            }
+            """);
+        await using var host = await StartAsync(steamRoot);
+
+        var provider = SurfaceOf(host);
+        var surface = await provider.ReadAsync(CancellationToken.None);
+
+        surface.Id.Should().Be("steam.status");
+        surface.Version.Should().Be(1);
+        surface.Catalog.Should().BeNull();
+        surface.Mounts.Should().NotBeNull();
+        var mounts = surface.Mounts!;
+        mounts.Select(mount => mount.Id).Should().OnlyHaveUniqueItems();
+        var sidebar = mounts.Should()
+            .ContainSingle(mount => mount.Slot == SurfaceSlots.Sidebar).Subject;
+        sidebar.Title.Should().Be("Steam");
+        sidebar.Glyph.Should().NotBeNull();
+        sidebar.Glyph!.Name.Should().Be("Store");
+        sidebar.SectionId.Should().BeNull();
+        sidebar.HiddenByDefault.Should().BeFalse();
+        var group = mounts.Should()
+            .ContainSingle(mount => mount.Slot == SurfaceSlots.Group).Subject;
+        group.Title.Should().Be("Installed games");
+        group.SectionId.Should().Be("steam.games");
+        group.HiddenByDefault.Should().BeTrue();
+        var workspace = mounts.Should()
+            .ContainSingle(mount => mount.Slot == SurfaceSlots.Game).Subject;
+        workspace.SectionId.Should().Be("steam.games");
+        workspace.HiddenByDefault.Should().BeFalse();
+        surface.Sections.Select(section => section.Id).Should()
+            .Equal("steam.status", "steam.games");
+        var statusItems = surface.Sections.Single(section => section.Id == "steam.status").Items;
+        statusItems.Should().Contain(item =>
+            item.Id == "steam.client" && item.Subtitle == "Available");
+        statusItems.Should().Contain(item =>
+            item.Id == "steam.games-count" && item.Subtitle == "2");
+
+        var gameItems = surface.Sections.Single(section => section.Id == "steam.games").Items;
+        gameItems.Select(item => item.Title).Should().Equal("Portal 2", "Terraria");
+        gameItems.Select(item => item.GameId).Should().Equal("steam:620", "steam:105600");
+        gameItems.Should().OnlyContain(item => item.Subtitle == "installed");
+        var cardIds = (await host.ListGamesAsync()).Select(game => game.Id).ToHashSet(
+            StringComparer.Ordinal);
+        cardIds.Should().BeEquivalentTo("steam:620", "steam:105600");
+        gameItems.Select(item => item.GameId!).Should().OnlyContain(id => cardIds.Contains(id));
+
+        var visibleText = string.Join(
+            " ",
+            surface.Sections.SelectMany(section => section.Items).SelectMany(item => new[]
+            {
+                item.Id,
+                item.Title,
+                item.Subtitle ?? string.Empty,
+            }));
+        visibleText.Should().NotContain(steamRoot)
+            .And.NotContain("Proton")
+            .And.NotContain("secret-account")
+            .And.NotContain("Secret Persona");
+
+        var edit = () => provider.EditAsync(
+            new SurfaceEdit("steam.status", SurfaceEditKinds.SetFavorite)
+            {
+                ItemId = "steam:105600",
+                Value = true,
+            },
+            CancellationToken.None);
+        await edit.Should().ThrowAsync<NotSupportedException>();
+    }
+
+    [Fact]
+    public async Task RegisteredSurfaceIsReadableWithoutAClientOrInstalledGames()
+    {
+        var absentRoot = Path.Combine(_root, "absent-steam");
+        await using (var absent = await StartAsync(absentRoot))
+        {
+            var surface = await SurfaceOf(absent).ReadAsync(CancellationToken.None);
+            surface.Id.Should().Be("steam.status");
+            surface.Catalog.Should().BeNull();
+            surface.Mounts.Should().NotBeNull();
+            surface.Mounts!.Should().Contain(mount =>
+                mount.Slot == SurfaceSlots.Sidebar
+                && mount.Glyph != null
+                && mount.Glyph.Name == "Store");
+            surface.Mounts!.Should().Contain(mount =>
+                mount.Slot == SurfaceSlots.Group
+                && mount.SectionId == "steam.games"
+                && mount.HiddenByDefault);
+            var items = surface.Sections.SelectMany(section => section.Items).ToArray();
+            items.Should().Contain(item =>
+                item.Id == "steam.client" && item.Subtitle == "Not found");
+            items.Should().Contain(item => item.Id == "steam.no-games" && item.GameId == null);
+            items.Should().OnlyContain(item => item.GameId == null);
+        }
+
+        var toolOnlyRoot = Path.Combine(_root, "steam-tools-only");
+        WriteInstalled(toolOnlyRoot, 9, "Proton Experimental", "Proton - Experimental");
+        await using (var toolOnly = await StartAsync(toolOnlyRoot))
+        {
+            var surface = await SurfaceOf(toolOnly).ReadAsync(CancellationToken.None);
+            var items = surface.Sections.SelectMany(section => section.Items).ToArray();
+            items.Should().Contain(item =>
+                item.Id == "steam.client" && item.Subtitle == "Available");
+            items.Should().Contain(item => item.Id == "steam.no-games" && item.GameId == null);
+            items.Should().OnlyContain(item => item.GameId == null);
+        }
+    }
+
+    private static IModuleSurfaceProvider SurfaceOf(ModuleTestHost host) =>
+        host.Services.Find<IModuleSurfaceRegistry>()!.Snapshot()
+            .Should().ContainSingle(registration => registration.Provider is SteamSurfaceProvider)
+            .Which.Provider;
 
     private async Task<ModuleTestHost> StartAsync(
         string steamRoot,

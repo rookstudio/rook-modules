@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(ModulesRoot)\libs\Re.Steam\Re.Steam.csproj" />
+    <Compile Include="$(ModulesRoot)\tests\Re.Module.Steam.Tests\SteamArtImages.cs" Link="SteamArtImages.cs" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit" />

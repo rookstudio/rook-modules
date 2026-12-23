@@ -67,6 +67,14 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
                     : $"rl steam status {appId.ToString(CultureInfo.InvariantCulture)}"),
         };
 
+        var art = catalog.Artworks(appId);
+        var logo = art.FirstOrDefault(a => a.Kind == SteamArtworkKind.Logo);
+        var backdrop = art.FirstOrDefault(a => a.Kind == SteamArtworkKind.Hero);
+        var cover = art.FirstOrDefault(a => a.Kind == SteamArtworkKind.Capsule)
+            ?? art.FirstOrDefault(a => a.Kind == SteamArtworkKind.Header)
+            ?? backdrop
+            ?? art.FirstOrDefault(a => a.Kind == SteamArtworkKind.Icon);
+        var icon = cover?.Kind == SteamArtworkKind.Icon;
         return Task.FromResult(new GameStatus(
             Id,
             DisplayName,
@@ -86,9 +94,14 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
             InstallDetail = Detail(status),
             InstallEvidence = new LauncherGameInstallEvidence(
                 "steam", status.BuildId, status.UpdatedAt),
-            Image = catalog.Artwork(appId) is { } artwork
-                ? new ImageRef(ImageRole.Emblem, artwork.Path)
-                : null,
+            Image = cover is null
+                ? null
+                : new ImageRef(icon ? ImageRole.Icon : ImageRole.Emblem, cover.Path),
+            Branding = logo is null && backdrop is null ? null : new GameBranding
+            {
+                Logo = logo is null ? null : new(ImageRole.Emblem, logo.Path),
+                Backdrop = backdrop is null ? null : new(ImageRole.Generic, backdrop.Path),
+            },
         });
     }
 
