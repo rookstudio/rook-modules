@@ -7,7 +7,7 @@ namespace Rook.Desktop.App.Composition;
 /// is compiled into the shell only when the same targets file also adds the companion project.</summary>
 public static partial class BundledDesktopSurfaces
 {
-    static partial void RegisterBundled(List<IDesktopSurface> surfaces)
+    static partial void RegisterProton(List<IDesktopSurface> surfaces)
     {
         surfaces.Add(new Re.Module.Proton.Desktop.ProtonDesktop());
     }

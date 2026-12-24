@@ -3,6 +3,8 @@
        only when the sibling rook-modules checkout exists; all provider names stay here. -->
   <PropertyGroup>
     <ProtonDesktopProject>$(MSBuildThisFileDirectory)..\modules\Re.Module.Proton\Desktop\Re.Module.Proton.Desktop.csproj</ProtonDesktopProject>
+    <SharingDesktopProject>$(MSBuildThisFileDirectory)..\..\rook\modules\Re.Module.Sharing\Desktop\Re.Module.Sharing.Desktop.csproj</SharingDesktopProject>
+    <NetplayDesktopProject>$(MSBuildThisFileDirectory)..\modules\Re.Module.Netplay\Desktop\Re.Module.Netplay.Desktop.csproj</NetplayDesktopProject>
   </PropertyGroup>
   <ItemGroup Condition="Exists('$(ProtonDesktopProject)') and
                         (('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))) or
@@ -10,5 +12,18 @@
     <ProjectReference Include="$(ProtonDesktopProject)" />
     <Compile Include="$(MSBuildThisFileDirectory)DesktopCompanions.cs"
              Link="Composition\DesktopCompanions.cs" />
+  </ItemGroup>
+  <!-- Sharing and Netplay ship on every desktop platform. Each companion is included only when
+       its project exists, and its registration file is compiled with it. The host mounts the
+       companion only when its module surface is live, so a disabled backend never loads code. -->
+  <ItemGroup Condition="Exists('$(SharingDesktopProject)')">
+    <ProjectReference Include="$(SharingDesktopProject)" />
+    <Compile Include="$(MSBuildThisFileDirectory)DesktopCompanions.Sharing.cs"
+             Link="Composition\DesktopCompanions.Sharing.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(NetplayDesktopProject)')">
+    <ProjectReference Include="$(NetplayDesktopProject)" />
+    <Compile Include="$(MSBuildThisFileDirectory)DesktopCompanions.Netplay.cs"
+             Link="Composition\DesktopCompanions.Netplay.cs" />
   </ItemGroup>
 </Project>
