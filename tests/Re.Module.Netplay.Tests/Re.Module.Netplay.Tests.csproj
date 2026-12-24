@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\modules\Re.Module.Netplay\Re.Module.Netplay.csproj" />
+    <ProjectReference Include="..\..\modules\Re.Module.Netplay\Desktop\Re.Module.Netplay.Desktop.csproj" />
+    <ProjectReference Include="$(RookRoot)\apps\desktop\Rook.Desktop.Sdk\Rook.Desktop.Sdk.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Testing\Re.Module.Testing.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Sdk\Re.Module.Sdk.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />

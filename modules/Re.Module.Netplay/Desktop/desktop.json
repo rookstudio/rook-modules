@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "surfaceId": "netplay.status",
+  "entry": "Re.Module.Netplay.Desktop.NetplayDesktop",
+  "assembly": "Re.Module.Netplay.Desktop.dll",
+  "dependencies": []
+}

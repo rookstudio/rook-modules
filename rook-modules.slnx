@@ -49,6 +49,7 @@
   </Folder>
   <Folder Name="/modules/netplay/">
     <Project Path="modules/Re.Module.Netplay/Re.Module.Netplay.csproj" />
+    <Project Path="modules/Re.Module.Netplay/Desktop/Re.Module.Netplay.Desktop.csproj" />
   </Folder>
   <Folder Name="/modules/dev/">
     <Project Path="modules/Re.Module.Dev/Re.Module.Dev.csproj" />

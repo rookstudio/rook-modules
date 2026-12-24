@@ -107,7 +107,7 @@ internal sealed class NetplayOperations(
             environment?.GetEnvironmentVariable(NetplayRelayRevocations.UrlEnvironmentVariable),
             environment?.GetEnvironmentVariable(NetplayRelayRevocations.CacheEnvironmentVariable));
 
-    private async Task<ProductCommandResult> HostAsync(
+    internal async Task<ProductCommandResult> HostAsync(
         PartyHostInput input, CancellationToken ct)
     {
         if (input.Background && sessions is null)
@@ -374,9 +374,9 @@ internal sealed class NetplayOperations(
         }
     }
 
-    private async Task<ProductCommandResult> JoinAsync(
+    internal async Task<ProductCommandResult> JoinAsync(
         PartyJoinInput input,
-        IExecutionContext context,
+        IExecutionContext? context,
         CancellationToken ct)
     {
         if (input.Background && sessions is null)
@@ -392,13 +392,21 @@ internal sealed class NetplayOperations(
             return ProductCommandResult.Refusal(
                 "netplay.instance-without-launch",
                 "--instance only selects a client to launch; add --launch or omit --instance.");
+        if (input.Launch && context is null)
+            return ProductCommandResult.Refusal(
+                "netplay.launch-unsupported",
+                "Launching a game needs a command context; join here starts the tunnel only.");
         if (!input.Yes)
             return ProductCommandResult.Failed(new ProductError(
                 "netplay.consent-required",
                 "Joining starts the rook-net sidecar and connects to the host. Re-run with --yes.",
                 "rl party join <code> --yes"));
         if (!PartyCodec.TryDecode(input.Code, DateTimeOffset.UtcNow, out var invite, out var error))
-            return ProductCommandResult.Refusal("netplay.invalid-invite", error);
+        {
+            return string.Equals(error, PartyCodec.ExpiredError, StringComparison.Ordinal)
+                ? ProductCommandResult.Refusal("netplay.invite-expired", "The invite has expired.")
+                : ProductCommandResult.Refusal("netplay.invalid-invite", error);
+        }
         var sessionId = input.SessionId ?? PartyCodec.NewSessionId();
         if (sessions is not null && !sessions.IsValidId(sessionId))
             return ProductCommandResult.Refusal(
@@ -504,7 +512,7 @@ internal sealed class NetplayOperations(
                     input.Instance,
                     "127.0.0.1",
                     localPort,
-                    context,
+                    context!,
                     ct).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -677,6 +685,12 @@ internal sealed class NetplayOperations(
                 [new ResultField("Sessions", "none")],
                 new NetplaySessionsView([]));
         var records = sessions.List();
+        var inviteMarkers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            if (record.Code is { Length: > 0 })
+                inviteMarkers.Add(record.SessionId);
+        }
         var views = new List<NetplaySessionView>(records.Count);
         foreach (var record in records)
         {
@@ -687,7 +701,6 @@ internal sealed class NetplayOperations(
                 record.Role,
                 record.GameId,
                 record.OperationId,
-                record.Code,
                 record.Address,
                 record.Port,
                 record.UdpPort,
@@ -714,7 +727,7 @@ internal sealed class NetplayOperations(
         foreach (var view in views)
         {
             var line = $"{view.Role} {view.GameId} {view.Status}"
-                + (view.Code is { Length: > 0 } ? " (invite)" : string.Empty)
+                + (inviteMarkers.Contains(view.SessionId) ? " (invite)" : string.Empty)
                 + (view.Address is { Length: > 0 } ? $" {view.Address}" : string.Empty)
                 + (view.Path is { Length: > 0 } ? $" {view.Path}" : string.Empty)
                 + (view.Connections is > 1 ? $" {view.Connections} peers" : string.Empty)
@@ -730,7 +743,7 @@ internal sealed class NetplayOperations(
 
     /// <summary>Reads the durable sidecar stats file first, then the captured process log. An
     /// unreadable sink is an operational hint, never a reason for `party status` to fail.</summary>
-    private async Task<NetplayTelemetry?> ReadTelemetryAsync(
+    internal async Task<NetplayTelemetry?> ReadTelemetryAsync(
         PartySessionRecord record, CancellationToken ct)
     {
         if (sessions is not null
@@ -757,7 +770,7 @@ internal sealed class NetplayOperations(
 
     /// <summary>Queries the host's loopback control socket for its peers. A record without control
     /// fields, or an unreadable socket, is a hint-only `null`: `party status` still succeeds.</summary>
-    private async Task<IReadOnlyList<NetplayPeerView>?> ReadPeersAsync(
+    internal async Task<IReadOnlyList<NetplayPeerView>?> ReadPeersAsync(
         PartySessionRecord record, CancellationToken ct)
     {
         if (control is null
@@ -835,7 +848,7 @@ internal sealed class NetplayOperations(
             new NetplayPeerActionView(command, field, record.SessionId, guest));
     }
 
-    private async Task<ProductCommandResult> LeaveAsync(
+    internal async Task<ProductCommandResult> LeaveAsync(
         PartyLeaveInput input, CancellationToken ct)
     {
         if (sessions is null)
@@ -941,7 +954,6 @@ public sealed record NetplaySessionView(
     string Role,
     string GameId,
     string OperationId,
-    string? Code,
     string? Address,
     int Port,
     int? UdpPort,

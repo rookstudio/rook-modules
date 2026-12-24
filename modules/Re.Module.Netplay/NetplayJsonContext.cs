@@ -13,4 +13,8 @@ namespace Re.Module.Netplay;
 [JsonSerializable(typeof(NetplaySessionsView))]
 [JsonSerializable(typeof(NetplaySessionView))]
 [JsonSerializable(typeof(NetplayPeerView))]
+[JsonSerializable(typeof(NetplayInvitePreviewOutput))]
+[JsonSerializable(typeof(NetplayJoinOutput))]
+[JsonSerializable(typeof(NetplaySessionExchangeRow[]))]
+[JsonSerializable(typeof(NetplayGameExchangeRow[]))]
 internal sealed partial class NetplayJsonContext : JsonSerializerContext;

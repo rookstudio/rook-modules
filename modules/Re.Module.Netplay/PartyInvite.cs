@@ -26,6 +26,7 @@ internal sealed record PartyInvite(
 internal static class PartyCodec
 {
     internal const string Prefix = "RLPARTY1:";
+    internal const string ExpiredError = "the invite has expired";
     internal const int MaxCodeChars = 64 * 1024;
     internal const int MaxDocumentBytes = 16 * 1024;
 
@@ -206,7 +207,7 @@ internal static class PartyCodec
         }
         if (invite.ExpiresAt <= now)
         {
-            error = "the invite has expired";
+            error = ExpiredError;
             return false;
         }
         if (invite.Relays is { } relays)

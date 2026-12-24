@@ -1,0 +1,177 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Respect.Avalonia.UI" xmlns:local="using:Re.Module.Netplay.Desktop"
+             x:Class="Re.Module.Netplay.Desktop.NetplayView" x:ClassModifier="internal"
+             x:DataType="local:NetplayViewModel" x:CompileBindings="True">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Re.Module.Netplay.Desktop/NetplayArt.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="LetterSpacing" Value="-0.35" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource RespectDangerBrush}" /></Style>
+    <Style Selector="TextBlock.success"><Setter Property="Foreground" Value="{DynamicResource RespectPositiveBrush}" /></Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="MinHeight" Value="38" />
+    </Style>
+    <Style Selector="Border.signal">
+      <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" />
+      <Setter Property="Background" Value="#1C9487ED" /><Setter Property="CornerRadius" Value="13" />
+    </Style>
+    <Style Selector="Border.signal.live"><Setter Property="Background" Value="#1E49BD8C" /></Style>
+    <Style Selector="Border.signal.live ui|Glyph"><Setter Property="Foreground" Value="{DynamicResource RespectPositiveBrush}" /></Style>
+    <Style Selector="Button.stop:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource RespectDangerBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,*">
+    <ui:PageHeader Classes="headline">
+      <TextBlock Classes="page-title" Text="Netplay" />
+      <Button Classes="icon" Command="{Binding RefreshCommand}" ToolTip.Tip="Refresh party status"><ui:Glyph Kind="Refresh" /></Button>
+    </ui:PageHeader>
+    <StackPanel Grid.Row="1">
+      <Border Classes="subtle" Margin="0,0,0,12" IsVisible="{Binding HasNotice}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="icon" Command="{Binding ClearNoticeCommand}" ToolTip.Tip="Dismiss"><ui:Glyph Kind="Close" /></Button>
+          <TextBlock Margin="6,0,12,0" Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+      <TextBlock Classes="error" Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding HasError}" Margin="0,0,0,12" />
+    </StackPanel>
+    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,6,18" IsEnabled="{Binding !IsBusy}">
+        <ItemsControl ItemsSource="{Binding Sessions}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:PartySessionRow">
+              <Border Classes="card" Margin="0,0,0,16" Padding="22,20">
+                <StackPanel Spacing="16">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                    <Border Classes="signal" Classes.live="{Binding IsLive}" VerticalAlignment="Top">
+                      <ui:Glyph Kind="Radio" Width="25" Height="25" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+                      <TextBlock Classes="title" Text="{Binding Title}" />
+                      <WrapPanel ItemSpacing="14" LineSpacing="5">
+                        <TextBlock Classes="muted" Text="{Binding Role}" />
+                        <TextBlock Classes.success="{Binding IsLive}" Text="{Binding State}" />
+                        <TextBlock Classes="muted" IsVisible="{Binding HasPlayers}" Text="{Binding PlayersText}" />
+                        <TextBlock Classes="muted" IsVisible="{Binding HasLatency}" Text="{Binding LatencyText}" />
+                      </WrapPanel>
+                      <SelectableTextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="{Binding StatusText}"
+                                           IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Classes="quiet stop" VerticalAlignment="Center" IsVisible="{Binding CanStop}"
+                            Content="{Binding StopLabel}" Command="{Binding StopCommand}" />
+                  </Grid>
+                  <Border IsVisible="{Binding CanCopyInvite}" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource RespectBorderBrush}" Padding="0,16,0,0">
+                    <ui:PageHeader Breakpoint="640">
+                      <StackPanel Spacing="6">
+                        <TextBlock Text="Include a game profile" FontWeight="SemiBold" IsVisible="{Binding HasProfiles}" />
+                        <ComboBox MaxWidth="340" HorizontalAlignment="Left" MinWidth="230" IsVisible="{Binding HasProfiles}"
+                                  ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
+                                  AutomationProperties.Name="Profile to include with this invitation">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="local:PartyProfileRow"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="explanation" IsVisible="{Binding !HasProfiles}" Text="Send a private invitation to your friends." />
+                      </StackPanel>
+                      <StackPanel Spacing="5" VerticalAlignment="Bottom">
+                        <Button Classes="primary" HorizontalAlignment="Left" Command="{Binding CopyInviteCommand}" Content="{Binding CopyInviteLabel}" />
+                        <TextBlock Classes="caption success" IsVisible="{Binding HasCopied}" Text="{Binding CopyFeedback}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </ui:PageHeader>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <HeaderedContentControl Classes="intake" Classes.compact="{Binding HasActiveSessions}" IsVisible="{Binding !HasJoinPreview}">
+          <HeaderedContentControl.Header>
+            <ContentControl Theme="{StaticResource PartyArt}" Width="280" Height="156" />
+          </HeaderedContentControl.Header>
+          <StackPanel Spacing="16">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="lead" Text="Join a party" />
+              <TextBlock Classes="explanation" IsVisible="{Binding ShowFrontDoors}" Text="Paste your friend’s invite to see the game and any shared profile before you connect." />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox x:Name="Invite" Text="{Binding JoinCodeInput, Mode=TwoWay}" PlaceholderText="Paste invite code" AutomationProperties.Name="Party invitation" MaxLines="1">
+                <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding PreviewJoinCommand}" /></TextBox.KeyBindings>
+              </TextBox>
+              <Button Grid.Column="1" Classes="primary" Command="{Binding PreviewJoinCommand}" Content="Preview" Padding="17,6" />
+            </Grid>
+            <TextBlock Classes="error" Text="{Binding JoinPreviewError}" IsVisible="{Binding HasJoinPreviewError}" TextWrapping="Wrap" />
+          </StackPanel>
+        </HeaderedContentControl>
+        <Border Classes="card" Padding="22,20" IsVisible="{Binding HasJoinPreview}">
+          <StackPanel Spacing="14">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="quiet" Command="{Binding ChangeInvitationCommand}" Content="Change invitation" />
+              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                <ui:Glyph Kind="Radio" Width="20" Height="20" Foreground="{DynamicResource RespectAccentBrush}" />
+                <TextBlock Text="Party invitation" FontWeight="SemiBold" />
+              </StackPanel>
+            </DockPanel>
+            <ui:PageHeader Breakpoint="540">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="title" Text="{Binding PreviewGameName}" />
+                <WrapPanel ItemSpacing="14" LineSpacing="6">
+                  <TextBlock Classes="muted" Text="{Binding PreviewHost, StringFormat='Host: {0}'}" IsVisible="{Binding PreviewHost, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Classes="muted" Text="{Binding PreviewExpires}" />
+                  <TextBlock Classes="muted" Text="{Binding PreviewPorts}" />
+                </WrapPanel>
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding PreviewStatus}" IsVisible="{Binding PreviewStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+              <Button Classes="primary" VerticalAlignment="Center" Content="{Binding JoinActionLabel}" IsEnabled="{Binding CanJoin}" Command="{Binding JoinCommand}" MinWidth="110" HorizontalContentAlignment="Center" />
+            </ui:PageHeader>
+            <Border Classes="subtle" Padding="14,12" IsVisible="{Binding PreviewHasProfile}">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <ui:Glyph Kind="Layers" Width="23" Height="23" Foreground="{DynamicResource RespectAccentBrush}" />
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="{Binding PreviewProfileText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted" Classes.error="{Binding PreviewProfileMismatch}" Text="{Binding PreviewProfileNotice}" TextWrapping="Wrap"
+                             IsVisible="{Binding PreviewProfileNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+        <Border Margin="0,24,0,0" Padding="4,22,4,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource RespectBorderBrush}">
+          <ui:PageHeader Breakpoint="740">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <Border Classes="signal"><ui:Glyph Kind="Radio" Width="24" Height="24" /></Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                <TextBlock Classes="title" Text="Host a party" />
+                <TextBlock Classes="explanation" IsVisible="{Binding HasHostGames}" Text="Choose a game, then invite friends to your session." />
+                <TextBlock Classes="explanation" IsVisible="{Binding !HasHostGames}" Text="{Binding HostEmptyText}" />
+              </StackPanel>
+            </Grid>
+            <Grid IsVisible="{Binding HasHostGames}" ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+              <ComboBox ItemsSource="{Binding HostGames}" SelectedItem="{Binding SelectedHostGame, Mode=TwoWay}"
+                        MinWidth="220" PlaceholderText="Choose a game" AutomationProperties.Name="Game to host">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:PartyGameRow">
+                    <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Grid.Column="1" Command="{Binding HostCommand}" Content="Set up party" MinHeight="38" />
+            </Grid>
+          </ui:PageHeader>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

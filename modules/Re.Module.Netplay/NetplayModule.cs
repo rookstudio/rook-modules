@@ -1,6 +1,7 @@
 using Re.Abi;
 using Re.Module.Sdk;
 using Re.Platform;
+using Re.Product;
 
 [assembly: LauncherModuleContract(ModuleContract.Version)]
 
@@ -30,14 +31,24 @@ public sealed class NetplayModule : ILauncherModule
         var console = services.Find<INetplayConsole>() ?? new SystemNetplayConsole();
         var process = new RookNetProcess(sessions, new RookNetBinary(environment), environment);
         var sessionStore = paths is null ? null : new PartySessionStore(paths);
+        var games = services.Require<NetplayGameRegistry>();
         var operations = new NetplayOperations(
             process,
-            services.Require<NetplayGameRegistry>(),
+            games,
             console,
             sessionStore,
             sessions,
             environment,
             new NetplayControlClient());
+        var surfaceRegistry = services.Find<IModuleSurfaceRegistry>();
+        if (surfaceRegistry is not null)
+            surfaceRegistry.Register(
+                new NetplaySurfaceProvider(
+                    games,
+                    sessionStore,
+                    sessions,
+                    operations,
+                    services.Find<IGameStatusRegistry>()));
         // Party providers are live runtime contributions, not registration-time ones: the plugin
         // owns them so a validation registration (Register only) never mutates the live registry
         // and deactivation can withdraw them.

@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ControlTheme x:Key="PartyArt" TargetType="ContentControl">
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Viewbox Stretch="Uniform">
+          <Canvas Width="340" Height="188">
+            <Path Stroke="#269B98DA" StrokeThickness="1.3" Data="M10 126 L170 46 330 126 232 175 72 95 122 70 282 150 M36 139 L196 59 M70 156 L230 76 M102 172 L262 92 M100 81 L260 161 M42 110 L172 175" />
+            <Path Fill="#584F96" Data="M175 87 L243 53 311 87 V103 L243 137 175 103Z" />
+            <Path Fill="#7771BA" Data="M175 87 L243 121 V137 L175 103Z" />
+            <Path Fill="#B1ACF4" Data="M175 87 L243 53 311 87 243 121Z" />
+            <Path Fill="#928CD7" Data="M189 87 L243 60 297 87 243 114Z" />
+            <Path Fill="#564E8A" Data="M14 117 L85 82 156 117 V134 L85 169 14 134Z" />
+            <Path Fill="#756DB1" Data="M14 117 L85 152 V169 L14 134Z" />
+            <Path Fill="#BBB5F9" Data="M14 117 L85 82 156 117 85 152Z" />
+            <Path Fill="#958EDA" Data="M28 117 L85 89 142 117 85 145Z" />
+            <Path Fill="#604F8F" Opacity="0.6" Data="M42 119 L86 99 125 118 85 137Z M205 87 L244 68 284 88 243 108Z" />
+            <!-- Two opposing rooks. -->
+            <Path Fill="#38A788" Data="M212 47 L241 33 270 47 V62 L261 71 266 92 241 104 216 92 221 71 212 62 Z" />
+            <Path Fill="#247969" Data="M241 61 L270 47 270 62 261 71 266 92 241 104Z" />
+            <Path Fill="#7FE1B9" Data="M212 47 L241 33 270 47 241 61Z M216 84 L241 96 266 84 266 91 241 103 216 91Z" />
+            <Path Fill="#21685F" Data="M222 47 L241 38 260 47 241 56Z M220 65 L241 75 262 65 261 71 241 81 221 71Z" />
+            <Path Fill="#63D5AB" Data="M212 47 V36 L221 40 V51Z M232 57 V46 L241 50 V61Z M261 51 V40 L270 36 V47Z M232 37 V26 L241 22 250 26 V37 L241 33Z" />
+            <Path Fill="#B0F3D6" Data="M212 36 L221 32 230 36 221 40Z M232 46 L241 42 250 46 241 50Z M252 36 L261 32 270 36 261 40Z M232 26 L241 22 250 26 241 30Z" />
+            <Path Fill="#EF7535" Data="M54 77 L83 63 112 77 V92 L103 101 108 122 83 134 58 122 63 101 54 92 Z" />
+            <Path Fill="#C35026" Data="M83 91 L112 77 V92 L103 101 108 122 83 134Z" />
+            <Path Fill="#FFB770" Data="M54 77 L83 63 112 77 83 91Z M58 114 L83 126 108 114 108 121 83 133 58 121Z" />
+            <Path Fill="#A84226" Data="M64 77 L83 68 102 77 83 86Z M62 95 L83 105 104 95 103 101 83 111 63 101Z" />
+            <Path Fill="#FF9852" Data="M54 77 V66 L63 70 V81Z M74 87 V76 L83 80 V91Z M103 81 V70 L112 66 V77Z M74 67 V56 L83 52 92 56 V67 L83 63Z" />
+            <Path Fill="#FFD29A" Data="M54 66 L63 62 72 66 63 70Z M74 76 L83 72 92 76 83 80Z M94 66 L103 62 112 66 103 70Z M74 56 L83 52 92 56 83 60Z" />
+            <Path Stroke="#AB96ED" StrokeThickness="2.4" StrokeDashArray="2,3" Data="M105 52 C129 3 181 0 217 29" />
+            <Path Fill="#FFD297" Data="M157 9 L172 19 157 27 142 19Z" />
+            <Path Fill="#FF8842" Data="M142 19 L157 27 157 43 142 35Z" />
+            <Path Fill="#D6612A" Data="M157 27 L172 19 172 35 157 43Z" />
+            <Path Fill="#9A8AE5" Data="M302 24 Q302 33 311 33 Q302 33 302 42 Q302 33 293 33 Q302 33 302 24Z M38 48 Q38 54 44 54 Q38 54 38 60 Q38 54 32 54 Q38 54 38 48Z" />
+          </Canvas>
+        </Viewbox>
+      </ControlTemplate>
+    </Setter>
+  </ControlTheme>
+</ResourceDictionary>
