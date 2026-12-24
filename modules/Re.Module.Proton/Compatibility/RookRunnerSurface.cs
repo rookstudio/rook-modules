@@ -23,6 +23,7 @@ internal sealed class RookRunnerSurface
     internal const int MaxGames = 512;
 
     private readonly ILibraryRecipeAuthority _repository;
+    private readonly ILibraryProfileRunnerAuthority? _runnerAuthority;
     private readonly ModuleOptions _options;
     private readonly ManagedRunnerRepository _runners;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -36,6 +37,7 @@ internal sealed class RookRunnerSurface
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(options);
         _repository = repository;
+        _runnerAuthority = repository as ILibraryProfileRunnerAuthority;
         _options = options;
         _runners = new ManagedRunnerRepository(store);
     }
@@ -313,6 +315,141 @@ internal sealed class RookRunnerSurface
         }
     }
 
+    internal async Task SubmitProfileFormAsync(
+        SurfaceFormRequest request,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        if (!string.Equals(
+                request.SurfaceId,
+                ProtonSurfaceProvider.SurfaceId,
+                StringComparison.Ordinal))
+        {
+            throw new SurfaceEditException(
+                "surface.item-not-found",
+                "The requested surface is not the Proton tools surface.");
+        }
+
+        if (_runnerAuthority is null)
+        {
+            throw new SurfaceEditException(
+                "surface.form-rejected",
+                "Changing a Rook profile runner is not available.");
+        }
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            IReadOnlyList<LocalGame> recipes;
+            try
+            {
+                recipes = await _repository.ListAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    "Local game profiles could not be read; try again.");
+            }
+
+            IReadOnlyList<ManagedRunner> runners;
+            try
+            {
+                runners = await _runners.ListAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    "Installed Rook runners could not be read; try again.");
+            }
+
+            var rows = ProjectGameRows(recipes, runners, TryLoadCatalog(out _), TryRunnersRoot());
+            var row = rows.FirstOrDefault(candidate =>
+                string.Equals(candidate.ItemId, request.ItemId, StringComparison.Ordinal));
+            var form = row?.Form;
+            if (row is null || form is null)
+            {
+                throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested Rook game profile is no longer present; refresh the surface and try again.");
+            }
+
+            if (string.IsNullOrEmpty(request.Revision)
+                || !string.Equals(request.Revision, form.Revision, StringComparison.Ordinal))
+            {
+                throw new SurfaceEditException(
+                    "surface.form-stale",
+                    "The Rook profile changed since it was read; refresh the surface and try again.");
+            }
+
+            if (!ProtonRookProfileForm.TryReadValue(
+                    request.Values,
+                    form,
+                    out var value,
+                    out var error))
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    error ?? "Choose the default runner or one of the installed Rook runners.");
+            }
+
+            var choice = form.Find(value)
+                ?? throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    "Choose the default runner or one of the installed Rook runners.");
+            if (choice.UnavailableCurrent)
+                return;
+
+            var targetRunnerId = choice.Value;
+            if (string.Equals(
+                    form.CurrentRunnerId,
+                    targetRunnerId,
+                    StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            try
+            {
+                var updated = await _runnerAuthority.SetProfileRunnerAsync(
+                    row.Game.Id,
+                    row.Profile.Id,
+                    form.CurrentRunnerId,
+                    targetRunnerId ?? string.Empty,
+                    ct).ConfigureAwait(false);
+                if (updated is null)
+                {
+                    throw new SurfaceEditException(
+                        "surface.item-not-found",
+                        "The requested Rook game profile is no longer present; refresh the surface and try again.");
+                }
+            }
+            catch (SurfaceEditException)
+            {
+                throw;
+            }
+            catch (InvalidOperationException)
+            {
+                throw new SurfaceEditException(
+                    "surface.form-stale",
+                    "The Rook profile changed since it was read; refresh the surface and try again.");
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException
+                and not OutOfMemoryException and not StackOverflowException)
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    "Choose the default runner or one of the installed Rook runners.");
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private SurfaceSection BuildToolsSection(
         IReadOnlyList<ManagedRunner> runners,
         RunnerCatalog? catalog,
@@ -535,10 +672,43 @@ internal sealed class RookRunnerSurface
         return new SurfaceSection(OffersSectionId, OffersTitle, items);
     }
 
+    private sealed record RookGameRow(
+        string ItemId,
+        LocalGame Game,
+        LocalLaunchProfile Profile,
+        string Title,
+        string Subtitle,
+        string? RelatedItemId,
+        ProtonRookProfileForm.State? Form);
+
     private SurfaceSection BuildGamesSection(
         IReadOnlyList<LocalGame> recipes,
         IReadOnlyList<ManagedRunner> runners,
         RunnerCatalog? catalog)
+    {
+        var rows = ProjectGameRows(recipes, runners, catalog, TryRunnersRoot());
+        var items = new List<SurfaceItem>(rows.Count);
+        foreach (var row in rows)
+        {
+            items.Add(new SurfaceItem(
+                row.ItemId,
+                row.Title,
+                row.Subtitle,
+                string.IsNullOrWhiteSpace(row.Game.Id) ? null : row.Game.Id)
+            {
+                RelatedItemId = row.RelatedItemId,
+                Form = row.Form?.Form,
+            });
+        }
+
+        return new SurfaceSection(GamesSectionId, GamesTitle, items);
+    }
+
+    private IReadOnlyList<RookGameRow> ProjectGameRows(
+        IReadOnlyList<LocalGame> recipes,
+        IReadOnlyList<ManagedRunner> runners,
+        RunnerCatalog? catalog,
+        string? runnersRoot)
     {
         var entries = catalog?.Entries ?? [];
         var runnerTitles = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -552,76 +722,59 @@ internal sealed class RookRunnerSurface
                 256);
         }
 
-        var items = new List<SurfaceItem>();
+        var rows = new List<RookGameRow>();
         var usedIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var game in recipes)
         {
-            if (items.Count >= MaxGames)
+            if (rows.Count >= MaxGames)
                 break;
             var profiles = game.ProfileList;
             if (profiles.Count == 0)
                 continue;
 
-            var groups = new List<(string? RunnerId, List<LocalLaunchProfile> Profiles)>();
+            var gameTitle = SafeText(game.Name, SafeText(game.Id, "Game", 64), 256);
             foreach (var profile in profiles)
             {
+                if (rows.Count >= MaxGames)
+                    break;
                 var requested = string.IsNullOrWhiteSpace(profile.RunnerId)
                     ? null
                     : profile.RunnerId.Trim();
                 var runnerId = requested is not null && runnerTitles.ContainsKey(requested)
                     ? requested
                     : null;
-                var group = groups.FindIndex(candidate =>
-                    string.Equals(candidate.RunnerId, runnerId, StringComparison.Ordinal));
-                if (group < 0)
-                {
-                    groups.Add((runnerId, [profile]));
-                }
-                else
-                {
-                    var existing = groups[group];
-                    existing.Profiles.Add(profile);
-                    groups[group] = existing;
-                }
-            }
-
-            var gameTitle = SafeText(game.Name, SafeText(game.Id, "Game", 64), 256);
-            foreach (var (runnerId, groupProfiles) in groups)
-            {
-                if (items.Count >= MaxGames)
-                    break;
                 var toolTitle = runnerId is not null && runnerTitles.TryGetValue(runnerId, out var mapped)
                     ? mapped
                     : "Default";
-                var subtitle = toolTitle;
-                if (profiles.Count > 1)
-                {
-                    var names = groupProfiles
-                        .Select(profile => SafeText(profile.Name, "Default", 64))
-                        .Distinct(StringComparer.Ordinal)
-                        .ToArray();
-                    if (names.Length > 0)
-                        subtitle = string.Join(", ", names) + " · " + toolTitle;
-                }
-
+                var subtitle = profiles.Count > 1
+                    ? SafeText(profile.Name, "Default", 64) + " · " + toolTitle
+                    : toolTitle;
                 var baseId = RookRunnerIdentity.GameItemId(game.Id);
                 var id = baseId;
                 var suffix = 2;
                 while (!usedIds.Add(id))
                     id = baseId + "-" + (suffix++).ToString(CultureInfo.InvariantCulture);
-                items.Add(new SurfaceItem(
+                var form = _runnerAuthority is null
+                    ? null
+                    : ProtonRookProfileForm.Create(
+                        id,
+                        game,
+                        profile,
+                        runners,
+                        runnerTitles,
+                        runnersRoot);
+                rows.Add(new RookGameRow(
                     id,
+                    game,
+                    profile,
                     gameTitle,
-                    SafeText(subtitle, "Default", 512))
-                {
-                    RelatedItemId = runnerId is null
-                        ? null
-                        : RookRunnerIdentity.ToolItemId(runnerId),
-                });
+                    SafeText(subtitle, "Default", 512),
+                    runnerId is null ? null : RookRunnerIdentity.ToolItemId(runnerId),
+                    form));
             }
         }
 
-        return new SurfaceSection(GamesSectionId, GamesTitle, items);
+        return rows;
     }
 
     private string? TryRunnersRoot()

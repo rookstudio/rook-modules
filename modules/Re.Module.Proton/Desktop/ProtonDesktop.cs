@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Re.Product;
@@ -30,6 +31,7 @@ internal sealed class BrowserState
     internal bool? Rook;
     internal Tab Tab;
     internal string Query = "";
+    internal string GameQuery = "";
     internal string? Channel;
     internal bool InstalledOnly;
     internal string? ToolId;
@@ -81,17 +83,61 @@ internal sealed class BuildRow(SurfaceItem item, Project project, int users)
     public string? Notes => project.Repository is { } repo && item.Package?.ReleaseTag is { Length: > 0 } tag
         ? $"{repo}/releases/tag/{Uri.EscapeDataString(tag)}" : null;
     public bool HasNotes => project.Repository != null && item.Package?.ReleaseTag is { Length: > 0 };
-    public string? Detail => item.Package is not { Installed: false } p ? item.Subtitle :
-        (IsUpdate ? $"From {p.UpdateFrom}  ·  " : "") + $"{ChannelName(p.Channel)}  ·  {p.Architecture}  ·  {p.Bytes / 1048576d:0.#} MiB";
-    internal static string ChannelName(string value) => value switch
+    public string DisplayVersion
+    {
+        get
+        {
+            var version = item.Package?.Version;
+            var text = string.IsNullOrWhiteSpace(version) ? item.Title.Trim() : version.Trim();
+            var family = project.Name.Trim();
+            if (family.Length > 0 && text.StartsWith(family, StringComparison.OrdinalIgnoreCase))
+            {
+                var remainder = text[family.Length..].TrimStart(' ', '-', '_', ':', '.');
+                if (remainder.Length > 0) text = remainder;
+            }
+            return text;
+        }
+    }
+    public string Channel => item.Package is { } package ? KnownChannelName(package.Channel) : "";
+    public bool IsPreview => item.Package is { } package && NormalizeChannel(package.Channel) == "preview";
+    public string Detail
+    {
+        get
+        {
+            if (item.Package is not { } package) return "";
+            var architecture = package.Architecture.Trim();
+            var hasArchitecture = architecture.Length > 0 &&
+                !architecture.Equals("unknown", StringComparison.OrdinalIgnoreCase);
+            var size = package.Bytes > 0 ? FormatSize(package.Bytes) : null;
+            if (hasArchitecture && size is not null) return $"{architecture} · {size}";
+            return hasArchitecture ? architecture : size ?? "";
+        }
+    }
+    internal static string ChannelName(string value) => NormalizeChannel(value) switch
     {
         "stable" => "Stable", "preview" => "Preview", "legacy" => "Legacy", _ => value,
     };
+    private static string KnownChannelName(string value) => NormalizeChannel(value) switch
+    {
+        "stable" => "Stable", "preview" => "Preview", "legacy" => "Legacy", _ => "",
+    };
+    private static string NormalizeChannel(string value) => value.Trim().ToLowerInvariant();
+    private static string FormatSize(long bytes)
+    {
+        if (bytes >= 1073741824) return $"{FormatSizeValue(bytes / 1073741824d)} GiB";
+        if (bytes >= 1048576) return $"{FormatSizeValue(bytes / 1048576d)} MiB";
+        if (bytes >= 1024) return $"{FormatSizeValue(bytes / 1024d)} KiB";
+        return $"{bytes.ToString(CultureInfo.InvariantCulture)} B";
+    }
+    private static string FormatSizeValue(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 }
 
 internal sealed class ToolFamily : INotifyPropertyChanged
 {
-    private readonly BuildRow[] _builds;
+    private readonly BuildRow[] _installed;
+    private readonly BuildRow[] _available;
+    private readonly Action<string, bool>? _expandedChanged;
+    private bool _expanded;
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Provider { get; }
     public Project Project { get; }
@@ -100,27 +146,46 @@ internal sealed class ToolFamily : INotifyPropertyChanged
     public string Summary { get; }
     public string Count { get; }
     public bool HasUpdate { get; }
-    public bool Expanded { get; private set; }
-    public BuildRow[]? VisibleBuilds => Expanded ? _builds : null;
+    public bool HasInstalled => _installed.Length > 0;
+    public bool HasAvailable => _available.Length > 0;
+    public bool Expanded
+    {
+        get => _expanded;
+        set
+        {
+            if (_expanded == value) return;
+            _expanded = value;
+            OnPropertyChanged(nameof(Expanded));
+            OnPropertyChanged(nameof(VisibleInstalled));
+            OnPropertyChanged(nameof(VisibleAvailable));
+            _expandedChanged?.Invoke(Provider, value);
+        }
+    }
+    public BuildRow[]? VisibleInstalled => Expanded ? _installed : null;
+    public BuildRow[]? VisibleAvailable => Expanded ? _available : null;
 
-    internal ToolFamily(string provider, Project project, BuildRow[] builds, bool expanded)
+    internal ToolFamily(
+        string provider,
+        Project project,
+        BuildRow[] builds,
+        bool expanded,
+        Action<string, bool>? expandedChanged = null)
     {
         Provider = provider;
         Project = project;
-        _builds = builds;
-        Expanded = expanded;
-        var installed = builds.Count(b => b.Installed);
-        HasUpdate = builds.Any(b => b.IsUpdate);
+        _installed = builds.Where(build => build.Installed).ToArray();
+        _available = builds.Where(build => !build.Installed).OrderByDescending(build => build.IsUpdate).ToArray();
+        _expanded = expanded;
+        _expandedChanged = expandedChanged;
+        HasUpdate = _available.Any(build => build.IsUpdate);
         Count = builds.Length == 1 ? "1 build" : $"{builds.Length} builds";
-        Summary = installed == 0 ? (builds.FirstOrDefault(b => b.CanInstall) ?? builds[0]).Title :
-            installed == 1 ? $"Installed  ·  {builds[0].Title}" :
-            $"{installed} installed  ·  {builds[0].Title}";
+        var latest = _available.FirstOrDefault(build => build.IsUpdate);
+        Summary = latest is not null ? $"Latest  ·  {latest.DisplayVersion}" :
+            _installed.Length == 1 ? $"Installed  ·  {_installed[0].DisplayVersion}" :
+            _installed.Length > 1 ? $"{_installed.Length} installed  ·  {_installed[0].DisplayVersion}" :
+            _available.Length > 0 ? $"Available  ·  {_available[0].DisplayVersion}" : "";
     }
 
-    internal void Toggle()
-    {
-        Expanded = !Expanded;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Expanded)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(VisibleBuilds)));
-    }
+    private void OnPropertyChanged(string name) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

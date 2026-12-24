@@ -763,6 +763,25 @@ public sealed class ProtonModuleTests : IDisposable
 
             run.Succeeded.Should().BeFalse();
             run.StandardOutput.Should().Contain("Steam is running");
+
+            var provider = SurfaceOf(host);
+            var row = (await provider.ReadAsync(CancellationToken.None))
+                .Sections.Single(section => section.Id == "proton.games.steam").Items
+                .Should().ContainSingle().Which;
+            row.Form.Should().NotBeNull();
+            var form = row.Form!;
+            Func<Task> submit = () => ((ISurfaceFormProvider)provider).SubmitAsync(
+                new SurfaceFormRequest(
+                    "proton.tools",
+                    row.Id,
+                    form.Revision!,
+                    new Dictionary<string, string> { ["tool"] = "GE-Test" }),
+                CancellationToken.None);
+            var refusal = await submit.Should().ThrowAsync<SurfaceEditException>();
+            refusal.Which.Code.Should().Be("surface.form-rejected");
+            refusal.Which.Message.Should().Contain("Steam is running");
+            File.ReadAllText(Path.Combine(steam, "config", "config.vdf"))
+                .Should().NotContain("GE-Test");
         }
         finally
         {
@@ -1051,7 +1070,16 @@ public sealed class ProtonModuleTests : IDisposable
         appbar.HiddenByDefault.Should().BeTrue();
         appbar.Glyph.Should().NotBeNull();
         appbar.Glyph!.Detail.Should().Be(sidebar.Glyph.Detail);
-        mounts.Should().HaveCount(2);
+        var tab = mounts.Should()
+            .ContainSingle(mount => mount.Slot == SurfaceSlots.GameTab).Which;
+        tab.Title.Should().Be("Proton");
+        tab.SectionId.Should().Be("proton.games.steam");
+        tab.Glyph.Should().NotBeNull();
+        var menu = mounts.Should()
+            .ContainSingle(mount => mount.Slot == SurfaceSlots.GameMenu).Which;
+        menu.Title.Should().Be("Proton");
+        menu.SectionId.Should().Be("proton.games.steam");
+        mounts.Should().HaveCount(4);
 
         var toolItems = surface.Sections.Single(section => section.Id == "proton.tools").Items;
         toolItems.Should().Contain(item =>
@@ -1094,9 +1122,20 @@ public sealed class ProtonModuleTests : IDisposable
         gameItems.Should().ContainSingle();
         gameItems[0].Title.Should().Be("Terraria");
         gameItems[0].Subtitle.Should().Be("Default");
-        gameItems[0].GameId.Should().BeNull("game rows are informational, not game cards");
+        gameItems[0].GameId.Should().Be("steam:105600");
         gameItems[0].RelatedItemId.Should().BeNull();
         gameItems[0].Package.Should().BeNull();
+        gameItems[0].Form.Should().NotBeNull();
+        var gameForm = gameItems[0].Form!;
+        var toolField = gameForm.Fields.Should().ContainSingle().Which;
+        toolField.Name.Should().Be("tool");
+        toolField.Type.Should().Be("enum");
+        toolField.Default.Should().Be("Default");
+        toolField.Choices!.Should().Contain("Default").And.Contain("GE-Proton11-16")
+            .And.Contain("Custom-Tool");
+        gameForm.Submit.Should().Be("Apply mapping");
+        gameForm.Revision.Should().MatchRegex("^[0-9a-f]{128}$");
+        gameForm.Effects.Should().Equal("write");
 
         var catalogItems = surface.Sections.Single(section => section.Id == "proton.catalog").Items;
         catalogItems.Should().Contain(item =>
@@ -1769,7 +1808,7 @@ public sealed class ProtonModuleTests : IDisposable
         var game = games.Should().ContainSingle().Which;
         game.Title.Should().Be("Terraria");
         game.Subtitle.Should().Be("DW Custom");
-        game.GameId.Should().BeNull();
+        game.GameId.Should().Be("steam:105600");
         game.RelatedItemId.Should().Be(custom.Id);
     }
 
@@ -1853,7 +1892,7 @@ public sealed class ProtonModuleTests : IDisposable
         var game = surface.Sections.Single(section => section.Id == "proton.games.steam")
             .Items.Should().ContainSingle().Which;
         game.Subtitle.Should().Be("GE Custom");
-        game.GameId.Should().BeNull();
+        game.GameId.Should().Be("steam:105600");
         game.RelatedItemId.Should().Be(tool.Id);
 
         provider.Should().BeAssignableTo<ISurfacePackageRemover>();
@@ -1866,6 +1905,165 @@ public sealed class ProtonModuleTests : IDisposable
         Directory.Exists(folder).Should().BeTrue();
         File.ReadAllText(Path.Combine(state, "managed.json")).Should().Contain("ge-test");
         stages.Should().NotContain("Removing managed build");
+    }
+
+    [Fact]
+    public async Task SteamGameFormSubmitsReviewedMappingWithBackupReadBackAndStaleGuard()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteConfig(steam);
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Test"), "GE-Test");
+        WriteTool(Path.Combine(tools, "GE-Other"), "GE-Other");
+        await using var host = await StartAsync(steam, tools);
+
+        var provider = SurfaceOf(host);
+        provider.Should().BeAssignableTo<ISurfaceFormProvider>();
+        var forms = (ISurfaceFormProvider)provider;
+        var row = (await provider.ReadAsync(CancellationToken.None))
+            .Sections.Single(section => section.Id == "proton.games.steam").Items
+            .Should().ContainSingle().Which;
+        row.GameId.Should().Be("steam:105600");
+        row.Form.Should().NotBeNull();
+        var original = row.Form!;
+        original.Revision!.Should().MatchRegex("^[0-9a-f]{128}$");
+        original.Submit.Should().Be("Apply mapping");
+        original.Effects.Should().Equal("write");
+        var field = original.Fields.Should().ContainSingle().Which;
+        field.Name.Should().Be("tool");
+        field.Type.Should().Be("enum");
+        field.Label.Should().Be("Compatibility tool");
+        field.Default.Should().Be("Default");
+        field.ReadOnly.Should().BeFalse();
+        field.Choices!.Should().Contain("Default")
+            .And.Contain("GE-Test")
+            .And.Contain("GE-Other");
+
+        await forms.SubmitAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                row.Id,
+                original.Revision!,
+                new Dictionary<string, string> { ["tool"] = "GE-Test" }),
+            CancellationToken.None);
+
+        var config = Path.Combine(steam, "config", "config.vdf");
+        File.ReadAllText(config).Should().Contain("\"105600\"")
+            .And.Contain("\"GE-Test\"");
+        var backup = config + ".rook-backup";
+        File.Exists(backup).Should().BeTrue();
+        File.ReadAllText(backup).Should().Contain("CompatToolMapping")
+            .And.NotContain("GE-Test");
+
+        var refreshed = (await provider.ReadAsync(CancellationToken.None))
+            .Sections.Single(section => section.Id == "proton.games.steam").Items
+            .Should().ContainSingle().Which;
+        refreshed.Subtitle.Should().Be("GE-Test");
+        refreshed.RelatedItemId.Should().NotBeNull();
+        refreshed.Form.Should().NotBeNull();
+        var refreshedForm = refreshed.Form!;
+        refreshedForm.Revision!.Should().NotBe(original.Revision!);
+        refreshedForm.Fields.Should().ContainSingle().Which.Default.Should().Be("GE-Test");
+
+        Func<Task> stale = () => forms.SubmitAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                row.Id,
+                original.Revision!,
+                new Dictionary<string, string> { ["tool"] = "GE-Other" }),
+            CancellationToken.None);
+        var staleRefusal = await stale.Should().ThrowAsync<SurfaceEditException>();
+        staleRefusal.Which.Code.Should().Be("surface.form-stale");
+        File.ReadAllText(config).Should().Contain("GE-Test").And.NotContain("GE-Other");
+
+        await forms.SubmitAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                refreshed.Id,
+                refreshedForm.Revision!,
+                new Dictionary<string, string> { ["tool"] = "Default" }),
+            CancellationToken.None);
+        var cleared = (await provider.ReadAsync(CancellationToken.None))
+            .Sections.Single(section => section.Id == "proton.games.steam").Items
+            .Should().ContainSingle().Which;
+        cleared.Subtitle.Should().Be("Default");
+        File.ReadAllText(config).Should().NotContain("GE-Test");
+    }
+
+    [Fact]
+    public async Task SteamGameFormRefusesInvalidValuesAndUnavailableCurrentIsNoOp()
+    {
+        var steam = Path.Combine(_root, "steam");
+        WriteInstalled(steam, 105600, "Terraria", "Terraria");
+        WriteCompatMapping(steam, 105600, "Missing-Tool");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Test"), "GE-Test");
+        await using var host = await StartAsync(steam, tools);
+
+        var provider = SurfaceOf(host);
+        var forms = (ISurfaceFormProvider)provider;
+        var row = (await provider.ReadAsync(CancellationToken.None))
+            .Sections.Single(section => section.Id == "proton.games.steam").Items
+            .Should().ContainSingle().Which;
+        row.Form.Should().NotBeNull();
+        var form = row.Form!;
+        var field = form.Fields.Should().ContainSingle().Which;
+        field.Default.Should().Be("Missing-Tool (not installed)");
+        field.Choices!.Should().Contain("Default")
+            .And.Contain("GE-Test")
+            .And.Contain("Missing-Tool (not installed)");
+
+        await forms.SubmitAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                row.Id,
+                form.Revision!,
+                new Dictionary<string, string> { ["tool"] = field.Default! }),
+            CancellationToken.None);
+        var config = Path.Combine(steam, "config", "config.vdf");
+        File.Exists(config + ".rook-backup").Should().BeFalse();
+        File.ReadAllText(config).Should().Contain("Missing-Tool");
+
+        var invalid = new Dictionary<string, string>[]
+        {
+            new() { ["launchOptions"] = "-dx11 %command%" },
+            new() { ["tool"] = "GE-Test", ["path"] = "/bin/sh" },
+            new() { ["tool"] = "/usr/bin/GE-Test" },
+            new() { ["tool"] = "-dx11 %command%" },
+            new() { ["tool"] = "   " },
+        };
+        foreach (var values in invalid)
+        {
+            Func<Task> submit = () => forms.SubmitAsync(
+                new SurfaceFormRequest("proton.tools", row.Id, form.Revision!, values),
+                CancellationToken.None);
+            var refusal = await submit.Should().ThrowAsync<SurfaceEditException>();
+            refusal.Which.Code.Should().Be("surface.form-rejected");
+        }
+
+        File.ReadAllText(config).Should().Contain("Missing-Tool");
+        File.Exists(config + ".rook-backup").Should().BeFalse();
+
+        Func<Task> wrongSurface = () => forms.SubmitAsync(
+            new SurfaceFormRequest(
+                "steam.status",
+                row.Id,
+                form.Revision!,
+                new Dictionary<string, string> { ["tool"] = "GE-Test" }),
+            CancellationToken.None);
+        (await wrongSurface.Should().ThrowAsync<SurfaceEditException>())
+            .Which.Code.Should().Be("surface.item-not-found");
+
+        Func<Task> unknown = () => forms.SubmitAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                "proton.game.steam.999",
+                form.Revision!,
+                new Dictionary<string, string> { ["tool"] = "GE-Test" }),
+            CancellationToken.None);
+        (await unknown.Should().ThrowAsync<SurfaceEditException>())
+            .Which.Code.Should().Be("surface.item-not-found");
     }
 
     [Fact]
@@ -2106,6 +2304,124 @@ public sealed class ProtonModuleTests : IDisposable
             .Should().ContainSingle(item => item.Package!.UpdateFrom != null).Which;
         update.Id.Should().Be("proton.offer.ge-new");
         update.Package!.UpdateFrom.Should().Be("GE-Old");
+    }
+
+    [Fact]
+    public async Task ExternalInstalledCatalogToolsHideBlockedOffersAndKeepReleaseNotes()
+    {
+        var steam = Path.Combine(_root, "missing-steam");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-Proton11-19"), "GE-Proton11-19");
+        WriteTool(
+            Path.Combine(tools, "Proton-CachyOS-11.0-20261204-slr"),
+            "11.0-20261204-slr");
+        await using var host = await StartAsync(steam, tools);
+
+        var surface = await SurfaceOf(host).ReadAsync(CancellationToken.None);
+        var toolItems = surface.Sections.Single(section => section.Id == "proton.tools").Items;
+        var ge = toolItems.Should()
+            .ContainSingle(item => item.Title == "GE-Proton11-19").Which;
+        ge.Package!.Installed.Should().BeTrue();
+        ge.Package.CanRemove.Should().BeFalse("external tools remain unowned");
+        ge.Package.ReleaseTag.Should().Be("GE-Proton11-19");
+        var cachyos = toolItems.Should()
+            .ContainSingle(item => item.Title == "Proton-CachyOS-11.0-20261204-slr").Which;
+        cachyos.Package!.Installed.Should().BeTrue();
+        cachyos.Package.CanRemove.Should().BeFalse("external tools remain unowned");
+        cachyos.Package.ReleaseTag.Should().Be("cachyos-11.0-20261204-slr");
+
+        var offers = surface.Sections.Single(section => section.Id == "proton.offers").Items;
+        offers.Should().NotContain(item => item.Id == "proton.offer.ge-proton-11-19");
+        offers.Should().NotContain(item =>
+            item.Id == "proton.offer.proton-cachyos-11.0-20261204-slr");
+        offers.Should().Contain(item => item.Id == "proton.offer.ge-proton-11-18");
+        offers.Should().Contain(item =>
+            item.Id == "proton.offer.proton-cachyos-11.0-20261203-slr");
+        offers.Should().Contain(item =>
+            item.Id == "proton.offer.proton-cachyos-11.0-20261205-base-12-g72665dd1");
+    }
+
+    [Fact]
+    public async Task ExternalOfferSuppressionRequiresExactDestinationAndCatalogIdentity()
+    {
+        var steam = Path.Combine(_root, "steam");
+        var tools = Path.Combine(_root, "compatibilitytools.d");
+        WriteTool(Path.Combine(tools, "GE-ExactExternal"), "11.0-shared");
+        WriteTool(Path.Combine(tools, "GE-Copy"), "11.0-shared");
+        WriteTool(
+            Path.Combine(steam, "steamapps", "common", "GE-SteamPresence"),
+            "11.0-shared");
+        var catalog = Path.Combine(_root, "catalog.json");
+        File.WriteAllText(
+            catalog,
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "ge-exact-external",
+                        displayName = "GE Exact External",
+                        folder = "GE-ExactExternal",
+                        channel = "stable",
+                        version = "11.0-shared",
+                        url = "https://example.test/org/repo/releases/download/11.0-shared/GE-ExactExternal.tar.gz",
+                        sha512 = new string('a', 128),
+                        bytes = 10L,
+                        provider = "proton-ge",
+                        architecture = ProtonArchitectures.Host,
+                    },
+                    new
+                    {
+                        id = "ge-separate-catalog",
+                        displayName = "GE Separate",
+                        folder = "GE-Separate",
+                        channel = "stable",
+                        version = "11.0-shared",
+                        url = "https://example.test/org/repo/releases/download/11.0-shared/GE-Separate.tar.gz",
+                        sha512 = new string('b', 128),
+                        bytes = 20L,
+                        provider = "proton-ge",
+                        architecture = ProtonArchitectures.Host,
+                    },
+                    new
+                    {
+                        id = "ge-steam-presence",
+                        displayName = "GE Steam Presence",
+                        folder = "GE-SteamPresence",
+                        channel = "stable",
+                        version = "11.0-shared",
+                        url = "https://example.test/org/repo/releases/download/11.0-shared/GE-SteamPresence.tar.gz",
+                        sha512 = new string('c', 128),
+                        bytes = 30L,
+                        provider = "proton-ge",
+                        architecture = ProtonArchitectures.Host,
+                    },
+                },
+            }));
+        await using var host = await StartAsync(
+            steam, tools, Path.Combine(_root, "state"), catalog: catalog);
+
+        var surface = await SurfaceOf(host).ReadAsync(CancellationToken.None);
+        var toolItems = surface.Sections.Single(section => section.Id == "proton.tools").Items;
+        var exact = toolItems.Should()
+            .ContainSingle(item => item.Title == "GE-ExactExternal").Which;
+        exact.Package!.CanRemove.Should().BeFalse();
+        exact.Package.ReleaseTag.Should().Be("11.0-shared");
+        var copy = toolItems.Should()
+            .ContainSingle(item => item.Title == "GE-Copy").Which;
+        copy.Package!.ReleaseTag.Should().BeNull("a same-version copy has no catalog identity");
+        var steamPresence = toolItems.Should()
+            .ContainSingle(item => item.Title == "GE-SteamPresence").Which;
+        steamPresence.Subtitle.Should().Contain("Steam built-in");
+        steamPresence.Package!.ReleaseTag.Should().BeNull(
+            "external Steam presence is not installed at the catalog destination");
+
+        var offers = surface.Sections.Single(section => section.Id == "proton.offers").Items;
+        offers.Should().NotContain(item => item.Id == "proton.offer.ge-exact-external");
+        offers.Should().Contain(item => item.Id == "proton.offer.ge-separate-catalog");
+        offers.Should().Contain(item => item.Id == "proton.offer.ge-steam-presence");
     }
 
     [Fact]

@@ -522,6 +522,149 @@ internal sealed class ProtonOperations(
         }
     }
 
+    /// <summary>Applies one reviewed Steam compatibility-tool selection from the surface form.
+    /// Under the shared mutation gate it re-reads the live Steam mapping and tool identities,
+    /// validates the opaque revision, exact editable field and closed choice, refuses while Steam
+    /// is running and then writes through the existing backup and read-back mapping path. It
+    /// never accepts a launch-option string, path or free-form tool selector.</summary>
+    internal async Task SubmitSteamGameFormAsync(
+        SurfaceFormRequest request,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!string.Equals(
+                    request.SurfaceId,
+                    ProtonSurfaceProvider.SurfaceId,
+                    StringComparison.Ordinal))
+            {
+                throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested surface is not the Proton tools surface.");
+            }
+
+            if (!ProtonSteamGameForm.TryParseGameItemId(request.ItemId, out var appId))
+            {
+                throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested item is not a Steam game compatibility row.");
+            }
+
+            if (steamProvider() is null)
+            {
+                throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested Steam game row is no longer present; refresh the surface and try again.");
+            }
+
+            var managed = state.Read();
+            var tools = discovery.List(catalog: null, checkUpdates: false);
+            var snapshot = discovery.SteamSnapshot(tools);
+            var game = snapshot.Games.Games.FirstOrDefault(candidate => candidate.AppId == appId)
+                ?? throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested Steam game row is no longer present; refresh the surface and try again.");
+            var toolRows = ProtonSurfaceProvider.ProjectToolRows(
+                tools,
+                managedSection: false,
+                managed,
+                discovery.ToolsRoot,
+                snapshot);
+            var form = ProtonSteamGameForm.Create(toolRows, snapshot, game);
+            if (string.IsNullOrEmpty(request.Revision)
+                || !string.Equals(request.Revision, form.Revision, StringComparison.Ordinal))
+            {
+                throw new SurfaceEditException(
+                    "surface.form-stale",
+                    "The compatibility mapping changed since it was read; refresh the surface and try again.");
+            }
+
+            if (!ProtonSteamGameForm.TryReadValue(
+                    request.Values,
+                    form,
+                    out var value,
+                    out var error))
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    error ?? "Choose Steam default or one of the installed compatibility tools.");
+            }
+
+            var choice = form.Find(value)
+                ?? throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    "Choose Steam default or one of the installed compatibility tools.");
+            if (steamProvider() is { ClientState.Running: true })
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    "Steam is running. Close Steam before changing compatibility mappings; "
+                    + "it rewrites config.vdf on exit.");
+            }
+
+            if (choice.UnavailableCurrent)
+                return;
+
+            try
+            {
+                _mapping.Apply(appId, choice.Value, global: false);
+            }
+            catch (SurfaceEditException)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                or IOException or UnauthorizedAccessException or FormatException)
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    SteamMappingMessage(exception));
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static string SteamMappingMessage(Exception exception)
+    {
+        var message = exception.Message;
+        if (message.Contains("Steam is running", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Steam is running. Close Steam before changing compatibility mappings; "
+                + "it rewrites config.vdf on exit.";
+        }
+
+        if (message.Contains("Steam was not found", StringComparison.OrdinalIgnoreCase))
+            return "Steam was not found; its config.vdf cannot be edited.";
+        if (message.Contains("No installed Proton tool", StringComparison.OrdinalIgnoreCase))
+        {
+            return "The selected compatibility tool is no longer installed; refresh the surface and try again.";
+        }
+
+        if (message.Contains("has no manifest", StringComparison.OrdinalIgnoreCase))
+        {
+            return "The Steam game is no longer installed on this machine; refresh the surface and try again.";
+        }
+
+        if (message.Contains("did not read back", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Steam's config.vdf was written but did not read back the requested mapping.";
+        }
+
+        if (message.Contains("could not be read", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("could not be parsed", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("was not found", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Steam's config.vdf could not be read or updated; refresh and try again.";
+        }
+
+        return "The Steam compatibility mapping could not be applied; refresh and try again.";
+    }
+
     private async Task<ProtonManagedTool> InstallLockedAsync(
         ProtonCatalogEntry entry,
         bool replace,

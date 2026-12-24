@@ -10,11 +10,15 @@ internal sealed partial class ProtonView : UserControl
 {
     private readonly DesktopSurfaceContext _context;
     private readonly BrowserState _state;
+    private readonly ProtonNavigationStatus _status = new();
     private readonly Dictionary<string, IReadOnlyList<SurfaceItem>> _sections;
     private IReadOnlyList<SurfaceItem> _games = [];
     private IReadOnlyList<SurfaceItem> _tools = [];
     private IReadOnlyList<SurfaceItem> _offers = [];
     private ILookup<string?, SurfaceItem> _usage = null!;
+    private bool _syncingQuery;
+
+    public bool CanEditGames => _context.RequestForm is not null;
 
     internal ProtonView(DesktopSurfaceContext context, BrowserState state)
     {
@@ -22,8 +26,10 @@ internal sealed partial class ProtonView : UserControl
         _state = state;
         _sections = context.Surface.Sections.ToDictionary(s => s.Id, s => s.Items, StringComparer.Ordinal);
         InitializeComponent();
+        DataContext = _status;
         Heading.Text = context.Surface.Title;
-        Reload.Click += (_, _) => context.Refresh();
+        Page.Classes.Set("noFormHost", _context.RequestForm is null);
+        Reload.Click += async (_, _) => await RefreshAsync();
         Rook.IsEnabled = _sections.ContainsKey("proton.rook.tools");
         if (!Rook.IsEnabled) ToolTip.SetTip(Rook, "Local runners require the local library module.");
         Steam.Click += (_, _) => ChangeTarget(false);
@@ -32,19 +38,49 @@ internal sealed partial class ProtonView : UserControl
         Updates.Click += (_, _) => ChangeTab(Tab.Updates);
         Games.Click += (_, _) => ChangeTab(Tab.Games);
         Reset.Click += (_, _) => ClearFilters();
-        ClearTool.Click += (_, _) => ClearFilters();
-        Query.Text = state.Query;
+        ClearTool.Click += (_, _) => ClearGameTool();
+        Query.Text = ActiveQuery;
         Query.TextChanged += (_, _) =>
         {
+            if (_syncingQuery) return;
             var term = Query.Text?.Trim() ?? "";
-            if (_state.Query == term) return;
-            _state.Query = term;
+            if (_state.Tab == Tab.Games)
+            {
+                if (_state.GameQuery == term) return;
+                _state.GameQuery = term;
+            }
+            else
+            {
+                if (_state.Query == term) return;
+                _state.Query = term;
+            }
             Populate();
         };
         SelectTarget(Rook.IsEnabled && (state.Rook ?? !_sections.ContainsKey("proton.games.steam")));
     }
 
-    private void Resize(object? sender, SizeChangedEventArgs e) => Page.Classes.Set("compact", e.NewSize.Width < 645);
+    private string ActiveQuery => _state.Tab == Tab.Games ? _state.GameQuery : _state.Query;
+
+    private void LoadQueryText()
+    {
+        _syncingQuery = true;
+        try
+        {
+            var query = ActiveQuery;
+            if (!string.Equals(Query.Text ?? "", query, StringComparison.Ordinal)) Query.Text = query;
+        }
+        finally
+        {
+            _syncingQuery = false;
+        }
+    }
+
+    private void Resize(object? sender, SizeChangedEventArgs e)
+    {
+        var width = e.NewSize.Width;
+        Page.Classes.Set("compact", width < 820);
+        Page.Classes.Set("narrow", width < 760);
+    }
 
     private void ChangeTarget(bool rook)
     {
@@ -52,6 +88,9 @@ internal sealed partial class ProtonView : UserControl
         _state.ToolId = _state.Channel = null;
         _state.InstalledOnly = false;
         _state.Expanded.Clear();
+        _state.Query = "";
+        _state.GameQuery = "";
+        LoadQueryText();
         SelectTarget(rook);
     }
 
@@ -60,30 +99,46 @@ internal sealed partial class ProtonView : UserControl
         _state.Rook = rook;
         Steam.Classes.Set("current", !rook);
         Rook.Classes.Set("current", rook);
+        ToolTip.SetTip(Heading, rook ? "Wine and Proton runners for local profiles" : "Compatibility tools for Steam games");
         _tools = _sections.GetValueOrDefault(rook ? "proton.rook.tools" : "proton.tools") ?? [];
         _offers = _sections.GetValueOrDefault(rook ? "proton.rook.offers" : "proton.offers") ?? [];
         _games = _sections.GetValueOrDefault(rook ? "proton.games.rook" : "proton.games.steam") ?? [];
         _usage = _games.ToLookup(g => g.RelatedItemId, StringComparer.Ordinal);
         if (_state.ToolId is not null && !_usage.Contains(_state.ToolId)) _state.ToolId = null;
-        UpdateCount.Text = _offers.Count(i => i.Package is { Compatible: true, Installed: false, UpdateFrom: not null }).ToString(CultureInfo.CurrentCulture);
-        GameCount.Text = _games.Count.ToString(CultureInfo.CurrentCulture);
-        Populate();
+        Populate(resetScroll: true);
     }
 
-    private void ChangeTab(Tab tab, string? tool = null)
+    private void ChangeTab(Tab tab, string? tool = null, bool clearGameQuery = false)
     {
+        var changed = _state.Tab != tab || _state.ToolId != tool;
+        if (!changed && !clearGameQuery) return;
         _state.Tab = tab;
         _state.ToolId = tool;
+        if (clearGameQuery) _state.GameQuery = "";
+        LoadQueryText();
+        Populate(resetScroll: changed);
+    }
+
+    private void ClearQueries()
+    {
         _state.Query = "";
-        Query.Clear();
-        Populate();
+        _state.GameQuery = "";
+        LoadQueryText();
     }
 
     private void ClearFilters()
     {
         _state.Channel = _state.ToolId = null;
         _state.InstalledOnly = false;
-        ChangeTab(_state.Tab);
+        ClearQueries();
+        Populate(resetScroll: true);
+    }
+
+    private void ClearGameTool()
+    {
+        if (_state.ToolId is null) return;
+        _state.ToolId = null;
+        Populate();
     }
 
     private void FilterClick(object? sender, RoutedEventArgs e)
@@ -102,17 +157,15 @@ internal sealed partial class ProtonView : UserControl
         void SetChannel(string? channel) { _state.Channel = channel; Populate(); }
     }
 
-    private void Expand(object? sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: ToolFamily family }) return;
-        family.Toggle();
-        if (family.Expanded) _state.Expanded.Add(family.Provider);
-        else _state.Expanded.Remove(family.Provider);
-    }
-
     private void ShowGames(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: BuildRow row }) ChangeTab(Tab.Games, row.Item.Id);
+        if (sender is Button { DataContext: BuildRow row }) ChangeTab(Tab.Games, row.Item.Id, clearGameQuery: true);
+    }
+
+    private void EditGame(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: SurfaceItem { Form: not null } item } && _context.RequestForm is { } requestForm)
+            requestForm(item.Id);
     }
 
     private void RequestInstall(object? sender, RoutedEventArgs e)
@@ -139,14 +192,48 @@ internal sealed partial class ProtonView : UserControl
         if (LinkError.IsVisible) LinkError.Text = $"Could not open the browser. {link}";
     }
 
-    private void Populate()
+    private void SaveExpansion(string provider, bool expanded)
+    {
+        if (expanded) _state.Expanded.Add(provider);
+        else _state.Expanded.Remove(provider);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_context.RefreshAsync is not { } refresh)
+        {
+            _context.Refresh();
+            return;
+        }
+        _status.IsBusy = true;
+        try
+        {
+            await refresh().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+        }
+        finally
+        {
+            _status.IsBusy = false;
+        }
+    }
+
+    private void Populate(bool resetScroll = false)
     {
         var tools = _state.Tab == Tab.Tools;
         var updates = _state.Tab == Tab.Updates;
         var games = _state.Tab == Tab.Games;
-        Tools.Classes.Set("active", ToolsMarker.Active = tools);
-        Updates.Classes.Set("active", UpdatesMarker.Active = updates);
-        Games.Classes.Set("active", GamesMarker.Active = games);
+        Tools.IsActive = tools;
+        Updates.IsActive = updates;
+        Games.IsActive = games;
+        var updatesCount = _offers.Count(i => i.Package is { Compatible: true, Installed: false, UpdateFrom: not null });
+        Updates.Count = updatesCount.ToString(CultureInfo.CurrentCulture);
+        _status.Badge = updatesCount > 0 ? updatesCount.ToString(CultureInfo.InvariantCulture) : null;
+        Games.Count = _games.Count.ToString(CultureInfo.CurrentCulture);
         Filter.IsVisible = tools;
         var filtered = tools && (_state.InstalledOnly || _state.Channel != null);
         Filter.Classes.Set("filtered", filtered);
@@ -155,7 +242,7 @@ internal sealed partial class ProtonView : UserControl
         Rows.IsVisible = !games;
         ClearTool.IsVisible = games && _state.ToolId != null;
         if (ClearTool.IsVisible) FilteredTool.Text = _tools.FirstOrDefault(t => t.Id == _state.ToolId)?.Title;
-        var term = _state.Query;
+        var term = ActiveQuery;
         bool Matches(SurfaceItem i) => term.Length == 0 || i.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
             i.Subtitle?.Contains(term, StringComparison.OrdinalIgnoreCase) == true ||
             i.Package?.Version.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
@@ -171,7 +258,7 @@ internal sealed partial class ProtonView : UserControl
         else
         {
             var families = new List<ToolFamily>();
-            var installed = _tools.Where(t => t.Package != null || t.Id.StartsWith("proton.tool.", StringComparison.Ordinal) && t.Id != "proton.tool.more.items");
+            var installed = _tools.Where(t => t.Package is not null);
             var available = _offers.Where(i => i.Package is { Installed: false });
             var entries = updates ? available.Where(i => i.Package is { Compatible: true, UpdateFrom: not null }) :
                 _state.InstalledOnly ? installed : installed.Concat(available);
@@ -182,7 +269,8 @@ internal sealed partial class ProtonView : UserControl
                 var builds = group.Where(i => (!tools || _state.Channel == null || i.Package?.Channel == _state.Channel) && (all || Matches(i)))
                     .Select(i => new BuildRow(i, project, _usage[i.Id].Count())).ToArray();
                 if (builds.Length == 0) continue;
-                families.Add(new ToolFamily(group.Key, project, builds, updates || !all || _state.Expanded.Contains(group.Key)));
+                families.Add(new ToolFamily(group.Key, project, builds,
+                    updates || !all || _state.Expanded.Contains(group.Key), SaveExpansion));
             }
             Rows.ItemsSource = families;
             GameRows.ItemsSource = null;
@@ -191,7 +279,7 @@ internal sealed partial class ProtonView : UserControl
         var notice = _offers.FirstOrDefault(i => i.Package == null);
         Notice.IsVisible = !games && (notice != null || updates && count > 0);
         Notice.Text = notice?.Subtitle ?? notice?.Title ?? "Updates install alongside existing versions. Games keep their current tool.";
-        Scroll.ScrollToHome();
+        if (resetScroll) Scroll.ScrollToHome();
         Empty.IsVisible = count == 0;
         if (!Empty.IsVisible) return;
         var searching = filtered || term.Length > 0;
@@ -201,4 +289,41 @@ internal sealed partial class ProtonView : UserControl
             (_state.Rook == true ? "Games with local launch profiles appear here." : "Games from your local Steam library appear here.") :
             updates ? "Updates are checked against the pinned builds for this destination." : "Refresh to scan for compatibility tools.";
     }
+}
+
+/// <summary>Sidebar badge and activity for the Proton tools surface; bound to the view's
+/// DataContext so the host can mirror updates on the existing navigation link.</summary>
+internal sealed class ProtonNavigationStatus : IDesktopNavigationStatus
+{
+    private object? _badge;
+    private bool _isBusy;
+
+    /// <inheritdoc />
+    public object? Badge
+    {
+        get => _badge;
+        set
+        {
+            if (Equals(_badge, value))
+                return;
+            _badge = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <inheritdoc />
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <inheritdoc />
+    public event EventHandler? Changed;
 }

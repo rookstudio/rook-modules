@@ -5,17 +5,19 @@ using Re.Module.Proton.Compatibility;
 
 namespace Re.Module.Proton;
 
-/// <summary>A read-only overview of locally discovered Proton and compatibility tools. It reads
-/// the same discovery snapshot as the commands, never launches a tool, never touches the network
-/// and never exposes filesystem paths. Managed builds and the pinned catalog are summarized with
-/// clear empty states so the screen stays usable before Steam or any tool is present. When the
-/// module supplies an installer, catalog offers can also be installed through the same pinned,
-/// verified Proton installer the CLI uses.</summary>
+/// <summary>An overview of locally discovered Proton and compatibility tools. Reads share the same
+/// discovery snapshot as the commands, never launch a tool, never touch the network and never
+/// expose filesystem paths. Game rows carry reviewed selector forms whose writes revalidate the
+/// revision, closed choice and Steam/profile safety before using the existing verified paths.
+/// Managed builds and the pinned catalog are summarized with clear empty states so the screen
+/// stays usable before Steam or any tool is present. When the module supplies an installer,
+/// catalog offers can also be installed through the same pinned, verified Proton installer the
+/// CLI uses.</summary>
 internal sealed class ProtonSurfaceProvider(
     ProtonDiscovery discovery,
     Func<ProtonCatalog> catalogProvider,
     ProtonOperations? operations = null,
-    RookRunnerSurface? runners = null) : ISurfacePackageRemover
+    RookRunnerSurface? runners = null) : ISurfacePackageRemover, ISurfaceFormProvider
 {
     internal const string SurfaceId = "proton.tools";
     internal const string ToolsSectionId = "proton.tools";
@@ -47,20 +49,56 @@ internal sealed class ProtonSurfaceProvider(
         Lift = 2,
     };
 
-    private static readonly IReadOnlyList<SurfaceMount> SurfaceMounts =
-    [
-        new("proton.sidebar", SurfaceSlots.Sidebar)
+    private static readonly SurfaceMount SidebarMount = new("proton.sidebar", SurfaceSlots.Sidebar)
+    {
+        Title = "Proton",
+        Glyph = ProtonGlyph,
+    };
+
+    private static readonly SurfaceMount AppBarMount = new("proton.appbar", SurfaceSlots.AppBar)
+    {
+        Title = "Proton",
+        Glyph = ProtonGlyph,
+        HiddenByDefault = true,
+    };
+
+    private static IReadOnlyList<SurfaceMount> BuildMounts(IReadOnlyList<SurfaceSection> sections)
+    {
+        var mounts = new List<SurfaceMount>(6)
+        {
+            SidebarMount,
+            AppBarMount,
+        };
+        AddGameMounts(mounts, sections, GamesSectionId, "proton.games.steam");
+        AddGameMounts(mounts, sections, RookRunnerSurface.GamesSectionId, "proton.games.rook");
+        return mounts;
+    }
+
+    private static void AddGameMounts(
+        List<SurfaceMount> mounts,
+        IReadOnlyList<SurfaceSection> sections,
+        string sectionId,
+        string prefix)
+    {
+        if (!sections.Any(section =>
+                string.Equals(section.Id, sectionId, StringComparison.Ordinal)
+                && section.Items.Any(item => item.GameId is not null)))
+        {
+            return;
+        }
+        mounts.Add(new SurfaceMount(prefix + ".tab", SurfaceSlots.GameTab)
         {
             Title = "Proton",
+            SectionId = sectionId,
             Glyph = ProtonGlyph,
-        },
-        new("proton.appbar", SurfaceSlots.AppBar)
+        });
+        mounts.Add(new SurfaceMount(prefix + ".menu", SurfaceSlots.GameMenu)
         {
             Title = "Proton",
+            SectionId = sectionId,
             Glyph = ProtonGlyph,
-            HiddenByDefault = true,
-        },
-    ];
+        });
+    }
 
     /// <inheritdoc />
     public async Task<ModuleSurface> ReadAsync(CancellationToken ct = default)
@@ -197,8 +235,20 @@ internal sealed class ProtonSurfaceProvider(
         ProtonSteamSnapshot snapshot,
         IReadOnlyList<SurfaceSection>? runners)
     {
-        var toolRows = ProjectToolRows(tools, managedSection: false, managed, toolsRoot, snapshot);
-        var managedRows = ProjectToolRows(tools, managedSection: true, managed, toolsRoot, snapshot);
+        var toolRows = ProjectToolRows(
+            tools,
+            managedSection: false,
+            managed,
+            toolsRoot,
+            snapshot,
+            catalog);
+        var managedRows = ProjectToolRows(
+            tools,
+            managedSection: true,
+            managed,
+            toolsRoot,
+            snapshot,
+            catalog);
         var sections = new List<SurfaceSection>(8)
         {
             BuildToolsSection(toolRows, managed: false, steamFound),
@@ -215,7 +265,7 @@ internal sealed class ProtonSurfaceProvider(
             "Proton",
             sections)
         {
-            Mounts = SurfaceMounts,
+            Mounts = BuildMounts(sections),
         };
     }
 
@@ -224,6 +274,42 @@ internal sealed class ProtonSurfaceProvider(
         SurfaceEdit edit,
         CancellationToken ct = default) =>
         throw new NotSupportedException("The Proton tools surface is read-only.");
+
+    /// <inheritdoc />
+    public Task SubmitAsync(SurfaceFormRequest request, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(request);
+        if (ProtonSteamGameForm.TryParseGameItemId(request.ItemId, out _))
+        {
+            if (operations is null)
+            {
+                throw new SurfaceEditException(
+                    "surface.form-rejected",
+                    "Compatibility mappings are not available for this Proton surface.");
+            }
+
+            return operations.SubmitSteamGameFormAsync(request, ct);
+        }
+
+        if (request.ItemId.StartsWith(
+                RookRunnerIdentity.GamePrefix,
+                StringComparison.Ordinal))
+        {
+            if (runners is null)
+            {
+                throw new SurfaceEditException(
+                    "surface.item-not-found",
+                    "The requested Rook game profile is unknown or unavailable.");
+            }
+
+            return runners.SubmitProfileFormAsync(request, ct);
+        }
+
+        throw new SurfaceEditException(
+            "surface.item-not-found",
+            "The requested item does not offer a reviewed form.");
+    }
 
     /// <summary>One installed tool row with the exact identity and revision a removal must
     /// revalidate. It is shared by the read projection and the mutation path.</summary>
@@ -252,7 +338,8 @@ internal sealed class ProtonSurfaceProvider(
         bool managedSection,
         ProtonManagedState managed,
         string toolsRoot,
-        ProtonSteamSnapshot snapshot)
+        ProtonSteamSnapshot snapshot,
+        ProtonCatalog? catalog = null)
     {
         var prefix = managedSection ? ManagedItemPrefix : ToolItemPrefix;
         var managedByPath = new Dictionary<string, ProtonManagedTool>(StringComparer.Ordinal);
@@ -330,6 +417,16 @@ internal sealed class ProtonSurfaceProvider(
             var architecture = SafePackageToken(tool.Architecture, "unknown", MaxArchitectureLength);
             var compatible = ProtonArchitectures.IsCompatible(
                 ProtonArchitectures.Host, tool.Architecture);
+            var releaseTag = ProtonReleaseTag.FromUrl(record?.Url);
+            if (releaseTag is null
+                && catalog is not null
+                && !tool.Managed
+                && ProtonOfferIdentity.FindInstalledExternalMatch(tool, catalog, toolsRoot)
+                    is { } matchedEntry)
+            {
+                releaseTag = ProtonReleaseTag.Normalize(matchedEntry.ReleaseTag)
+                    ?? ProtonReleaseTag.FromUrl(matchedEntry.Url);
+            }
             var revision = ToolRevision(itemId, tool, record);
             var package = new SurfacePackage(
                 version,
@@ -342,7 +439,7 @@ internal sealed class ProtonSurfaceProvider(
                 Installed: true)
             {
                 Target = TargetSteam,
-                ReleaseTag = ProtonReleaseTag.FromUrl(record?.Url),
+                ReleaseTag = releaseTag,
                 CanRemove = canRemove,
             };
             rows.Add(new ProtonToolRow(
@@ -424,12 +521,15 @@ internal sealed class ProtonSurfaceProvider(
                         + (game.Global ? " · global default" : string.Empty)
                     : SafeText(game.CompatTool, "Mapped tool", MaxTitleLength)
                         + (game.ToolInstalled == false ? " (not installed)" : string.Empty);
+            var form = ProtonSteamGameForm.Create(toolRows, snapshot, game);
             items.Add(new SurfaceItem(
                 GameItemPrefix + game.AppId.ToString(CultureInfo.InvariantCulture),
                 SafeText(game.Name, $"Steam app {game.AppId}", MaxTitleLength),
-                subtitle)
+                subtitle,
+                ProtonSteamGameForm.SteamGameId(game.AppId))
             {
                 RelatedItemId = row?.ItemId,
+                Form = form.Form,
             });
         }
 
@@ -556,8 +656,11 @@ internal sealed class ProtonSurfaceProvider(
             latestByKey,
             managed,
             tools);
+        var blockedExternalOffers = FindBlockedExternalOffers(entries, tools, toolsRoot);
         foreach (var entry in entries)
         {
+            if (blockedExternalOffers.Contains(entry.Id))
+                continue;
             var compatible = ProtonArchitectures.IsCompatible(
                 ProtonArchitectures.Host,
                 entry.Architecture);
@@ -610,6 +713,27 @@ internal sealed class ProtonSurfaceProvider(
         }
 
         return new SurfaceSection(OffersSectionId, OffersTitle, items);
+    }
+
+    private static HashSet<string> FindBlockedExternalOffers(
+        IReadOnlyList<ProtonCatalogEntry> entries,
+        IReadOnlyList<ProtonToolView> tools,
+        string? toolsRoot)
+    {
+        var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(toolsRoot))
+            return blocked;
+        foreach (var tool in tools)
+        {
+            if (tool.Managed)
+                continue;
+            foreach (var entry in entries)
+            {
+                if (ProtonOfferIdentity.IsInstalledExternal(tool, entry, toolsRoot))
+                    blocked.Add(entry.Id);
+            }
+        }
+        return blocked;
     }
 
     private static Dictionary<string, string> ComputeUpdateOffers(
@@ -1014,6 +1138,67 @@ internal static class ProtonOfferIdentity
         }
 
         return false;
+    }
+
+    internal static ProtonCatalogEntry? FindInstalledExternalMatch(
+        ProtonToolView tool,
+        ProtonCatalog catalog,
+        string? toolsRoot)
+    {
+        foreach (var entry in catalog.Entries)
+        {
+            if (IsInstalledExternal(tool, entry, toolsRoot))
+                return entry;
+        }
+
+        return null;
+    }
+
+    /// <summary>True only when a discovered non-managed tool physically occupies this catalog
+    /// entry's exact destination directory and its own catalog identity (folder, version and
+    /// catalog id) matches the entry. Tools in other folders, system/Steam libraries or a
+    /// version-only match never suppress an offer; ownership stays whatever discovery found.</summary>
+    internal static bool IsInstalledExternal(
+        ProtonToolView tool,
+        ProtonCatalogEntry entry,
+        string? toolsRoot)
+    {
+        if (tool.Managed
+            || string.IsNullOrWhiteSpace(tool.Path)
+            || string.IsNullOrWhiteSpace(toolsRoot)
+            || !ProtonPaths.IsSafeToken(entry.Folder)
+            || !string.Equals(tool.Folder, entry.Folder, StringComparison.Ordinal)
+            || string.IsNullOrWhiteSpace(tool.Version)
+            || !string.Equals(tool.Version, entry.Version, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (tool.CatalogId is { Length: > 0 } catalogId
+            && !catalogId.Equals(entry.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return PathsEqual(tool.Path, Path.Combine(toolsRoot, entry.Folder));
+    }
+
+    private static bool PathsEqual(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+            return false;
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(left))
+                .Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+                    StringComparison.Ordinal);
+        }
+        catch (Exception exception) when (exception is ArgumentException
+            or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
     }
 
     private static string DestinationScope(string? toolsRoot)

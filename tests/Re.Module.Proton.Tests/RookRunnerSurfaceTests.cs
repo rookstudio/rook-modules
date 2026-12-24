@@ -228,18 +228,22 @@ public sealed class RookRunnerSurfaceTests : IDisposable
 
         var games = sections.Single(section => section.Id == "proton.games.rook").Items;
         games.Should().HaveCount(4);
-        games.Should().OnlyContain(item => item.GameId == null);
+        games.Should().OnlyContain(item => item.GameId != null);
+        games.Should().OnlyContain(item => item.Form == null);
         games.Should().OnlyContain(item => item.Id.StartsWith("proton.rook.game.", StringComparison.Ordinal));
         games.Select(item => item.Id).Should().OnlyHaveUniqueItems();
         games.Should().ContainSingle(item =>
             item.Title == "Skyrim"
+            && item.GameId == "skyrim"
             && item.Subtitle == "Wine Proton 11.0-3"
             && item.RelatedItemId == tool.Id);
         games.Should().ContainSingle(item =>
             item.Title == "Fallout"
+            && item.GameId == "fallout"
             && item.Subtitle == "Default"
             && item.RelatedItemId == null);
         games.Where(item => item.Title == "Multi").Should().HaveCount(2);
+        games.Where(item => item.Title == "Multi").Should().OnlyContain(item => item.GameId == "multi");
         games.Should().Contain(item =>
             item.Title == "Multi"
             && item.Subtitle == "Default · Wine Proton 11.0-3"
@@ -575,6 +579,253 @@ public sealed class RookRunnerSurfaceTests : IDisposable
     }
 
     [Fact]
+    public async Task PerProfileRunnerFormSelectsManagedRunnersAndRefusesStaleOrInvalidValues()
+    {
+        var runners = Path.Combine(_root, "runners");
+        var cache = Path.Combine(_root, "cache");
+        var catalog = Path.Combine(_root, "runner-catalog.json");
+        var url = "https://github.com/Kron4ek/Wine-Builds/releases/download/proton-11.0-3/wine-proton-11.0-3-amd64.tar.xz";
+        var hash = new string('7', 64);
+        WriteCatalog(
+            catalog,
+            Entry("wine-proton-11.0-3", "wine", "11.0-3", url, hash));
+        var store = new InMemoryStore();
+        await SeedRunnerAsync(
+            store,
+            runners,
+            "wine-proton-11.0-3",
+            "11.0-3",
+            "wine",
+            url,
+            hash,
+            100);
+        var recipes = new RunnerAuthorityRecipes
+        {
+            Games =
+            [
+                Game("skyrim", "Skyrim", Profile("default", null, "Default")),
+                Game("manual", "Manual", Profile("default", "manual-runner", "Default")),
+                Game(
+                    "multi",
+                    "Multi",
+                    Profile("default", "wine-proton-11.0-3", "Default"),
+                    Profile("native", null, "Native", isDefault: false)),
+            ],
+        };
+        var surface = new RookRunnerSurface(store, recipes, Options(catalog, runners, cache));
+
+        var first = await surface.ReadAsync(CancellationToken.None);
+        var games = first.Single(section => section.Id == "proton.games.rook").Items;
+        games.Should().HaveCount(4);
+        games.Should().OnlyContain(item => item.Form != null && item.GameId != null);
+
+        var skyrim = games.Should().ContainSingle(item => item.Title == "Skyrim").Which;
+        skyrim.Form.Should().NotBeNull();
+        var skyrimForm = skyrim.Form!;
+        skyrimForm.Submit.Should().Be("Apply runner");
+        skyrimForm.Effects.Should().Equal("write");
+        skyrimForm.Revision!.Should().MatchRegex("^[0-9a-f]{128}$");
+        var field = skyrimForm.Fields.Should().ContainSingle().Which;
+        field.Name.Should().Be("runner");
+        field.Type.Should().Be("enum");
+        field.Label.Should().Be("Runner");
+        field.Default.Should().Be("Default");
+        field.ReadOnly.Should().BeFalse();
+        field.Choices!.Should().Equal("Default", "Wine Proton 11.0-3");
+
+        var manual = games.Should().ContainSingle(item => item.Title == "Manual").Which;
+        manual.Form.Should().NotBeNull();
+        var manualForm = manual.Form!;
+        var manualField = manualForm.Fields.Should().ContainSingle().Which;
+        manualField.Default.Should().Be("manual-runner (not installed)");
+        manualField.Choices!.Should().Contain("Default")
+            .And.Contain("Wine Proton 11.0-3")
+            .And.Contain("manual-runner (not installed)");
+
+        await surface.SubmitProfileFormAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                manual.Id,
+                manualForm.Revision!,
+                new Dictionary<string, string> { ["runner"] = manualField.Default! }),
+            CancellationToken.None);
+        recipes.SetCalls.Should().Be(0);
+
+        var wineLabel = field.Choices![1];
+        await surface.SubmitProfileFormAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                skyrim.Id,
+                skyrimForm.Revision!,
+                new Dictionary<string, string> { ["runner"] = wineLabel }),
+            CancellationToken.None);
+        recipes.SetCalls.Should().Be(1);
+        recipes.LastGameId.Should().Be("skyrim");
+        recipes.LastProfileId.Should().Be("default");
+        recipes.LastExpectedRunnerId.Should().BeNull();
+        recipes.LastRunnerId.Should().Be("wine-proton-11.0-3");
+
+        var second = await surface.ReadAsync(CancellationToken.None);
+        var refreshedSkyrim = second.Single(section => section.Id == "proton.games.rook").Items
+            .Should().ContainSingle(item => item.Title == "Skyrim").Which;
+        refreshedSkyrim.Subtitle.Should().Be("Wine Proton 11.0-3");
+        refreshedSkyrim.RelatedItemId.Should().Be("proton.rook.tool.wine-proton-11.0-3");
+        refreshedSkyrim.Form.Should().NotBeNull();
+        var refreshedForm = refreshedSkyrim.Form!;
+        refreshedForm.Revision!.Should().NotBe(skyrimForm.Revision!);
+        refreshedForm.Fields.Should().ContainSingle().Which.Default.Should().Be(wineLabel);
+
+        Func<Task> stale = () => surface.SubmitProfileFormAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                skyrim.Id,
+                skyrimForm.Revision!,
+                new Dictionary<string, string> { ["runner"] = "Default" }),
+            CancellationToken.None);
+        (await stale.Should().ThrowAsync<SurfaceEditException>()).Which.Code
+            .Should().Be("surface.form-stale");
+        recipes.SetCalls.Should().Be(1);
+
+        var invalid = new Dictionary<string, string>[]
+        {
+            new() { ["runner"] = "missing-runner" },
+            new() { ["runner"] = "/usr/bin/wine" },
+            new() { ["runner"] = "-dx11 %command%" },
+            new() { ["runner"] = wineLabel, ["args"] = "--foo" },
+            new() { ["executable"] = "/bin/sh" },
+        };
+        foreach (var values in invalid)
+        {
+            Func<Task> submit = () => surface.SubmitProfileFormAsync(
+                new SurfaceFormRequest(
+                    "proton.tools",
+                    refreshedSkyrim.Id,
+                    refreshedForm.Revision!,
+                    values),
+                CancellationToken.None);
+            (await submit.Should().ThrowAsync<SurfaceEditException>()).Which.Code
+                .Should().Be("surface.form-rejected");
+        }
+        recipes.SetCalls.Should().Be(1);
+
+        await surface.SubmitProfileFormAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                refreshedSkyrim.Id,
+                refreshedForm.Revision!,
+                new Dictionary<string, string> { ["runner"] = "Default" }),
+            CancellationToken.None);
+        recipes.SetCalls.Should().Be(2);
+        recipes.LastExpectedRunnerId.Should().Be("wine-proton-11.0-3");
+        recipes.LastRunnerId.Should().Be(string.Empty);
+
+        recipes.ThrowStale = true;
+        var third = await surface.ReadAsync(CancellationToken.None);
+        var thirdSkyrim = third.Single(section => section.Id == "proton.games.rook").Items
+            .Should().ContainSingle(item => item.Title == "Skyrim").Which;
+        thirdSkyrim.Form.Should().NotBeNull();
+        var thirdForm = thirdSkyrim.Form!;
+        Func<Task> authorityStale = () => surface.SubmitProfileFormAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                thirdSkyrim.Id,
+                thirdForm.Revision!,
+                new Dictionary<string, string> { ["runner"] = wineLabel }),
+            CancellationToken.None);
+        (await authorityStale.Should().ThrowAsync<SurfaceEditException>()).Which.Code
+            .Should().Be("surface.form-stale");
+
+        recipes.ThrowStale = false;
+        recipes.ThrowInvalid = true;
+        Func<Task> authorityInvalid = () => surface.SubmitProfileFormAsync(
+            new SurfaceFormRequest(
+                "proton.tools",
+                thirdSkyrim.Id,
+                thirdForm.Revision!,
+                new Dictionary<string, string> { ["runner"] = wineLabel }),
+            CancellationToken.None);
+        (await authorityInvalid.Should().ThrowAsync<SurfaceEditException>()).Which.Code
+            .Should().Be("surface.form-rejected");
+    }
+
+    [Fact]
+    public async Task InstalledWineVariantKeepsRealSameVersionVariantsAvailable()
+    {
+        var runners = Path.Combine(_root, "runners");
+        var cache = Path.Combine(_root, "cache");
+        var store = new InMemoryStore();
+        var url = "https://github.com/Kron4ek/Wine-Builds/releases/download/12.0-rc2/wine-12.0-rc2-staging-amd64.tar.xz";
+        var hash = new string('9', 64);
+        await SeedRunnerAsync(
+            store,
+            runners,
+            "wine-staging-12.0-rc2",
+            "12.0-rc2",
+            "wine",
+            url,
+            hash,
+            100);
+        var surface = new RookRunnerSurface(store, new StubRecipes(), Options(null, runners, cache));
+
+        var sections = await surface.ReadAsync(CancellationToken.None);
+        var offers = sections.Single(section => section.Id == "proton.rook.offers").Items;
+        var installed = offers.Should().ContainSingle(item =>
+            item.Id == "proton.rook.offer.wine-staging-12.0-rc2").Which;
+        installed.Package!.Version.Should().Be("12.0-rc2");
+        installed.Package.Installed.Should().BeTrue();
+        var variants = offers.Should().ContainSingle(item =>
+            item.Id == "proton.rook.offer.wine-staging-tkg-12.0-rc2").Which;
+        variants.Package!.Version.Should().Be("12.0-rc2");
+        variants.Package.Installed.Should().BeFalse();
+        var vanilla = offers.Should().ContainSingle(item =>
+            item.Id == "proton.rook.offer.wine-vanilla-12.0-rc2").Which;
+        vanilla.Package!.Version.Should().Be("12.0-rc2");
+        vanilla.Package.Installed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RookGameMountsAppearOnlyWhenTheSectionHasGameItems()
+    {
+        var options = Options(null, Path.Combine(_root, "runners"), Path.Combine(_root, "cache"));
+        var store = new InMemoryStore();
+        var empty = new RookRunnerSurface(store, new StubRecipes(), options);
+        var discovery = new ProtonDiscovery(
+            () => null,
+            () => string.Empty,
+            () => ProtonManagedState.Empty,
+            () => new ProtonCatalog(options));
+        var provider = new ProtonSurfaceProvider(
+            discovery,
+            () => new ProtonCatalog(options),
+            operations: null,
+            runners: empty);
+
+        var withoutGames = await provider.ReadAsync(CancellationToken.None);
+        withoutGames.Mounts!.Should().NotContain(mount =>
+            mount.Slot == SurfaceSlots.GameTab || mount.Slot == SurfaceSlots.GameMenu);
+        withoutGames.Mounts!.Should().Contain(mount => mount.Slot == SurfaceSlots.Sidebar);
+
+        var recipes = new StubRecipes
+        {
+            Games = [Game("skyrim", "Skyrim", Profile("default", null, "Default"))],
+        };
+        var populated = new RookRunnerSurface(store, recipes, options);
+        var withGroups = new ProtonSurfaceProvider(
+            discovery,
+            () => new ProtonCatalog(options),
+            operations: null,
+            runners: populated);
+        var withGames = await withGroups.ReadAsync(CancellationToken.None);
+        var mounts = withGames.Mounts!;
+        var tab = mounts.Should().ContainSingle(mount => mount.Slot == SurfaceSlots.GameTab).Which;
+        tab.SectionId.Should().Be("proton.games.rook");
+        tab.Title.Should().Be("Proton");
+        var menu = mounts.Should().ContainSingle(mount => mount.Slot == SurfaceSlots.GameMenu).Which;
+        menu.SectionId.Should().Be("proton.games.rook");
+        mounts.Should().NotContain(mount => mount.SectionId == "proton.games.steam");
+    }
+
+    [Fact]
     public async Task BrokenCatalogAndRecipeFailureKeepOtherSectionsReadable()
     {
         var runners = Path.Combine(_root, "runners");
@@ -782,7 +1033,7 @@ public sealed class RookRunnerSurfaceTests : IDisposable
                 item.Package?.UpdateFrom ?? string.Empty,
             }));
 
-    private sealed class StubRecipes : ILibraryRecipeAuthority
+    private class StubRecipes : ILibraryRecipeAuthority
     {
         public IReadOnlyList<LocalGame> Games { get; set; } = [];
 
@@ -818,6 +1069,69 @@ public sealed class RookRunnerSurfaceTests : IDisposable
             Func<IReadOnlyDictionary<string, string>, IReadOnlyDictionary<string, string>> update,
             CancellationToken ct = default) =>
             Task.FromResult<LocalGame?>(null);
+    }
+
+    private sealed class RunnerAuthorityRecipes : StubRecipes, ILibraryProfileRunnerAuthority
+    {
+        public int SetCalls { get; private set; }
+        public string? LastGameId { get; private set; }
+        public string? LastProfileId { get; private set; }
+        public string? LastExpectedRunnerId { get; private set; }
+        public string? LastRunnerId { get; private set; }
+        public bool ThrowStale { get; set; }
+        public bool ThrowInvalid { get; set; }
+
+        public Task<LocalGame?> SetProfileRunnerAsync(
+            string id,
+            string profileId,
+            string? expectedRunnerId,
+            string runnerId,
+            CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            LastGameId = id;
+            LastProfileId = profileId;
+            LastExpectedRunnerId = expectedRunnerId;
+            LastRunnerId = runnerId;
+            var game = Games.FirstOrDefault(item => item.Id.Equals(id, StringComparison.Ordinal));
+            var profile = game?.ProfileList.FirstOrDefault(item =>
+                item.Id.Equals(profileId, StringComparison.Ordinal));
+            if (game is null || profile is null)
+                return Task.FromResult<LocalGame?>(null);
+            var current = string.IsNullOrWhiteSpace(profile.RunnerId) ? null : profile.RunnerId.Trim();
+            var expected = string.IsNullOrWhiteSpace(expectedRunnerId)
+                ? null
+                : expectedRunnerId.Trim();
+            if (ThrowStale || !string.Equals(current, expected, StringComparison.Ordinal))
+                throw new InvalidOperationException("The Rook profile changed.");
+            var target = string.IsNullOrWhiteSpace(runnerId) ? null : runnerId.Trim();
+            if (ThrowInvalid
+                || (target is not null && !target.Equals("wine-proton-11.0-3", StringComparison.Ordinal)))
+            {
+                throw new ArgumentException("Unknown managed runner.", nameof(runnerId));
+            }
+
+            SetCalls++;
+            if (string.Equals(current, target, StringComparison.Ordinal))
+                return Task.FromResult<LocalGame?>(game);
+            var updatedProfile = profile with
+            {
+                RunnerId = target,
+                Runner = target is null ? profile.Runner : "/bin/true",
+            };
+            var updated = game with
+            {
+                Profiles = game.ProfileList
+                    .Select(item => item.Id.Equals(profileId, StringComparison.Ordinal)
+                        ? updatedProfile
+                        : item)
+                    .ToArray(),
+            };
+            Games = Games
+                .Select(item => item.Id.Equals(id, StringComparison.Ordinal) ? updated : item)
+                .ToArray();
+            return Task.FromResult<LocalGame?>(updated);
+        }
     }
 
     private sealed class ThrowingRecipes : ILibraryRecipeAuthority
