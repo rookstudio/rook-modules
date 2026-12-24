@@ -3,37 +3,30 @@ using Re.Product;
 
 namespace Re.Module.Steam;
 
-/// <summary>A compact read-only Steam status screen. It reads the same current discovery snapshot
-/// as commands, cards and doctor, links installed games to their existing <c>steam:&lt;appid&gt;</c>
-/// cards, and never exposes local paths, account/session identifiers or performs extra scans.</summary>
+/// <summary>The compact Steam status for the window app bar. It reads the same current discovery
+/// snapshot as commands, cards and doctor, never exposes local paths, account/session identifiers
+/// or performs extra scans, and leaves installed games to Library cards.</summary>
 internal sealed class SteamSurfaceProvider(SteamCatalogSource source) : IModuleSurfaceProvider
 {
     internal const string SurfaceId = "steam.status";
-    internal const int MaxGameItems = 128;
-    private const int MaxTitleLength = 256;
-    private const int MaxSubtitleLength = 512;
+    internal const string StatusSectionId = "steam.status";
+    internal const string StatusItemId = "steam.status.row";
+    internal const string ConnectedTitle = "Steam connected";
+    internal const string NotFoundTitle = "Steam not found";
 
-    private static readonly SurfaceGlyph StoreGlyph = new("Store");
+    private static readonly SurfaceGlyph StoreGlyph = new("Store")
+    {
+        Outline = "M2 13L7 15M5 17C5 21 11 22 12 17L18 12C24 11 23 2 17 2C14 2 12 4 12 7L8 13C10 13 12 15 12 17M2 16L8 18",
+        Detail = "M17 5C20 5 20 9 17 9C14 9 14 5 17 5Z",
+        Rotation = -8,
+    };
 
-    private static readonly IReadOnlyList<SurfaceMount> SurfaceMounts =
-    [
-        new("steam.sidebar", SurfaceSlots.Sidebar)
-        {
-            Title = "Steam",
-            Glyph = StoreGlyph,
-        },
-        new("steam.games.group", SurfaceSlots.Group)
-        {
-            Title = "Installed games",
-            SectionId = "steam.games",
-            HiddenByDefault = true,
-        },
-        new("steam.games.game", SurfaceSlots.Game)
-        {
-            Title = "Steam",
-            SectionId = "steam.games",
-        },
-    ];
+    private static readonly SurfaceMount AppBarMount = new("steam.appbar", SurfaceSlots.AppBar)
+    {
+        Title = "Steam",
+        Glyph = StoreGlyph,
+        Order = 50,
+    };
 
     /// <inheritdoc />
     public Task<ModuleSurface> ReadAsync(CancellationToken ct = default)
@@ -41,67 +34,17 @@ internal sealed class SteamSurfaceProvider(SteamCatalogSource source) : IModuleS
         ct.ThrowIfCancellationRequested();
         var snapshot = source.Current();
         var clientAvailable = snapshot.Client?.Available == true;
-        var games = snapshot.Games;
-
-        var statusItems = new List<SurfaceItem>(1)
-        {
-            new(
-                "steam.client",
-                "Steam client",
-                clientAvailable ? "Available" : "Not found"),
-        };
-        if (games.Count > 0)
-        {
-            statusItems.Add(new SurfaceItem(
-                "steam.games-count",
-                "Installed games",
-                games.Count.ToString(CultureInfo.InvariantCulture)));
-        }
-
-        var gameItems = new List<SurfaceItem>(
-            Math.Min(games.Count, MaxGameItems) + 2);
-        if (games.Count == 0)
-        {
-            gameItems.Add(new SurfaceItem(
-                "steam.no-games",
-                "No installed Steam games",
-                clientAvailable
-                    ? "No supported installed games were found."
-                    : "Steam client was not found."));
-        }
-        else
-        {
-            var shown = Math.Min(games.Count, MaxGameItems);
-            for (var index = 0; index < shown; index++)
-            {
-                var app = games[index];
-                var appId = app.AppId.ToString(CultureInfo.InvariantCulture);
-                gameItems.Add(new SurfaceItem(
-                    "steam.game." + appId,
-                    SafeText(app.Name, "Steam app " + appId, MaxTitleLength),
-                    SafeText(app.InstallState, "unknown", MaxSubtitleLength),
-                    SteamGameStatus.IdPrefix + appId));
-            }
-
-            if (shown < games.Count)
-            {
-                gameItems.Add(new SurfaceItem(
-                    "steam.more-games",
-                    "More installed games",
-                    $"Showing {shown.ToString(CultureInfo.InvariantCulture)} of "
-                    + $"{games.Count.ToString(CultureInfo.InvariantCulture)}."));
-            }
-        }
-
+        var games = snapshot.Games.Count;
+        var item = new SurfaceItem(
+            StatusItemId,
+            clientAvailable ? ConnectedTitle : NotFoundTitle,
+            Subtitle(clientAvailable, games));
         return Task.FromResult(new ModuleSurface(
             SurfaceId,
             "Steam",
-            [
-                new SurfaceSection("steam.status", "Steam", statusItems),
-                new SurfaceSection("steam.games", "Installed games", gameItems),
-            ])
+            [new SurfaceSection(StatusSectionId, "Steam", [item])])
         {
-            Mounts = SurfaceMounts,
+            Mounts = [AppBarMount],
         });
     }
 
@@ -111,17 +54,16 @@ internal sealed class SteamSurfaceProvider(SteamCatalogSource source) : IModuleS
         CancellationToken ct = default) =>
         throw new NotSupportedException("The Steam status surface is read-only.");
 
-    private static string SafeText(string? value, string fallback, int maxLength)
+    private static string Subtitle(bool clientAvailable, int games)
     {
-        if (string.IsNullOrWhiteSpace(value))
-            return fallback;
-        var cleaned = new string(value.Where(character => !char.IsControl(character)).ToArray())
-            .Trim();
-        if (cleaned.Length == 0)
-            return fallback;
-        if (cleaned.Length <= maxLength)
-            return cleaned;
-        var truncated = cleaned[..maxLength].TrimEnd();
-        return truncated.Length == 0 ? fallback : truncated;
+        var count = games switch
+        {
+            0 => "No installed games",
+            1 => "1 installed game",
+            _ => $"{games.ToString(CultureInfo.InvariantCulture)} installed games",
+        };
+        if (clientAvailable)
+            return games == 0 ? "No installed games found" : count;
+        return $"{count} · Steam client unavailable to launch or install";
     }
 }

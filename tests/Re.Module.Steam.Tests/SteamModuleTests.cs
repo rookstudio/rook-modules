@@ -781,7 +781,7 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
-    public async Task RegisteredSurfaceListsInstalledGamesWithExistingCardLinks()
+    public async Task RegisteredSurfaceExposesAppBarStatusAndLibraryKeepsGames()
     {
         var steamRoot = Path.Combine(_root, "steam");
         WriteInstalled(steamRoot, 105600, "Terraria", "Terraria");
@@ -808,47 +808,39 @@ public sealed class SteamModuleTests : IDisposable
         var surface = await provider.ReadAsync(CancellationToken.None);
 
         surface.Id.Should().Be("steam.status");
+        surface.Title.Should().Be("Steam");
         surface.Version.Should().Be(1);
         surface.Catalog.Should().BeNull();
-        surface.Mounts.Should().NotBeNull();
-        var mounts = surface.Mounts!;
-        mounts.Select(mount => mount.Id).Should().OnlyHaveUniqueItems();
-        var sidebar = mounts.Should()
-            .ContainSingle(mount => mount.Slot == SurfaceSlots.Sidebar).Subject;
-        sidebar.Title.Should().Be("Steam");
-        sidebar.Glyph.Should().NotBeNull();
-        sidebar.Glyph!.Name.Should().Be("Store");
-        sidebar.SectionId.Should().BeNull();
-        sidebar.HiddenByDefault.Should().BeFalse();
-        var group = mounts.Should()
-            .ContainSingle(mount => mount.Slot == SurfaceSlots.Group).Subject;
-        group.Title.Should().Be("Installed games");
-        group.SectionId.Should().Be("steam.games");
-        group.HiddenByDefault.Should().BeTrue();
-        var workspace = mounts.Should()
-            .ContainSingle(mount => mount.Slot == SurfaceSlots.Game).Subject;
-        workspace.SectionId.Should().Be("steam.games");
-        workspace.HiddenByDefault.Should().BeFalse();
-        surface.Sections.Select(section => section.Id).Should()
-            .Equal("steam.status", "steam.games");
-        var statusItems = surface.Sections.Single(section => section.Id == "steam.status").Items;
-        statusItems.Should().Contain(item =>
-            item.Id == "steam.client" && item.Subtitle == "Available");
-        statusItems.Should().Contain(item =>
-            item.Id == "steam.games-count" && item.Subtitle == "2");
+        var appBar = surface.Mounts!.Should().ContainSingle().Subject;
+        appBar.Id.Should().Be("steam.appbar");
+        appBar.Slot.Should().Be(SurfaceSlots.AppBar);
+        appBar.Title.Should().Be("Steam");
+        appBar.SectionId.Should().BeNull();
+        appBar.HiddenByDefault.Should().BeFalse();
+        appBar.Order.Should().Be(50);
+        appBar.Glyph.Should().Be(new SurfaceGlyph("Store")
+        {
+            Outline = "M2 13L7 15M5 17C5 21 11 22 12 17L18 12C24 11 23 2 17 2C14 2 12 4 12 7L8 13C10 13 12 15 12 17M2 16L8 18",
+            Detail = "M17 5C20 5 20 9 17 9C14 9 14 5 17 5Z",
+            Rotation = -8,
+        });
 
-        var gameItems = surface.Sections.Single(section => section.Id == "steam.games").Items;
-        gameItems.Select(item => item.Title).Should().Equal("Portal 2", "Terraria");
-        gameItems.Select(item => item.GameId).Should().Equal("steam:620", "steam:105600");
-        gameItems.Should().OnlyContain(item => item.Subtitle == "installed");
+        var section = surface.Sections.Should().ContainSingle().Subject;
+        section.Id.Should().Be("steam.status");
+        section.Title.Should().Be("Steam");
+        var statusRow = section.Items.Should().ContainSingle().Subject;
+        statusRow.Id.Should().Be("steam.status.row");
+        statusRow.Title.Should().Be("Steam connected");
+        statusRow.Subtitle.Should().Be("2 installed games");
+        statusRow.GameId.Should().BeNull();
+
         var cardIds = (await host.ListGamesAsync()).Select(game => game.Id).ToHashSet(
             StringComparer.Ordinal);
         cardIds.Should().BeEquivalentTo("steam:620", "steam:105600");
-        gameItems.Select(item => item.GameId!).Should().OnlyContain(id => cardIds.Contains(id));
 
         var visibleText = string.Join(
             " ",
-            surface.Sections.SelectMany(section => section.Items).SelectMany(item => new[]
+            surface.Sections.SelectMany(itemSection => itemSection.Items).SelectMany(item => new[]
             {
                 item.Id,
                 item.Title,
@@ -870,7 +862,7 @@ public sealed class SteamModuleTests : IDisposable
     }
 
     [Fact]
-    public async Task RegisteredSurfaceIsReadableWithoutAClientOrInstalledGames()
+    public async Task RegisteredSurfaceReportsAvailabilityAndInstalledGameCounts()
     {
         var absentRoot = Path.Combine(_root, "absent-steam");
         await using (var absent = await StartAsync(absentRoot))
@@ -878,20 +870,17 @@ public sealed class SteamModuleTests : IDisposable
             var surface = await SurfaceOf(absent).ReadAsync(CancellationToken.None);
             surface.Id.Should().Be("steam.status");
             surface.Catalog.Should().BeNull();
-            surface.Mounts.Should().NotBeNull();
-            surface.Mounts!.Should().Contain(mount =>
-                mount.Slot == SurfaceSlots.Sidebar
-                && mount.Glyph != null
-                && mount.Glyph.Name == "Store");
-            surface.Mounts!.Should().Contain(mount =>
-                mount.Slot == SurfaceSlots.Group
-                && mount.SectionId == "steam.games"
-                && mount.HiddenByDefault);
-            var items = surface.Sections.SelectMany(section => section.Items).ToArray();
-            items.Should().Contain(item =>
-                item.Id == "steam.client" && item.Subtitle == "Not found");
-            items.Should().Contain(item => item.Id == "steam.no-games" && item.GameId == null);
-            items.Should().OnlyContain(item => item.GameId == null);
+            var mount = surface.Mounts!.Should().ContainSingle().Subject;
+            mount.Slot.Should().Be(SurfaceSlots.AppBar);
+            mount.Glyph.Should().NotBeNull();
+            mount.Glyph!.Name.Should().Be("Store");
+            mount.Glyph.Outline.Should().NotBeNullOrWhiteSpace();
+            mount.Glyph.Detail.Should().NotBeNullOrWhiteSpace();
+            var row = surface.Sections.Should().ContainSingle().Subject.Items
+                .Should().ContainSingle().Subject;
+            row.Title.Should().Be("Steam not found");
+            row.Subtitle.Should().Be("No installed games · Steam client unavailable to launch or install");
+            row.GameId.Should().BeNull();
         }
 
         var toolOnlyRoot = Path.Combine(_root, "steam-tools-only");
@@ -899,11 +888,25 @@ public sealed class SteamModuleTests : IDisposable
         await using (var toolOnly = await StartAsync(toolOnlyRoot))
         {
             var surface = await SurfaceOf(toolOnly).ReadAsync(CancellationToken.None);
-            var items = surface.Sections.SelectMany(section => section.Items).ToArray();
-            items.Should().Contain(item =>
-                item.Id == "steam.client" && item.Subtitle == "Available");
-            items.Should().Contain(item => item.Id == "steam.no-games" && item.GameId == null);
-            items.Should().OnlyContain(item => item.GameId == null);
+            surface.Mounts!.Should().ContainSingle().Which.Slot.Should()
+                .Be(SurfaceSlots.AppBar);
+            var row = surface.Sections.Should().ContainSingle().Subject.Items
+                .Should().ContainSingle().Subject;
+            row.Title.Should().Be("Steam connected");
+            row.Subtitle.Should().Be("No installed games found");
+            row.GameId.Should().BeNull();
+        }
+
+        var oneGameRoot = Path.Combine(_root, "steam-one-game");
+        WriteInstalled(oneGameRoot, 105600, "Terraria", "Terraria");
+        await using (var oneGame = await StartAsync(oneGameRoot))
+        {
+            var surface = await SurfaceOf(oneGame).ReadAsync(CancellationToken.None);
+            var row = surface.Sections.Should().ContainSingle().Subject.Items
+                .Should().ContainSingle().Subject;
+            row.Title.Should().Be("Steam connected");
+            row.Subtitle.Should().Be("1 installed game");
+            row.GameId.Should().BeNull();
         }
     }
 

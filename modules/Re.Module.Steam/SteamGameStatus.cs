@@ -13,6 +13,9 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
 {
     internal const string IdPrefix = "steam:";
 
+    /// <summary>The subject kind registered for a direct Steam app launch.</summary>
+    internal const string LaunchKind = SteamDirectLaunch.Kind;
+
     private static readonly GameCapabilities DeclaredCapabilities = new()
     {
         ContributesInstances = false,
@@ -83,6 +86,33 @@ internal sealed class SteamGameStatus(SteamCatalog catalog, uint appId)
             steps,
             Next(catalog, status, ready))
         {
+            Targets =
+            [
+                new GameTarget(
+                    Id,
+                    DisplayName,
+                    "install",
+                    DisplayName,
+                    GameTargetKind.Global,
+                    GameTargetIsolation.GlobalMutation,
+                    Version: null,
+                    ContentCount: 0,
+                    Active: true,
+                    Installed: installed)
+                {
+                    Detail = Detail(status),
+                    Facts = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["launch.kind"] = LaunchKind,
+                        ["launch.subject"] = appId.ToString(CultureInfo.InvariantCulture),
+                    },
+                    Capabilities = [GameTargetCapabilities.Launch],
+                    Rules = new GameTargetRules(
+                        CanSelect: false,
+                        CanCreate: false,
+                        CanDelete: false),
+                },
+            ],
             Capabilities = DeclaredCapabilities,
             OwningStore = "steam",
             Source = GameCardSources.Store,

@@ -17,7 +17,15 @@ internal sealed class SteamProductPlugin(SteamCatalog catalog) : IPlugin
     public void Configure(IPluginBuilder builder)
     {
         PayloadMetadata.Register(SteamJsonContext.Default);
+        builder.Contribute(
+            VocabularyPoints.SubjectKinds,
+            new SubjectKindDeclaration(
+                SteamDirectLaunch.Kind,
+                [Aspects.Launchable],
+                "Steam app launch"));
         builder.Export<ISteamOperations>(_ => new SteamOperations(catalog));
+        builder.Export<ILaunchable>(_ => new SteamDirectLaunch(catalog));
+        builder.Export<IStorageBoundaryProvider>(_ => new SteamLaunchStorage(catalog));
         builder.AddSteamCommands();
     }
 

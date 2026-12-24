@@ -15,6 +15,9 @@ internal sealed record SteamResolution(
     public bool Resolved => Error is null;
 }
 
+/// <summary>The exact Steam client command and working directory a direct Steam launch hands off.</summary>
+internal sealed record SteamLaunchInvocation(SteamCommandSpec Command, string WorkingArea);
+
 /// <summary>The generic Steam library and launch surface. It reads local state only and hands
 /// install, verification and launch to Steam's own client through its browser-protocol deep
 /// links. Every member reads the shared <see cref="SteamCatalogSource"/>, so a refresh updates
@@ -344,6 +347,20 @@ internal sealed class SteamCatalog
             InstalledDepots = app?.InstalledDepots ?? [],
             SharedDepots = app?.SharedDepots ?? [],
         };
+    }
+
+    /// <summary>The exact Steam client invocation and working directory for one app, or null when
+    /// no client executable is available. Building it never starts Steam or writes anything.</summary>
+    internal SteamLaunchInvocation? LaunchInvocation(uint appId)
+    {
+        var snapshot = Current;
+        var environment = snapshot.Environment;
+        var client = snapshot.Client;
+        if (environment is null || client is null || !client.Available)
+            return null;
+        return new SteamLaunchInvocation(
+            client.LaunchSpec(appId),
+            Path.GetFullPath(environment.Root));
     }
 
     public async Task<SteamActionResult> InstallAsync(
