@@ -174,6 +174,72 @@ public sealed class RecipeModCommandTests
     }
 
     [Fact]
+    public async Task ModsOrderUsesDeploymentOrderAndRejectsDependencyInversions()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var runtime = RecipeTestRuntime.Create(root.Path, http);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var client = new FakeThunderstoreClient()
+            .Add("Author", "Base", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/base.dll", "base")))
+            .Add("Author", "Top", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/top.dll", "top")),
+                dependencies: "Author/Base@1.0.0");
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+        (await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [
+                new RecipePackagePin("Author", "Base", "1.0.0", true),
+                new RecipePackagePin("Author", "Top", "1.0.0", true),
+            ],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var source = new RecipeCommandSource(runtime, _ => RecipeTestProviders.Source(client));
+
+        var shown = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.mods.order",
+            new Dictionary<string, object?> { ["id"] = pack.Id },
+            [],
+            false));
+        shown.Should().BeAssignableTo<RecipeOrderView>().Which.Order
+            .Select(row => row.Key).Should().Equal("Author/Base", "Author/Top");
+
+        var inverted = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.mods.order",
+            new Dictionary<string, object?>
+            {
+                ["id"] = pack.Id,
+                ["order"] = "Author/Top,Author/Base",
+                ["allow-write"] = true,
+                ["yes"] = true,
+            },
+            [],
+            false));
+        var failure = inverted.Should().BeAssignableTo<RecipeActionResult>().Subject;
+        failure.Succeeded.Should().BeFalse();
+        failure.Error.Should().Contain("must appear before");
+
+        var written = await source.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.mods.order",
+            new Dictionary<string, object?>
+            {
+                ["id"] = pack.Id,
+                ["order"] = "Author/Base,Author/Top",
+                ["allow-write"] = true,
+                ["yes"] = true,
+            },
+            [],
+            false));
+        written.Should().BeAssignableTo<RecipeOrderView>().Which.Order
+            .Select(row => row.Key).Should().Equal("Author/Base", "Author/Top");
+        runtime.InspectContext(pack).Profiles.Read("shared").LoadOrder
+            .Should().Equal("Author/Base", "Author/Top");
+    }
+
+    [Fact]
     public async Task LoaderVerifyReportsAMissingLoaderReadOnly()
     {
         using var root = new TempRoot();

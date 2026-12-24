@@ -64,9 +64,12 @@ public sealed class RecipesModule : ILauncherModule
             registry,
             stores: stores);
 
+        var launchGate = services.Find<IGameLaunchGate>();
+        var launch = new RecipeInstallLaunch(runtime, launchGate);
+        builder.AddPlugin(RecipeLaunchPlugin.Id, new RecipeLaunchPlugin(runtime, launch));
         var source = new RecipeCommandSource(
             runtime,
-            launchGate: services.Find<IGameLaunchGate>());
+            launchGate: launchGate);
         if (services.Find<DynamicCommandSourceRegistry>() is { } sources)
             sources.Add(source);
         else

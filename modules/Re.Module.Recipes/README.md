@@ -1,3 +1,5 @@
+Status: current · Owner: rook-modules · Read next: [Game packs](../../docs/game-packs.md)
+
 # Game packs
 
 One extension module that loads signed, bundled game packs. Packs select fixed compiled primitives
@@ -20,19 +22,30 @@ rl recipe profiles list|create|use|delete|export|import PACK ...
 rl recipe play PACK --allow-launch [--args "..."]
 ```
 
-Each installed pack publishes one platform instance `install` (game id `eco:<pack.Id>`) with loader,
-loader version, pack version, active profile, enabled mod count, store kind/app id, launch modes and
-loader integrity. The status object is also `IDiagnostics` and `IGameVerify`: diagnostics read only
+In **Game details**, **Mods** opens the selected profile's packages and the pack's catalog.
+Use **Profiles → New profile** to create a named set in the same game installation. Picking a
+profile only changes what you inspect. Close the game and choose **Activate** to apply that set
+to the shared installation. **Play** uses the active set, never a different set you're inspecting.
+
+Each installed pack publishes the platform instance `install` (game id `eco:<pack.Id>`) and a
+`<pack>/<profile>` target for each named set. Desktop shows the install until profiles exist.
+Status includes the loader and its integrity, pack version, active profile, enabled mod count,
+store kind/app id and launch modes. Diagnostics read only
 the family loader log (`BepInEx/LogOutput.log` or `MelonLoader/Latest.log`), redact it and return
 bounded findings with a next command. `loader verify` checks store install, loader integrity, active
 profile and every package hash; consented repair re-installs a missing/tampered loader and rewrites
 only affected exact versions through the confined profile writer. `IShareGame` exposes `<pack>/<profile>`
 targets plus bare active pack id with payload `recipes/profile-v1`; user files are bounded,
-hash-verified config attachments under the family config root, never mod/loader bytes.
+hash-verified config attachments under the family config root, never mod/loader bytes. The adapter
+also declares `IShareGameLocalAdditions` (`SupportsLocalAdditions = true`): a received profile can
+opt in per profile to keep genuine local extra packages across updates while publisher-managed
+packages and configs stay exact. Managed edits/deletions, collisions with incoming packages or
+config paths and an unknown target stop with `share.preserve-conflict`; force never bypasses, and
+adapters without the declaration refuse the opt-in.
 
-The card is the platform content target: `IContentGame`, `IContentEdit`, `IContentApply`,
-`IContentUpdate`, `IBackupGame`, `ICaptureSource` expose the active profile as one `install` instance
-with `<source>:Namespace/Name` entry ids. `rl content ...` and `rl updates ...` share the resolver and
+The card exposes profile content under the same `<pack>/<profile>` ids. `install` addresses the
+active profile. Entries use `<source>:Namespace/Name` ids. `rl content ...` and `rl updates ...`
+share the resolver and
 journaled profile writer with `recipe mods`; updates install newly required dependencies in one
 transaction. Profile schema 2 records install rule, mod type, headless choices and explicit load
 order; order edits work only when the family declares `SupportsLoadOrder`. Backup covers the local

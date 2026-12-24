@@ -617,11 +617,13 @@ internal sealed partial class RecipeRuntime
         return new RecipeContext(status, layout, loader, profiles);
     }
 
-    /// <summary>Builds a direct, direct-script or loader launch without starting anything. The
-    /// platform executable is chosen from the pack: an <c>.exe</c> on Windows, an extensionless
-    /// binary elsewhere. With the loader installed, a declared script becomes the program and the
-    /// game executable its first argument; a declared loader launcher becomes the program without
-    /// an implicit game argument.</summary>
+    /// <summary>True only for an existing regular file: a directory, symbolic link or reparse
+    /// point is never accepted as a launch target.</summary>
+    internal static bool IsRegularFile(string path) =>
+        File.Exists(path)
+        && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0
+        && new FileInfo(path).LinkTarget is null;
+
     /// <summary>The process environment a direct launch may inherit. The launcher's own environment
     /// is not copied: only platform display, locale, home and temp variables survive, plus the
     /// store identity the plan supplies. Loader/preload hooks (LD_PRELOAD, BASH_ENV, DYLD_*,
@@ -639,6 +641,11 @@ internal sealed partial class RecipeRuntime
         return values;
     }
 
+    /// <summary>Builds a direct, direct-script or loader launch without starting anything. The
+    /// platform executable is chosen from the pack: an <c>.exe</c> on Windows, an extensionless
+    /// binary elsewhere. With the loader installed, a declared script becomes the program and the
+    /// game executable its first argument; a declared loader launcher becomes the program without
+    /// an implicit game argument.</summary>
     internal static RecipeLaunchPlan? PlanDirect(
         GamePack pack,
         string? gameDirectory,
@@ -694,6 +701,14 @@ internal sealed partial class RecipeRuntime
             gameDirectory,
             environment);
     }
+
+    /// <summary>True when the loader's own files are present but no Rook manifest records them,
+    /// so the loader may be a manual install rather than an absent loader.</summary>
+    internal static bool IsUnmanagedLoader(LoaderState loader) =>
+        !loader.Installed
+        && loader.PreloaderPresent
+        && loader.TopLevelPresent
+        && !loader.ManifestPresent;
 
     private static string Next(
         GamePack pack,
@@ -989,8 +1004,34 @@ internal sealed class RecipeGameStatusProvider(RecipeRuntime runtime) : IGameSta
 /// terminal cannot disagree about what is installed.</summary>
 internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
     : IGameStatus, IDiagnostics, IGameVerify, IContentGame, IContentEdit, IContentApply,
-      IContentUpdate, IBackupGame, ICaptureSource, IContentConflictKindSource
+      IContentUpdate, IBackupGame, ICaptureSource, IContentConflictKindSource,
+      IGameTargetSwitch, IGameTargetLifecycle
 {
+    /// <summary>The workspace shape a recipe pack presents: named profiles arranged compactly,
+    /// content first, with the loader name and enabled count as readable subtitles.</summary>
+    internal static readonly GameWorkspaceLayout WorkspaceLayout =
+        new("Profiles", GameTargetKind.Profile)
+        {
+            Shelf = GameShelfStyle.Compact,
+            Catalog = GameShelfStyle.Compact,
+            Emblem = GameEmblemStyle.Layers,
+            Pages =
+            [
+                GameWorkspacePage.Content,
+                GameWorkspacePage.Targets,
+                GameWorkspacePage.Extensions,
+                GameWorkspacePage.Advanced,
+            ],
+            SubtitleKeys = ["loaderSummary", "enabledSummary"],
+        };
+
+    internal static string EnabledSummary(int enabled) => enabled switch
+    {
+        <= 0 => "No mods",
+        1 => "1 mod",
+        _ => $"{enabled} mods",
+    };
+
     public string Id => pack.EcosystemId;
 
     public string DisplayName => pack.DisplayName;
@@ -1007,7 +1048,8 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             return Failure(Id, DisplayName, failure);
         try
         {
-            return Inspect(pack, runtime.Inspect(pack, ct));
+            var context = runtime.InspectContext(pack, ct);
+            return Inspect(pack, context.Status, context.Profiles);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -1100,17 +1142,10 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
     }
 
     /// <inheritdoc />
-    public ContentEditView Edits
-    {
-        get
-        {
-            var supportsOrder = runtime.LoaderFamily(pack)?.SupportsLoadOrder == true;
-            return new ContentEditView(
-                Enabled: true,
-                Order: supportsOrder,
-                Sort: supportsOrder);
-        }
-    }
+    public ContentEditView Edits => new(
+        Enabled: true,
+        Order: true,
+        Sort: true);
 
     /// <inheritdoc />
     public Task<IReadOnlyList<ContentProfile>> ListProfilesAsync(
@@ -1188,6 +1223,176 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             RecipeContent.CaptureRoots(runtime, pack, request.InstanceId, _failure, ct));
     }
 
+    /// <inheritdoc />
+    public Task<GameTarget> SelectTargetAsync(
+        string targetId,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetId);
+        ct.ThrowIfCancellationRequested();
+        if (_failure is { } failure)
+            throw new GameTargetException(GameTargetErrorCodes.SelectFailed, failure);
+        try
+        {
+            var context = runtime.InspectContext(pack, ct);
+            if (RecipeContent.IsInstallAlias(targetId))
+            {
+                if (context.Status.ActiveProfile is { } active)
+                {
+                    throw new GameTargetException(
+                        GameTargetErrorCodes.NoSwitch,
+                        $"The install alias is not selectable while profile '{active.Name}' is "
+                        + "active.");
+                }
+                var alias = CurrentTargets(pack, context, ct)
+                    .FirstOrDefault(target => string.Equals(
+                        target.Id, ContentInstanceIds.Single, StringComparison.Ordinal))
+                    ?? throw new GameTargetException(
+                        GameTargetErrorCodes.NoTarget,
+                        $"'{DisplayName}' has no install alias target.");
+                return Task.FromResult(alias);
+            }
+            if (!RecipeContent.TryParseInstanceTarget(
+                    pack,
+                    targetId,
+                    out var profileName,
+                    out _,
+                    out var parseError)
+                || profileName is null)
+            {
+                throw new GameTargetException(
+                    GameTargetErrorCodes.NoTarget,
+                    string.IsNullOrWhiteSpace(parseError)
+                        ? $"'{DisplayName}' has no profile target '{targetId}'."
+                        : parseError);
+            }
+            var profiles = context.Profiles;
+            var profile = profiles.List().FirstOrDefault(candidate => string.Equals(
+                candidate.Name, profileName, StringComparison.Ordinal));
+            if (profile is null)
+            {
+                throw new GameTargetException(
+                    GameTargetErrorCodes.NoTarget,
+                    $"Profile '{profileName}' does not exist for pack '{pack.Id}'.");
+            }
+            if (runtime.EffectfulRefusal(pack) is { } refusal)
+                throw new GameTargetException(GameTargetErrorCodes.SelectFailed, refusal);
+            if (runtime.IsRunning(pack))
+            {
+                throw new GameTargetException(
+                    GameTargetErrorCodes.SelectFailed,
+                    "The game is running. Close the game before switching profiles.");
+            }
+            try
+            {
+                profiles.Activate(profile.Name, adopt: false);
+            }
+            catch (Exception exception) when (exception is IOException
+                or InvalidDataException
+                or InvalidOperationException
+                or FileNotFoundException
+                or UnauthorizedAccessException)
+            {
+                throw new GameTargetException(
+                    GameTargetErrorCodes.SelectFailed,
+                    exception.Message);
+            }
+            var expectedId = RecipeContent.CanonicalInstanceId(pack, profile.Name);
+            return Task.FromResult(
+                CurrentTargets(pack, runtime.InspectContext(pack, ct), ct)
+                    .FirstOrDefault(target => string.Equals(
+                        target.Id, expectedId, StringComparison.Ordinal))
+                ?? throw new GameTargetException(
+                    GameTargetErrorCodes.SelectFailed,
+                    $"Profile '{profile.Name}' was activated but its target was not found."));
+        }
+        catch (GameTargetException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new GameTargetException(GameTargetErrorCodes.SelectFailed, exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<GameTarget> CreateTargetAsync(
+        GameTargetCreateRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ct.ThrowIfCancellationRequested();
+        if (_failure is { } failure)
+            throw new GameTargetException(GameTargetErrorCodes.CreateFailed, failure);
+        var name = request.Name?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            throw new GameTargetException(
+                GameTargetErrorCodes.NoCreate,
+                "A profile name is required.");
+        }
+        if (request.Kind != GameTargetKind.Profile)
+        {
+            throw new GameTargetException(
+                GameTargetErrorCodes.NoCreate,
+                "Recipes creates profiles only.");
+        }
+        if (request.Options is { Count: > 0 } options)
+        {
+            var key = options.Keys.FirstOrDefault() ?? string.Empty;
+            throw new GameTargetException(
+                GameTargetErrorCodes.NoCreate,
+                $"Recipe profiles accept no creation options; unknown option '{key}'.");
+        }
+        try
+        {
+            ContentProfiles.ValidateName(name);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new GameTargetException(GameTargetErrorCodes.NoCreate, exception.Message);
+        }
+        if (runtime.EffectfulRefusal(pack) is { } refusal)
+            throw new GameTargetException(GameTargetErrorCodes.CreateFailed, refusal);
+        try
+        {
+            var context = runtime.InspectContext(pack, ct);
+            // The profile primitive seeds only launcher-owned files; it does not require the game
+            // or loader to be installed and never touches the game directory.
+            var created = context.Profiles.Create(name);
+            var expectedId = RecipeContent.CanonicalInstanceId(pack, created.Name);
+            return Task.FromResult(
+                CurrentTargets(pack, runtime.InspectContext(pack, ct), ct)
+                    .FirstOrDefault(target => string.Equals(
+                        target.Id, expectedId, StringComparison.Ordinal))
+                ?? throw new GameTargetException(
+                    GameTargetErrorCodes.CreateFailed,
+                    $"Profile '{created.Name}' was created but its target was not found."));
+        }
+        catch (GameTargetException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or UnauthorizedAccessException)
+        {
+            throw new GameTargetException(GameTargetErrorCodes.CreateFailed, exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task DeleteTargetAsync(string targetId, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        throw new GameTargetException(
+            GameTargetErrorCodes.NoDelete,
+            "Recipe profile targets are not deleted through this surface; the target declares no "
+            + "delete rule.");
+    }
+
     private GameVerifyResult UnreadableResult(string? instanceId, string message) =>
         new(
             Id,
@@ -1222,7 +1427,44 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
 
     private readonly string? _failure;
 
-    private GameStatus Inspect(GamePack pack, RecipePackStatus status)
+    private static readonly string[] LegacyTargetCapabilities =
+    [
+        GameTargetCapabilities.Content,
+        GameTargetCapabilities.Diagnostics,
+        GameTargetCapabilities.Backup,
+        GameTargetCapabilities.Capture,
+    ];
+
+    private static readonly string[] LegacyTargetCapabilitiesWithLaunch =
+    [
+        GameTargetCapabilities.Content,
+        GameTargetCapabilities.Diagnostics,
+        GameTargetCapabilities.Backup,
+        GameTargetCapabilities.Capture,
+        GameTargetCapabilities.Launch,
+    ];
+
+    private static readonly string[] RecipeProfileTargetCapabilities =
+    [
+        GameTargetCapabilities.Share,
+        GameTargetCapabilities.Content,
+        GameTargetCapabilities.Diagnostics,
+        GameTargetCapabilities.Backup,
+        GameTargetCapabilities.Capture,
+    ];
+
+    private static readonly string[] RecipeProfileTargetCapabilitiesWithLaunch =
+    [
+        GameTargetCapabilities.Share,
+        GameTargetCapabilities.Content,
+        GameTargetCapabilities.Diagnostics,
+        GameTargetCapabilities.Backup,
+        GameTargetCapabilities.Capture,
+        GameTargetCapabilities.Launch,
+    ];
+
+    private GameStatus Inspect(
+        GamePack pack, RecipePackStatus status, IContentProfiles profileStore)
     {
         if (_failure is not null)
             return Failure(Id, DisplayName, _failure);
@@ -1249,7 +1491,11 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
                 status.Loader.Installed
                     ? null
                     : $"rl recipe loader install {pack.Id} --allow-network --allow-write"),
-            new ReadinessStep("Profile active", status.ActiveProfile is not null,
+            new ReadinessStep(
+                status.ActiveProfile is { } activeProfile
+                    ? $"Profile active: {activeProfile.Name}"
+                    : "Profile active",
+                status.ActiveProfile is not null,
                 status.ActiveProfile is not null
                     ? null
                     : $"rl recipe profiles use {pack.Id} default --yes"),
@@ -1262,47 +1508,29 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
                 : !status.Installed
                     ? $"{storeName} found; {pack.DisplayName} is not installed"
                     : !status.Loader.Installed
-                        ? $"{pack.DisplayName} is installed; {runtime.LoaderLabel(pack)} is not"
+                        ? RecipeRuntime.IsUnmanagedLoader(status.Loader)
+                            ? $"{pack.DisplayName} is installed; {runtime.LoaderLabel(pack)} is not "
+                                + "Rook-managed"
+                            : $"{pack.DisplayName} is installed; {runtime.LoaderLabel(pack)} is not "
+                                + "installed"
                         : status.ActiveProfile is null
                             ? $"{runtime.LoaderLabel(pack)} is installed; no profile is active"
                             : $"Ready; {status.EnabledMods} package(s) enabled in "
                                 + $"'{status.ActiveProfile.Name}'"
                                 + (status.Running ? " (game running)" : string.Empty);
-        var activeName = status.ActiveProfile?.Name ?? "default";
         string[] externalStores = storeKind is null ? [] : [storeKind];
         GameExternalIdentity? externalIdentity = store is not null
             && !string.IsNullOrWhiteSpace(storeId)
                 ? store.ExternalIdentity(storeId)
                 : null;
         var art = runtime.Art(pack);
-        var instanceFacts = new Dictionary<string, string>(StringComparer.Ordinal)
+        var instanceFacts = InstanceFacts(pack, status);
+        var instanceViews = new[]
         {
-            ["loader"] = runtime.LoaderToken(pack),
-            ["loaderSummary"] = runtime.LoaderLabel(pack),
-            ["side"] = "client",
-            ["loaderVersion"] = status.Loader.Version ?? string.Empty,
-            ["packVersion"] = pack.Version,
-            ["profile"] = activeName,
-            ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
-            ["storeKind"] = storeKind ?? string.Empty,
-            ["storeId"] = storeId,
+            InstanceView(pack, status, instanceFacts, art),
         };
-        var instances = new[]
-        {
-            new LauncherInstanceView(
-                ContentInstanceIds.Single,
-                DisplayName,
-                Id,
-                pack.Version,
-                Selected: true,
-                Installed: status.Installed,
-                PendingInstall: false,
-                AccountId: null)
-            {
-                Facts = instanceFacts,
-                Image = art,
-            },
-        };
+        var profileList = profileStore.List();
+        var targets = BuildTargets(pack, status, profileList, instanceViews[0], instanceFacts);
         var facts = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["source"] = GameCardSources.Recipe,
@@ -1317,8 +1545,9 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             ["loader"] = runtime.LoaderToken(pack),
             ["loaderSummary"] = runtime.LoaderLabel(pack),
             ["loaderVersion"] = status.Loader.Version ?? string.Empty,
-            ["profile"] = activeName,
+            ["profile"] = status.ActiveProfile?.Name ?? string.Empty,
             ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
+            ["enabledSummary"] = EnabledSummary(status.EnabledMods),
         };
         if (art is { Source.Length: > 0 } artwork)
             facts["artwork"] = artwork.Source;
@@ -1330,14 +1559,16 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             steps,
             status.Next)
         {
-            Instances = instances,
+            Instances = instanceViews,
+            Targets = targets,
             SelectedInstanceId = ContentInstanceIds.Single,
             Capabilities = new GameCapabilities
             {
                 HasMods = status.ActiveProfile is not null,
+                Workspace = WorkspaceLayout,
                 ManagesInstall = false,
                 CanLaunch = true,
-                SupervisesProcess = pack.Launch.Default is "direct" or "direct-script",
+                SupervisesProcess = pack.Launch.Default is "direct" or "direct-script" or "loader",
                 ExternalStores = externalStores,
                 ContributesInstances = true,
                 UsesAccounts = false,
@@ -1361,10 +1592,158 @@ internal sealed class RecipeGameStatus(RecipeRuntime runtime, GamePack pack)
             Source = GameCardSources.Recipe,
             Kind = "recipe",
             ExternalIdentity = externalIdentity,
-            SelectedSubject = new GameSubjectRef("recipe:profile", activeName, activeName),
+            SelectedSubject = status.ActiveProfile is { Name: var name }
+                ? new GameSubjectRef("recipe:profile", name, name)
+                : null,
             Facts = facts,
             Image = art,
         };
+    }
+
+    private Dictionary<string, string> InstanceFacts(GamePack pack, RecipePackStatus status)
+    {
+        var declaredStore = RecipeRuntime.StoreOf(pack);
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["loader"] = runtime.LoaderToken(pack),
+            ["loaderSummary"] = runtime.LoaderLabel(pack),
+            ["side"] = "client",
+            ["loaderVersion"] = status.Loader.Version ?? string.Empty,
+            ["packVersion"] = pack.Version,
+            ["profile"] = status.ActiveProfile?.Name ?? string.Empty,
+            ["enabledMods"] = status.EnabledMods.ToString(CultureInfo.InvariantCulture),
+            ["enabledSummary"] = EnabledSummary(status.EnabledMods),
+            ["storeKind"] = declaredStore?.Kind ?? string.Empty,
+            ["storeId"] = declaredStore?.AppId.Value ?? string.Empty,
+        };
+    }
+
+    private static LauncherInstanceView InstanceView(
+        GamePack pack,
+        RecipePackStatus status,
+        IReadOnlyDictionary<string, string> facts,
+        ImageRef? art) =>
+        new(
+            ContentInstanceIds.Single,
+            pack.DisplayName,
+            pack.EcosystemId,
+            pack.Version,
+            Selected: true,
+            Installed: status.Installed,
+            PendingInstall: false,
+            AccountId: null)
+        {
+            Facts = facts,
+            Image = art,
+        };
+
+    private GameTarget[] BuildTargets(
+        GamePack pack,
+        RecipePackStatus status,
+        IReadOnlyList<ProfileSummary> profileList,
+        LauncherInstanceView legacyView,
+        IReadOnlyDictionary<string, string> legacyFacts)
+    {
+        var canLaunch = RecipeInstallLaunch.CanLaunchCore(runtime, pack, status) is not null;
+        var ordered = profileList
+            .OrderByDescending(profile => profile.Active)
+            .ThenBy(profile => profile.Name, StringComparer.Ordinal)
+            .ToArray();
+        var aliasLaunchable = canLaunch
+            && (ordered.Length == 0 || status.ActiveProfile is not null);
+        var targets = new List<GameTarget>(ordered.Length + 1);
+        foreach (var profile in ordered)
+            targets.Add(BuildProfileTarget(pack, status, profile, canLaunch));
+
+        var aliasFacts = new Dictionary<string, string>(legacyFacts, StringComparer.Ordinal);
+        if (aliasLaunchable)
+        {
+            aliasFacts["launch.kind"] = RecipeInstallLaunch.Kind;
+            aliasFacts["launch.subject"] = RecipeInstallLaunch.InstallSubject(pack);
+        }
+        var legacy = GameTargetProjection.FromInstance(
+            legacyView,
+            DisplayName,
+            aliasLaunchable ? LegacyTargetCapabilitiesWithLaunch : LegacyTargetCapabilities,
+            new GameTargetRules(
+                CanSelect: true,
+                CanCreate: true,
+                CanDelete: false,
+                RequiresClosedGame: false,
+                AllowsAutoApply: true)) with
+        {
+            // The single install alias stays the one legacy identity, but is never the active
+            // choice while a named profile is active; the desktop picks the active profile.
+            Active = status.ActiveProfile is null,
+            Facts = aliasFacts,
+        };
+        targets.Add(legacy);
+        return targets.ToArray();
+    }
+
+    private GameTarget BuildProfileTarget(
+        GamePack pack,
+        RecipePackStatus status,
+        ProfileSummary profile,
+        bool canLaunch)
+    {
+        var declaredStore = RecipeRuntime.StoreOf(pack);
+        var facts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["loader"] = runtime.LoaderToken(pack),
+            ["loaderSummary"] = runtime.LoaderLabel(pack),
+            ["side"] = "client",
+            ["loaderVersion"] = status.Loader.Version ?? string.Empty,
+            ["packVersion"] = pack.Version,
+            ["profile"] = profile.Name,
+            ["enabledMods"] = profile.Enabled.ToString(CultureInfo.InvariantCulture),
+            ["enabledSummary"] = EnabledSummary(profile.Enabled),
+            ["storeKind"] = declaredStore?.Kind ?? string.Empty,
+            ["storeId"] = declaredStore?.AppId.Value ?? string.Empty,
+        };
+        var launchable = canLaunch && profile.Active;
+        if (launchable)
+        {
+            facts["launch.kind"] = RecipeInstallLaunch.Kind;
+            facts["launch.subject"] = RecipeInstallLaunch.ProfileSubject(pack, profile.Name);
+        }
+        return new GameTarget(
+            Id,
+            DisplayName,
+            RecipeContent.CanonicalInstanceId(pack, profile.Name),
+            profile.Name,
+            GameTargetKind.Profile,
+            GameTargetIsolation.Switched,
+            pack.Version,
+            profile.Packages,
+            Active: profile.Active,
+            Installed: status.Installed)
+        {
+            Detail = $"{profile.Enabled} enabled · {profile.Packages} package(s)",
+            Facts = facts,
+            Capabilities = launchable
+                ? RecipeProfileTargetCapabilitiesWithLaunch
+                : RecipeProfileTargetCapabilities,
+            CheckpointSets = [ContentInstanceIds.Single],
+            Rules = new GameTargetRules(
+                CanSelect: true,
+                CanCreate: true,
+                CanDelete: false,
+                RequiresClosedGame: true,
+                AllowsAutoApply: true),
+        };
+    }
+
+    private GameTarget[] CurrentTargets(
+        GamePack pack,
+        RecipeContext context,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var status = context.Status;
+        var facts = InstanceFacts(pack, status);
+        var view = InstanceView(pack, status, facts, art: null);
+        return BuildTargets(pack, status, context.Profiles.List(), view, facts);
     }
 
     private static GameStatus Failure(string id, string displayName, string message) =>

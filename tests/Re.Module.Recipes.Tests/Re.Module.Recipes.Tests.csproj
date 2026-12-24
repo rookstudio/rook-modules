@@ -19,7 +19,10 @@
     <ProjectReference Include="$(RookRoot)\src\Re.Module.Testing\Re.Module.Testing.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Product\Re.Product.csproj" />
     <ProjectReference Include="$(RookRoot)\src\Re.Platform.Local\Re.Platform.Local.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Sharing\Re.Sharing.csproj" />
+    <ProjectReference Include="$(RookRoot)\src\Re.Application\Re.Application.csproj" />
     <ProjectReference Include="$(CoreRoot)\src\Re.Contracts.Commands\Re.Contracts.Commands.csproj" />
+    <ProjectReference Include="$(CoreRoot)\src\Re.Testing\Re.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit" />

@@ -837,12 +837,6 @@ internal sealed class RecipeCommandSource(
                 + "loader-family provider is registered for it.",
                 RecipePackageCodes.Provider);
         }
-        if (!family.SupportsLoadOrder)
-        {
-            return RecipeActionResult.Failed(
-                $"{family.Label} does not consume an explicit load order.",
-                RecipePackageCodes.EditUnsupported);
-        }
         try
         {
             var context = runtime.InspectContext(pack);
@@ -863,13 +857,23 @@ internal sealed class RecipeCommandSource(
                 return RecipeActionResult.Failed("Changing the load order needs --allow-write.");
             if (!Flag(invocation.Values, "yes"))
                 return RecipeActionResult.Failed("Changing the load order needs --yes.");
+            if (runtime.EffectfulRefusal(pack) is { } refusal)
+                return RecipeActionResult.Failed(refusal, RecipePackageCodes.Refused);
+            if (context.Status.Running)
+                return RecipeActionResult.Failed(
+                    $"{pack.DisplayName} is running. Close the game before changing packages.",
+                    RecipePackageCodes.GameRunning);
             profileName ??= profiles.EnsureDefaultActive();
             var tokens = SplitPackages(requested);
             if (tokens.Count == 0)
                 return RecipeActionResult.Failed("Name at least one package in the order.");
-            _ = profiles.SetLoadOrder(tokens);
+            RecipeContent.SetValidatedOrder(pack, profiles, profileName, tokens);
             return new RecipeOrderView(pack.Id, profileName, OrderRows(
                 pack, profiles.Read(profileName)));
+        }
+        catch (ContentCapabilityException exception)
+        {
+            return RecipeActionResult.Failed(exception.Message);
         }
         catch (Exception exception) when (exception is IOException
             or InvalidDataException
@@ -1244,10 +1248,20 @@ internal sealed class RecipeCommandSource(
         }
         if (status.Running)
             return RecipeActionResult.Failed($"{pack.DisplayName} is already running.");
+        if (status.ProfileCount > 0 && status.ActiveProfile is null)
+        {
+            return RecipeActionResult.Failed(
+                $"Named profiles exist for pack '{pack.Id}' but none is active. Activate one with "
+                + $"'rl recipe profiles use {pack.Id} <name> --yes' before launching.");
+        }
         var args = CommandLine.Split(Text(invocation.Values, "args"));
         var warnings = new List<string>();
         if (!status.Loader.Installed)
-            warnings.Add("The loader is not installed; mods will not load.");
+        {
+            warnings.Add(RecipeRuntime.IsUnmanagedLoader(status.Loader)
+                ? "The loader is not Rook-managed; mods will load through the existing loader."
+                : "The loader is not installed; mods will not load.");
+        }
         if (pack.Launch.Default is "direct" or "direct-script" or "loader")
         {
             var plan = RecipeRuntime.PlanDirect(
@@ -1276,15 +1290,17 @@ internal sealed class RecipeCommandSource(
                 return RecipeActionResult.Failed(refusal);
             if (await PrepareLaunchAsync(pack, warnings, ct).ConfigureAwait(false) is { } blocked)
                 return blocked;
+            if (EnsureLaunchStillCurrent(pack, status, ct) is { } changed)
+                return changed;
             if (plan.Mode == "direct-script"
                 && RecipeRuntime.MakeLaunchScriptExecutable(pack, status) is { } scriptError)
             {
                 return RecipeActionResult.Failed(
                     $"Could not make the launch script executable: {scriptError}");
             }
-            if (!IsRegularFile(plan.Program)
+            if (!RecipeRuntime.IsRegularFile(plan.Program)
                 || plan.Mode == "direct-script"
-                && !IsRegularFile(Path.Combine(status.GameDirectory!, plan.Arguments[0])))
+                && !RecipeRuntime.IsRegularFile(Path.Combine(status.GameDirectory!, plan.Arguments[0])))
             {
                 return RecipeActionResult.Failed(
                     "The launch target is missing, a directory or a link; refusing to start it.");
@@ -1358,6 +1374,8 @@ internal sealed class RecipeCommandSource(
             return RecipeActionResult.Failed(storeRefusal);
         if (await PrepareLaunchAsync(pack, warnings, ct).ConfigureAwait(false) is { } storeBlocked)
             return storeBlocked;
+        if (EnsureLaunchStillCurrent(pack, status, ct) is { } storeChanged)
+            return storeChanged;
         var result = await store.LaunchAsync(request, ct).ConfigureAwait(false);
         return new RecipePlayView(
             result.Started,
@@ -1417,6 +1435,31 @@ internal sealed class RecipeCommandSource(
             gateNext);
     }
 
+    private RecipeActionResult? EnsureLaunchStillCurrent(
+        GamePack pack,
+        RecipePackStatus before,
+        CancellationToken ct)
+    {
+        if (launchGate is null)
+            return null;
+        var after = runtime.Inspect(pack, ct);
+        if (after.Installed
+            && !after.Running
+            && string.Equals(
+                after.ActiveProfile?.Name,
+                before.ActiveProfile?.Name,
+                StringComparison.Ordinal)
+            && after.Loader.Installed == before.Loader.Installed
+            && string.Equals(after.GameDirectory, before.GameDirectory, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return RecipeActionResult.Failed(
+            "The launch subject or active profile changed after approval while the launch gate "
+            + "was pending; preview the launch again.",
+            RecipePackageCodes.LaunchBlocked);
+    }
+
     private static string? WarningText(IReadOnlyList<string> warnings) =>
         warnings.Count == 0 ? null : string.Join(" ", warnings);
 
@@ -1443,11 +1486,6 @@ internal sealed class RecipeCommandSource(
     private static string FileHash(string path) => AtomicFile.Sha256File(path);
 
     private static string FileHash(byte[] content) => AtomicFile.Sha256(content);
-
-    private static bool IsRegularFile(string path) =>
-        File.Exists(path)
-        && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0
-        && new FileInfo(path).LinkTarget is null;
 
     private static IReadOnlyList<string> SplitPackages(string? text) =>
         string.IsNullOrWhiteSpace(text)

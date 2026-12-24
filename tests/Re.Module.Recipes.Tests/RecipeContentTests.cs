@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Thunderstore;
 using Re.Module.Loaders;
 using Re.Module.Sdk;
@@ -518,12 +519,12 @@ public sealed class RecipeContentTests
         await edit.ReorderAsync(new ContentOrderRequest(
             $"{pack.Id}/other",
             [
-                "thunderstore:Author/Top",
                 "thunderstore:Author/Base",
+                "thunderstore:Author/Top",
                 "thunderstore:Author/New",
             ],
             Confirmed: true));
-        profiles.Read("other").LoadOrder.Should().Equal("Author/Top", "Author/Base", "Author/New");
+        profiles.Read("other").LoadOrder.Should().Equal("Author/Base", "Author/Top", "Author/New");
 
         var sorted = await edit.SortAsync(new ContentSortRequest(
             $"{pack.Id}/other",
@@ -658,6 +659,527 @@ public sealed class RecipeContentTests
                 new CaptureSourceRequest($"{pack.Id}/missing")))
             .Should().ThrowAsync<CaptureException>()
             .Where(exception => exception.Code == CaptureErrorCodes.NoSource);
+    }
+
+    [Fact]
+    public async Task RepositoryBepInExProfileUsesRealDeploymentOrderAndValidatesReorders()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var client = new FakeThunderstoreClient()
+            .Add("Zeta", "Base", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/base.dll", "base")))
+            .Add("Alpha", "Top", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/top.dll", "top")),
+                dependencies: "Zeta/Base@1.0.0")
+            .Add("Mid", "Extra", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/extra.dll", "extra")));
+        var runtime = RecipeTestRuntime.Create(root.Path, http, _ => client);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var service = new RecipePackageService(runtime);
+        (await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [
+                new RecipePackagePin("Zeta", "Base", "1.0.0", true),
+                new RecipePackagePin("Alpha", "Top", "1.0.0", true),
+                new RecipePackagePin("Mid", "Extra", "1.0.0", true),
+            ],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var status = new RecipeGameStatus(runtime, pack);
+        var content = status.Should().BeAssignableTo<IContentGame>().Subject;
+        var edit = status.Should().BeAssignableTo<IContentEdit>().Subject;
+
+        edit.Edits.Order.Should().BeTrue();
+        edit.Edits.Sort.Should().BeTrue();
+        var profile = (await content.ListProfilesAsync()).Should().ContainSingle().Subject;
+        profile.OrderDescription.Should().NotBeNullOrWhiteSpace()
+            .And.Contain("deployment")
+            .And.Contain("BepInEx controls plugin startup");
+        profile.Conflicts.Should().BeEmpty();
+        profile.Entries.Single(entry => entry.Id == "thunderstore:Zeta/Base")
+            .Order.Should().Be(0);
+        profile.Entries.Single(entry => entry.Id == "thunderstore:Alpha/Top")
+            .Order.Should().Be(1);
+        profile.Entries.Single(entry => entry.Id == "thunderstore:Mid/Extra")
+            .Order.Should().Be(2);
+        profile.Entries.Single(entry => entry.Id == "thunderstore:Alpha/Top")
+            .Dependencies.Should().Equal("thunderstore:Zeta/Base");
+
+        var disabled = await edit.SetEnabledAsync(new ContentToggleRequest(
+            $"{pack.Id}/shared",
+            ["thunderstore:Mid/Extra"],
+            Enabled: false,
+            Confirmed: true));
+        disabled.Entries.Single(entry => entry.Id == "thunderstore:Mid/Extra")
+            .Order.Should().BeNull();
+        disabled.Entries.Single(entry => entry.Id == "thunderstore:Zeta/Base")
+            .Order.Should().Be(0);
+        disabled.Entries.Single(entry => entry.Id == "thunderstore:Alpha/Top")
+            .Order.Should().Be(1);
+        disabled.Conflicts.Should().BeEmpty();
+
+        var profiles = runtime.InspectContext(pack).Profiles;
+        await FluentActions.Awaiting(() => edit.ReorderAsync(new ContentOrderRequest(
+                $"{pack.Id}/shared",
+                ["thunderstore:Alpha/Top", "thunderstore:Zeta/Base"],
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage
+                && exception.Message.Contains("must appear before"));
+        await FluentActions.Awaiting(() => edit.ReorderAsync(new ContentOrderRequest(
+                $"{pack.Id}/shared",
+                ["thunderstore:Zeta/Base"],
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage);
+        await FluentActions.Awaiting(() => edit.ReorderAsync(new ContentOrderRequest(
+                $"{pack.Id}/shared",
+                ["thunderstore:Zeta/Base", "thunderstore:Zeta/Base"],
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage);
+        await FluentActions.Awaiting(() => edit.ReorderAsync(new ContentOrderRequest(
+                $"{pack.Id}/shared",
+                ["thunderstore:Zeta/Base", "thunderstore:Mid/Extra"],
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage
+                && exception.Message.Contains("disabled"));
+        await FluentActions.Awaiting(() => edit.ReorderAsync(new ContentOrderRequest(
+                $"{pack.Id}/shared",
+                ["thunderstore:Zeta/Base@1.0.0", "thunderstore:Alpha/Top"],
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage);
+        profiles.Read("shared").LoadOrder.Should().Equal("Zeta/Base", "Alpha/Top");
+
+        var reordered = await edit.ReorderAsync(new ContentOrderRequest(
+            $"{pack.Id}/shared",
+            ["thunderstore:Zeta/Base", "thunderstore:Alpha/Top"],
+            Confirmed: true));
+        reordered.Conflicts.Should().BeEmpty();
+
+        var batchDisabled = await edit.SetEnabledAsync(new ContentToggleRequest(
+            $"{pack.Id}/shared",
+            ["thunderstore:Zeta/Base", "thunderstore:Alpha/Top"],
+            Enabled: false,
+            Confirmed: true));
+        batchDisabled.Entries.Should().OnlyContain(entry =>
+            !entry.Enabled && entry.Order == null);
+        batchDisabled.Conflicts.Should().BeEmpty();
+        profiles.Read("shared").LoadOrder.Should().BeEmpty();
+
+        await edit.SetEnabledAsync(new ContentToggleRequest(
+            $"{pack.Id}/shared",
+            ["thunderstore:Alpha/Top"],
+            Enabled: true,
+            Confirmed: true));
+        var partial = (await content.ListProfilesAsync()).Should().ContainSingle().Subject;
+        partial.Conflicts.Should().ContainSingle(conflict =>
+            conflict.PackageId == "thunderstore:Alpha/Top"
+            && conflict.Kind == "missing"
+            && conflict.Message.Contains("disabled"));
+        partial.ConflictsFor("thunderstore:Alpha/Top").Should().ContainSingle();
+        await FluentActions.Awaiting(() => edit.SortAsync(new ContentSortRequest(
+                $"{pack.Id}/shared",
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage);
+        var forced = await edit.SortAsync(new ContentSortRequest(
+            $"{pack.Id}/shared",
+            Confirmed: true,
+            Force: true));
+        forced.Entries.Single(entry => entry.Id == "thunderstore:Alpha/Top")
+            .Order.Should().Be(0);
+        profiles.Read("shared").LoadOrder.Should().Equal("Alpha/Top");
+
+        var restored = await edit.SetEnabledAsync(new ContentToggleRequest(
+            $"{pack.Id}/shared",
+            ["thunderstore:Zeta/Base"],
+            Enabled: true,
+            Confirmed: true));
+        restored.Conflicts.Should().BeEmpty();
+        restored.Entries.Single(entry => entry.Id == "thunderstore:Zeta/Base")
+            .Order.Should().Be(0);
+        restored.Entries.Single(entry => entry.Id == "thunderstore:Alpha/Top")
+            .Order.Should().Be(1);
+        profiles.Read("shared").LoadOrder.Should().Equal("Zeta/Base", "Alpha/Top");
+
+        File.WriteAllText(runtime.InspectContext(pack).Layout.ActiveProfileFile, "ghost");
+        await FluentActions.Awaiting(() => edit.ReorderAsync(new ContentOrderRequest(
+                ContentInstanceIds.Single,
+                ["thunderstore:Zeta/Base", "thunderstore:Alpha/Top"],
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.NoInstance);
+    }
+
+    [Fact]
+    public async Task ProfileConflictsReportExactEntryIdsForMissingVersionsAndCycles()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var client = new FakeThunderstoreClient()
+            .Add("Mod", "Base", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/base-one.dll", "one")), latest: false)
+            .Add("Mod", "Base", "2.0.0",
+                RecipeTestRuntime.Archive(("plugins/base-two.dll", "two")))
+            .Add("Mod", "Top", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/top.dll", "top")),
+                dependencies: "Mod/Base@1.0.0")
+            .Add("Cyc", "A", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/a.dll", "a")),
+                dependencies: "Cyc/B")
+            .Add("Cyc", "B", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/b.dll", "b")),
+                dependencies: "Cyc/A");
+        var runtime = RecipeTestRuntime.Create(root.Path, http, _ => client);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var service = new RecipePackageService(runtime);
+        (await service.ApplyExactAsync(
+            pack,
+            "version",
+            [
+                new RecipePackagePin("Mod", "Base", "1.0.0", true),
+                new RecipePackagePin("Mod", "Top", "1.0.0", true),
+            ],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        (await service.ApplyExactAsync(
+            pack,
+            "version",
+            [new RecipePackagePin("Mod", "Base", "2.0.0", true)],
+            replace: false,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        (await service.ApplyExactAsync(
+            pack,
+            "cycle",
+            [
+                new RecipePackagePin("Cyc", "A", "1.0.0", true),
+                new RecipePackagePin("Cyc", "B", "1.0.0", true),
+            ],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        var context = runtime.InspectContext(pack);
+        var store = context.Profiles.Should().BeAssignableTo<ContentProfiles>().Subject;
+        store.Create("missing");
+        store.Save(new ProfileDocument(
+            [new InstalledPackage("Ghost", "Top", "1.0.0", ["Ghost/Absent@1.0.0"], true, [])])
+        {
+            Name = "missing",
+        });
+        RecipeTestRuntime.Activate(runtime, pack, "cycle");
+        var status = new RecipeGameStatus(runtime, pack);
+        var content = status.Should().BeAssignableTo<IContentGame>().Subject;
+        var edit = status.Should().BeAssignableTo<IContentEdit>().Subject;
+
+        var profiles = await content.ListProfilesAsync();
+        var version = profiles.Single(profile => profile.InstanceId == $"{pack.Id}/version");
+        version.Conflicts.Should().ContainSingle(conflict =>
+            conflict.PackageId == "thunderstore:Mod/Top"
+            && conflict.Kind == "incompatible"
+            && conflict.Message.Contains("2.0.0"));
+        version.ConflictsFor("thunderstore:Mod/Top").Should().ContainSingle();
+        var cycle = profiles.Single(profile => profile.InstanceId == $"{pack.Id}/cycle");
+        cycle.Conflicts.Select(conflict => conflict.PackageId).Should().BeEquivalentTo(
+            ["thunderstore:Cyc/A", "thunderstore:Cyc/B"]);
+        cycle.Conflicts.Should().OnlyContain(conflict => conflict.Kind == "cycle");
+        var missing = profiles.Single(profile => profile.InstanceId == $"{pack.Id}/missing");
+        missing.Conflicts.Should().ContainSingle(conflict =>
+            conflict.PackageId == "thunderstore:Ghost/Top"
+            && conflict.Kind == "missing"
+            && conflict.Message.Contains("not installed"));
+
+        await FluentActions.Awaiting(() => edit.SortAsync(new ContentSortRequest(
+                $"{pack.Id}/cycle",
+                Confirmed: true,
+                Force: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage
+                && exception.Message.Contains("cycle"));
+        await FluentActions.Awaiting(() => edit.ReorderAsync(new ContentOrderRequest(
+                $"{pack.Id}/cycle",
+                ["thunderstore:Cyc/A", "thunderstore:Cyc/B"],
+                Confirmed: true)))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.InvalidPackage
+                && exception.Message.Contains("cycle"));
+
+        store.SetLoadOrder("version", ["Mod/Top", "Mod/Base"]);
+        var sorted = await edit.SortAsync(new ContentSortRequest(
+            $"{pack.Id}/version",
+            Confirmed: true,
+            Force: true));
+        sorted.Entries.Single(entry => entry.Id == "thunderstore:Mod/Base")
+            .Order.Should().Be(0);
+        sorted.Entries.Single(entry => entry.Id == "thunderstore:Mod/Top")
+            .Order.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task MultiSelectionPlanAndApplyShareDependenciesAndPreserveOtherRoots()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var client = new FakeThunderstoreClient()
+            .Add("Keep", "Other", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/keep.dll", "keep")))
+            .Add("One", "First", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/first.dll", "first")),
+                dependencies: "Shared-Dep-1.0.0")
+            .Add("Two", "Second", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/second.dll", "second")),
+                dependencies: "Shared-Dep-1.0.0")
+            .Add("Shared", "Dep", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/shared.dll", "shared")));
+        var runtime = RecipeTestRuntime.Create(root.Path, http, _ => client);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var service = new RecipePackageService(runtime);
+        (await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Keep", "Other", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var status = new RecipeGameStatus(runtime, pack);
+        var game = status.Should().BeAssignableTo<IContentGame>().Subject;
+        var apply = status.Should().BeAssignableTo<IContentApply>().Subject;
+        ContentSelection[] selections =
+        [
+            new("thunderstore:One/First", "1.0.0"),
+            new("thunderstore:Two/Second", "1.0.0"),
+        ];
+
+        var plan = await game.ResolveAsync(new ContentPlanRequest(
+            $"{pack.Id}/shared", selections, ContentVersionPolicies.Exact));
+
+        plan.CanApply.Should().BeTrue();
+        plan.Conflicts.Should().BeEmpty();
+        plan.Packages.Select(package => package.Id).Should().BeEquivalentTo(
+        [
+            "thunderstore:One/First",
+            "thunderstore:Two/Second",
+            "thunderstore:Shared/Dep",
+        ]);
+        plan.Packages.Single(package => package.Id == "thunderstore:One/First")
+            .Dependencies.Select(dependency => dependency.Id)
+            .Should().Equal("thunderstore:Shared/Dep");
+        plan.Packages.Single(package => package.Id == "thunderstore:Two/Second")
+            .Dependencies.Select(dependency => dependency.Id)
+            .Should().Equal("thunderstore:Shared/Dep");
+
+        var applied = await apply.ApplyAsync(new ContentApplyRequest(
+            $"{pack.Id}/shared",
+            selections,
+            ContentVersionPolicies.Exact,
+            AllowDownload: true,
+            Confirmed: true), null);
+
+        applied.Applied.Should().BeTrue();
+        applied.Packages.Select(package => package.Id).Should().BeEquivalentTo(
+            plan.Packages.Select(package => package.Id));
+        var context = runtime.InspectContext(pack);
+        var document = context.Profiles.Read("shared");
+        document.Packages.Select(package => package.Key).Should().BeEquivalentTo(
+            ["Keep/Other", "One/First", "Two/Second", "Shared/Dep"]);
+        document.Packages.Count(package => package.Key == "Shared/Dep").Should().Be(1);
+        var profileRoot = context.Layout.ProfileRoot("shared");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/Keep-Other/keep.dll"))
+            .Should().Be("keep");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/One-First/first.dll"))
+            .Should().Be("first");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/Two-Second/second.dll"))
+            .Should().Be("second");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/Shared-Dep/shared.dll"))
+            .Should().Be("shared");
+    }
+
+    [Fact]
+    public async Task CycleConflictRefusesPlanAndApplyWithoutChangingProfile()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var client = new FakeThunderstoreClient()
+            .Add("Keep", "Other", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/keep.dll", "keep")))
+            .Add("Cyc", "A", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/a.dll", "a")),
+                dependencies: "Cyc-B-1.0.0")
+            .Add("Cyc", "B", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/b.dll", "b")),
+                dependencies: "Cyc-A-1.0.0");
+        var runtime = RecipeTestRuntime.Create(root.Path, http, _ => client);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var service = new RecipePackageService(runtime);
+        (await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Keep", "Other", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var status = new RecipeGameStatus(runtime, pack);
+        var game = status.Should().BeAssignableTo<IContentGame>().Subject;
+        var apply = status.Should().BeAssignableTo<IContentApply>().Subject;
+        ContentSelection[] selections =
+        [
+            new("thunderstore:Cyc/A", "1.0.0"),
+            new("thunderstore:Cyc/B", "1.0.0"),
+        ];
+        var context = runtime.InspectContext(pack);
+        var profileFile = context.Layout.ProfileFile("shared");
+        var before = await File.ReadAllBytesAsync(profileFile);
+
+        var plan = await game.ResolveAsync(new ContentPlanRequest(
+            $"{pack.Id}/shared", selections, ContentVersionPolicies.Exact));
+
+        plan.CanApply.Should().BeFalse();
+        plan.Conflicts.Should().OnlyContain(conflict => conflict.Kind == "cycle");
+        plan.Conflicts.Select(conflict => conflict.PackageId).Should().BeEquivalentTo(
+            ["thunderstore:Cyc/A", "thunderstore:Cyc/B"]);
+
+        var refusal = await FluentActions.Awaiting(() => apply.ApplyAsync(
+                new ContentApplyRequest(
+                    $"{pack.Id}/shared",
+                    selections,
+                    ContentVersionPolicies.Exact,
+                    AllowDownload: true,
+                    Confirmed: true), null))
+            .Should().ThrowAsync<ContentCapabilityException>();
+        refusal.Which.Code.Should().Be(ContentErrorCodes.Unresolvable);
+        refusal.Which.Message.Should().Contain("cycle");
+        (await File.ReadAllBytesAsync(profileFile)).Should().Equal(before);
+        context.Profiles.Read("shared").Packages.Select(package => package.Key)
+            .Should().Equal("Keep/Other");
+        Directory.Exists(Path.Combine(
+            context.Layout.ProfileRoot("shared"), "BepInEx/plugins/Cyc-A")).Should().BeFalse();
+        Directory.Exists(Path.Combine(
+            context.Layout.ProfileRoot("shared"), "BepInEx/plugins/Cyc-B")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task VersionConflictRefusesApplyWithoutTouchingExistingProfile()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var client = new FakeThunderstoreClient()
+            .Add("Keep", "Other", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/keep.dll", "keep")))
+            .Add("One", "First", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/first.dll", "first")),
+                dependencies: "Shared-Dep-1.0.0")
+            .Add("Two", "Second", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/second.dll", "second")),
+                dependencies: "Shared-Dep-2.0.0")
+            .Add("Shared", "Dep", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/shared-one.dll", "one")), latest: false)
+            .Add("Shared", "Dep", "2.0.0",
+                RecipeTestRuntime.Archive(("plugins/shared-two.dll", "two")));
+        var runtime = RecipeTestRuntime.Create(root.Path, http, _ => client);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        var service = new RecipePackageService(runtime);
+        (await service.ApplyExactAsync(
+            pack,
+            "shared",
+            [new RecipePackagePin("Keep", "Other", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var status = new RecipeGameStatus(runtime, pack);
+        var game = status.Should().BeAssignableTo<IContentGame>().Subject;
+        var apply = status.Should().BeAssignableTo<IContentApply>().Subject;
+        ContentSelection[] selections =
+        [
+            new("thunderstore:One/First", "1.0.0"),
+            new("thunderstore:Two/Second", "1.0.0"),
+        ];
+        var context = runtime.InspectContext(pack);
+        var profileFile = context.Layout.ProfileFile("shared");
+        var before = await File.ReadAllBytesAsync(profileFile);
+
+        var plan = await game.ResolveAsync(new ContentPlanRequest(
+            $"{pack.Id}/shared", selections, ContentVersionPolicies.Exact));
+
+        plan.CanApply.Should().BeFalse();
+        plan.Conflicts.Should().Contain(conflict => conflict.Kind == "version");
+
+        await FluentActions.Awaiting(() => apply.ApplyAsync(
+                new ContentApplyRequest(
+                    $"{pack.Id}/shared",
+                    selections,
+                    ContentVersionPolicies.Exact,
+                    AllowDownload: true,
+                    Confirmed: true), null))
+            .Should().ThrowAsync<ContentCapabilityException>()
+            .Where(exception => exception.Code == ContentErrorCodes.Unresolvable
+                && exception.Message.Contains("2.0.0"));
+        (await File.ReadAllBytesAsync(profileFile)).Should().Equal(before);
+        context.Profiles.Read("shared").Packages.Select(package => package.Key)
+            .Should().Equal("Keep/Other");
+    }
+
+    [Fact]
+    public async Task StaleActiveMarkerIsRepairedOnlyOnApplyAndPreservesExistingRoots()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var client = new FakeThunderstoreClient()
+            .Add("Keep", "Other", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/keep.dll", "keep")))
+            .Add("One", "First", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/first.dll", "first")))
+            .Add("Two", "Second", "1.0.0",
+                RecipeTestRuntime.Archive(("plugins/second.dll", "second")));
+        var runtime = RecipeTestRuntime.Create(root.Path, http, _ => client);
+        var pack = RecipeTestRuntime.Pack(runtime);
+        (await new RecipePackageService(runtime).ApplyExactAsync(
+            pack,
+            "alpha",
+            [new RecipePackagePin("Keep", "Other", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None)).Succeeded.Should().BeTrue();
+        var context = runtime.InspectContext(pack);
+        File.WriteAllText(context.Layout.ActiveProfileFile, "ghost");
+        var status = new RecipeGameStatus(runtime, pack);
+        var game = status.Should().BeAssignableTo<IContentGame>().Subject;
+        var apply = status.Should().BeAssignableTo<IContentApply>().Subject;
+        ContentSelection[] selections =
+        [
+            new("thunderstore:One/First", "1.0.0"),
+            new("thunderstore:Two/Second", "1.0.0"),
+        ];
+
+        var plan = await game.ResolveAsync(new ContentPlanRequest(
+            ContentInstanceIds.Single, selections, ContentVersionPolicies.Exact));
+
+        plan.CanApply.Should().BeTrue();
+        plan.Next.Should().Contain("--instance " + ContentInstanceIds.Single);
+        File.ReadAllText(context.Layout.ActiveProfileFile).Should().Be("ghost");
+        var empty = await game.ResolveAsync(new ContentPlanRequest(
+            ContentInstanceIds.Single, [], ContentVersionPolicies.Exact));
+        empty.CanApply.Should().BeTrue();
+        empty.Packages.Should().BeEmpty();
+        empty.Warnings.Should().Contain(warning => warning.Contains("does not exist"));
+
+        var applied = await apply.ApplyAsync(new ContentApplyRequest(
+            ContentInstanceIds.Single,
+            selections,
+            ContentVersionPolicies.Exact,
+            AllowDownload: true,
+            Confirmed: true), null);
+
+        applied.Applied.Should().BeTrue();
+        Directory.Exists(context.Layout.ProfileRoot("ghost")).Should().BeFalse();
+        File.ReadAllText(context.Layout.ActiveProfileFile).Trim().Should().Be("alpha");
+        context.Profiles.Read("alpha").Packages.Select(package => package.Key)
+            .Should().BeEquivalentTo(["Keep/Other", "One/First", "Two/Second"]);
+        var profileRoot = context.Layout.ProfileRoot("alpha");
+        File.ReadAllText(Path.Combine(profileRoot, "BepInEx/plugins/Keep-Other/keep.dll"))
+            .Should().Be("keep");
     }
 
     private sealed class TempRoot : IDisposable

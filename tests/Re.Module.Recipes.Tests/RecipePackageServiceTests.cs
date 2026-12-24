@@ -7,6 +7,7 @@ using Re.GameFamilies.Thunderstore;
 using Re.GameKit;
 using Re.Module.Loaders;
 using Re.Module.Sdk;
+using Re.Platform;
 using Re.Platform.Local;
 using Re.Product;
 
@@ -136,7 +137,9 @@ internal static class RecipeTestRuntime
         Re.Product.IPackAdmission? admission = null,
         LoaderFamilyRegistry? families = null,
         IReadOnlyDictionary<string, string>? configuration = null,
-        StoreIntegrationRegistry? stores = null)
+        StoreIntegrationRegistry? stores = null,
+        IProcessQuery? processes = null,
+        bool? allowEffects = null)
     {
         var vocabulary = families is null
             ? RecipeTestProviders.Vocabulary
@@ -157,8 +160,8 @@ internal static class RecipeTestRuntime
             catalog,
             vocabulary,
             http,
-            processes: null,
-            allowEffects: catalog.IsTrusted,
+            processes: processes,
+            allowEffects: allowEffects ?? catalog.IsTrusted,
             admission: admission,
             sourceFactory: clientFactory is null
                 ? null

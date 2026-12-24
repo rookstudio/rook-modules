@@ -126,6 +126,41 @@ public sealed class RecipePlayGateTests
     }
 
     [Fact]
+    public async Task PlayRefusesAProfileSwitchDuringTheAwaitedGate()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var steamRoot = Path.Combine(root.Path, "steam");
+        var runtime = CreateRuntime(root.Path, http, steamRoot);
+        var pack = runtime.Find("valheim")!;
+        WriteSteamApp(steamRoot, pack, "valheim");
+        var gameDir = Path.Combine(steamRoot, "steamapps", "common", "valheim");
+        var marker = Path.Combine(gameDir, "launched.marker");
+        WriteExecutableScript(
+            Path.Combine(gameDir, OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64"),
+            "echo launched > launched.marker");
+        var context = runtime.InspectContext(pack);
+        _ = context.Profiles.Create("shared");
+        _ = context.Profiles.Create("other");
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var gate = new ScriptedLaunchGate(
+            new LaunchGateDecision(true),
+            () => RecipeTestRuntime.Activate(runtime, pack, "other"));
+        var commands = RecipeTestRuntime.Commands(runtime, gate);
+
+        var result = await PlayAsync(commands, pack.Id);
+
+        var failure = result.Should().BeAssignableTo<RecipeActionResult>().Subject;
+        failure.Succeeded.Should().BeFalse();
+        failure.Code.Should().Be(RecipePackageCodes.LaunchBlocked);
+        failure.Error.Should().Contain("changed after approval");
+        gate.Calls.Should().Be(1);
+        File.Exists(marker).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task PreviewDoesNotCallTheLaunchGate()
     {
         using var root = new TempRoot();
@@ -208,7 +243,9 @@ public sealed class RecipePlayGateTests
         }
     }
 
-    private sealed class ScriptedLaunchGate(LaunchGateDecision decision) : IGameLaunchGate
+    private sealed class ScriptedLaunchGate(
+        LaunchGateDecision decision,
+        Action? onPrepare = null) : IGameLaunchGate
     {
         public int Calls { get; private set; }
 
@@ -224,6 +261,7 @@ public sealed class RecipePlayGateTests
             Calls++;
             GameIds.Add(gameId);
             InstanceIds.Add(instanceId);
+            onPrepare?.Invoke();
             return Task.FromResult(decision);
         }
     }

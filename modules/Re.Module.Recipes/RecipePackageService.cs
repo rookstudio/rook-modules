@@ -347,12 +347,45 @@ internal sealed class RecipePackageService
         {
             foreach (var dependency in version.Dependencies)
             {
-                if (dependency.Namespace is null
-                    || dependency.Name is null
-                    || IsLoader(pack, dependency.Namespace, dependency.Name)
-                    || dependency.Version is not { } required
-                    || !byKey.TryGetValue(dependency.Key!, out var resolved)
-                    || string.Equals(resolved.Version, required, StringComparison.Ordinal)
+                if (dependency.Namespace is null || dependency.Name is null)
+                {
+                    if (seenConflicts.Add($"{version.Key}:parse:{dependency.Specification}"))
+                    {
+                        conflicts.Add(new ContentConflict(
+                            $"{prefix}{version.Namespace}/{version.Name}",
+                            RecipeConflictKinds.Missing,
+                            $"{version.Key} has a dependency this launcher cannot parse: "
+                            + $"{dependency.Specification}."));
+                    }
+                    continue;
+                }
+                if (IsLoader(pack, dependency.Namespace, dependency.Name))
+                    continue;
+                if (dependency.Version is not { } required)
+                {
+                    if (seenConflicts.Add($"{version.Key}:{dependency.Key}:unversioned"))
+                    {
+                        conflicts.Add(new ContentConflict(
+                            $"{prefix}{version.Namespace}/{version.Name}",
+                            RecipeConflictKinds.Missing,
+                            $"{version.Key} names dependency {dependency.Specification} without an "
+                            + "exact version; pin the dependency version."));
+                    }
+                    continue;
+                }
+                if (!byKey.TryGetValue(dependency.Key!, out var resolved))
+                {
+                    if (seenConflicts.Add($"{version.Key}:{dependency.Key}:unresolved"))
+                    {
+                        conflicts.Add(new ContentConflict(
+                            $"{prefix}{version.Namespace}/{version.Name}",
+                            RecipeConflictKinds.Missing,
+                            $"{version.Key} requires {dependency.Key}@{required}, which did not "
+                            + "resolve."));
+                    }
+                    continue;
+                }
+                if (string.Equals(resolved.Version, required, StringComparison.Ordinal)
                     || !seenConflicts.Add($"{version.Key}:{dependency.Key}"))
                 {
                     continue;
@@ -364,6 +397,7 @@ internal sealed class RecipePackageService
                     + $"resolved {dependency.Key}@{resolved.Version}."));
             }
         }
+        AddCycleConflicts(pack, resolution, prefix, conflicts, seenConflicts);
 
         var references = resolution.Requested
             .Concat(resolution.Dependencies)
@@ -410,6 +444,98 @@ internal sealed class RecipePackageService
                 Warnings = warnings,
             },
             pins);
+    }
+
+    private static void AddCycleConflicts(
+        GamePack pack,
+        PackageResolution resolution,
+        string prefix,
+        ICollection<ContentConflict> conflicts,
+        ISet<string> seenConflicts)
+    {
+        var versions = new Dictionary<string, PackageVersion>(StringComparer.OrdinalIgnoreCase);
+        foreach (var version in resolution.Versions)
+        {
+            if (IsLoader(pack, version.Namespace, version.Name))
+                continue;
+            versions[version.Key] = version;
+        }
+        if (versions.Count == 0)
+            return;
+        var edges = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, version) in versions)
+        {
+            var targets = new List<string>();
+            foreach (var dependency in version.Dependencies)
+            {
+                if (dependency.Namespace is null
+                    || dependency.Name is null
+                    || IsLoader(pack, dependency.Namespace, dependency.Name)
+                    || dependency.Key is not { } dependencyKey
+                    || !versions.ContainsKey(dependencyKey))
+                {
+                    continue;
+                }
+                targets.Add(dependencyKey);
+            }
+            edges[key] = targets
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(target => target, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var stack = new List<string>();
+        foreach (var key in versions.Keys.OrderBy(
+                     item => item,
+                     StringComparer.OrdinalIgnoreCase))
+        {
+            Visit(key);
+        }
+
+        void Visit(string key)
+        {
+            if (state.TryGetValue(key, out var existing))
+            {
+                if (existing != 1)
+                    return;
+                var start = stack.FindIndex(item => string.Equals(
+                    item, key, StringComparison.OrdinalIgnoreCase));
+                if (start < 0)
+                    return;
+                var cycle = stack.Skip(start).ToArray();
+                if (cycle.Length == 0)
+                    return;
+                var path = string.Join(
+                    " -> ",
+                    cycle.Append(cycle[0]).Select(member => versions.TryGetValue(member, out var entry)
+                        ? entry.Key
+                        : member));
+                foreach (var member in cycle)
+                {
+                    if (!versions.TryGetValue(member, out var version)
+                        || !seenConflicts.Add($"{version.Key}:cycle"))
+                    {
+                        continue;
+                    }
+                    conflicts.Add(new ContentConflict(
+                        $"{prefix}{version.Namespace}/{version.Name}",
+                        RecipeConflictKinds.Cycle,
+                        $"Dependency cycle: {path}. Remove one of the selected packages or choose "
+                        + "versions that do not require the cycle."));
+                }
+                return;
+            }
+            state[key] = 1;
+            stack.Add(key);
+            if (edges.TryGetValue(key, out var next))
+            {
+                foreach (var target in next)
+                    Visit(target);
+            }
+            stack.RemoveAt(stack.Count - 1);
+            state[key] = 2;
+        }
     }
 
     private static RecipeResolution EmptyResolution(
@@ -596,9 +722,12 @@ internal sealed class RecipePackageService
         IReadOnlyList<RecipePackagePin> packages,
         bool replace,
         CancellationToken ct,
-        IReadOnlyDictionary<string, string>? choices = null) =>
+        IReadOnlyDictionary<string, string>? choices = null,
+        IReadOnlySet<string>? retainOnly = null,
+        Action<IReadOnlyDictionary<string, IReadOnlyList<PackageFile>>>? verify = null) =>
         GuardAsync(() => ApplyExactCoreAsync(
-            pack, profileName, packages, replace, providedClient: null, choices, ct));
+            pack, profileName, packages, replace, providedClient: null, choices, ct,
+            retainOnly, verify));
 
     private async Task<RecipePackageChange> UpdateCoreAsync(
         GamePack pack,
@@ -796,6 +925,19 @@ internal sealed class RecipePackageService
             var result = profileName is null
                 ? context.Profiles.SetEnabled(tokens, enabled, force)
                 : context.Profiles.SetEnabled(profileName, tokens, enabled, force);
+            if (enabled && result.Changed.Count > 0
+                && (profileName ?? context.Profiles.ActiveName) is { } targetName)
+            {
+                try
+                {
+                    RecipeContent.NormalizeEnabledOrder(pack, context.Profiles, targetName);
+                }
+                catch (ContentCapabilityException exception)
+                {
+                    return Task.FromResult(RecipePackageChange.Failed(
+                        RecipePackageCodes.PackageConflict, exception.Message));
+                }
+            }
             var verb = enabled ? "Enabled" : "Disabled";
             return Task.FromResult(new RecipePackageChange(
                 true,
@@ -827,7 +969,9 @@ internal sealed class RecipePackageService
         bool replace,
         IPackageSource? providedClient,
         IReadOnlyDictionary<string, string>? choices,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlySet<string>? retainOnly = null,
+        Action<IReadOnlyDictionary<string, IReadOnlyList<PackageFile>>>? verify = null)
     {
         if (string.IsNullOrWhiteSpace(profileName))
         {
@@ -947,14 +1091,22 @@ internal sealed class RecipePackageService
                 Priority = pin.Priority,
             }, files));
         }
+        // Downloads can take time; reconcile the retention and load order against the profile
+        // as it is now so concurrent edits to other roots are preserved.
+        document = profiles.Read(profileName);
         var pinnedKeys = prepared
             .Select(item => item.Package.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        InstalledPackage[] retained = replace
-            ? []
-            : document.Packages
-                .Where(package => !pinnedKeys.Contains(package.Key))
-                .ToArray();
+        InstalledPackage[] retained = retainOnly is not null
+            ? document.Packages
+                .Where(package => !pinnedKeys.Contains(package.Key)
+                    && retainOnly.Contains(package.Key))
+                .ToArray()
+            : replace
+                ? []
+                : document.Packages
+                    .Where(package => !pinnedKeys.Contains(package.Key))
+                    .ToArray();
         var available = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in prepared)
             available[item.Package.Key] = item.Package.Version;
@@ -1017,6 +1169,7 @@ internal sealed class RecipePackageService
             item => item.Package.Key,
             item => item.Files,
             StringComparer.OrdinalIgnoreCase);
+        verify?.Invoke(pending);
         var plan = PlanProfileFiles(
             profileName,
             context.Layout,
@@ -1056,7 +1209,12 @@ internal sealed class RecipePackageService
         ArgumentNullException.ThrowIfNull(packages);
         ArgumentNullException.ThrowIfNull(pending);
         var next = new ProfileDocument(packages) { Name = profileName };
-        next = next with { LoadOrder = ProfileOrder.Reconcile(next, previous.LoadOrder) };
+        next = next with
+        {
+            LoadOrder = NormalizeDependencyOrder(
+                next,
+                ProfileOrder.Reconcile(next, previous.LoadOrder)),
+        };
         var pendingFiles = new Dictionary<(string PackageKey, string Path), byte[]>();
         var preserveTargets = new HashSet<(string PackageKey, string Path)>();
         foreach (var (key, files) in pending)
@@ -1076,6 +1234,67 @@ internal sealed class RecipePackageService
             previous,
             pendingFiles,
             preserveTargets: preserveTargets);
+    }
+
+    /// <summary>Keeps the reconciled order when it already places dependencies before their
+    /// dependents; otherwise stores a deterministic dependency-first order without inventing an
+    /// explicit order for profiles that never needed one. A cycle is left for conflicts to report.</summary>
+    private static IReadOnlyList<string> NormalizeDependencyOrder(
+        ProfileDocument document,
+        IReadOnlyList<string> reconciled)
+    {
+        var enabled = document.Packages
+            .Where(package => package.Enabled)
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        if (enabled.Count < 2)
+            return reconciled;
+        var withOrder = document with { LoadOrder = reconciled };
+        var current = new List<string>(enabled.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in ProfileOrder.Effective(withOrder))
+        {
+            if (enabled.TryGetValue(key, out var package) && seen.Add(package.Key))
+                current.Add(package.Key);
+        }
+        foreach (var package in enabled.Values.OrderBy(
+                     package => package.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (seen.Add(package.Key))
+                current.Add(package.Key);
+        }
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>(enabled.Count);
+        bool Visit(string key)
+        {
+            var package = enabled[key];
+            if (visited.Contains(package.Key))
+                return true;
+            if (!visiting.Add(package.Key))
+                return false;
+            foreach (var text in package.Dependencies)
+            {
+                var dependency = PackageDependency.Parse(text);
+                if (dependency.Key is { } dependencyKey
+                    && enabled.TryGetValue(dependencyKey, out var target)
+                    && !Visit(target.Key))
+                {
+                    return false;
+                }
+            }
+            visiting.Remove(package.Key);
+            visited.Add(package.Key);
+            order.Add(package.Key);
+            return true;
+        }
+        foreach (var key in current)
+        {
+            if (!Visit(key))
+                return reconciled;
+        }
+        return order.SequenceEqual(current, StringComparer.OrdinalIgnoreCase)
+            ? reconciled
+            : order;
     }
 
     internal static LoaderInstallPlan PlanPackage(

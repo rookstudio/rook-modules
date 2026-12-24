@@ -16,7 +16,8 @@ namespace Re.Module.Recipes;
 /// package primitive, writes the selected config attachments under the family's config roots and
 /// activates the profile. Identity and transport belong to the sharing core; this adapter only
 /// names what belongs to the pack.</summary>
-internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
+internal sealed class RecipeShareGame :
+    IShareGame, IShareGamePayloadContract, IShareGameLocalAdditions
 {
     private readonly RecipeRuntime runtime;
     private readonly RecipePackageService? packages;
@@ -62,6 +63,9 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
     /// <inheritdoc />
     public SharePayloadContract PayloadContract =>
         SharePayloadContract.GameOwned("recipe share payload is a game-owned pack recipe");
+
+    /// <inheritdoc />
+    public bool SupportsLocalAdditions => true;
 
     /// <summary>The one payload schema revision.</summary>
     public const int PayloadSchema = 1;
@@ -259,15 +263,41 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
         var local = profileName is null
             ? null
             : TryReadLocal(profileName, conflicts, out localLayout);
+        var configs = SelectedAttachments(request.Profile, request.Include, request.Exclude);
+        var preserveRefused = false;
         IReadOnlyList<ShareFileChange> files = [];
         if (payload is not null && profileName is not null)
         {
+            var rows = new List<ShareFileChange>();
             var packageRows = ChangeRows(payload, local);
-            files =
-            [
-                .. packageRows,
-                .. ConfigChangeRows(request.Profile, profileName, localLayout),
-            ];
+            rows.AddRange(packageRows);
+            if (request.PreserveLocalAdditions)
+            {
+                var before = conflicts.Count;
+                var previousDocument = request.Previous;
+                var previous = previousDocument is null
+                    ? null
+                    : ReadPreviousPayloadForPreserve(previousDocument, conflicts);
+                if (previous is not null)
+                    AddRemovedManagedRows(previous, payload, rows);
+                AnalyzePreserveLocalAdditions(
+                    previousDocument,
+                    previous,
+                    payload,
+                    profileName,
+                    local,
+                    localLayout,
+                    request.Include,
+                    request.Exclude,
+                    configs,
+                    conflicts,
+                    warnings,
+                    steps,
+                    rows);
+                if (conflicts.Count > before)
+                    preserveRefused = true;
+            }
+            files = [.. rows, .. ConfigChangeRows(request.Profile, profileName, localLayout)];
             steps.Add(
                 packageRows.Any(row => row.Change == ShareFileChanges.Add)
                     ? $"Create profile '{profileName}' and install the missing exact packages."
@@ -280,13 +310,20 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
             }
             if (request.Replace)
             {
-                steps.Add("Replace the package set; packages not in the profile are removed.");
+                steps.Add(request.PreserveLocalAdditions
+                    ? "Replace publisher-managed packages while preserving genuine local additions."
+                    : "Replace the package set; packages not in the profile are removed.");
+            }
+            else if (request.PreserveLocalAdditions)
+            {
+                steps.Add(
+                    "Apply the publisher's exact package set while preserving genuine local "
+                    + "additions.");
             }
             else
             {
                 steps.Add("Keep local packages that the shared profile does not name.");
             }
-            var configs = SelectedAttachments(request.Profile, request.Include, request.Exclude);
             if (configs.Count > 0)
             {
                 steps.Add(
@@ -312,6 +349,9 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
             warnings)
         {
             Files = files,
+            RequiresUserData = configs.Count > 0,
+            PreserveLocalAdditionsSupported = true,
+            RefusalCode = preserveRefused ? ShareCodes.PreserveConflict : null,
         });
     }
 
@@ -371,12 +411,68 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
         var context = runtime.InspectContext(pack, ct);
         var existed = context.Profiles.List().Any(
             profile => string.Equals(profile.Name, profileName, StringComparison.Ordinal));
+        var preserve = request.PreserveLocalAdditions;
+        IReadOnlyList<InstalledPackage> extras = [];
         var applied = new List<string>();
         var warnings = new List<string>();
+        if (preserve)
+        {
+            var conflicts = new List<string>();
+            var preserveWarnings = new List<string>();
+            var preserveSteps = new List<string>();
+            var preserveRows = new List<ShareFileChange>();
+            ProfileDocument? local = null;
+            if (existed)
+            {
+                try
+                {
+                    local = ReadProfile(context.Profiles, profileName);
+                }
+                catch (ShareException exception)
+                {
+                    conflicts.Add(
+                        $"Local profile '{profileName}' is unreadable: {exception.Message}");
+                }
+            }
+            var previousDocument = request.Previous;
+            var previous = previousDocument is null
+                ? null
+                : ReadPreviousPayloadForPreserve(previousDocument, conflicts);
+            extras = AnalyzePreserveLocalAdditions(
+                previousDocument,
+                previous,
+                payload,
+                profileName,
+                local,
+                context.Layout,
+                request.Include,
+                request.Exclude,
+                attachments,
+                conflicts,
+                preserveWarnings,
+                preserveSteps,
+                preserveRows);
+            if (conflicts.Count > 0)
+            {
+                throw new ShareException(
+                    ShareCodes.PreserveConflict,
+                    "Refusing to update while preserving local additions: "
+                    + string.Join("; ", conflicts));
+            }
+            warnings.AddRange(preserveWarnings);
+        }
         var targetId = TargetId(profileName);
 
         if (packages is not null)
         {
+            var preserveKeys = preserve
+                ? extras.Select(package => package.Key)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : null;
+            Action<IReadOnlyDictionary<string, IReadOnlyList<PackageFile>>>? verify =
+                preserve && extras.Count > 0
+                    ? pending => VerifyPreservePackageCollisions(extras, pending)
+                    : null;
             var change = await packages.ApplyExactAsync(
                 pack,
                 profileName,
@@ -387,8 +483,11 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
                     InstallPlanHash = package.InstallPlanHash,
                     Priority = package.Priority,
                 }).ToArray(),
-                request.Replace,
-                ct).ConfigureAwait(false);
+                preserve ? false : request.Replace,
+                ct,
+                choices: null,
+                retainOnly: preserveKeys,
+                verify: verify).ConfigureAwait(false);
             if (!change.Succeeded)
             {
                 return new ShareApplyResult(
@@ -407,6 +506,7 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
         {
             context.Profiles.Create(profileName);
         }
+        applied.AddRange(extras.Select(package => $"preserved:{package.Key}"));
         if (request.Replace && payload.LoadOrder.Count > 0)
         {
             var selectedKeys = selected
@@ -1083,6 +1183,393 @@ internal sealed class RecipeShareGame : IShareGame, IShareGamePayloadContract
             }
         }
         return false;
+    }
+
+    private RecipeSharePayload? ReadPreviousPayloadForPreserve(
+        ShareProfileDocument previous, List<string> conflicts)
+    {
+        try
+        {
+            return ReadPayload(previous);
+        }
+        catch (ShareException exception)
+        {
+            conflicts.Add(
+                "The previously applied profile cannot be checked for local additions: "
+                + exception.Message);
+            return null;
+        }
+    }
+
+    private void AddRemovedManagedRows(
+        RecipeSharePayload previous, RecipeSharePayload incoming, List<ShareFileChange> rows)
+    {
+        var incomingKeys = incoming.Packages
+            .Where(package => !RecipePackageService.IsLoader(
+                pack, package.Namespace, package.Name))
+            .Select(package => package.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var package in previous.Packages)
+        {
+            if (RecipePackageService.IsLoader(pack, package.Namespace, package.Name)
+                || incomingKeys.Contains(package.Key))
+            {
+                continue;
+            }
+            rows.Add(new ShareFileChange(
+                package.Key,
+                ShareFileChanges.Remove,
+                package.Key,
+                package.Version,
+                0,
+                true,
+                pack.Trusted,
+                "publisher no longer names this package"));
+        }
+    }
+
+    private IReadOnlyList<InstalledPackage> AnalyzePreserveLocalAdditions(
+        ShareProfileDocument? previousDocument,
+        RecipeSharePayload? previous,
+        RecipeSharePayload incoming,
+        string profileName,
+        ProfileDocument? local,
+        LoaderLayout? layout,
+        IReadOnlyList<string>? include,
+        IReadOnlyList<string>? exclude,
+        IReadOnlyList<ShareAttachment> selectedAttachments,
+        List<string> conflicts,
+        List<string> warnings,
+        List<string> steps,
+        List<ShareFileChange> rows)
+    {
+        void Conflict(string message)
+        {
+            if (!conflicts.Contains(message))
+                conflicts.Add(message);
+        }
+
+        if (previousDocument is not null && previous is null)
+            return [];
+        if (previousDocument is not null)
+        {
+            if (local is null || layout is null)
+            {
+                Conflict(
+                    $"Local profile '{profileName}' is missing or unreadable; refusing to "
+                    + "preserve local additions on an unknown target.");
+                return [];
+            }
+            VerifyPreviousManaged(
+                previousDocument, previous!, profileName, local, layout, include, exclude,
+                Conflict);
+        }
+        if (local is null || layout is null)
+            return [];
+
+        var incomingKeys = incoming.Packages
+            .Where(package => !RecipePackageService.IsLoader(
+                pack, package.Namespace, package.Name))
+            .Select(package => package.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var previousKeys = previous?.Packages
+            .Where(package => !RecipePackageService.IsLoader(
+                pack, package.Namespace, package.Name))
+            .Select(package => package.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var extras = new List<InstalledPackage>();
+        foreach (var package in local.Packages)
+        {
+            if (RecipePackageService.IsLoader(pack, package.Namespace, package.Name))
+                continue;
+            if (previousKeys.Contains(package.Key))
+            {
+                foreach (var file in package.Files)
+                    managedPaths.Add(file.Path);
+                continue;
+            }
+            if (incomingKeys.Contains(package.Key))
+            {
+                Conflict(
+                    $"Local package '{package.Key}' collides with a package the incoming "
+                    + "profile manages; refusing to preserve across a collision.");
+                continue;
+            }
+            extras.Add(package);
+        }
+
+        var attachmentPaths = selectedAttachments
+            .Select(attachment => attachment.Path)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var extra in extras)
+        {
+            foreach (var file in extra.Files)
+            {
+                if (attachmentPaths.Contains(file.Path))
+                {
+                    Conflict(
+                        $"Local extra package '{extra.Key}' owns '{file.Path}', which the "
+                        + "incoming profile also writes as a config file; refusing the collision.");
+                }
+                if (managedPaths.Contains(file.Path))
+                {
+                    Conflict(
+                        $"Local extra package '{extra.Key}' owns '{file.Path}', which a "
+                        + "publisher-managed package also owns; refusing the collision.");
+                }
+            }
+        }
+
+        CheckAttachmentCollisions(
+            previousDocument, profileName, layout, include, exclude, selectedAttachments,
+            Conflict);
+
+        if (extras.Count > 0)
+        {
+            steps.Add(
+                $"Keep {extras.Count} genuine local extra package(s): "
+                + string.Join(", ", extras.Select(package => package.Key)) + ".");
+            foreach (var extra in extras)
+            {
+                rows.Add(new ShareFileChange(
+                    extra.Key,
+                    ShareFileChanges.Preserve,
+                    extra.Key,
+                    extra.Version,
+                    0,
+                    false,
+                    false,
+                    "local addition kept"));
+            }
+            warnings.Add("Local extra packages will be kept untouched.");
+        }
+        return extras;
+    }
+
+    private void VerifyPreviousManaged(
+        ShareProfileDocument previousDocument,
+        RecipeSharePayload previous,
+        string profileName,
+        ProfileDocument local,
+        LoaderLayout layout,
+        IReadOnlyList<string>? include,
+        IReadOnlyList<string>? exclude,
+        Action<string> conflict)
+    {
+        foreach (var package in previous.Packages)
+        {
+            if (RecipePackageService.IsLoader(pack, package.Namespace, package.Name))
+                continue;
+            var localPackage = local.Packages.FirstOrDefault(candidate =>
+                string.Equals(candidate.Key, package.Key, StringComparison.OrdinalIgnoreCase));
+            if (localPackage is null)
+            {
+                conflict(
+                    $"Managed package '{package.Key}' was deleted locally; refusing to update "
+                    + "over deleted managed mods.");
+                continue;
+            }
+            if (!string.Equals(localPackage.Version, package.Version, StringComparison.Ordinal))
+            {
+                conflict(
+                    $"Managed package '{package.Key}' changed locally from {package.Version} "
+                    + $"to {localPackage.Version}; refusing to overwrite managed mods.");
+                continue;
+            }
+            if (localPackage.Enabled != package.Enabled)
+            {
+                conflict(
+                    $"Managed package '{package.Key}' changed its enabled state locally; "
+                    + "refusing to overwrite managed mods.");
+                continue;
+            }
+            VerifyManagedPackageFiles(localPackage, profileName, layout, conflict);
+        }
+
+        foreach (var attachment in previousDocument.Attachments)
+        {
+            if (!Selected(attachment.Path, include, exclude))
+                continue;
+            if (!PathSafety.TryRelative(attachment.Path, out var relative)
+                || !string.Equals(relative, attachment.Path, StringComparison.Ordinal))
+            {
+                conflict(
+                    $"Managed config '{attachment.Path}' has an unsafe path; refusing to update.");
+                continue;
+            }
+            var target = PathSafety.CombineWithin(layout.ProfileRoot(profileName), relative);
+            if (Directory.Exists(target))
+            {
+                conflict(
+                    $"Managed config '{attachment.Path}' is now a directory locally; refusing "
+                    + "to overwrite changed managed configs.");
+                continue;
+            }
+            if (!File.Exists(target))
+            {
+                conflict(
+                    $"Managed config '{attachment.Path}' was deleted locally; refusing to update "
+                    + "over deleted managed configs.");
+                continue;
+            }
+            var digest = TryDigest(target);
+            if (digest is null)
+            {
+                conflict(
+                    $"Managed config '{attachment.Path}' is unreadable locally; refusing to "
+                    + "overwrite changed managed configs.");
+                continue;
+            }
+            if (!string.Equals(digest, attachment.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                conflict(
+                    $"Managed config '{attachment.Path}' changed locally; refusing to overwrite "
+                    + "changed managed configs.");
+            }
+        }
+    }
+
+    private void VerifyManagedPackageFiles(
+        InstalledPackage package,
+        string profileName,
+        LoaderLayout layout,
+        Action<string> conflict)
+    {
+        foreach (var file in package.Files)
+        {
+            var relative = string.IsNullOrEmpty(file.ShadowPath) ? file.Path : file.ShadowPath;
+            if (!PathSafety.TryRelative(relative, out var normalized)
+                || !string.Equals(normalized, relative, StringComparison.Ordinal))
+            {
+                conflict(
+                    $"Managed file '{file.Path}' of package '{package.Key}' has an unsafe "
+                    + "path; refusing to update.");
+                continue;
+            }
+            string target;
+            try
+            {
+                target = PathSafety.CombineWithin(layout.ProfileRoot(profileName), normalized);
+            }
+            catch (Exception exception) when (exception is PathSafetyException
+                or ArgumentException
+                or NotSupportedException)
+            {
+                conflict(
+                    $"Managed file '{file.Path}' of package '{package.Key}' cannot be read: "
+                    + exception.Message);
+                continue;
+            }
+            if (!File.Exists(target))
+            {
+                conflict(
+                    $"Managed file '{file.Path}' of package '{package.Key}' was deleted locally; "
+                    + "refusing to update over deleted managed mods.");
+                continue;
+            }
+            var digest = TryDigest(target);
+            if (digest is null)
+            {
+                conflict(
+                    $"Managed file '{file.Path}' of package '{package.Key}' is unreadable "
+                    + "locally; refusing to update over changed managed mods.");
+                continue;
+            }
+            if (!string.Equals(digest, file.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                conflict(
+                    $"Managed file '{file.Path}' of package '{package.Key}' changed locally; "
+                    + "refusing to update over changed managed mods.");
+            }
+        }
+    }
+
+    private void CheckAttachmentCollisions(
+        ShareProfileDocument? previousDocument,
+        string profileName,
+        LoaderLayout layout,
+        IReadOnlyList<string>? include,
+        IReadOnlyList<string>? exclude,
+        IReadOnlyList<ShareAttachment> selectedAttachments,
+        Action<string> conflict)
+    {
+        var previousPaths = previousDocument?.Attachments
+            .Where(attachment => Selected(attachment.Path, include, exclude))
+            .Select(attachment => attachment.Path)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var attachment in selectedAttachments)
+        {
+            if (!PathSafety.TryRelative(attachment.Path, out var relative)
+                || !string.Equals(relative, attachment.Path, StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var target = PathSafety.CombineWithin(layout.ProfileRoot(profileName), relative);
+            if (Directory.Exists(target))
+            {
+                conflict(
+                    $"Config path '{attachment.Path}' already exists locally as a directory; "
+                    + "refusing the collision.");
+                continue;
+            }
+            if (!File.Exists(target))
+                continue;
+            var digest = TryDigest(target);
+            if (digest is not null
+                && string.Equals(digest, attachment.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (previousPaths.Contains(attachment.Path))
+                continue;
+            conflict(
+                $"Config path '{attachment.Path}' already holds local contents the profile does "
+                + "not own; refusing to overwrite a local addition.");
+        }
+    }
+
+    private static void VerifyPreservePackageCollisions(
+        IReadOnlyList<InstalledPackage> extras,
+        IReadOnlyDictionary<string, IReadOnlyList<PackageFile>> pending)
+    {
+        var incoming = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (packageKey, files) in pending)
+        {
+            foreach (var file in files)
+                incoming.TryAdd(file.Path, packageKey);
+        }
+        foreach (var extra in extras)
+        {
+            foreach (var file in extra.Files)
+            {
+                if (incoming.TryGetValue(file.Path, out var incomingKey))
+                {
+                    throw new ShareException(
+                        ShareCodes.PreserveConflict,
+                        $"Local extra package '{extra.Key}' owns '{file.Path}', which incoming "
+                        + $"package '{incomingKey}' also writes; refusing the collision.");
+                }
+            }
+        }
+    }
+
+    private static string? TryDigest(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static bool Selected(

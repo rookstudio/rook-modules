@@ -12,6 +12,7 @@ internal static class RecipeConflictKinds
 {
     internal const string Missing = "missing";
     internal const string Incompatible = "incompatible";
+    internal const string Cycle = "cycle";
     internal const string Version = "version";
     internal const string MissingVersion = "missing-version";
     internal const string InvalidPackage = "invalid-package";
@@ -24,6 +25,7 @@ internal static class RecipeConflictKinds
         {
             new(Missing, ContentSortConflictKinds.Missing),
             new(Incompatible, ContentSortConflictKinds.Incompatible),
+            new(Cycle, ContentSortConflictKinds.Cycle),
             new(Version, ContentSortConflictKinds.Incompatible),
             new(MissingVersion, ContentSortConflictKinds.Missing),
             new(InvalidPackage, ContentSortConflictKinds.Other),
@@ -118,7 +120,10 @@ internal static class RecipeContent
         }
         if (IsInstallAlias(instanceId))
         {
-            target = new InstanceTarget(ContentInstanceIds.Single, profiles.ActiveName, IsAlias: true);
+            var active = profiles.ActiveName;
+            if (active is not null && !ProfileExists(profiles, active))
+                active = null;
+            target = new InstanceTarget(ContentInstanceIds.Single, active, IsAlias: true);
             return true;
         }
         if (requireExistingProfile && !ProfileExists(profiles, profileName!))
@@ -258,17 +263,18 @@ internal static class RecipeContent
         }
         var descriptor = RequireDescriptor(runtime, pack);
         if (!string.IsNullOrWhiteSpace(query.Source)
-            && !string.Equals(query.Source, descriptor.Kind, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(
+                query.Source.Trim(), descriptor.Kind, StringComparison.OrdinalIgnoreCase))
         {
             throw new ContentCapabilityException(
                 ContentErrorCodes.Unresolvable,
                 $"Unknown content source '{query.Source}' for pack '{pack.Id}'.");
         }
-        if (query.Kind is { } kind
-            && !string.Equals(kind, ContentKinds.Mod, StringComparison.OrdinalIgnoreCase))
-        {
+        var kind = string.IsNullOrWhiteSpace(query.Kind)
+            ? ContentKinds.Mod
+            : query.Kind.Trim();
+        if (!string.Equals(kind, ContentKinds.Mod, StringComparison.OrdinalIgnoreCase))
             return [];
-        }
 
         var limit = Math.Clamp(query.Limit, 1, 100);
         var page = Math.Max(1, query.Page);
@@ -328,9 +334,13 @@ internal static class RecipeContent
         var target = ResolveContentTarget(pack, profiles, request.InstanceId);
         if (request.Selections.Count == 0)
         {
-            return new ContentResolution(
-                true,
-                CurrentPackages(runtime, pack, target.ProfileName));
+            var current = target.ProfileName is null
+                ? Profile(runtime, pack)
+                : Profile(runtime, pack, target.ProfileName);
+            return new ContentResolution(true, CurrentPackages(current))
+            {
+                Warnings = current.Warnings,
+            };
         }
 
         var resolution = await new RecipePackageService(runtime)
@@ -396,10 +406,18 @@ internal static class RecipeContent
                 ct)
             .ConfigureAwait(false);
         if (!resolution.Resolution.CanApply)
+        {
+            var detail = string.Join(
+                " ",
+                resolution.Resolution.Conflicts
+                    .Select(conflict => conflict.Message)
+                    .Where(message => !string.IsNullOrWhiteSpace(message)));
             throw new ContentCapabilityException(
                 ContentErrorCodes.Unresolvable,
-                resolution.Resolution.Conflicts.FirstOrDefault()?.Message
-                ?? "The requested content closure has a conflict.");
+                string.IsNullOrWhiteSpace(detail)
+                    ? "The requested content closure has a conflict."
+                    : detail);
+        }
         if (resolution.Pins.Count == 0)
             throw new ContentCapabilityException(
                 ContentErrorCodes.Unresolvable,
@@ -408,11 +426,26 @@ internal static class RecipeContent
         var total = resolution.Pins.Count;
         progress?.Report(new ContentApplyProgress(ContentApplyStages.Download, 0, total));
         var context = runtime.InspectContext(pack, ct);
-        var profileName = target.IsAlias
-            ? target.ProfileName
-                ?? context.Profiles.ActiveName
-                ?? context.Profiles.EnsureDefaultActive()
-            : target.ProfileName!;
+        string profileName;
+        if (target.IsAlias)
+        {
+            var current = context.Profiles.ActiveName;
+            profileName = !string.IsNullOrWhiteSpace(current)
+                && ProfileExists(context.Profiles, current)
+                    ? current
+                    : context.Profiles.EnsureDefaultActive();
+        }
+        else if (target.ProfileName is { } named
+            && ProfileExists(context.Profiles, named))
+        {
+            profileName = named;
+        }
+        else
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.NoInstance,
+                $"Profile '{target.ProfileName}' no longer exists for pack '{pack.Id}'.");
+        }
         var change = await new RecipePackageService(runtime)
             .ApplyExactAsync(pack, profileName, resolution.Pins, replace: false, ct)
             .ConfigureAwait(false);
@@ -456,7 +489,8 @@ internal static class RecipeContent
         var target = ResolveContentTarget(pack, profiles, request.InstanceId);
         if (runtime.EffectfulRefusal(pack) is { } refusal)
             throw new ContentCapabilityException(ContentErrorCodes.Unresolvable, refusal);
-        if (request.EntryIds.Count == 0)
+        RequireNotRunning(runtime, pack, ct);
+        if (request.EntryIds is null || request.EntryIds.Count == 0)
         {
             throw new ContentCapabilityException(
                 ContentErrorCodes.InvalidPackage,
@@ -466,12 +500,11 @@ internal static class RecipeContent
 
         var tokens = request.EntryIds
             .Select(id => EntryToken(runtime, pack, id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var profileName = target.ProfileName;
-        if (target.IsAlias && profileName is null)
-            profileName = runtime.InspectContext(pack, ct).Profiles.EnsureDefaultActive();
+        var profileName = ResolveEditProfile(pack, profiles, target);
         var change = await new RecipePackageService(runtime)
-            .SetEnabledAsync(pack, profileName!, tokens, request.Enabled, force: false, ct)
+            .SetEnabledAsync(pack, profileName, tokens, request.Enabled, force: false, ct)
             .ConfigureAwait(false);
         if (!change.Succeeded)
         {
@@ -479,11 +512,13 @@ internal static class RecipeContent
                 MapCode(change.Code),
                 change.Detail);
         }
-        return Profile(runtime, pack, profileName!);
+        return Profile(runtime, pack, profileName);
     }
 
-    /// <summary>Replaces the resolved profile's load order after the loader family declares that
-    /// it consumes one. The order must name every enabled package exactly once.</summary>
+    /// <summary>Replaces the resolved profile's deployment order. The order must name every
+    /// enabled package exactly once and must not place a required dependency after its dependent.
+    /// A loader may additionally consume the same order at runtime, but file precedence always
+    /// follows it.</summary>
     public static Task<ContentProfile> ReorderAsync(
         RecipeRuntime runtime,
         GamePack pack,
@@ -507,39 +542,18 @@ internal static class RecipeContent
         var target = ResolveContentTarget(pack, profiles, request.InstanceId);
         if (runtime.EffectfulRefusal(pack) is { } refusal)
             throw new ContentCapabilityException(ContentErrorCodes.Unresolvable, refusal);
-        var family = runtime.LoaderFamily(pack)
-            ?? throw new ContentCapabilityException(
-                ContentErrorCodes.EditUnsupported,
-                $"Pack '{pack.Id}' has no loader-family provider.");
-        if (!family.SupportsLoadOrder)
-        {
-            throw new ContentCapabilityException(
-                ContentErrorCodes.EditUnsupported,
-                $"{family.Label} does not consume an explicit load order.");
-        }
-        var profileName = target.ProfileName
-            ?? throw new ContentCapabilityException(
-                ContentErrorCodes.NoInstance,
-                "No profile is active; create or select one first.");
-        var tokens = request.EntryIds
-            .Select(id => EntryToken(runtime, pack, id))
-            .ToArray();
-        try
-        {
-            _ = profiles.SetLoadOrder(profileName, tokens);
-        }
-        catch (Exception exception) when (exception is IOException
-            or InvalidDataException
-            or InvalidOperationException
-            or FileNotFoundException)
-        {
-            throw new ContentCapabilityException(ContentErrorCodes.InvalidPackage, exception.Message);
-        }
+        RequireNotRunning(runtime, pack, ct);
+        var profileName = ResolveEditProfile(pack, profiles, target);
+        var keys = request.EntryIds is null
+            ? Array.Empty<string>()
+            : request.EntryIds.Select(id => EntryToken(runtime, pack, id)).ToArray();
+        SetValidatedOrder(pack, profiles, profileName, keys);
         return Task.FromResult(Profile(runtime, pack, profileName));
     }
 
-    /// <summary>Computes a deterministic dependency-first order for the resolved profile. It is a
-    /// stable sort over the family's order, not a game-specific masterlist; a cycle is refused.</summary>
+    /// <summary>Computes a deterministic dependency-first deployment order for the resolved
+    /// profile. It is a stable sort over the current order and requires conflicts to be fixed
+    /// unless forced; a dependency cycle is always refused.</summary>
     public static Task<ContentProfile> SortAsync(
         RecipeRuntime runtime,
         GamePack pack,
@@ -563,53 +577,26 @@ internal static class RecipeContent
         var target = ResolveContentTarget(pack, profiles, request.InstanceId);
         if (runtime.EffectfulRefusal(pack) is { } refusal)
             throw new ContentCapabilityException(ContentErrorCodes.Unresolvable, refusal);
-        var family = runtime.LoaderFamily(pack)
-            ?? throw new ContentCapabilityException(
-                ContentErrorCodes.EditUnsupported,
-                $"Pack '{pack.Id}' has no loader-family provider.");
-        if (!family.SupportsLoadOrder)
+        RequireNotRunning(runtime, pack, ct);
+        var profileName = ResolveEditProfile(pack, profiles, target);
+        var document = profiles.Read(profileName);
+        if (!TryDependencyFirstOrder(pack, document, out var order, out var cycle))
         {
             throw new ContentCapabilityException(
-                ContentErrorCodes.EditUnsupported,
-                $"{family.Label} does not consume an explicit load order.");
+                ContentErrorCodes.InvalidPackage,
+                $"Profile '{profileName}' has a dependency cycle at '{cycle}'.");
         }
-        var profileName = target.ProfileName
-            ?? throw new ContentCapabilityException(
-                ContentErrorCodes.NoInstance,
-                "No profile is active; create or select one first.");
-        var document = profiles.Read(profileName);
-        var enabled = document.Packages
-            .Where(package => package.Enabled)
-            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
-        var preferred = ProfileOrder.Effective(document);
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var order = new List<string>(enabled.Count);
-        void Visit(string key)
+        if (!request.Force)
         {
-            if (visited.Contains(key))
-                return;
-            if (!visiting.Add(key))
+            var conflicts = Conflicts(runtime, pack, document);
+            if (conflicts.Length > 0)
             {
                 throw new ContentCapabilityException(
                     ContentErrorCodes.InvalidPackage,
-                    $"Profile '{profileName}' has a dependency cycle at '{key}'.");
+                    $"{conflicts[0].Message} Fix the dependency conflict or re-run the sort "
+                    + "with force.");
             }
-            if (enabled.TryGetValue(key, out var package))
-            {
-                foreach (var text in package.Dependencies)
-                {
-                    var dependency = PackageDependency.Parse(text);
-                    if (dependency.Key is { } dependencyKey && enabled.ContainsKey(dependencyKey))
-                        Visit(dependencyKey);
-                }
-            }
-            visiting.Remove(key);
-            visited.Add(key);
-            order.Add(key);
         }
-        foreach (var key in preferred)
-            Visit(key);
         try
         {
             _ = profiles.SetLoadOrder(profileName, order);
@@ -860,6 +847,13 @@ internal static class RecipeContent
         var active = profiles.ActiveName;
         if (active is null)
             return Empty(runtime, pack, "No profile is active; run `rl recipe profiles use <name> --yes`.");
+        if (!ProfileExists(profiles, active))
+        {
+            return Empty(
+                runtime,
+                pack,
+                $"The active profile '{active}' does not exist; select an existing profile.");
+        }
         var document = profiles.Read(active);
         return Profile(runtime, pack, active, active, document);
     }
@@ -872,6 +866,319 @@ internal static class RecipeContent
         ArgumentException.ThrowIfNullOrWhiteSpace(profileName);
         var (_, profiles) = ReadContext(runtime, pack);
         return Profile(runtime, pack, profiles.ActiveName, profileName, profiles.Read(profileName));
+    }
+
+    internal static string OrderDescription(RecipeRuntime runtime, GamePack pack)
+    {
+        var family = runtime.LoaderFamily(pack);
+        var label = string.IsNullOrWhiteSpace(family?.Label)
+            ? pack.Loader.Primitive
+            : family!.Label;
+        var order = family?.SupportsLoadOrder == true
+            ? $"This sets the deployment order and the order sent to {label}."
+            : $"This sets deployment order. {label} controls plugin startup.";
+        return $"{order} Put dependencies first. For files of equal priority, the later mod wins.";
+    }
+
+    internal static void SetValidatedOrder(
+        GamePack pack,
+        IContentProfiles profiles,
+        string profileName,
+        IReadOnlyList<string> tokens)
+    {
+        ArgumentNullException.ThrowIfNull(pack);
+        ArgumentNullException.ThrowIfNull(profiles);
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileName);
+        ArgumentNullException.ThrowIfNull(tokens);
+        var document = profiles.Read(profileName);
+        var installed = document.Packages
+            .Where(package => !RecipePackageService.IsLoader(
+                pack, package.Namespace, package.Name))
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        var enabled = installed.Values
+            .Where(package => package.Enabled)
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        if (tokens.Count == 0)
+        {
+            if (enabled.Count > 0)
+            {
+                throw new ContentCapabilityException(
+                    ContentErrorCodes.InvalidPackage,
+                    $"Name every enabled entry of profile '{profileName}', first to last.");
+            }
+            try
+            {
+                _ = profiles.SetLoadOrder(profileName, []);
+            }
+            catch (Exception exception) when (exception is IOException
+                or InvalidDataException
+                or InvalidOperationException
+                or FileNotFoundException)
+            {
+                throw new ContentCapabilityException(
+                    ContentErrorCodes.InvalidPackage, exception.Message);
+            }
+            return;
+        }
+        var order = new List<string>(tokens.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in tokens)
+        {
+            if (!TryMatchOrderToken(pack, installed, token, out var package))
+            {
+                throw new ContentCapabilityException(
+                    ContentErrorCodes.InvalidPackage,
+                    $"'{token}' is not an installed entry in profile '{profileName}'.");
+            }
+            if (!package.Enabled)
+            {
+                throw new ContentCapabilityException(
+                    ContentErrorCodes.InvalidPackage,
+                    $"'{package.Key}' is installed but disabled; enable it before ordering it.");
+            }
+            if (!seen.Add(package.Key))
+            {
+                throw new ContentCapabilityException(
+                    ContentErrorCodes.InvalidPackage,
+                    $"The order names '{package.Key}' more than once.");
+            }
+            order.Add(package.Key);
+        }
+        if (seen.Count != enabled.Count
+            || enabled.Keys.Any(key => !seen.Contains(key)))
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.InvalidPackage,
+                "The order must name every enabled package exactly once; "
+                + $"profile '{profileName}' has {enabled.Count} enabled package(s).");
+        }
+        if (!TryDependencyFirstOrder(pack, document, out _, out var cycle))
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.InvalidPackage,
+                $"Profile '{profileName}' has a dependency cycle at '{cycle}'.");
+        }
+        var positions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < order.Count; index++)
+            positions[order[index]] = index;
+        foreach (var key in order)
+        {
+            var package = enabled[key];
+            foreach (var text in package.Dependencies)
+            {
+                var dependency = PackageDependency.Parse(text);
+                if (dependency.Key is not { } dependencyKey
+                    || IsLoaderDependency(pack, dependency)
+                    || !enabled.TryGetValue(dependencyKey, out var target))
+                {
+                    continue;
+                }
+                if (positions[target.Key] >= positions[package.Key])
+                {
+                    throw new ContentCapabilityException(
+                        ContentErrorCodes.InvalidPackage,
+                        $"Dependency '{target.Key}' must appear before '{package.Key}' in the "
+                        + "deployment order.");
+                }
+            }
+        }
+        try
+        {
+            _ = profiles.SetLoadOrder(profileName, order);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.InvalidPackage, exception.Message);
+        }
+    }
+
+    internal static void NormalizeEnabledOrder(
+        GamePack pack,
+        IContentProfiles profiles,
+        string profileName)
+    {
+        var document = profiles.Read(profileName);
+        var enabled = document.Packages
+            .Where(package => package.Enabled
+                && !RecipePackageService.IsLoader(pack, package.Namespace, package.Name))
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        if (enabled.Count < 2)
+            return;
+        var current = new List<string>(enabled.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in ProfileOrder.Effective(document))
+        {
+            if (enabled.TryGetValue(key, out var package) && seen.Add(package.Key))
+                current.Add(package.Key);
+        }
+        foreach (var package in enabled.Values.OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (seen.Add(package.Key))
+                current.Add(package.Key);
+        }
+        if (!TryDependencyFirstOrder(pack, document, out var order, out _))
+            return;
+        if (order.SequenceEqual(current, StringComparer.OrdinalIgnoreCase))
+            return;
+        try
+        {
+            _ = profiles.SetLoadOrder(profileName, order);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or InvalidOperationException
+            or FileNotFoundException)
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.InvalidPackage, exception.Message);
+        }
+    }
+
+    private static bool TryMatchOrderToken(
+        GamePack pack,
+        IReadOnlyDictionary<string, InstalledPackage> installed,
+        string? token,
+        out InstalledPackage package)
+    {
+        package = null!;
+        if (string.IsNullOrWhiteSpace(token))
+            return false;
+        var text = token.Trim();
+        var prefix = pack.Source.Kind + ":";
+        if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            text = text[prefix.Length..];
+        if (installed.TryGetValue(text, out var byKey))
+        {
+            package = byKey;
+            return true;
+        }
+        var byFull = installed.Values.FirstOrDefault(candidate =>
+            string.Equals(candidate.FullName, text, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(candidate.FullVersion, text, StringComparison.OrdinalIgnoreCase));
+        if (byFull is not null)
+        {
+            package = byFull;
+            return true;
+        }
+        var byName = installed.Values
+            .Where(candidate => string.Equals(
+                candidate.Name, text, StringComparison.OrdinalIgnoreCase))
+            .Take(2)
+            .ToArray();
+        if (byName.Length != 1)
+            return false;
+        package = byName[0];
+        return true;
+    }
+
+    private static string ResolveEditProfile(
+        GamePack pack,
+        IContentProfiles profiles,
+        InstanceTarget target)
+    {
+        if (target.ProfileName is { } name)
+        {
+            if (!ProfileExists(profiles, name))
+            {
+                throw new ContentCapabilityException(
+                    ContentErrorCodes.NoInstance,
+                    $"Profile '{name}' does not exist for pack '{pack.Id}'.");
+            }
+            return name;
+        }
+        throw new ContentCapabilityException(
+            ContentErrorCodes.NoInstance,
+            "No profile is active; create or select one first.");
+    }
+
+    private static void RequireNotRunning(
+        RecipeRuntime runtime,
+        GamePack pack,
+        CancellationToken ct)
+    {
+        if (runtime.Inspect(pack, ct).Running)
+        {
+            throw new ContentCapabilityException(
+                ContentErrorCodes.Unresolvable,
+                $"{pack.DisplayName} is running. Close the game before changing packages.");
+        }
+    }
+
+    private static bool IsLoaderDependency(GamePack pack, PackageDependency dependency) =>
+        dependency.Namespace is not null
+        && dependency.Name is not null
+        && RecipePackageService.IsLoader(pack, dependency.Namespace, dependency.Name);
+
+    private static bool TryDependencyFirstOrder(
+        GamePack pack,
+        ProfileDocument document,
+        out string[] order,
+        out string? cycle)
+    {
+        var enabled = document.Packages
+            .Where(package => package.Enabled
+                && !RecipePackageService.IsLoader(pack, package.Namespace, package.Name))
+            .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
+        var preferred = new List<string>(enabled.Count);
+        var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in ProfileOrder.Effective(document))
+        {
+            if (enabled.TryGetValue(key, out var package) && added.Add(package.Key))
+                preferred.Add(package.Key);
+        }
+        foreach (var package in enabled.Values.OrderBy(
+                     package => package.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (added.Add(package.Key))
+                preferred.Add(package.Key);
+        }
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>(enabled.Count);
+        string? foundCycle = null;
+        bool Visit(string key)
+        {
+            var package = enabled[key];
+            if (visited.Contains(package.Key))
+                return true;
+            if (!visiting.Add(package.Key))
+            {
+                foundCycle = package.Key;
+                return false;
+            }
+            foreach (var text in package.Dependencies)
+            {
+                var dependency = PackageDependency.Parse(text);
+                if (dependency.Key is not { } dependencyKey
+                    || IsLoaderDependency(pack, dependency)
+                    || !enabled.TryGetValue(dependencyKey, out var target))
+                {
+                    continue;
+                }
+                if (!Visit(target.Key))
+                    return false;
+            }
+            visiting.Remove(package.Key);
+            visited.Add(package.Key);
+            result.Add(package.Key);
+            return true;
+        }
+        foreach (var key in preferred)
+        {
+            if (!Visit(key))
+            {
+                order = [];
+                cycle = foundCycle;
+                return false;
+            }
+        }
+        order = result.ToArray();
+        cycle = null;
+        return true;
     }
 
     private static ContentProfile Profile(
@@ -888,8 +1195,10 @@ internal static class RecipeContent
             Entries(runtime, pack, document),
             Policy)
         {
+            OrderDescription = OrderDescription(runtime, pack),
             Sources = Sources(runtime, pack),
-            Conflicts = Conflicts(pack, document),
+            Categories = Categories(runtime, pack),
+            Conflicts = Conflicts(runtime, pack, document),
             IsActive = string.Equals(activeName, profileName, StringComparison.Ordinal),
         };
 
@@ -922,7 +1231,9 @@ internal static class RecipeContent
             [],
             Policy)
         {
+            OrderDescription = OrderDescription(runtime, pack),
             Sources = Sources(runtime, pack),
+            Categories = Categories(runtime, pack),
             Warnings = warning is null ? [] : [warning],
         };
         return isActive is { } active ? profile with { IsActive = active } : profile;
@@ -938,20 +1249,36 @@ internal static class RecipeContent
             .Where(package => !RecipePackageService.IsLoader(
                 pack, package.Namespace, package.Name))
             .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
-        var ordered = new List<string>(byKey.Count);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var enabledOrder = new List<string>(byKey.Count);
+        var enabledSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var key in ProfileOrder.Effective(document))
         {
-            if (byKey.ContainsKey(key) && seen.Add(key))
-                ordered.Add(key);
+            if (byKey.TryGetValue(key, out var package)
+                && package.Enabled
+                && enabledSeen.Add(package.Key))
+            {
+                enabledOrder.Add(package.Key);
+            }
         }
+        foreach (var package in byKey.Values
+                     .Where(package => package.Enabled)
+                     .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (enabledSeen.Add(package.Key))
+                enabledOrder.Add(package.Key);
+        }
+        var orderIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < enabledOrder.Count; index++)
+            orderIndex[enabledOrder[index]] = index;
+        var ordered = new List<string>(enabledOrder.Count + byKey.Count);
+        ordered.AddRange(enabledOrder);
         foreach (var key in byKey.Keys.Order(StringComparer.OrdinalIgnoreCase))
         {
-            if (seen.Add(key))
+            if (!enabledSeen.Contains(key))
                 ordered.Add(key);
         }
         return ordered
-            .Select((key, index) =>
+            .Select(key =>
             {
                 var package = byKey[key];
                 return new ContentEntry(
@@ -963,6 +1290,9 @@ internal static class RecipeContent
                     package.Enabled,
                     Pinned: true)
                 {
+                    Order = package.Enabled && orderIndex.TryGetValue(package.Key, out var order)
+                        ? order
+                        : null,
                     Dependencies = Dependencies(runtime, pack, package.Dependencies),
                     Facts = new Dictionary<string, string>(StringComparer.Ordinal)
                     {
@@ -970,7 +1300,10 @@ internal static class RecipeContent
                         ["name"] = package.Name,
                         ["fullName"] = package.FullName,
                         ["fileCount"] = package.Files.Count.ToString(CultureInfo.InvariantCulture),
-                        ["loadOrder"] = index.ToString(CultureInfo.InvariantCulture),
+                        ["loadOrder"] = package.Enabled && orderIndex.TryGetValue(
+                            package.Key, out var position)
+                                ? position.ToString(CultureInfo.InvariantCulture)
+                                : string.Empty,
                         ["modType"] = package.ModType,
                         ["installRule"] = package.InstallRule,
                         ["installChoices"] = string.Join(';', package.InstallChoices),
@@ -980,50 +1313,142 @@ internal static class RecipeContent
             .ToArray();
     }
 
-    private static ContentConflict[] Conflicts(GamePack pack, ProfileDocument document)
+    private static ContentConflict[] Conflicts(
+        RecipeRuntime runtime,
+        GamePack pack,
+        ProfileDocument document)
     {
+        var descriptor = RequireDescriptor(runtime, pack);
+        var prefix = descriptor.PackageIdPrefix;
         var conflicts = new List<ContentConflict>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var installed = document.Packages
             .Where(package => !RecipePackageService.IsLoader(
                 pack, package.Namespace, package.Name))
             .ToDictionary(package => package.Key, StringComparer.OrdinalIgnoreCase);
-        foreach (var package in installed.Values)
+        var enabled = installed.Values
+            .Where(package => package.Enabled)
+            .OrderBy(package => package.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var enabledByKey = enabled.ToDictionary(
+            package => package.Key,
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var package in enabled)
         {
+            var entryId = $"{prefix}{package.Key}";
             foreach (var text in package.Dependencies)
             {
                 var dependency = PackageDependency.Parse(text);
-                var dependencyKey = dependency.Key;
-                if (dependency.Namespace is null || dependency.Name is null
-                    || dependencyKey is null)
+                if (dependency.Namespace is null || dependency.Name is null)
                     continue;
-                if (RecipePackageService.IsLoader(
-                    pack, dependency.Namespace, dependency.Name))
+                var dependencyKey = dependency.Key;
+                if (dependencyKey is null)
+                    continue;
+                if (IsLoaderDependency(pack, dependency))
                 {
                     if (dependency.Version is { } required
                         && !string.Equals(
                             required, pack.Loader.Package.Version, StringComparison.Ordinal)
-                        && seen.Add($"{package.Key}:loader"))
+                        && seen.Add($"{package.Key}:loader:{required}"))
                     {
                         conflicts.Add(new ContentConflict(
-                            package.Key,
+                            entryId,
                             RecipeConflictKinds.Incompatible,
-                            $"{package.Key} requires loader {dependency.Key}@{required}, but "
-                            + $"the pack pins {pack.Loader.Package.Version}."));
+                            $"{package.Name} needs {dependencyKey} {required}. This pack uses {pack.Loader.Package.Version}."));
                     }
                     continue;
                 }
-                if (!installed.ContainsKey(dependencyKey)
-                    && seen.Add($"{package.Key}:{dependencyKey}"))
+                if (!installed.TryGetValue(dependencyKey, out var target))
+                {
+                    if (seen.Add($"{package.Key}:{dependencyKey}"))
+                    {
+                        conflicts.Add(new ContentConflict(
+                            entryId,
+                            RecipeConflictKinds.Missing,
+                            $"{package.Key} requires {dependencyKey}"
+                            + (dependency.Version is null
+                                ? string.Empty
+                                : "@" + dependency.Version)
+                            + ", which is not installed."));
+                    }
+                    continue;
+                }
+                if (!target.Enabled)
+                {
+                    if (seen.Add($"{package.Key}:{dependencyKey}"))
+                    {
+                        conflicts.Add(new ContentConflict(
+                            entryId,
+                            RecipeConflictKinds.Missing,
+                            $"{package.Key} requires {dependencyKey}, which is disabled."));
+                    }
+                    continue;
+                }
+                if (dependency.Version is { } requiredVersion
+                    && !string.Equals(
+                        requiredVersion, target.Version, StringComparison.Ordinal)
+                    && seen.Add($"{package.Key}:{dependencyKey}:version"))
                 {
                     conflicts.Add(new ContentConflict(
-                        package.Key,
-                        RecipeConflictKinds.Missing,
-                        $"{package.Key} requires {dependencyKey}"
-                        + (dependency.Version is null ? string.Empty : "@" + dependency.Version)
-                        + ", which is not installed."));
+                        entryId,
+                        RecipeConflictKinds.Incompatible,
+                        $"{package.Key} requires {dependencyKey}@{requiredVersion}, but the "
+                        + $"profile has {target.Version}."));
                 }
             }
+        }
+        var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var stack = new List<string>();
+        void Visit(string key)
+        {
+            if (state.TryGetValue(key, out var existing))
+            {
+                if (existing != 1)
+                    return;
+                var start = stack.FindIndex(item => string.Equals(
+                    item, key, StringComparison.OrdinalIgnoreCase));
+                if (start < 0)
+                    start = 0;
+                var cycle = stack.Skip(start)
+                    .Select(member => enabledByKey[member].Key)
+                    .ToArray();
+                if (cycle.Length == 0)
+                    return;
+                var path = string.Join(" -> ", cycle.Append(cycle[0]));
+                foreach (var member in cycle)
+                {
+                    if (seen.Add($"{member}:cycle"))
+                    {
+                        conflicts.Add(new ContentConflict(
+                            $"{prefix}{member}",
+                            RecipeConflictKinds.Cycle,
+                            $"Dependency cycle: {path}."));
+                    }
+                }
+                return;
+            }
+            state[key] = 1;
+            stack.Add(key);
+            if (enabledByKey.TryGetValue(key, out var package))
+            {
+                foreach (var text in package.Dependencies)
+                {
+                    var dependency = PackageDependency.Parse(text);
+                    if (dependency.Key is { } dependencyKey
+                        && !IsLoaderDependency(pack, dependency)
+                        && enabledByKey.ContainsKey(dependencyKey))
+                    {
+                        Visit(dependencyKey);
+                    }
+                }
+            }
+            stack.RemoveAt(stack.Count - 1);
+            state[key] = 2;
+        }
+        foreach (var key in enabledByKey.Keys.OrderBy(
+                     key => key, StringComparer.OrdinalIgnoreCase))
+        {
+            Visit(key);
         }
         return conflicts.ToArray();
     }
@@ -1035,11 +1460,18 @@ internal static class RecipeContent
     {
         var prefix = RequireDescriptor(runtime, pack).PackageIdPrefix;
         var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var text in dependencies)
         {
             var dependency = PackageDependency.Parse(text);
-            if (dependency.Namespace is not null && dependency.Name is not null)
-                result.Add($"{prefix}{dependency.Namespace}/{dependency.Name}");
+            if (dependency.Namespace is null || dependency.Name is null
+                || IsLoaderDependency(pack, dependency))
+            {
+                continue;
+            }
+            var id = $"{prefix}{dependency.Namespace}/{dependency.Name}";
+            if (seen.Add(id))
+                result.Add(id);
         }
         return result.ToArray();
     }
@@ -1048,27 +1480,33 @@ internal static class RecipeContent
         RecipeRuntime runtime,
         GamePack pack,
         string? profileName = null) =>
-        (profileName is null ? Profile(runtime, pack) : Profile(runtime, pack, profileName))
-            .Entries.Select(entry => new ContentPackage(
-                entry.Id,
-                entry.Name,
-                entry.Kind,
-                entry.Version,
-                entry.Source,
-                Summary: null)
-            {
-                Dependencies = entry.Dependencies
-                    .Select(id => new ContentPackageDependency(id))
-                    .ToArray(),
-                Facts = entry.Facts,
-            }).ToArray();
+        CurrentPackages(profileName is null
+            ? Profile(runtime, pack)
+            : Profile(runtime, pack, profileName));
+
+    private static ContentPackage[] CurrentPackages(ContentProfile profile) =>
+        profile.Entries.Select(entry => new ContentPackage(
+            entry.Id,
+            entry.Name,
+            entry.Kind,
+            entry.Version,
+            entry.Source,
+            Summary: null)
+        {
+            Dependencies = entry.Dependencies
+                .Select(id => new ContentPackageDependency(id))
+                .ToArray(),
+            Facts = entry.Facts,
+        }).ToArray();
 
     private static string EntryToken(RecipeRuntime runtime, GamePack pack, string id)
     {
         var descriptor = RequireDescriptor(runtime, pack);
         var prefix = descriptor.PackageIdPrefix;
-        if (!id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            || !PackageSpec.TryParse(id[prefix.Length..], out var spec))
+        if (string.IsNullOrWhiteSpace(id)
+            || !id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            || !PackageSpec.TryParse(id[prefix.Length..], out var spec)
+            || spec.Version is not null)
         {
             throw new ContentCapabilityException(
                 ContentErrorCodes.InvalidPackage,
@@ -1092,6 +1530,34 @@ internal static class RecipeContent
             ? []
             : [new ContentSource(descriptor.Kind, descriptor.BaseUri, descriptor.Description)];
     }
+
+    /// <summary>The browsable categories for one profile. A pack that names a provider gets a
+    /// Mods category with that real source; when the provider module is absent the same catalog is
+    /// listed with the truthful unavailable reason so the empty state explains itself without
+    /// inventing a source name.</summary>
+    internal static ContentCategory[] Categories(RecipeRuntime runtime, GamePack pack)
+    {
+        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(pack);
+        var descriptor = runtime.SourceDescriptor(pack);
+        var kind = descriptor?.Kind ?? pack.Source.Kind;
+        var title = descriptor?.DisplayName ?? SourceTitle(kind);
+        string? unavailable = descriptor is null
+            ? $"Package source '{pack.Source.Kind}' has no registered provider."
+            : null;
+        return
+        [
+            new ContentCategory(
+                ContentKinds.Mod,
+                "Mods",
+                [new ContentCatalog(kind, title, unavailable)]),
+        ];
+    }
+
+    private static string SourceTitle(string kind) =>
+        string.IsNullOrWhiteSpace(kind)
+            ? "Catalog"
+            : char.ToUpperInvariant(kind[0]) + kind[1..];
 
     private static string MapCode(string? code) => code switch
     {

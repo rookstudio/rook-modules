@@ -1,8 +1,10 @@
-# Loader providers and install plans
-
-Status: **current for the compiled provider contract**. Owner: rook-modules. Read next:
+Status: **current for the compiled provider contract**.
+Owner: rook-modules.
+Read next:
 [game-packs.md](game-packs.md), [../modules/Re.Module.Recipes/README.md](../modules/Re.Module.Recipes/README.md),
 [../../rook/workspace/provider-roadmap.md](../../rook/workspace/provider-roadmap.md).
+
+# Loader providers and install plans
 
 A game pack selects a loader primitive; a loader provider owns its meaning: archive allowlist,
 profile shape, archive-to-plan mapping, mod type, log/config facts and generated profile files.
@@ -21,7 +23,7 @@ Adding a loader does not edit Recipes, the pack schema or the official generator
 | `InstallRules` | Ordered compiled rules claiming an archive and returning `LoaderInstallPlan`. |
 | `Map` | Legacy fallback for pre-rule providers; new providers supply a rule. |
 | `ActivationWrites` | Family-owned files derived from profile (e.g. order file), written with `profile.json`. |
-| `SupportsLoadOrder` | Whether family consumes explicit order; surfaces refuse order edits when false. |
+| `SupportsLoadOrder` | Whether the loader consumes explicit order in addition to Rook's deployment order. |
 
 `ILoaderFamilyProvider.ContractVersion` is checked at registration; unknown versions yield typed `LoaderFamilyRejection` visible via `PackVocabulary.ProviderErrors()`.
 
@@ -68,7 +70,9 @@ Schema 1 normalizes in memory; other schemas refused. `loadOrder` is empty or co
 
 Contested target paths: while an owner is enabled, exactly one record is materialized winner with empty `shadowPath`; others keep bytes at deterministic `.rook/shadow/<Namespace-Name>/<target>` (never linked). Winner = `priority` descending, then effective load order later-wins (declaration order fallback). `ContentProfiles` materializes the winner on every profile write, captures displaced winners to their shadow, leaves targets in place when all owners disabled, and never deletes user-edited targets. Export carries `priority` + `shadowPath`; share carries `priority` but re-downloads package bytes.
 
-Activation writer receives complete effective order and returns `ProfileFileWrite` entries in the same journaled write as `profile.json`; Recipes never knows order-file formats. `recipe mods order PACK` prints; `--order "A,B" --allow-write --yes` sets. Platform `IContentEdit.ReorderAsync`/`SortAsync` exist only when `SupportsLoadOrder`; sort is deterministic dependency-first and refuses cycles.
+Use `recipe mods order PACK` to inspect deployment order and `--order "A,B" --allow-write --yes` to set it. Place required dependencies before their dependents. Auto-sort does this deterministically and refuses cycles. The same rules apply to `IContentEdit` in the desktop.
+
+When a loader supports explicit order, its activation writer receives the complete sequence and returns `ProfileFileWrite` entries in the same journaled write as `profile.json`. Otherwise the order still settles file conflicts, not plugin startup order. For example, BepInEx resolves plugin dependencies itself.
 
 ## Adding a loader
 

@@ -21,6 +21,7 @@
     "recipe:profiles",
     "recipe:mods",
     "recipe:play",
+    "recipe:launch",
     "recipe:diagnostics",
     "recipe:verify",
     "recipe:share",
