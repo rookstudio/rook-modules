@@ -29,7 +29,8 @@ public sealed class LocalLibraryModule : ILauncherModule
     {
         ArgumentNullException.ThrowIfNull(builder);
         var store = builder.Services.Require<IStore>();
-        var repository = new LibraryRecipeStore(store);
+        var compatibility = new ExtensionPointSlot<ICompatibilityRuntime>();
+        var repository = new LibraryRecipeStore(store, compatibility);
         var overlay = new LibraryOverlayRepository(store);
         builder.Services.Provide<ILibraryRecipeAuthority>(repository);
         var playStats = builder.Services.Find<IPlayStats>();
@@ -47,9 +48,13 @@ public sealed class LocalLibraryModule : ILauncherModule
                     LocalLibraryPlugin.Id);
         }
 
+        var surfaceRegistry = builder.Services.Find<IModuleSurfaceRegistry>();
+        if (surfaceRegistry is not null)
+            surfaceRegistry.Register(new LocalLibrarySurfaceProvider(repository));
+
         builder.AddPlugin(
             LocalLibraryPlugin.Id,
-            new LocalLibraryPlugin(repository, overlay, playStats));
+            new LocalLibraryPlugin(repository, overlay, playStats, compatibility));
         builder.AddDoctorProbe(new LibraryDoctorProbe(repository));
     }
 }

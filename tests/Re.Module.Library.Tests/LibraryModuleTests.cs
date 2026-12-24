@@ -518,6 +518,30 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task LocalRecipeTargetsPublishTheExactLaunchSubjectForTheirProfile()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        await host.RunAsync(
+            "library", "add", "demo", "--name", "Demo", "--executable", "/bin/true");
+        await host.RunAsync(
+            "library", "profile", "add", "demo", "alt", "--name", "Alt",
+            "--executable", "/bin/false");
+
+        var contribution = (await host.ListGamesAsync())
+            .Single(game => game.Id == "library:demo");
+        var status = await contribution.InspectAsync();
+
+        status.Targets.Should().HaveCount(2);
+        foreach (var target in status.Targets)
+        {
+            target.Facts["launch.kind"].Should().Be(LocalRecipeLaunch.Kind);
+            target.Facts["launch.subject"].Should().Be($"demo@{target.Id}");
+            LocalRecipeLaunch.ParseSubject(target.Facts["launch.subject"])
+                .Should().Be(("demo", target.Id));
+        }
+    }
+
+    [Fact]
     public async Task AddsListsShowsPreviewsLaunchesAndRemoves()
     {
         await using var host = await StartAsync(new ModuleServices());

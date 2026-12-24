@@ -15,7 +15,9 @@ internal sealed class LibrarySurfaceProvider(
 
     public async Task<ModuleSurface> ReadAsync(CancellationToken ct = default)
     {
-        var index = await catalog.IndexAsync(refresh: false, ct).ConfigureAwait(false);
+        // A dynamic provider can change its games without changing the registry revision.
+        // The first surface read after a write must not reuse the CLI's short-lived list.
+        var index = await catalog.IndexAsync(refresh: true, ct).ConfigureAwait(false);
         var overlays = await overlay.ListAsync(ct).ConfigureAwait(false);
         var rawCollections = await collections.ListAsync(ct).ConfigureAwait(false);
 

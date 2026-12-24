@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Re.Abi;
+using Re.Module.Sdk;
 using Re.Product;
 
 namespace Re.Module.Library.Local;
@@ -11,7 +12,10 @@ namespace Re.Module.Library.Local;
 /// gate, so local commands and optional providers cannot interleave an add with a rewrite on a
 /// store that lacks an atomic transaction. The raw store type stays internal: other modules receive
 /// only the authority interface, which keeps recipe validation and merge rules in this module.</summary>
-internal sealed class LibraryRecipeStore(IStore store) : ILibraryRecipeAuthority
+internal sealed class LibraryRecipeStore(
+    IStore store,
+    ExtensionPointSlot<ICompatibilityRuntime>? compatibility = null)
+    : ILibraryRecipeAuthority, ILibraryProfileRunnerAuthority
 {
     public const string Kind = "library.game";
 
@@ -229,8 +233,168 @@ internal sealed class LibraryRecipeStore(IStore store) : ILibraryRecipeAuthority
         return updated?.FindProfile(profileId) is null ? null : updated;
     }
 
+    public async Task<LocalGame?> SetProfileRunnerAsync(
+        string id,
+        string profileId,
+        string? expectedRunnerId,
+        string runnerId,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
+
+        var gameId = id.Trim();
+        var profileKey = profileId.Trim();
+        var expected = NormalizeRunnerId(expectedRunnerId);
+        var target = NormalizeRunnerId(runnerId);
+
+        var existing = await GetAsync(gameId, ct).ConfigureAwait(false);
+        var existingProfile = existing?.FindProfile(profileKey);
+        if (existingProfile is null)
+            return null;
+        if (!string.Equals(
+                NormalizeRunnerId(existingProfile.RunnerId), expected, StringComparison.Ordinal))
+        {
+            throw StaleRunner(profileKey);
+        }
+
+        CompatibilityRunner? managed = null;
+        if (target is not null)
+        {
+            if (!LibraryText.IsValidId(target))
+            {
+                throw new ArgumentException(
+                    "Use a runner id of 1-64 characters: ASCII letters, digits, '.', '_' or '-'.",
+                    nameof(runnerId));
+            }
+
+            var (runner, _, message) = await ManagedRunnerResolution
+                .ResolveAsync(compatibility, target, ct)
+                .ConfigureAwait(false);
+            if (runner is null)
+            {
+                throw new ArgumentException(
+                    message ?? "The managed runner is not available.", nameof(runnerId));
+            }
+
+            if (string.IsNullOrWhiteSpace(runner.Executable)
+                || string.IsNullOrWhiteSpace(runner.Id))
+            {
+                throw new ArgumentException(
+                    "The managed runner record is incomplete and cannot be selected.",
+                    nameof(runnerId));
+            }
+
+            var kind = LibraryRunnerKinds.Normalize(runner.Kind);
+            if (!LibraryRunnerKinds.IsKnown(kind))
+            {
+                throw new ArgumentException(
+                    "Runner kind must be native, wine, proton, emulator or custom.",
+                    nameof(runnerId));
+            }
+
+            if (!LibraryRunnerKinds.IsSupportedOnCurrentHost(kind))
+            {
+                throw new ArgumentException(
+                    LibraryRunnerKinds.UnsupportedMessage(kind), nameof(runnerId));
+            }
+
+            managed = runner with { Kind = kind };
+        }
+
+        try
+        {
+            return await UpdateAsync(
+                gameId,
+                current =>
+                {
+                    var profile = current.FindProfile(profileKey);
+                    if (profile is null)
+                        throw new ProfileUpdateStopException(null);
+                    if (!string.Equals(
+                            NormalizeRunnerId(profile.RunnerId), expected,
+                            StringComparison.Ordinal))
+                    {
+                        throw StaleRunner(profileKey);
+                    }
+
+                    var currentRunnerId = NormalizeRunnerId(profile.RunnerId);
+                    if (target is null)
+                    {
+                        if (currentRunnerId is null)
+                            throw new ProfileUpdateStopException(current);
+                        var cleared = profile with { RunnerId = null };
+                        return current with
+                        {
+                            Profiles = ReplaceProfile(current, profile, cleared),
+                        };
+                    }
+
+                    var selected = managed!;
+                    if (string.Equals(
+                            currentRunnerId, NormalizeRunnerId(selected.Id),
+                            StringComparison.Ordinal))
+                    {
+                        throw new ProfileUpdateStopException(current);
+                    }
+
+                    var nextKind = selected.Kind;
+                    var nextArch = profile.WineArch;
+                    if (nextKind != LibraryRunnerKinds.Wine)
+                        nextArch = null;
+                    else if (string.IsNullOrWhiteSpace(nextArch))
+                        nextArch = "win64";
+                    var nextRunnerArguments = profile.RunnerArguments;
+                    if (nextKind == LibraryRunnerKinds.Proton
+                        && string.IsNullOrWhiteSpace(nextRunnerArguments))
+                    {
+                        nextRunnerArguments = "run";
+                    }
+
+                    var replacement = profile with
+                    {
+                        Runner = selected.Executable,
+                        RunnerKind = nextKind,
+                        RunnerId = selected.Id,
+                        WineArch = nextArch,
+                        RunnerArguments = nextRunnerArguments,
+                    };
+                    return current with
+                    {
+                        Profiles = ReplaceProfile(current, profile, replacement),
+                    };
+                },
+                ct).ConfigureAwait(false);
+        }
+        catch (ProfileUpdateStopException stop)
+        {
+            return stop.Game;
+        }
+    }
+
     public Task<bool> DeleteAsync(string id, CancellationToken ct = default) =>
         WriteAsync(() => store.DeleteAsync<LocalGame>(Entity(id), ct), ct);
+
+    private static string? NormalizeRunnerId(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static InvalidOperationException StaleRunner(string profileId) =>
+        new($"The runner for profile '{profileId}' changed since it was read; reload before applying.");
+
+    private static IReadOnlyList<LocalLaunchProfile> ReplaceProfile(
+        LocalGame game,
+        LocalLaunchProfile profile,
+        LocalLaunchProfile replacement) =>
+        game.ProfileList
+            .Select(item => item.Id.Equals(profile.Id, StringComparison.Ordinal)
+                ? replacement
+                : item)
+            .ToArray();
+
+    private sealed class ProfileUpdateStopException(LocalGame? game) : Exception
+    {
+        public LocalGame? Game { get; } = game;
+    }
 
     private static LibraryAddResult? Validate(LocalGame game)
     {

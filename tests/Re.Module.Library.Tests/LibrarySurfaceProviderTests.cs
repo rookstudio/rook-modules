@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using Re.Abi;
+using Re.Module.Library.Local;
 using Re.Module.Sdk;
 using Re.Module.Testing;
 using Re.Platform.Local;
@@ -12,6 +13,28 @@ namespace Re.Module.Library.Tests;
 
 public sealed class LibrarySurfaceProviderTests
 {
+    [Fact]
+    public async Task SurfaceReflectsLocalAddWithoutReregisteringTheProvider()
+    {
+        await using var fixture = await StartAsync();
+        var recipes = new LibraryRecipeStore(fixture.Store);
+        fixture.Host.GameStatuses.AddProvider(new LibraryGameStatusProvider(recipes));
+        (await fixture.Provider.ReadAsync()).Catalog!.Games.Should().BeEmpty();
+
+        var local = new LocalLibrarySurfaceProvider(recipes);
+        await local.ExchangeAsync(new SurfaceExchangeRequest(
+            LocalLibrarySurfaceProvider.SurfaceId,
+            LocalLibrarySurfaceProvider.AddAction,
+            Options: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [LocalLibrarySurfaceProvider.NameOption] = "Local demo",
+                [LocalLibrarySurfaceProvider.ExecutableOption] = "/bin/true",
+            }));
+
+        var refreshed = await fixture.Provider.ReadAsync();
+        refreshed.Catalog!.Games.Should().ContainSingle().Which.Title.Should().Be("Local demo");
+    }
+
     [Fact]
     public async Task ProviderPublishesCanonicalAliasesHiddenEntriesAndEmptyCatalog()
     {

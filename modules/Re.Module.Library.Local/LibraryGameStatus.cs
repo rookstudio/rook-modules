@@ -133,6 +133,13 @@ internal sealed class LibraryGameStatus(
     private static GameTarget TargetOf(LocalGame game, LocalLaunchProfile profile)
     {
         var readiness = LibraryRunner.Inspect(profile);
+        var facts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["launch.kind"] = LaunchKind,
+            ["launch.subject"] = $"{game.Id}@{profile.Id}",
+        };
+        if (!readiness.Ready)
+            facts["readiness.code"] = LibraryPresentation.MissingCode(readiness);
         return new GameTarget(
             IdPrefix + game.Id,
             game.Name,
@@ -147,12 +154,7 @@ internal sealed class LibraryGameStatus(
             Installed: readiness.Ready)
         {
             Detail = readiness.Summary,
-            Facts = readiness.Ready
-                ? new Dictionary<string, string>(StringComparer.Ordinal)
-                : new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["readiness.code"] = LibraryPresentation.MissingCode(readiness),
-                },
+            Facts = facts,
             Capabilities = [GameTargetCapabilities.Launch],
             Rules = new GameTargetRules(
                 CanSelect: true,

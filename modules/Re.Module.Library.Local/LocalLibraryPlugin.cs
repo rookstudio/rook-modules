@@ -10,11 +10,12 @@ namespace Re.Module.Library.Local;
 internal sealed class LocalLibraryPlugin(
     LibraryRecipeStore repository,
     LibraryOverlayRepository overlay,
-    IPlayStats? playStats) : IPlugin
+    IPlayStats? playStats,
+    ExtensionPointSlot<ICompatibilityRuntime> compatibility) : IPlugin
 {
     internal static readonly PluginId Id = new("re.product.library.local");
 
-    private readonly ExtensionPointSlot<ICompatibilityRuntime> _compatibility = new();
+    private readonly ExtensionPointSlot<ICompatibilityRuntime> _compatibility = compatibility;
 
     public void Configure(IPluginBuilder builder)
     {
