@@ -254,6 +254,30 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task StoreCompanionResolvesToItsGameWithoutHidingOtherStores()
+    {
+        var services = new ModuleServices();
+        services.Provide<IStore>(new InMemoryStore());
+        await using var host = await StartAsync(services);
+        host.GameStatuses.Add(new FakeGameStatus("eco:base", "Base", "play")
+        {
+            Source = GameCardSources.Module, ExternalIdentity = new("store-app", "1"), Companion = "2",
+        });
+        foreach (var store in new[] { "store-app", "other-app" })
+            host.GameStatuses.Add(new FakeGameStatus(store + ":2", "Helper", "play")
+            {
+                Source = GameCardSources.Store, ExternalIdentity = new(store, "2"),
+            });
+        var list = await host.RunAsync("--json", "library", "list", "--refresh");
+        list.Succeeded.Should().BeTrue(list.StandardError);
+        Payload(list.StandardOutput).GetProperty("games").EnumerateArray()
+            .Select(g => g.GetProperty("gameId").GetString()).Should().BeEquivalentTo(["eco:base", "other-app:2"]);
+        var edit = await host.RunAsync("--json", "library", "organize", "store-app:2", "--favorite");
+        edit.Succeeded.Should().BeTrue(edit.StandardError);
+        Payload(edit.StandardOutput).GetProperty("entry").GetProperty("gameId").GetString().Should().Be("eco:base");
+    }
+
+    [Fact]
     public async Task OrganizeAliasWritesTheCanonicalWinnerAndPreservesOverlayPrecedence()
     {
         var store = new InMemoryStore();
@@ -1842,7 +1866,7 @@ public sealed class LibraryModuleTests
         set.Succeeded.Should().BeTrue(set.StandardOutput + set.StandardError);
 
         var modded = Payload((await host.RunAsync(
-            "--json", "library", "status", "demo", "--profile", "modded")).StandardOutput);
+            "--json", "library", "status", "demo", "--target", "modded")).StandardOutput);
         modded.GetProperty("command").GetString().Should().Be("/bin/true changed");
         modded.GetProperty("environmentKeys").GetArrayLength().Should().Be(0);
 
@@ -3007,6 +3031,25 @@ public sealed class LibraryModuleTests
     }
 
     [Fact]
+    public async Task PlayDoesNotApplyGameContentWithLaunchConsentAlone()
+    {
+        await using var host = await StartAsync(new ModuleServices());
+        host.GameStatuses.Add(new FakeGameStatus("eco:test", "Test Game", "rl test play")
+        {
+            TargetFacts = new Dictionary<string, string>
+            {
+                ["launch.kind"] = "test:launch", ["launch.deploy"] = "true",
+            },
+        });
+        var result = await host.RunAsync("--json", "library", "play", "eco:test",
+            "--target", "main", "--allow-launch");
+        result.Succeeded.Should().BeTrue(result.StandardOutput + result.StandardError);
+        var preview = Payload(result.StandardOutput);
+        preview.GetProperty("accepted").GetBoolean().Should().BeFalse();
+        preview.GetProperty("next").GetString().Should().Contain("--target main --allow-write --allow-launch");
+    }
+
+    [Fact]
     public async Task SupervisedPlayRunsThroughThePlatformLaunchWorkflow()
     {
         await using var host = await StartAsync(new ModuleServices());
@@ -3038,12 +3081,16 @@ public sealed class LibraryModuleTests
             "library", "profile", "add", "demo", "alt", "--name", "Alt",
             "--executable", "/bin/true")).Succeeded.Should().BeTrue();
 
+        var preview = await host.RunAsync("--json", "library", "play", "demo", "--target", "alt");
+        Payload(preview.StandardOutput).GetProperty("next").GetString()
+            .Should().Be("rl library play demo --target alt --allow-launch");
+
         var alt = await host.RunAsync(
-            "--json", "library", "play", "demo", "--profile", "alt", "--allow-launch");
+            "--json", "library", "play", "demo", "--target", "alt", "--allow-launch");
         alt.Succeeded.Should().BeTrue(alt.StandardOutput + alt.StandardError);
 
         var missing = await host.RunAsync(
-            "library", "play", "demo", "--profile", "default", "--allow-launch");
+            "library", "play", "demo", "--target", "default", "--allow-launch");
         missing.Succeeded.Should().BeFalse();
         missing.StandardOutput.Should().Contain(LocalGameErrors.ExecutableMissing);
     }
@@ -4103,6 +4150,8 @@ public sealed class LibraryModuleTests
         public string? OwningStore { get; init; }
 
         public GameExternalIdentity? ExternalIdentity { get; init; }
+        public string? Companion { get; init; }
+        public IReadOnlyDictionary<string, string> TargetFacts { get; init; } = new Dictionary<string, string>();
 
         public Task<GameStatus> InspectAsync(CancellationToken ct = default) =>
             Task.FromResult(new GameStatus(
@@ -4127,6 +4176,7 @@ public sealed class LibraryModuleTests
                         Active: true)
                     {
                         Capabilities = [GameTargetCapabilities.Launch],
+                        Facts = TargetFacts,
                     },
                 ],
                 SelectedInstanceId = "main",
@@ -4145,6 +4195,7 @@ public sealed class LibraryModuleTests
                 {
                     ["source"] = Source ?? "module",
                     ["kind"] = Kind ?? "module",
+                    ["library.companion"] = Companion ?? "",
                 },
             });
     }

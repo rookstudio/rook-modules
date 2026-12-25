@@ -1254,6 +1254,12 @@ internal sealed class RecipeCommandSource(
                 $"Named profiles exist for pack '{pack.Id}' but none is active. Activate one with "
                 + $"'rl recipe profiles use {pack.Id} <name> --yes' before launching.");
         }
+        if (status.ActiveProfile is { } activeProfile
+            && RecipeInstallLaunch.ProfileLaunchRefusal(runtime, pack, status, activeProfile)
+                is { } profileRefusal)
+        {
+            return RecipeActionResult.Failed(profileRefusal);
+        }
         var args = CommandLine.Split(Text(invocation.Values, "args"));
         var warnings = new List<string>();
         if (!status.Loader.Installed)

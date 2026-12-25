@@ -30,7 +30,7 @@ public sealed class ElyByAccountProvider(HttpClient http, string clientId)
     public string DisplayName => "Ely.by";
 
     /// <inheritdoc />
-    public IReadOnlyCollection<string> Capabilities => [GameSessionCapability];
+    public IReadOnlyCollection<string> Capabilities => [GameSessionCapability, "minecraft:client-download"];
 
     /// <inheritdoc />
     public async Task<AccountLoginResult> LoginAsync(

@@ -277,6 +277,9 @@ public sealed class SteamDiscoveryTests : IDisposable
             new SteamDiscoveryOptions(Root: link, Home: _root));
 
         environment!.Libraries.Should().ContainSingle();
+        environment.FindApp(1)!.InstallDirectory.Should().Be(Path.Combine(real, "steamapps", "common", "Game"));
+        SteamEnvironment.FindRoot(new SteamDiscoveryOptions(Root: Path.Combine(link, "steamapps")))
+            .Should().Be(real);
     }
 
     [Fact]

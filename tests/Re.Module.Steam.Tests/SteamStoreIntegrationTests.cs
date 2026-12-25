@@ -37,6 +37,7 @@ public sealed class SteamStoreIntegrationTests : IDisposable
         integration.InstallEvidenceKind.Should().Be("steam-appmanifest");
         integration.IsAvailable.Should().BeTrue();
         integration.Root.Should().Be(Path.GetFullPath(steamRoot));
+        integration.LibraryContentRoots.Should().Equal(Path.Combine(steamRoot, "steamapps"));
 
         var apps = integration.Discover(["105600", "999"]);
         var app = apps.Should().ContainSingle().Subject;

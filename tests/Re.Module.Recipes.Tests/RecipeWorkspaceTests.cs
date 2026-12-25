@@ -1,8 +1,13 @@
+using System.Text;
+using System.Text.Json;
 using FluentAssertions;
 using Re.Abi;
 using Re.Application.Launching;
+using Re.Contracts.Commands;
+using Re.GameFamilies.Loaders;
 using Re.GameFamilies.Recipes;
 using Re.GameFamilies.Thunderstore;
+using Re.GameKit;
 using Re.Kernel.Contracts;
 using Re.Module.Loaders;
 using Re.Module.Sdk;
@@ -53,8 +58,28 @@ public sealed class RecipeWorkspaceTests
         inspected.SelectedInstanceId.Should().Be(ContentInstanceIds.Single);
         inspected.SelectedSubject.Should().BeNull();
         inspected.Facts["profile"].Should().BeEmpty();
+        inspected.Ready.Should().BeFalse();
+        inspected.Targets.Select(target => target.Id).Should().Equal(
+            RecipeContent.VanillaTargetId,
+            ContentInstanceIds.Single);
 
-        var alias = inspected.Targets.Should().ContainSingle().Subject;
+        var vanilla = inspected.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        vanilla.Name.Should().Be("Vanilla");
+        vanilla.Kind.Should().Be(GameTargetKind.Global);
+        vanilla.Isolation.Should().Be(GameTargetIsolation.GlobalMutation);
+        vanilla.Active.Should().BeTrue();
+        vanilla.Installed.Should().BeFalse();
+        vanilla.Rules.CanCreate.Should().BeTrue("the first profile can be created without a loader");
+        vanilla.Rules.CanSelect.Should().BeFalse();
+        vanilla.Rules.CanDelete.Should().BeFalse();
+        vanilla.Facts["loaderSummary"].Should().Be("Vanilla");
+        vanilla.Facts["enabledMods"].Should().Be("0");
+        vanilla.Facts["enabledSummary"].Should().Be("No mods");
+        vanilla.Facts.Should().NotContainKey("launch.kind");
+        vanilla.Capabilities.Should().BeEmpty();
+
+        var alias = inspected.Targets.Single(target => target.Id == "install");
         alias.Id.Should().Be("install");
         alias.Kind.Should().Be(GameTargetKind.Instance);
         alias.Active.Should().BeTrue();
@@ -89,7 +114,22 @@ public sealed class RecipeWorkspaceTests
         var registry = fixture.Host.Services.Require<IGameTargetRegistry>();
 
         var initial = await status.InspectAsync();
-        var alias = initial.Targets.Should().ContainSingle().Subject;
+        initial.Ready.Should().BeTrue();
+        initial.Targets.Select(target => target.Id).Should().Equal(
+            RecipeContent.VanillaTargetId,
+            ContentInstanceIds.Single);
+        var vanilla = initial.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        vanilla.Kind.Should().Be(GameTargetKind.Global);
+        vanilla.Active.Should().BeTrue();
+        vanilla.Installed.Should().BeTrue();
+        vanilla.Rules.CanCreate.Should().BeTrue();
+        vanilla.Rules.CanSelect.Should().BeFalse();
+        vanilla.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        vanilla.Facts["launch.subject"].Should().Be(RecipeInstallLaunch.VanillaSubject(pack));
+        vanilla.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
+        vanilla.Capabilities.Should().Equal(GameTargetCapabilities.Launch);
+        var alias = initial.Targets.Single(target => target.Id == "install");
         alias.Active.Should().BeTrue();
         alias.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
         alias.Facts["launch.subject"].Should().Be(RecipeInstallLaunch.InstallSubject(pack));
@@ -108,17 +148,19 @@ public sealed class RecipeWorkspaceTests
         shared.Facts["loaderSummary"].Should().Be("BepInEx");
         shared.Facts["enabledMods"].Should().Be("0");
         shared.Facts["enabledSummary"].Should().Be("No mods");
-        shared.Facts.Should().NotContainKeys("launch.kind", "launch.subject");
+        shared.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        shared.Facts["launch.subject"].Should().Be($"{pack.Id}/shared");
+        shared.Facts["launch.select"].Should().Be("true");
         shared.Rules.CanSelect.Should().BeTrue();
         shared.Rules.CanCreate.Should().BeTrue();
-        shared.Rules.CanDelete.Should().BeFalse();
+        shared.Rules.CanDelete.Should().BeTrue();
         shared.Rules.RequiresClosedGame.Should().BeTrue();
         shared.Rules.AllowsAutoApply.Should().BeTrue();
         shared.CheckpointSets.Should().Equal(ContentInstanceIds.Single);
         shared.Capabilities.Should().Contain(GameTargetCapabilities.Share);
         shared.Capabilities.Should().Contain(GameTargetCapabilities.Backup);
         shared.Capabilities.Should().Contain(GameTargetCapabilities.Content);
-        shared.HasCapability(GameTargetCapabilities.Launch).Should().BeFalse();
+        shared.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
 
         await registry.CreateAsync(pack.EcosystemId, new GameTargetCreateRequest("other"));
         var selected = await registry.SelectAsync(pack.EcosystemId, shared.Id);
@@ -126,21 +168,33 @@ public sealed class RecipeWorkspaceTests
         selected.Active.Should().BeTrue();
         selected.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
         selected.Facts["launch.subject"].Should().Be($"{pack.Id}/shared");
+        selected.Facts.Should().NotContainKey("launch.select");
         selected.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
 
         var refreshed = await status.InspectAsync();
         refreshed.Targets.Select(target => target.Id).Should().Equal(
             $"{pack.Id}/shared",
             $"{pack.Id}/other",
+            RecipeContent.VanillaTargetId,
             ContentInstanceIds.Single);
         var active = refreshed.Targets[0];
         active.Active.Should().BeTrue();
         active.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
         active.Facts["launch.subject"].Should().Be($"{pack.Id}/shared");
+        active.Facts.Should().NotContainKey("launch.select");
         var inactive = refreshed.Targets.Single(target => target.Id == $"{pack.Id}/other");
         inactive.Active.Should().BeFalse();
-        inactive.Facts.Should().NotContainKeys("launch.kind", "launch.subject");
-        inactive.HasCapability(GameTargetCapabilities.Launch).Should().BeFalse();
+        inactive.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        inactive.Facts["launch.subject"].Should().Be($"{pack.Id}/other");
+        inactive.Facts["launch.select"].Should().Be("true");
+        inactive.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
+        var refreshedVanilla = refreshed.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        refreshedVanilla.Active.Should().BeFalse("an active named profile owns the default choice");
+        refreshedVanilla.Kind.Should().Be(GameTargetKind.Global);
+        refreshedVanilla.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        refreshedVanilla.Facts["launch.subject"].Should().Be(
+            RecipeInstallLaunch.VanillaSubject(pack));
         var refreshedAlias = refreshed.Targets.Single(target => target.Id == "install");
         refreshedAlias.Active.Should().BeFalse("an active named profile owns the default choice");
         refreshedAlias.Kind.Should().Be(GameTargetKind.Instance);
@@ -205,10 +259,19 @@ public sealed class RecipeWorkspaceTests
         stale.SelectedSubject.Should().BeNull();
         stale.Targets.Where(target => target.Kind == GameTargetKind.Profile)
             .Should().OnlyContain(target => !target.Active);
-        stale.Targets.Should().OnlyContain(target => !target.Facts.ContainsKey("launch.kind"));
-        stale.Targets.Should().OnlyContain(target =>
-            !target.HasCapability(GameTargetCapabilities.Launch));
-        stale.Targets.Single(target => target.Id == "install").Active.Should().BeTrue();
+        stale.Targets.Where(target => target.Kind == GameTargetKind.Profile)
+            .Should().OnlyContain(target =>
+                target.Facts["launch.kind"] == RecipeInstallLaunch.Kind
+                && target.Facts["launch.select"] == "true");
+        var staleAlias = stale.Targets.Single(target => target.Id == "install");
+        staleAlias.Active.Should().BeTrue();
+        staleAlias.Facts.Should().NotContainKey("launch.kind");
+        var staleVanilla = stale.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        staleVanilla.Active.Should().BeTrue();
+        staleVanilla.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        staleVanilla.Facts["launch.subject"].Should().Be(
+            RecipeInstallLaunch.VanillaSubject(pack));
         File.ReadAllText(activeFile).Should().Be("missing");
         Directory.Exists(Path.Combine(fixture.Data, "repo", "profiles", "default"))
             .Should().BeFalse();
@@ -241,19 +304,27 @@ public sealed class RecipeWorkspaceTests
         var selection = status.Should().BeAssignableTo<IGameTargetSwitch>().Subject;
         var before = await status.InspectAsync();
         before.Ready.Should().BeFalse();
-        before.Targets.Should().ContainSingle()
-            .Which.Rules.CanCreate.Should().BeTrue();
+        var vanillaBefore = before.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        vanillaBefore.Rules.CanCreate.Should().BeTrue();
+        vanillaBefore.Installed.Should().BeFalse();
+        vanillaBefore.Facts.Should().NotContainKey("launch.kind");
+        before.Targets.Single(target => target.Id == "install")
+            .Rules.CanCreate.Should().BeTrue();
 
         var created = await lifecycle.CreateTargetAsync(new GameTargetCreateRequest("shared"));
 
         created.Id.Should().Be("repo/shared");
         created.Active.Should().BeFalse();
         created.Kind.Should().Be(GameTargetKind.Profile);
+        created.Facts.Should().NotContainKeys("launch.kind", "launch.subject", "launch.select");
         File.Exists(Path.Combine(
             fixture.Data, "repo", "profiles", "shared", "profile.json")).Should().BeTrue();
         var afterCreate = await status.InspectAsync();
         afterCreate.Targets.Should().Contain(target => target.Id == "repo/shared");
         afterCreate.Targets.Single(target => target.Id == "install").Active.Should().BeTrue();
+        afterCreate.Targets.Single(target => target.Id == RecipeContent.VanillaTargetId)
+            .Rules.CanCreate.Should().BeFalse("profiles now exist");
 
         var select = () => selection.SelectTargetAsync("repo/shared");
         (await select.Should().ThrowAsync<GameTargetException>())
@@ -277,9 +348,21 @@ public sealed class RecipeWorkspaceTests
         var duplicate = () => lifecycle.CreateTargetAsync(new GameTargetCreateRequest("shared"));
         (await duplicate.Should().ThrowAsync<GameTargetException>())
             .Where(exception => exception.Code == GameTargetErrorCodes.CreateFailed);
-        var delete = () => lifecycle.DeleteTargetAsync("repo/shared");
-        (await delete.Should().ThrowAsync<GameTargetException>())
-            .Where(exception => exception.Code == GameTargetErrorCodes.NoDelete);
+        var renamed = await lifecycle.CreateTargetAsync(new GameTargetCreateRequest("Friends")
+        {
+            Source = new(created.Id, GameTargetCapabilities.Rename),
+        });
+        renamed.Id.Should().Be(created.Id);
+        renamed.Name.Should().Be("Friends");
+        var copy = await lifecycle.CreateTargetAsync(new GameTargetCreateRequest("solo")
+        {
+            Source = new(created.Id, GameTargetCapabilities.Duplicate),
+        });
+        copy.Id.Should().Be("repo/solo");
+        await lifecycle.DeleteTargetAsync(copy.Id);
+        var remaining = (await status.InspectAsync()).Targets;
+        remaining.Should().NotContain(t => t.Id == copy.Id);
+        remaining.Should().Contain(t => t.Id == created.Id && t.Name == "Friends");
     }
 
     [Fact]
@@ -396,8 +479,18 @@ public sealed class RecipeWorkspaceTests
         sharedTarget.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
         sharedTarget.Facts["launch.subject"].Should().Be("valheim/shared");
         var otherTarget = inspected.Targets.Single(target => target.Id == "valheim/other");
-        otherTarget.Facts.Should().NotContainKeys("launch.kind", "launch.subject");
+        otherTarget.Active.Should().BeFalse();
+        otherTarget.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        otherTarget.Facts["launch.subject"].Should().Be("valheim/other");
+        otherTarget.Facts["launch.select"].Should().Be("true");
+        otherTarget.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
         inspected.Targets.Single(target => target.Id == "install").Active.Should().BeFalse();
+        var vanillaTarget = inspected.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        vanillaTarget.Active.Should().BeFalse();
+        vanillaTarget.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        vanillaTarget.Facts["launch.subject"].Should().Be(RecipeInstallLaunch.VanillaSubject(pack));
+        inspected.Ready.Should().BeTrue();
 
         var gate = new ScriptedLaunchGate(new LaunchGateDecision(true));
         var runner = new RecipeInstallLaunch(runtime, gate);
@@ -488,9 +581,18 @@ public sealed class RecipeWorkspaceTests
         var inactiveContext = inactive.InspectContext(pack);
         _ = inactiveContext.Profiles.Create("shared");
         var inactiveCard = await new RecipeGameStatus(inactive, pack).InspectAsync();
-        inactiveCard.Targets.Should().OnlyContain(target =>
-            !target.Facts.ContainsKey("launch.kind")
-            && !target.HasCapability(GameTargetCapabilities.Launch));
+        var inactiveProfile = inactiveCard.Targets.Single(target =>
+            target.Id == "valheim/shared");
+        inactiveProfile.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        inactiveProfile.Facts["launch.subject"].Should().Be("valheim/shared");
+        inactiveProfile.Facts["launch.select"].Should().Be("true");
+        var inactiveVanilla = inactiveCard.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        inactiveVanilla.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        inactiveVanilla.Facts["launch.subject"].Should().Be(
+            RecipeInstallLaunch.VanillaSubject(pack));
+        inactiveCard.Targets.Single(target => target.Id == "install")
+            .Facts.Should().NotContainKey("launch.kind");
         var inactiveRunner = new RecipeInstallLaunch(inactive);
         var inactiveDescribe = () => inactiveRunner.DescribeAsync(
             aliasSubject, request, CancellationToken.None);
@@ -756,9 +858,333 @@ public sealed class RecipeWorkspaceTests
                 && exception.Message.Contains("no registered provider", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task CleanSteamInstallPlaysVanillaThroughDedicatedGlobalTargetWithoutProfileOrLoader()
+    {
+        await using var fixture = await ModuleFixture.StartAsync(steamAvailable: true);
+        var repo = Pack("repo");
+        var valheim = Pack("valheim");
+        WriteSteamApp(fixture.SteamRoot, repo, "repo");
+        WriteSteamApp(fixture.SteamRoot, valheim, "valheim");
+        var valheimDirectory = Path.Combine(fixture.SteamRoot, "steamapps", "common", "valheim");
+        var valheimExecutable = Path.Combine(
+            valheimDirectory,
+            OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64");
+        WriteExecutableScript(valheimExecutable, "exit 0");
+
+        var repoCard = await (await fixture.GameAsync("repo")).InspectAsync();
+        repoCard.Ready.Should().BeTrue();
+        var repoVanilla = repoCard.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        repoVanilla.Kind.Should().Be(GameTargetKind.Global);
+        repoVanilla.Active.Should().BeTrue();
+        repoVanilla.Installed.Should().BeTrue();
+        repoVanilla.Rules.CanCreate.Should().BeTrue();
+        repoVanilla.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        repoVanilla.Facts["launch.subject"].Should().Be(RecipeInstallLaunch.VanillaSubject(repo));
+        repoVanilla.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
+        repoVanilla.Capabilities.Should().Equal(GameTargetCapabilities.Launch);
+        Directory.Exists(Path.Combine(fixture.Data, "repo", "profiles")).Should().BeFalse();
+        File.Exists(Path.Combine(fixture.Data, "repo", "active-profile")).Should().BeFalse();
+
+        var repoPreview = await fixture.Host.Launch.LaunchAsync(new ApplicationLaunchRequest(
+            new LaunchTarget(RecipeInstallLaunch.VanillaSubject(repo), RecipeInstallLaunch.Kind),
+            AllowLaunch: false));
+        repoPreview.Refusal.Should().BeNull();
+        repoPreview.Preview.Should().NotBeNull();
+        repoPreview.Preview!.Description.Ownership.Should().Be(ProcessOwnership.Handoff);
+        repoPreview.Preview.Description.Play!.InstanceId.Should().Be(
+            RecipeContent.VanillaTargetId);
+        repoPreview.Preview.Description.Play.InstanceName.Should().Be("Vanilla");
+        repoPreview.Preview.Description.Play.Loader.Should().Be("Vanilla");
+        repoPreview.Preview.Description.Play.Tracking.Should().Be(PlayTracking.External);
+        repoPreview.Preview.Description.Arguments.Should().Contain(
+            "steam://run/" + repo.Game.Stores[0].AppId.Value);
+        Directory.Exists(Path.Combine(fixture.Data, "repo", "profiles")).Should().BeFalse();
+        File.Exists(Path.Combine(fixture.Data, "repo", "active-profile")).Should().BeFalse();
+
+        var valheimCard = await (await fixture.GameAsync("valheim")).InspectAsync();
+        valheimCard.Ready.Should().BeTrue();
+        var valheimVanilla = valheimCard.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        valheimVanilla.Facts["launch.subject"].Should().Be(
+            RecipeInstallLaunch.VanillaSubject(valheim));
+
+        var valheimPreview = await fixture.Host.Launch.LaunchAsync(new ApplicationLaunchRequest(
+            new LaunchTarget(
+                RecipeInstallLaunch.VanillaSubject(valheim),
+                RecipeInstallLaunch.Kind),
+            AllowLaunch: false));
+        valheimPreview.Refusal.Should().BeNull();
+        valheimPreview.Preview!.Description.Executable.Should().Be(valheimExecutable);
+        valheimPreview.Preview.Description.WorkingArea.Should().Be(valheimDirectory);
+        valheimPreview.Preview.Description.Ownership.Should().Be(ProcessOwnership.Platform);
+        valheimPreview.Preview.Description.Arguments.Should().BeEmpty();
+        valheimPreview.Preview.Description.Environment["SteamAppId"].Should().Be(
+            valheim.Game.Stores[0].AppId.Value);
+        valheimPreview.Preview.Description.Play!.InstanceId.Should().Be(
+            RecipeContent.VanillaTargetId);
+        valheimPreview.Preview.Description.Play.InstanceName.Should().Be("Vanilla");
+        valheimPreview.Preview.Description.Play.Loader.Should().Be("Vanilla");
+        valheimPreview.Preview.Description.Play.Tracking.Should().Be(PlayTracking.Supervised);
+        Directory.Exists(Path.Combine(fixture.Data, "valheim", "profiles")).Should().BeFalse();
+        File.Exists(Path.Combine(fixture.Data, "valheim", "active-profile")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task UnmanagedLoaderBlocksVanillaAndProfileLaunchAdvertisements()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var steamRoot = Path.Combine(root.Path, "steam");
+        var pack = Pack("valheim");
+        WriteSteamApp(steamRoot, pack, "valheim");
+        var gameDirectory = Path.Combine(steamRoot, "steamapps", "common", "valheim");
+        WriteExecutableScript(
+            Path.Combine(
+                gameDirectory,
+                OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64"),
+            "exit 0");
+        var preloader = Path.Combine(
+            gameDirectory,
+            "BepInEx",
+            "core",
+            "BepInEx.Preloader.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(preloader)!);
+        File.WriteAllText(preloader, "manual");
+        foreach (var file in pack.Loader.TopLevelFiles)
+        {
+            var path = Path.Combine(gameDirectory, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "manual");
+        }
+        var runtime = RecipeTestRuntime.Create(
+            root.Path,
+            http,
+            configuration: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RL_STEAM_ROOT"] = steamRoot,
+            },
+            stores: RecipeTestProviders.Stores(steamRoot));
+        var context = runtime.InspectContext(pack);
+        _ = context.Profiles.Create("shared");
+        RecipeTestRuntime.Activate(runtime, pack, "shared");
+        var card = await new RecipeGameStatus(runtime, pack).InspectAsync();
+
+        card.Ready.Should().BeFalse();
+        card.Targets.Should().OnlyContain(target =>
+            !target.Facts.ContainsKey("launch.kind")
+            && !target.HasCapability(GameTargetCapabilities.Launch));
+        var runner = new RecipeInstallLaunch(runtime);
+        var vanilla = () => runner.DescribeAsync(
+            new EntityRef(RecipeInstallLaunch.Kind, RecipeInstallLaunch.VanillaSubject(pack)),
+            new LaunchRequest(),
+            CancellationToken.None);
+        (await vanilla.Should().ThrowAsync<InvalidOperationException>())
+            .Where(exception => exception.Message.Contains(
+                "mod support files",
+                StringComparison.OrdinalIgnoreCase));
+        var profile = () => runner.DescribeAsync(
+            new EntityRef(
+                RecipeInstallLaunch.Kind,
+                RecipeInstallLaunch.ProfileSubject(pack, "shared")),
+            new LaunchRequest(),
+            CancellationToken.None);
+        (await profile.Should().ThrowAsync<InvalidOperationException>())
+            .Where(exception => exception.Message.Contains(
+                "does not manage",
+                StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task EnabledProfileWithoutLoaderIsNotLaunchableAndNeverFallsBackToVanilla()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var steamRoot = Path.Combine(root.Path, "steam");
+        var pack = Pack("valheim");
+        WriteSteamApp(steamRoot, pack, "valheim");
+        var gameDirectory = Path.Combine(steamRoot, "steamapps", "common", "valheim");
+        WriteExecutableScript(
+            Path.Combine(
+                gameDirectory,
+                OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64"),
+            "exit 0");
+        var client = new FakeThunderstoreClient().Add(
+            "Author",
+            "Mod",
+            "1.0.0",
+            RecipeTestRuntime.Archive(("plugins/mod.dll", "one")));
+        var runtime = RecipeTestRuntime.Create(
+            root.Path,
+            http,
+            _ => client,
+            configuration: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RL_STEAM_ROOT"] = steamRoot,
+            },
+            stores: RecipeTestProviders.Stores(steamRoot));
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+        var applied = await service.ApplyExactAsync(
+            pack,
+            "modded",
+            [new RecipePackagePin("Author", "Mod", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None);
+        applied.Succeeded.Should().BeTrue(applied.Detail);
+        var context = runtime.InspectContext(pack);
+        _ = context.Profiles.Create("empty");
+        RecipeTestRuntime.Activate(runtime, pack, "modded");
+        var game = new RecipeGameStatus(runtime, pack);
+        var card = await game.InspectAsync();
+
+        card.Ready.Should().BeFalse();
+        var modded = card.Targets.Single(target => target.Id == "valheim/modded");
+        modded.Active.Should().BeTrue();
+        modded.Facts["enabledMods"].Should().Be("1");
+        modded.Facts.Should().NotContainKeys("launch.kind", "launch.subject", "launch.select");
+        modded.HasCapability(GameTargetCapabilities.Launch).Should().BeFalse();
+        var empty = card.Targets.Single(target => target.Id == "valheim/empty");
+        empty.Active.Should().BeFalse();
+        empty.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        empty.Facts["launch.subject"].Should().Be("valheim/empty");
+        empty.Facts["launch.select"].Should().Be("true");
+        var vanilla = card.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        vanilla.Active.Should().BeFalse();
+        vanilla.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        vanilla.Facts["launch.subject"].Should().Be(RecipeInstallLaunch.VanillaSubject(pack));
+        card.Targets.Single(target => target.Id == "install")
+            .Facts.Should().NotContainKey("launch.kind");
+
+        var runner = new RecipeInstallLaunch(runtime);
+        var moddedDescribe = () => runner.DescribeAsync(
+            new EntityRef(
+                RecipeInstallLaunch.Kind,
+                RecipeInstallLaunch.ProfileSubject(pack, "modded")),
+            new LaunchRequest(),
+            CancellationToken.None);
+        (await moddedDescribe.Should().ThrowAsync<InvalidOperationException>())
+            .Where(exception => exception.Message.Contains(
+                "enables 1 mod",
+                StringComparison.OrdinalIgnoreCase));
+
+        var commands = RecipeTestRuntime.Commands(runtime);
+        var played = await commands.ExecuteAsync(new DynamicCommandInvocation(
+            "recipe/recipe.play",
+            new Dictionary<string, object?>
+            {
+                ["id"] = pack.Id,
+                ["allow-launch"] = true,
+            },
+            [],
+            false));
+        var failure = played.Should().BeAssignableTo<RecipeActionResult>().Subject;
+        failure.Succeeded.Should().BeFalse();
+        failure.Error.Should().Contain("enables 1 mod");
+    }
+
+    [Fact]
+    public async Task ManagedLoaderRoutesExactActiveProfileAndAdvertisesInactiveForSelection()
+    {
+        using var root = new TempRoot();
+        using var http = new HttpClient();
+        var steamRoot = Path.Combine(root.Path, "steam");
+        var pack = Pack("valheim");
+        WriteSteamApp(steamRoot, pack, "valheim");
+        var gameDirectory = Path.Combine(steamRoot, "steamapps", "common", "valheim");
+        var executableName = OperatingSystem.IsWindows() ? "valheim.exe" : "valheim.x86_64";
+        WriteExecutableScript(Path.Combine(gameDirectory, executableName), "exit 0");
+        var client = new FakeThunderstoreClient().Add(
+            "Author",
+            "Mod",
+            "1.0.0",
+            RecipeTestRuntime.Archive(("plugins/mod.dll", "one")));
+        var runtime = RecipeTestRuntime.Create(
+            root.Path,
+            http,
+            _ => client,
+            configuration: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["RL_STEAM_ROOT"] = steamRoot,
+            },
+            stores: RecipeTestProviders.Stores(steamRoot));
+        WriteManagedLoader(gameDirectory, runtime.LayoutRoot(pack), pack);
+        var service = new RecipePackageService(runtime, _ => RecipeTestProviders.Source(client));
+        var applied = await service.ApplyExactAsync(
+            pack,
+            "modded",
+            [new RecipePackagePin("Author", "Mod", "1.0.0", true)],
+            replace: true,
+            CancellationToken.None);
+        applied.Succeeded.Should().BeTrue(applied.Detail);
+        var context = runtime.InspectContext(pack);
+        _ = context.Profiles.Create("empty");
+        RecipeTestRuntime.Activate(runtime, pack, "modded");
+        var card = await new RecipeGameStatus(runtime, pack).InspectAsync();
+
+        card.Ready.Should().BeTrue();
+        var modded = card.Targets.Single(target => target.Id == "valheim/modded");
+        modded.Active.Should().BeTrue();
+        modded.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        modded.Facts["launch.subject"].Should().Be("valheim/modded");
+        modded.Facts.Should().NotContainKey("launch.select");
+        modded.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
+        var empty = card.Targets.Single(target => target.Id == "valheim/empty");
+        empty.Active.Should().BeFalse();
+        empty.Facts["launch.kind"].Should().Be(RecipeInstallLaunch.Kind);
+        empty.Facts["launch.subject"].Should().Be("valheim/empty");
+        empty.Facts["launch.select"].Should().Be("true");
+        empty.HasCapability(GameTargetCapabilities.Launch).Should().BeTrue();
+        var vanilla = card.Targets.Single(target =>
+            target.Id == RecipeContent.VanillaTargetId);
+        vanilla.Facts.Should().NotContainKey("launch.kind");
+        vanilla.HasCapability(GameTargetCapabilities.Launch).Should().BeFalse();
+
+        var runner = new RecipeInstallLaunch(runtime);
+        var preview = await runner.DescribeAsync(
+            new EntityRef(RecipeInstallLaunch.Kind, "valheim/modded"),
+            new LaunchRequest(),
+            CancellationToken.None);
+        preview.Executable.Should().Be(Path.Combine(gameDirectory, "start_game_bepinex.sh"));
+        preview.WorkingArea.Should().Be(gameDirectory);
+        preview.Arguments.Should().Equal(executableName);
+        preview.Play!.InstanceId.Should().Be("valheim/modded");
+        preview.Play.Loader.Should().Be("BepInEx");
+        preview.Play.Tracking.Should().Be(PlayTracking.Supervised);
+
+        var notActive = () => runner.DescribeAsync(
+            new EntityRef(RecipeInstallLaunch.Kind, "valheim/empty"),
+            new LaunchRequest(),
+            CancellationToken.None);
+        (await notActive.Should().ThrowAsync<InvalidOperationException>())
+            .Where(exception => exception.Message.Contains(
+                "not the active profile",
+                StringComparison.OrdinalIgnoreCase));
+    }
+
     private static GamePack Pack(string id) =>
         PackCatalog.LoadEmbedded(typeof(RecipesModule).Assembly, RecipeTestProviders.Vocabulary)
             .Find(id) ?? throw new InvalidOperationException($"Missing pack '{id}'.");
+
+    private static void WriteManagedLoader(string gameDirectory, string launcherRoot, GamePack pack)
+    {
+        var files = new List<LoaderFile>();
+        foreach (var relative in pack.Loader.AllowedPaths)
+        {
+            var path = Path.Combine(gameDirectory, relative.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var bytes = Encoding.UTF8.GetBytes("fixture:" + relative);
+            File.WriteAllBytes(path, bytes);
+            files.Add(new LoaderFile(relative, AtomicFile.Sha256(bytes)));
+        }
+        Directory.CreateDirectory(launcherRoot);
+        File.WriteAllText(
+            Path.Combine(launcherRoot, "loader.json"),
+            JsonSerializer.Serialize(
+                new LoaderManifest(files) { Version = pack.Loader.Package.Version },
+                SafeFiles.JsonOptions));
+    }
 
     private static void WriteSteamApp(string steamRoot, GamePack pack, string installDir)
     {

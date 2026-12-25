@@ -35,7 +35,7 @@ public sealed class MicrosoftAccountProvider(HttpClient http, string clientId)
 
     /// <inheritdoc />
     public IReadOnlyCollection<string> Capabilities =>
-        [JavaSessionCapability, GameSessionCapability];
+        [JavaSessionCapability, GameSessionCapability, "minecraft:client-download"];
 
     /// <inheritdoc />
     public async Task<AccountLoginResult> LoginAsync(

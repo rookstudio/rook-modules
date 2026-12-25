@@ -113,14 +113,13 @@ public sealed record LibraryOrganizeInput(
 [Payload(typeof(LibraryLaunchResult))]
 [Command("re.product/library.play", Summary = "Play a library entry", Execution = CommandExecution.LongRunning,
     Description =
-        "For a local recipe, describes and starts the exact process through the shared launch "
-        + "workflow; without --allow-launch it only previews. For a game module entry, returns "
-        + "the game's own typed next command so its accounts, instances and content stay with "
-        + "the game.",
+        "Preview or launch the selected game target through the shared launch workflow. "
+        + "Switching profiles or deploying content also requires --allow-write. Games with "
+        + "dedicated account or setup flows provide their own next command.",
     Examples = new[]
     {
         "rl library play factorio",
-        "rl library play factorio --profile modded --allow-launch",
+        "rl library play factorio --target modded --allow-launch",
         "rl library play minecraft",
     })]
 public sealed class LibraryPlayCommand(ILibraryOperations service)
@@ -129,7 +128,7 @@ public sealed class LibraryPlayCommand(ILibraryOperations service)
 /// <summary>Input for a unified play request.</summary>
 public sealed record LibraryPlayInput(
     [property: Argument("id", help: "Game id or local recipe id.")] string Id,
-    [property: Option("--profile", help: "Local launch profile id; defaults to the default.")]
+    [property: Option("--target", help: "Launch target id from 'rl targets list'; defaults to the active target.")]
     string? Profile = null,
     [property: Flag("--allow-launch", help:
         "Actually start the process; without it the command only describes the request.",
@@ -143,7 +142,10 @@ public sealed record LibraryPlayInput(
     bool Background = false,
     [property: Flag("--untracked", help:
         "Deprecated alias for --background; playtime is still recorded by the platform.")]
-    bool Untracked = false);
+    bool Untracked = false,
+    [property: Flag("--allow-write", help: "Allow selection and content deployment for this launch.",
+        Effect = ParamEffect.Write)]
+    bool AllowWrite = false);
 
 /// <summary>Lists running platform game sessions.</summary>
 [Payload(typeof(LibrarySessionList))]

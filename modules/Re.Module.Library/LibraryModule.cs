@@ -53,7 +53,8 @@ public sealed class LibraryModule : ILauncherModule
         builder.AddPlugin(
             LibraryProductPlugin.Id,
             new LibraryProductPlugin(new LibraryOperations(
-                catalog, overlay, launchWorkflow, playStats, managedProcesses, collections)));
+                catalog, overlay, launchWorkflow, playStats, managedProcesses, collections,
+                builder.Services.Find<IGameTargetRegistry>(), registry)));
     }
 
     private static LibraryReadModelPublisher CreateReadModelPublisher(

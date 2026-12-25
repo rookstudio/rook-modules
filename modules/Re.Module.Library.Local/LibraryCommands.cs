@@ -167,7 +167,7 @@ public sealed record LibrarySetInput(
     Examples = new[]
     {
         "rl library status factorio",
-        "rl library status factorio --profile modded",
+        "rl library status factorio --target modded",
     })]
 public sealed class LibraryStatusCommand(ILocalLibraryOperations service)
     : ProductCommand<ILocalLibraryOperations, LibraryStatusInput>(service, "library.status");
@@ -175,7 +175,7 @@ public sealed class LibraryStatusCommand(ILocalLibraryOperations service)
 /// <summary>Input for one local status.</summary>
 public sealed record LibraryStatusInput(
     [property: Argument("id", help: "Local game id.")] string Id,
-    [property: Option("--profile", help: "Launch profile id; defaults to the default profile.")]
+    [property: Option("--target", help: "Launch profile id; defaults to the default profile.")]
     string? Profile = null);
 
 /// <summary>Adds a named launch profile to a game.</summary>

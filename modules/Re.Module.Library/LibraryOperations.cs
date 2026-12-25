@@ -13,7 +13,9 @@ internal sealed partial class LibraryOperations(
     ILaunchWorkflow? launchWorkflow,
     IPlayStats? playStats,
     IManagedProcessHost? managedProcesses,
-    LibraryCollectionsService collections)
+    LibraryCollectionsService collections,
+    IGameTargetRegistry? targets,
+    IGameStatusRegistry? games)
     : ILibraryOperations
 {
     public async Task<ProductCommandResult> ExecuteAsync(

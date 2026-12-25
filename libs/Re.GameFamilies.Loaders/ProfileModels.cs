@@ -68,6 +68,9 @@ public sealed record ProfileDocument(IReadOnlyList<InstalledPackage> Packages)
     /// <summary>The profile's directory name.</summary>
     public string Name { get; init; } = ProfileNames.DefaultName;
 
+    /// <summary>User-facing label; renaming never changes the storage key or active marker.</summary>
+    public string? DisplayName { get; init; }
+
     /// <summary>Enabled package keys in the family's load order. Empty means the declaration order
     /// is the default; a non-empty list is complete over every enabled package.</summary>
     public IReadOnlyList<string> LoadOrder { get; init; } = [];
@@ -248,7 +251,11 @@ public sealed record ProfileSummary(
     bool Active,
     int Packages,
     int Enabled,
-    string Path);
+    string Path)
+{
+    /// <summary>Label for profile pickers, independent of the directory name.</summary>
+    public string DisplayName { get; init; } = Name;
+}
 
 /// <summary>A profile operation's typed result.</summary>
 /// <param name="Profile">The profile the operation produced.</param>

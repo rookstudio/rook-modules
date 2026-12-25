@@ -140,6 +140,7 @@ public sealed class AccountProviderTests
 
         provider.Capabilities.Should().BeEquivalentTo(
             MicrosoftAccountProvider.JavaSessionCapability,
+            "minecraft:client-download",
             MicrosoftAccountProvider.GameSessionCapability);
 
         var game = await provider.CreateSessionAsync(
@@ -220,7 +221,7 @@ public sealed class AccountProviderTests
             },
         };
 
-        provider.Capabilities.Should().BeEquivalentTo(ElyByAccountProvider.GameSessionCapability);
+        provider.Capabilities.Should().Contain([ElyByAccountProvider.GameSessionCapability, "minecraft:client-download"]);
         provider.Capabilities.Should().NotContain("minecraft:java-session");
 
         var result = await provider.CreateSessionAsync(

@@ -241,25 +241,6 @@ internal sealed partial class LibraryOperations
                 + "again.");
         }
 
-        if (entry.Facts.TryGetValue("launch.kind", out var kind)
-            && entry.Facts.TryGetValue("launch.subject", out var subject)
-            && kind.Length > 0
-            && subject.Length > 0)
-        {
-            return await LaunchLocalAsync(input, entry, kind, subject, ct)
-                .ConfigureAwait(false);
-        }
-
-        return GamePlayRedirect(entry);
-    }
-
-    private async Task<ProductCommandResult> LaunchLocalAsync(
-        LibraryPlayInput input,
-        LibraryEntryView entry,
-        string kind,
-        string subject,
-        CancellationToken ct)
-    {
         if (!string.IsNullOrWhiteSpace(input.Arguments))
         {
             return ProductCommandResult.Refusal(
@@ -282,6 +263,13 @@ internal sealed partial class LibraryOperations
                 LocalGameErrors.ProfileNotFound,
                 $"No launch profile has id '{requestedProfile}'.");
         }
+
+        var facts = selectedTarget?.Facts ?? entry.Facts;
+        var kind = facts.GetValueOrDefault("launch.kind");
+        var launchSubject = facts.GetValueOrDefault("launch.subject") ?? selectedTarget?.Id;
+        if (string.IsNullOrWhiteSpace(kind) || string.IsNullOrWhiteSpace(launchSubject)
+            || facts.ContainsKey("launch.session") || facts.ContainsKey("launch.prepare"))
+            return GamePlayRedirect(entry);
 
         if (selectedTarget is { Installed: false })
         {
@@ -318,13 +306,61 @@ internal sealed partial class LibraryOperations
                 "This host does not provide the platform launch workflow.");
         }
 
-        var launchSubject = string.IsNullOrWhiteSpace(input.Profile)
-            ? subject
-            : subject + "@" + input.Profile.Trim();
+        var select = selectedTarget is { Active: false } && facts.GetValueOrDefault("launch.select") == "true";
+        var deploy = selectedTarget is not null && facts.GetValueOrDefault("launch.deploy") == "true";
         var detach = input.Background || input.Untracked;
+        var command = $"rl library play {entry.Id}"
+            + (requestedProfile is null ? "" : $" --target {requestedProfile}")
+            + (detach ? " --background" : "")
+            + (select || deploy ? " --allow-write" : "") + " --allow-launch";
+        if (selectedTarget is not null && (select || deploy))
+        {
+            if (!input.AllowLaunch || !input.AllowWrite)
+            {
+                var preparation = select && deploy ? "Select profile and apply content"
+                    : select ? "Select profile" : "Apply content";
+                ResultField[] preparationFields =
+                [
+                    new("Profile", selectedTarget.Name), new("Before launch", preparation),
+                    new("Next", command),
+                ];
+                return new RichProductResult(true, preparationFields,
+                    LibraryPresentation.ProductPanel("Launch preview", preparationFields),
+                    new LibraryLaunchResult(false, true, "play", entry.Id, selectedTarget.Id, null,
+                        null, null, null, null, command, entry, Supervised: !detach));
+            }
+
+            var deployment = deploy && games is not null
+                ? (await games.ListAsync(ct).ConfigureAwait(false))
+                    .FirstOrDefault(game => game.Id == entry.GameId) as IContentDeployment
+                : null;
+            if (deploy && deployment?.GameId != entry.GameId)
+                return ProductCommandResult.Refusal(LibraryErrors.LaunchFailed, "Game content deployment is unavailable.");
+            if (select)
+            {
+                var active = targets is null ? null
+                    : await targets.SelectAsync(entry.GameId, selectedTarget.Id, ct).ConfigureAwait(false);
+                if (active is not { Active: true } || active.Id != selectedTarget.Id || active.GameId != entry.GameId)
+                    return ProductCommandResult.Refusal(LibraryErrors.LaunchFailed, "The game could not select this profile.");
+            }
+            if (deployment is not null)
+            {
+                var plan = await deployment.PlanAsync(selectedTarget.Id, ct: ct).ConfigureAwait(false);
+                if (!plan.CanApply || string.IsNullOrWhiteSpace(plan.PlanHash))
+                    return ProductCommandResult.Refusal(LibraryErrors.LaunchFailed,
+                        plan.Warnings.FirstOrDefault() ?? "Resolve content conflicts before launching.");
+                var applied = await deployment.ApplyAsync(new ContentDeploymentRequest(selectedTarget.Id,
+                    Confirmed: true, Method: plan.Method, ExpectedPlanHash: plan.PlanHash), ct: ct).ConfigureAwait(false);
+                if (!applied.Applied)
+                    return ProductCommandResult.Refusal(LibraryErrors.LaunchFailed, "Could not apply the selected content.");
+            }
+        }
         var result = await launchWorkflow.LaunchAsync(
             new ApplicationLaunchRequest(
                 new LaunchTarget(launchSubject, kind),
+                Identity: facts.GetValueOrDefault("launch.identity") is { Length: > 0 } identity
+                    ? LaunchIdentity.Named(identity) : null,
+                Offline: facts.GetValueOrDefault("launch.offline") == "true",
                 AllowLaunch: input.AllowLaunch,
                 Detach: detach),
             ct).ConfigureAwait(false);
@@ -346,7 +382,7 @@ internal sealed partial class LibraryOperations
                 new("Profile", input.Profile ?? ""),
                 new("Mode", detach ? "background (detached)" : "supervised"),
                 new("Consent", result.Consent),
-                new("Next", $"rl library play {entry.Id} --allow-launch"),
+                new("Next", command),
             };
             if (result.Caveat is { Length: > 0 } caveat)
                 previewFields.Add(new ResultField("Caveat", caveat));
@@ -354,7 +390,7 @@ internal sealed partial class LibraryOperations
                 true, previewFields, LibraryPresentation.ProductPanel("Launch preview", previewFields),
                 new LibraryLaunchResult(
                     false, true, "play", entry.Id, input.Profile, null, null, null, null,
-                    null, $"rl library play {entry.Id} --allow-launch", entry,
+                    null, command, entry,
                     Supervised: !detach));
         }
 

@@ -1,4 +1,5 @@
 using Re.Abi;
+using Re.GameFamilies.Loaders;
 using Re.GameKit;
 using Re.Kernel.Contracts;
 using Re.Module.Sdk;
@@ -23,12 +24,77 @@ internal sealed class RecipeInstallLaunch : ILaunchable
         _launchGate = launchGate;
     }
 
+    /// <summary>The suffix that distinguishes an explicit vanilla subject from the legacy install
+    /// alias and a canonical profile id. A colon is forbidden in pack ids and profile names.</summary>
+    internal const string VanillaSuffix = ":vanilla";
+
     /// <summary>The launch subject for a pack's active/default install state.</summary>
     internal static string InstallSubject(GamePack pack) => pack.Id;
+
+    /// <summary>The launch subject for the pack's live vanilla state (no profile or loader).</summary>
+    internal static string VanillaSubject(GamePack pack) => pack.Id + VanillaSuffix;
 
     /// <summary>The launch subject for one exact named profile.</summary>
     internal static string ProfileSubject(GamePack pack, string profileName) =>
         RecipeContent.CanonicalInstanceId(pack, profileName);
+
+    /// <summary>True when any loader file is present in the live game directory, managed or not.
+    /// A vanilla launch refuses this state instead of risking an unmanaged loader or foreign mods
+    /// loading behind the claimed empty mod set.</summary>
+    internal static bool LoaderPresent(LoaderState loader) =>
+        loader.Installed || loader.PreloaderPresent || loader.TopLevelPresent;
+
+    /// <summary>Why a named profile cannot be launched as its exact mod set, or null when the
+    /// launcher can guarantee it. A loader-managed install may launch any valid profile; without
+    /// one, only an empty profile with no loader files present can play, and an unmanaged loader
+    /// is never treated as serving the profile.</summary>
+    internal static string? ProfileLaunchRefusal(
+        RecipeRuntime runtime,
+        GamePack pack,
+        RecipePackStatus status,
+        ProfileSummary profile)
+    {
+        if (status.Loader.Installed)
+            return null;
+        if (LoaderPresent(status.Loader))
+        {
+            return $"A {runtime.LoaderLabel(pack)} installation that Rook does not manage is "
+                + $"present in the game directory; cannot guarantee profile '{profile.Name}' "
+                + "loads only its own mods.";
+        }
+        if (profile.Enabled > 0)
+        {
+            return $"Profile '{profile.Name}' enables {profile.Enabled} mod(s), but "
+                + $"{runtime.LoaderLabel(pack)} is not installed. Install the loader or launch "
+                + "the vanilla target.";
+        }
+        return null;
+    }
+
+    /// <summary>Returns the launch mode for vanilla play, or null when a loader is present or the
+    /// pack cannot start. A clean install with no profile or loader is launchable.</summary>
+    internal static string? CanLaunchVanillaCore(
+        RecipeRuntime runtime,
+        GamePack pack,
+        RecipePackStatus status) =>
+        LoaderPresent(status.Loader) ? null : CanLaunchCore(runtime, pack, status);
+
+    /// <summary>Returns the launch mode for one named profile when the exact profile can really
+    /// play its mod set, independent of whether it is currently active. Activation is still
+    /// required before launch; this only answers whether the launch would be genuine.</summary>
+    internal static string? CanLaunchProfileCore(
+        RecipeRuntime runtime,
+        GamePack pack,
+        RecipePackStatus status,
+        ProfileSummary? profile)
+    {
+        if (profile is null)
+            return null;
+        var mode = CanLaunchCore(runtime, pack, status);
+        if (mode is null)
+            return null;
+        return ProfileLaunchRefusal(runtime, pack, status, profile) is null ? mode : null;
+    }
 
     /// <summary>Returns the launch mode for a runnable install, or null when this runtime cannot
     /// really start it. No writes and no launch gate calls happen here.</summary>
@@ -240,7 +306,7 @@ internal sealed class RecipeInstallLaunch : ILaunchable
         ValidateRequest(request);
         if (!string.Equals(subject.Kind, Kind, StringComparison.Ordinal))
             throw new ArgumentException("The subject is not a recipe install launch.", nameof(subject));
-        var (packId, profileName) = ParseSubject(subject.Id);
+        var (packId, profileName, vanilla) = ParseSubject(subject.Id);
         var pack = _runtime.Find(packId)
             ?? throw new InvalidOperationException($"No recipe pack '{packId}' exists for launch.");
         if (_runtime.EffectfulRefusal(pack) is { } refusal)
@@ -253,15 +319,29 @@ internal sealed class RecipeInstallLaunch : ILaunchable
         }
         if (status.Running)
             throw new InvalidOperationException($"{pack.DisplayName} is already running.");
-        var activeName = status.ActiveProfile?.Name;
-        if (profileName is null && status.ProfileCount > 0 && activeName is null)
+        if (vanilla)
         {
-            throw new InvalidOperationException(
-                "Named profiles exist but none is active. Activate a profile before launching.");
+            if (CanLaunchVanillaCore(_runtime, pack, status) is null)
+            {
+                throw new InvalidOperationException(
+                    LoaderPresent(status.Loader)
+                        ? $"A {_runtime.LoaderLabel(pack)} installation is present in the game "
+                            + "directory; vanilla launch is unavailable while mod support files "
+                            + "are present. Launch a profile or remove the loader first."
+                        : $"{pack.DisplayName} has no vanilla launch for this platform: its "
+                            + "executable or store client was not found.");
+            }
         }
-        if (profileName is not null)
+        else
         {
-            if (!string.Equals(activeName, profileName, StringComparison.Ordinal))
+            var activeName = status.ActiveProfile?.Name;
+            if (profileName is null && status.ProfileCount > 0 && activeName is null)
+            {
+                throw new InvalidOperationException(
+                    "Named profiles exist but none is active. Activate a profile before launching.");
+            }
+            if (profileName is not null
+                && !string.Equals(activeName, profileName, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     activeName is null
@@ -269,14 +349,22 @@ internal sealed class RecipeInstallLaunch : ILaunchable
                         : $"Profile '{profileName}' is not the active profile '{activeName}'; "
                             + "activate it or preview the launch again.");
             }
+            if (status.ActiveProfile is { } activeProfile
+                && ProfileLaunchRefusal(_runtime, pack, status, activeProfile) is { } profileRefusal)
+            {
+                throw new InvalidOperationException(profileRefusal);
+            }
         }
 
         var args = request.Arguments?.ToArray() ?? [];
-        var canonicalProfile = activeName is null
-            ? null
-            : RecipeContent.CanonicalInstanceId(pack, activeName);
-        var instanceId = canonicalProfile ?? ContentInstanceIds.Single;
-        var instanceName = activeName ?? pack.DisplayName;
+        string? canonicalProfile = null;
+        if (!vanilla && status.ActiveProfile is { } current)
+            canonicalProfile = RecipeContent.CanonicalInstanceId(pack, current.Name);
+        var instanceId = vanilla
+            ? RecipeContent.VanillaTargetId
+            : canonicalProfile ?? ContentInstanceIds.Single;
+        var instanceName = vanilla ? "Vanilla" : status.ActiveProfile?.Name ?? pack.DisplayName;
+        var loaderLabel = vanilla ? "Vanilla" : _runtime.LoaderLabel(pack);
         if (RecipeRuntime.IsStoreHandoff(pack))
         {
             var store = _runtime.StoreIntegration(pack);
@@ -302,15 +390,20 @@ internal sealed class RecipeInstallLaunch : ILaunchable
                 new Dictionary<string, string>(StringComparer.Ordinal),
                 new Dictionary<string, SecretRef>(StringComparer.Ordinal),
                 ProcessOwnership.Handoff,
-                Caveat: $"{store.DisplayName} owns the game process, its compatibility tool and its "
-                    + "exit; Rook hands the launch to the store client and does not supervise the game.",
+                Caveat: vanilla
+                    ? $"{store.DisplayName} owns the game process, its compatibility tool and its "
+                        + "exit; Rook hands vanilla launch to the store client and does not "
+                        + "supervise the game. No mod profile or loader is used."
+                    : $"{store.DisplayName} owns the game process, its compatibility tool and its "
+                        + "exit; Rook hands the launch to the store client and does not supervise "
+                        + "the game.",
                 Play: new PlayDescriptor(
                     pack.EcosystemId,
                     pack.DisplayName,
                     instanceId,
                     instanceName,
                     Version: pack.Version,
-                    Loader: _runtime.LoaderLabel(pack),
+                    Loader: loaderLabel,
                     Tracking: PlayTracking.External));
             return new ResolvedLaunch(pack, status, "store-handoff", null, description);
         }
@@ -320,10 +413,11 @@ internal sealed class RecipeInstallLaunch : ILaunchable
             throw new InvalidOperationException(
                 $"Pack '{pack.Id}' defaults to '{pack.Launch.Default}', which this runtime does not implement.");
         }
+        var loaderInstalled = !vanilla && status.Loader.Installed;
         var plan = RecipeRuntime.PlanDirect(
             pack,
             status.GameDirectory,
-            status.Loader.Installed,
+            loaderInstalled,
             args,
             _runtime.StoreIntegration(pack),
             status.App)
@@ -348,15 +442,17 @@ internal sealed class RecipeInstallLaunch : ILaunchable
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, SecretRef>(StringComparer.Ordinal),
             ProcessOwnership.Platform,
-            Caveat: "The launcher starts this recipe's direct launch; enabled mods load from the "
-                + "active profile.",
+            Caveat: vanilla
+                ? "The launcher starts this recipe's vanilla launch; no mod profile or loader is used."
+                : "The launcher starts this recipe's direct launch; enabled mods load from the "
+                    + "active profile.",
             Play: new PlayDescriptor(
                 pack.EcosystemId,
                 pack.DisplayName,
                 instanceId,
                 instanceName,
                 Version: pack.Version,
-                Loader: _runtime.LoaderLabel(pack),
+                Loader: loaderLabel,
                 Tracking: PlayTracking.Supervised))
         {
             Environment = environment,
@@ -419,36 +515,54 @@ internal sealed class RecipeInstallLaunch : ILaunchable
         Error: error,
         Duration: TimeSpan.Zero);
 
-    internal static (string PackId, string? ProfileName) ParseSubject(string subject)
+    internal static (string PackId, string? ProfileName, bool Vanilla) ParseSubject(
+        string subject)
     {
         if (string.IsNullOrWhiteSpace(subject))
             throw new ArgumentException("A recipe launch subject is required.", nameof(subject));
         var text = subject.Trim();
-        var separator = text.IndexOf('/', StringComparison.Ordinal);
-        string packId;
-        string? profileName;
-        if (separator < 0)
+        var vanilla = false;
+        if (text.EndsWith(VanillaSuffix, StringComparison.Ordinal))
         {
-            packId = text;
-            profileName = null;
+            vanilla = true;
+            text = text[..^VanillaSuffix.Length];
+            if (text.Length == 0 || text.Contains('/', StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"'{subject}' is not a recipe install, vanilla or profile launch subject.");
+            }
+        }
+        string packId;
+        string? profileName = null;
+        if (!vanilla)
+        {
+            var separator = text.IndexOf('/', StringComparison.Ordinal);
+            if (separator < 0)
+            {
+                packId = text;
+            }
+            else
+            {
+                packId = text[..separator];
+                profileName = text[(separator + 1)..];
+                if (profileName.Length == 0
+                    || profileName.Contains('/', StringComparison.Ordinal)
+                    || !PathSafety.TryFileStem(profileName, 64, out _))
+                {
+                    throw new InvalidOperationException(
+                        $"'{subject}' is not a recipe install or profile launch subject.");
+                }
+            }
         }
         else
         {
-            packId = text[..separator];
-            profileName = text[(separator + 1)..];
-            if (profileName.Length == 0
-                || profileName.Contains('/', StringComparison.Ordinal)
-                || !PathSafety.TryFileStem(profileName, 64, out _))
-            {
-                throw new InvalidOperationException(
-                    $"'{subject}' is not a recipe install or profile launch subject.");
-            }
+            packId = text;
         }
         if (packId.StartsWith("eco:", StringComparison.Ordinal))
             packId = packId[4..];
         if (string.IsNullOrWhiteSpace(packId))
             throw new InvalidOperationException($"'{subject}' does not name a recipe pack.");
-        return (packId, profileName);
+        return (packId, profileName, vanilla);
     }
 
     private sealed record ResolvedLaunch(
@@ -494,7 +608,7 @@ internal sealed class RecipeLaunchStorage(RecipeRuntime runtime) : IStorageBound
         ct.ThrowIfCancellationRequested();
         if (!string.Equals(subject.Kind, RecipeInstallLaunch.Kind, StringComparison.Ordinal))
             throw new ArgumentException("The subject is not a recipe install launch.", nameof(subject));
-        var (packId, _) = RecipeInstallLaunch.ParseSubject(subject.Id);
+        var (packId, _, _) = RecipeInstallLaunch.ParseSubject(subject.Id);
         var pack = runtime.Find(packId);
         if (pack is null)
             return Task.FromResult(new StorageBoundaryDeclaration([], []));

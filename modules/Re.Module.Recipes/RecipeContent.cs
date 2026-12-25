@@ -56,6 +56,10 @@ internal static class RecipeContent
     internal static string CanonicalInstanceId(GamePack pack, string profileName) =>
         $"{pack.Id}/{profileName}";
 
+    /// <summary>The stable synthetic target id for a pack's vanilla launch. It cannot collide with
+    /// the legacy <c>install</c> alias or a canonical <c>&lt;pack&gt;/&lt;profile&gt;</c> id.</summary>
+    internal const string VanillaTargetId = "vanilla";
+
     internal static string NormalizeInstanceId(string? instanceId) =>
         string.IsNullOrWhiteSpace(instanceId) ? ContentInstanceIds.Single : instanceId;
 
@@ -1190,7 +1194,7 @@ internal static class RecipeContent
         new(
             pack.EcosystemId,
             CanonicalInstanceId(pack, profileName),
-            $"{pack.DisplayName} ({profileName})",
+            $"{pack.DisplayName} ({document.DisplayName ?? profileName})",
             null,
             Entries(runtime, pack, document),
             Policy)

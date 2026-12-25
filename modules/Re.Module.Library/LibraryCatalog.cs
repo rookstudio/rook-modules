@@ -563,7 +563,7 @@ internal sealed class LibraryCatalog(
             status.InstallState,
             status.InstallDetail,
             targets.Select(TargetView).ToArray(),
-            status.SelectedInstanceId,
+            status.SelectedInstanceId ?? targets.FirstOrDefault(target => target.Active)?.Id,
             status.Steps.Select(step => new LibraryStepView(
                 step.Label, step.Done, step.Command)).ToArray(),
             status.Next,
@@ -614,6 +614,32 @@ internal sealed class LibraryCatalog(
             if (!groups.TryGetValue(key, out var group))
                 groups[key] = group = [];
             group.Add(projection);
+        }
+
+        // A module may own a companion in the same store. Never fold another
+        // game, a recipe or a disputed claim into it.
+        var companions = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (key, group) in groups)
+        {
+            foreach (var (entry, _) in group)
+            {
+                if (entry.Source != GameCardSources.Module
+                    || Fact(entry.Facts, "library.companion") is not { Length: > 0 } value
+                    || IdentityKey(new GameExternalIdentity(entry.ExternalIdentity!.Kind, value)) is not { } other
+                    || key == other) continue;
+                if (!companions.TryAdd(other, key)) companions[other] = null;
+            }
+        }
+        foreach (var (other, owner) in companions)
+        {
+            if (owner is null) continue;
+            if (groups.TryGetValue(other, out var apps))
+            {
+                if (apps.Any(app => app.Entry.Source != GameCardSources.Store)) continue;
+                groups[owner].AddRange(apps);
+                groups.Remove(other);
+            }
+            winnerByIdentity[other] = groups[owner].First(app => app.Entry.Source == GameCardSources.Module).Entry.GameId;
         }
 
         foreach (var (key, group) in groups)

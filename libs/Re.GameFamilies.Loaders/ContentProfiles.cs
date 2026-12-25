@@ -200,7 +200,7 @@ public sealed class ContentProfiles : IContentProfiles
                 string.Equals(name, active, StringComparison.Ordinal),
                 document?.Packages.Count ?? 0,
                 document?.Packages.Count(package => package.Enabled) ?? 0,
-                _layout.ProfileRoot(name)));
+                _layout.ProfileRoot(name)) { DisplayName = document?.DisplayName ?? name });
         }
         return summaries;
     }

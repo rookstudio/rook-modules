@@ -58,6 +58,10 @@ internal sealed class SteamStoreIntegration : IStoreIntegration
     public string? Root => EnvironmentFor([])?.Root;
 
     /// <inheritdoc />
+    public IReadOnlyList<string> LibraryContentRoots =>
+        EnvironmentFor([])?.Libraries.Select(library => library.SteamApps).ToArray() ?? [];
+
+    /// <inheritdoc />
     public IReadOnlyList<StoreApp> Discover(IReadOnlyCollection<string> appIds)
     {
         ArgumentNullException.ThrowIfNull(appIds);
@@ -256,6 +260,10 @@ internal sealed class SteamStoreIntegration : IStoreIntegration
     {
         InstallState = app.InstallState,
         InstallDetail = $"Steam appmanifest {app.AppId.ToString(CultureInfo.InvariantCulture)}",
+        Facts = new Dictionary<string, string>
+        {
+            ["stateFlags"] = app.StateFlags.ToString(CultureInfo.InvariantCulture),
+        },
     };
 
     private static bool TryParseId(string? value, out uint appId) =>

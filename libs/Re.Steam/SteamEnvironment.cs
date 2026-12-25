@@ -53,6 +53,16 @@ public sealed class SteamEnvironment
     private SteamClientState? _clientState;
     private SteamSessionState? _session;
 
+    /// <summary>Use an admitted app manifest without granting a worker the whole Steam library.</summary>
+    public static SteamEnvironment FromInstall(SteamApp app)
+    {
+        var root = app.LibraryRoot;
+        var executable = FindExecutables(root, new SteamDiscoveryOptions(Root: root));
+        return new SteamEnvironment(root, executable.Program, executable.IsFlatpak, null,
+            [new SteamLibrary(root, Path.Combine(root, "steamapps"))], new() { [app.AppId] = app },
+            [], [root], "Steam installation reported by the store provider.");
+    }
+
     private SteamEnvironment(
         string root,
         string executable,
@@ -699,14 +709,14 @@ public sealed class SteamEnvironment
         }
 
         if (Directory.Exists(Path.Combine(full, "steamapps")))
-            return full;
+            return Canonical(full);
 
         // Some callers point at steamapps directly, or at a symlinked root whose target is a
         // steamapps directory. Accept both without making the caller guess.
         if (string.Equals(Path.GetFileName(full), "steamapps", StringComparison.OrdinalIgnoreCase)
             && Directory.Exists(full))
         {
-            return Directory.GetParent(full)?.FullName;
+            return Directory.GetParent(full) is { } parent ? Canonical(parent.FullName) : null;
         }
 
         return null;
@@ -715,7 +725,9 @@ public sealed class SteamEnvironment
     private static IReadOnlyList<SteamLibrary> ReadLibraries(SteamLibrary primary)
     {
         var libraries = new List<SteamLibrary> { primary };
-        var seen = new HashSet<string>(StringComparer.Ordinal) { Canonical(primary.Root) };
+        // NormalizeRoot resolves only the library boundary. Keep game and manifest
+        // descendants untouched so callers can still reject links inside a library.
+        var seen = new HashSet<string>(StringComparer.Ordinal) { primary.Root };
         var file = Path.Combine(primary.SteamApps, "libraryfolders.vdf");
         if (!File.Exists(file))
             return libraries;
@@ -738,7 +750,7 @@ public sealed class SteamEnvironment
                 }
 
                 var normalized = NormalizeRoot(path);
-                if (normalized is null || !seen.Add(Canonical(normalized)))
+                if (normalized is null || !seen.Add(normalized))
                     continue;
                 libraries.Add(new SteamLibrary(
                     normalized, Path.Combine(normalized, "steamapps")));
